@@ -11,6 +11,7 @@ from litestar.template.config import TemplateConfig
 
 import opendlp.logging
 from opendlp import config
+from opendlp.entrypoints.controllers.health import HealthController
 
 
 def create_app(config_name: str = "") -> Litestar:
@@ -43,14 +44,15 @@ def create_app(config_name: str = "") -> Litestar:
     # Build app
     app = Litestar(
         route_handlers=[
+            HealthController,
             static_router,
-            # Controllers will be added here
         ],
         plugins=[HTMXPlugin()],
         template_config=template_config,
         debug=flask_config.DEBUG,
     )
 
-    app.logger.info("OpenDLP application startup")
+    if app.logger:
+        app.logger.info("OpenDLP application startup")
 
     return app
