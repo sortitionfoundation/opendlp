@@ -1,0 +1,56 @@
+"""ABOUTME: Litestar application factory with configuration, controllers, and error handling
+ABOUTME: Creates and configures Litestar app instance with all necessary plugins and routes"""
+
+from pathlib import Path
+
+from litestar import Litestar
+from litestar.contrib.jinja import JinjaTemplateEngine
+from litestar.plugins.htmx import HTMXPlugin
+from litestar.static_files import create_static_files_router
+from litestar.template.config import TemplateConfig
+
+import opendlp.logging
+from opendlp import config
+
+
+def create_app(config_name: str = "") -> Litestar:
+    """
+    Litestar application factory.
+
+    Args:
+        config_name: Configuration name (development, testing, production)
+
+    Returns:
+        Configured Litestar application instance
+    """
+    opendlp.logging.logging_setup(config.get_log_level())
+
+    # Load configuration
+    flask_config = config.get_config(config_name)
+
+    # Template configuration
+    template_config = TemplateConfig(
+        directory=Path(config.get_templates_path()),
+        engine=JinjaTemplateEngine,
+    )
+
+    # Static files router
+    static_router = create_static_files_router(
+        path="/static",
+        directories=[Path(config.get_static_path())],
+    )
+
+    # Build app
+    app = Litestar(
+        route_handlers=[
+            static_router,
+            # Controllers will be added here
+        ],
+        plugins=[HTMXPlugin()],
+        template_config=template_config,
+        debug=flask_config.DEBUG,
+    )
+
+    app.logger.info("OpenDLP application startup")
+
+    return app
