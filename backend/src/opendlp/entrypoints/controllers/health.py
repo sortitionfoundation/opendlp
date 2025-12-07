@@ -9,7 +9,7 @@ class HealthController(Controller):
 
     path = "/_health"
 
-    @get("/")
+    @get("/", sync_to_thread=False)
     def health_check(self) -> dict[str, str]:
         """Health check endpoint."""
         return {"status": "ok"}
