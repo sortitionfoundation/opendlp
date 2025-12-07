@@ -12,6 +12,7 @@ from litestar.template.config import TemplateConfig
 import opendlp.logging
 from opendlp import config
 from opendlp.entrypoints.controllers.health import HealthController
+from opendlp.entrypoints.litestar_auth import create_session_auth_config
 
 
 def create_app(config_name: str = "") -> Litestar:
@@ -41,6 +42,9 @@ def create_app(config_name: str = "") -> Litestar:
         directories=[Path(config.get_static_path())],
     )
 
+    # Authentication configuration
+    session_auth = create_session_auth_config(flask_config)
+
     # Build app
     app = Litestar(
         route_handlers=[
@@ -49,6 +53,7 @@ def create_app(config_name: str = "") -> Litestar:
         ],
         plugins=[HTMXPlugin()],
         template_config=template_config,
+        middleware=[session_auth.middleware],
         debug=flask_config.DEBUG,
     )
 
