@@ -13,6 +13,7 @@ import opendlp.logging
 from opendlp import config
 from opendlp.entrypoints.controllers.auth import AuthController
 from opendlp.entrypoints.controllers.health import HealthController
+from opendlp.entrypoints.controllers.main import MainController
 from opendlp.entrypoints.litestar_auth import create_session_auth_config
 
 
@@ -50,6 +51,7 @@ def create_app(config_name: str = "") -> Litestar:
     app = Litestar(
         route_handlers=[
             AuthController,
+            MainController,
             HealthController,
             static_router,
         ],
