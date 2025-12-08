@@ -11,6 +11,7 @@ from litestar.template.config import TemplateConfig
 
 import opendlp.logging
 from opendlp import config
+from opendlp.entrypoints.controllers.admin import AdminController
 from opendlp.entrypoints.controllers.auth import AuthController
 from opendlp.entrypoints.controllers.health import HealthController
 from opendlp.entrypoints.controllers.main import MainController
@@ -52,6 +53,7 @@ def create_app(config_name: str = "") -> Litestar:
         route_handlers=[
             AuthController,
             MainController,
+            AdminController,
             HealthController,
             static_router,
         ],
