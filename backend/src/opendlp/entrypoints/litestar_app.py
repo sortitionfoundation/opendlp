@@ -13,6 +13,7 @@ import opendlp.logging
 from opendlp import config
 from opendlp.entrypoints.controllers.admin import AdminController
 from opendlp.entrypoints.controllers.auth import AuthController
+from opendlp.entrypoints.controllers.gsheets import GsheetsController
 from opendlp.entrypoints.controllers.health import HealthController
 from opendlp.entrypoints.controllers.main import MainController
 from opendlp.entrypoints.controllers.profile import ProfileController
@@ -56,6 +57,7 @@ def create_app(config_name: str = "") -> Litestar:
             MainController,
             AdminController,
             ProfileController,
+            GsheetsController,
             HealthController,
             static_router,
         ],
