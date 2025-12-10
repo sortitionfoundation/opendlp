@@ -44,7 +44,7 @@ class AdminController(Controller):
     """Admin routes for user and invite management."""
 
     path = "/admin"
-    guards: ClassVar = [require_admin_guard]
+    guards: ClassVar = [require_admin_guard]  # type: ignore[misc,list-item]
 
     @get("/", sync_to_thread=False)
     def index(self, request: Request) -> Template:

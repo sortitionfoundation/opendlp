@@ -23,7 +23,7 @@ class AuthController(Controller):
 
     path = "/auth"
     # Exclude from authentication - these are public routes
-    opt: ClassVar[dict[str, bool]] = {"exclude_from_auth": True}
+    opt: ClassVar[dict[str, bool]] = {"exclude_from_auth": True}  # type: ignore[misc]
 
     @get("/login", sync_to_thread=False)
     def get_login(self, request: Request) -> Template | Redirect:

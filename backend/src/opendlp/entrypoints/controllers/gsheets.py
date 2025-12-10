@@ -233,7 +233,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Gsheet management page error for assembly {assembly_id} user {user.id}: {e}")
             return Template("errors/500.html", status_code=500)
 
-    @post("/gsheet/delete", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @post("/gsheet/delete", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def delete_assembly_gsheet(self, request: Request, assembly_id: uuid.UUID) -> Redirect:
         """Remove Google Spreadsheet configuration from an assembly."""
         user = request.user
@@ -261,7 +261,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Gsheet deletion error for assembly {assembly_id} user {user.id}: {e}")
             return Redirect(path=f"/assemblies/{assembly_id}/data")
 
-    @get("/gsheet_select", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_select", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def select_assembly_gsheet(self, request: Request, assembly_id: uuid.UUID) -> Template | Redirect:
         """Display Google Sheets selection page for an assembly."""
         user = request.user
@@ -291,7 +291,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Selection page error for assembly {assembly_id} user {user.id}: {e}")
             return Template("errors/500.html", status_code=500)
 
-    @get("/gsheet_select/{run_id:uuid}", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_select/{run_id:uuid}", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def select_assembly_gsheet_with_run(
         self, request: Request, assembly_id: uuid.UUID, run_id: uuid.UUID
     ) -> Template | Redirect:
@@ -341,10 +341,10 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Selection page error for assembly {assembly_id} user {user.id}: {e}")
             return Template("errors/500.html", status_code=500)
 
-    @get("/gsheet_select/{run_id:uuid}/progress", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_select/{run_id:uuid}/progress", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def gsheet_select_progress(  # noqa: C901
         self, request: Request, assembly_id: uuid.UUID, run_id: uuid.UUID
-    ) -> Response[str]:
+    ) -> Response[str] | Template:
         """Return progress fragment for HTMX polling of Google Sheets selection task status."""
         user = request.user
         assert isinstance(user, User)
@@ -409,7 +409,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Progress polling error for assembly {assembly_id} user {user.id}: {e}")
             return Response("", status_code=500)
 
-    @post("/gsheet_select", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @post("/gsheet_select", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def start_gsheet_select(
         self,
         request: Request,
@@ -450,7 +450,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Error starting gsheet select for assembly {assembly_id}: {e}")
             return Redirect(path=f"/assemblies/{assembly_id}/gsheet_select")
 
-    @post("/gsheet_load", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @post("/gsheet_load", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def start_gsheet_load(self, request: Request, assembly_id: uuid.UUID) -> Redirect:
         """Start a Google Sheets loading task for an assembly."""
         user = request.user
@@ -478,7 +478,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Error starting gsheet load for assembly {assembly_id}: {e}")
             return Redirect(path=f"/assemblies/{assembly_id}/gsheet_select")
 
-    @get("/gsheet_replace", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_replace", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def replace_assembly_gsheet(self, request: Request, assembly_id: uuid.UUID) -> Template | Redirect:
         """Display Google Sheets replacement selection page for an assembly."""
         user = request.user
@@ -512,7 +512,7 @@ class GsheetsController(Controller):
                 )
             return Template("errors/500.html", status_code=500)
 
-    @get("/gsheet_replace/{run_id:uuid}", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_replace/{run_id:uuid}", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def replace_assembly_gsheet_with_run(
         self, request: Request, assembly_id: uuid.UUID, run_id: uuid.UUID
     ) -> Template | Redirect:
@@ -604,10 +604,10 @@ class GsheetsController(Controller):
                 )
             return Template("errors/500.html", status_code=500)
 
-    @get("/gsheet_replace/{run_id:uuid}/progress", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_replace/{run_id:uuid}/progress", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def gsheet_replace_progress(  # noqa: C901
         self, request: Request, assembly_id: uuid.UUID, run_id: uuid.UUID
-    ) -> Response[str]:
+    ) -> Response[str] | Template:
         """Return progress fragment for HTMX polling of Google Sheets replacement task status."""
         user = request.user
         assert isinstance(user, User)
@@ -653,7 +653,7 @@ class GsheetsController(Controller):
 
             from litestar.response import Template as TemplateResponse
 
-            response = TemplateResponse(
+            response = TemplateResponse(  # type: ignore[assignment]
                 "gsheets/components/progress.html",
                 context={
                     "assembly": assembly,
@@ -686,7 +686,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Progress polling error for assembly {assembly_id} user {user.id}: {e}")
             return Response("", status_code=500)
 
-    @post("/gsheet_replace_load", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @post("/gsheet_replace_load", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def start_gsheet_replace_load(self, request: Request, assembly_id: uuid.UUID) -> Redirect:
         """Start a Google Sheets replacement data loading task for an assembly."""
         user = request.user
@@ -714,7 +714,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Error starting gsheet replacement load for assembly {assembly_id}: {e}")
             return Redirect(path=f"/assemblies/{assembly_id}/gsheet_replace")
 
-    @post("/gsheet_replace", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @post("/gsheet_replace", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def start_gsheet_replace(
         self,
         request: Request,
@@ -764,7 +764,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Error starting gsheet replacement for assembly {assembly_id}: {e}")
             return Redirect(path=f"/assemblies/{assembly_id}/gsheet_replace")
 
-    @get("/gsheet_manage_tabs", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_manage_tabs", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def manage_assembly_gsheet_tabs(self, request: Request, assembly_id: uuid.UUID) -> Template | Redirect:
         """Display Google Sheets tab management page for an assembly."""
         user = request.user
@@ -802,7 +802,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Tab management page error for assembly {assembly_id} user {user.id}: {e}")
             return Template("errors/500.html", status_code=500)
 
-    @get("/gsheet_manage_tabs/{run_id:uuid}", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_manage_tabs/{run_id:uuid}", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def manage_assembly_gsheet_tabs_with_run(
         self, request: Request, assembly_id: uuid.UUID, run_id: uuid.UUID
     ) -> Template | Redirect:
@@ -861,10 +861,10 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Tab management page error for assembly {assembly_id} user {user.id}: {e}")
             return Template("errors/500.html", status_code=500)
 
-    @get("/gsheet_manage_tabs/{run_id:uuid}/progress", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @get("/gsheet_manage_tabs/{run_id:uuid}/progress", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def gsheet_manage_tabs_progress(  # noqa: C901
         self, request: Request, assembly_id: uuid.UUID, run_id: uuid.UUID
-    ) -> Response[str]:
+    ) -> Response[str] | Template:
         """Return progress fragment for HTMX polling of Google Sheets tab management task status."""
         user = request.user
         assert isinstance(user, User)
@@ -935,7 +935,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Progress polling error for assembly {assembly_id} user {user.id}: {e}")
             return Response("", status_code=500)
 
-    @post("/gsheet_list_tabs", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @post("/gsheet_list_tabs", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def start_gsheet_list_tabs(self, request: Request, assembly_id: uuid.UUID) -> Redirect:
         """Start a Google Sheets tab listing task for an assembly."""
         user = request.user
@@ -963,7 +963,7 @@ class GsheetsController(Controller):
                 request.app.logger.error(f"Error starting gsheet list tabs for assembly {assembly_id}: {e}")
             return Redirect(path=f"/assemblies/{assembly_id}/gsheet_manage_tabs")
 
-    @post("/gsheet_delete_tabs", sync_to_thread=False, guards=[require_assembly_management_guard])
+    @post("/gsheet_delete_tabs", sync_to_thread=False, guards=[require_assembly_management_guard])  # type: ignore[list-item]
     def start_gsheet_delete_tabs(self, request: Request, assembly_id: uuid.UUID) -> Redirect:
         """Start a Google Sheets tab deletion task for an assembly."""
         user = request.user

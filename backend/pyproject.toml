@@ -221,7 +221,12 @@ fail_under = 90
 # these are not imported directly, but are used.
 # - alembic - sqlalchemy migration - might be used directly in cli when we write it
 # - gunicorn - web server for production
-DEP002 = ["alembic", "gunicorn"]
+# - uvicorn - ASGI server for Litestar
+# - babel - internationalization support (for future i18n implementation)
+# - jinja2 - template engine used by Litestar
+# - python-multipart - form parsing for Litestar
+# - sniffio - async runtime detection for Litestar
+DEP002 = ["alembic", "gunicorn", "uvicorn", "babel", "jinja2", "python-multipart", "sniffio"]
 
 [tool.djlint]
 profile = "jinja"
