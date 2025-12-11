@@ -7,12 +7,14 @@ from babel.support import Translations
 from jinja2 import Environment
 from litestar import Litestar
 from litestar.contrib.jinja import JinjaTemplateEngine
+from litestar.exceptions import NotFoundException, PermissionDeniedException
 from litestar.plugins.htmx import HTMXPlugin
 from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
 
 import opendlp.logging
 from opendlp import config
+from opendlp.entrypoints.context_processors import static_versioning_context_processor
 from opendlp.entrypoints.controllers.admin import AdminController
 from opendlp.entrypoints.controllers.auth import AuthController
 from opendlp.entrypoints.controllers.gsheets import GsheetsController
@@ -20,12 +22,17 @@ from opendlp.entrypoints.controllers.health import HealthController
 from opendlp.entrypoints.controllers.main import MainController
 from opendlp.entrypoints.controllers.profile import ProfileController
 from opendlp.entrypoints.litestar_auth import create_session_auth_config
+from opendlp.entrypoints.litestar_exceptions import (
+    forbidden_handler,
+    internal_server_error_handler,
+    not_found_handler,
+)
 from opendlp.entrypoints.litestar_middleware import create_middleware_config
 
 
 def configure_jinja_env(engine_instance: JinjaTemplateEngine) -> None:
     """
-    Configure Jinja2 environment with Babel extensions for i18n support.
+    Configure Jinja2 environment with Babel extensions for i18n support and global context.
 
     Args:
         engine_instance: The Jinja2 template engine instance
@@ -48,6 +55,11 @@ def configure_jinja_env(engine_instance: JinjaTemplateEngine) -> None:
         # Install null translations if no translation files exist
         env.install_null_translations()  # type: ignore[attr-defined]
 
+    # Add global context variables for all templates
+    # This replaces Flask's context processors
+    context_vars = static_versioning_context_processor()
+    env.globals.update(context_vars)
+
 
 def create_app(config_name: str = "") -> Litestar:
     """
@@ -65,6 +77,7 @@ def create_app(config_name: str = "") -> Litestar:
     flask_config = config.get_config(config_name)
 
     # Template configuration with Babel i18n support
+    # Context variables are added as Jinja2 globals in configure_jinja_env
     template_config = TemplateConfig(
         directory=Path(config.get_templates_path()),
         engine=JinjaTemplateEngine,
@@ -84,6 +97,13 @@ def create_app(config_name: str = "") -> Litestar:
     # Includes structlog context and cache control for authenticated users
     custom_middleware = create_middleware_config()
 
+    # Exception handlers for custom error pages
+    exception_handlers = {
+        NotFoundException: not_found_handler,
+        PermissionDeniedException: forbidden_handler,
+        Exception: internal_server_error_handler,
+    }
+
     # Build app
     # Note: Litestar natively supports X-Forwarded-* headers from reverse proxies
     # No additional configuration needed (equivalent to Flask's ProxyFix)
@@ -100,6 +120,7 @@ def create_app(config_name: str = "") -> Litestar:
         plugins=[HTMXPlugin()],
         template_config=template_config,
         middleware=[session_auth.middleware, *custom_middleware],
+        exception_handlers=exception_handlers,  # type: ignore[arg-type]
         debug=flask_config.DEBUG,
     )
 
