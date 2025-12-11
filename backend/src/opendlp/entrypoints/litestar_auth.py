@@ -55,7 +55,7 @@ def create_session_auth_config(config: FlaskBaseConfig) -> SessionAuth[User, Any
     # The store parameter expects a Redis URL string
     session_config = ServerSideSessionConfig(store=redis_url)
 
-    # Configure authentication
+    # Configure authentication with redirect to login for unauthorized access
     session_auth: SessionAuth[User, Any] = SessionAuth(
         retrieve_user_handler=retrieve_user_from_session,
         session_backend_config=session_config,
@@ -63,8 +63,10 @@ def create_session_auth_config(config: FlaskBaseConfig) -> SessionAuth[User, Any
             "/auth/login",
             "/auth/logout",
             "/auth/register",
+            "/auth/register/{invite_code:str}",
             "/static/*",
             "/_health",
+            "/",  # Landing page is public
         ],
     )
 

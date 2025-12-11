@@ -82,9 +82,18 @@ structlog.configure(
 
 
 def logging_setup(log_level: int = logging.INFO) -> None:
-    default_handler = logging.getHandlerByName("default")
-    assert default_handler is not None
-    default_handler.setLevel(log_level)
+    # Use the same handler selection logic as module-level config
+    handler_name = "dev_console" if config.is_development() else "default"
+    handler = logging.getHandlerByName(handler_name)
+
+    # If the preferred handler doesn't exist, try the other one
+    if handler is None:
+        handler_name = "default" if handler_name == "dev_console" else "dev_console"
+        handler = logging.getHandlerByName(handler_name)
+
+    # If we still don't have a handler, something is wrong with logging config
+    if handler is not None:
+        handler.setLevel(log_level)
 
     default_logger = logging.getLogger()
     default_logger.setLevel(log_level)

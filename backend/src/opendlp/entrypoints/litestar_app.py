@@ -7,7 +7,7 @@ from babel.support import Translations
 from jinja2 import Environment
 from litestar import Litestar
 from litestar.contrib.jinja import JinjaTemplateEngine
-from litestar.exceptions import NotFoundException, PermissionDeniedException
+from litestar.exceptions import NotAuthorizedException, NotFoundException, PermissionDeniedException
 from litestar.plugins.htmx import HTMXPlugin
 from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
@@ -25,6 +25,7 @@ from opendlp.entrypoints.litestar_auth import create_session_auth_config
 from opendlp.entrypoints.litestar_exceptions import (
     forbidden_handler,
     internal_server_error_handler,
+    not_authorized_handler,
     not_found_handler,
 )
 from opendlp.entrypoints.litestar_middleware import create_middleware_config
@@ -59,6 +60,26 @@ def configure_jinja_env(engine_instance: JinjaTemplateEngine) -> None:
     # This replaces Flask's context processors
     context_vars = static_versioning_context_processor()
     env.globals.update(context_vars)
+
+    # Override url_for to handle Flask-style static file references
+    # This is a compatibility shim for migrating from Flask templates
+    original_url_for = env.globals.get("url_for")
+
+    def url_for_compat(name: str, **kwargs: str) -> str:
+        """Flask-compatible url_for that handles 'static' specially."""
+        if name == "static":
+            # Handle static files: url_for('static', filename='css/app.css')
+            filename = kwargs.get("filename", "")
+            # Remove query params like 'v' for cache busting - handle separately
+            return f"/static/{filename}"
+        # For non-static routes, use Litestar's url_for
+        if original_url_for and callable(original_url_for):
+            # Litestar's url_for expects route_name as keyword arg
+            return original_url_for(route_name=name, **kwargs)  # type: ignore[no-any-return]
+        # Fallback: construct path from route name
+        return f"/{name.replace('.', '/')}"
+
+    env.globals["url_for"] = url_for_compat
 
 
 def create_app(config_name: str = "") -> Litestar:
@@ -97,8 +118,9 @@ def create_app(config_name: str = "") -> Litestar:
     # Includes structlog context and cache control for authenticated users
     custom_middleware = create_middleware_config()
 
-    # Exception handlers for custom error pages
+    # Exception handlers for custom error pages and auth redirects
     exception_handlers = {
+        NotAuthorizedException: not_authorized_handler,
         NotFoundException: not_found_handler,
         PermissionDeniedException: forbidden_handler,
         Exception: internal_server_error_handler,

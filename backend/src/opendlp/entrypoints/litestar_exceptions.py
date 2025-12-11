@@ -2,8 +2,22 @@
 ABOUTME: Provides custom error pages for 403, 404, and 500 errors"""
 
 from litestar import Request
-from litestar.exceptions import NotFoundException, PermissionDeniedException
-from litestar.response import Template
+from litestar.exceptions import NotAuthorizedException, NotFoundException, PermissionDeniedException
+from litestar.response import Redirect, Template
+
+
+def not_authorized_handler(request: Request, exc: NotAuthorizedException) -> Redirect:
+    """
+    Handle 401 Not Authorized errors by redirecting to login.
+
+    Args:
+        request: The Litestar request object
+        exc: The NotAuthorizedException instance
+
+    Returns:
+        Redirect response to login page
+    """
+    return Redirect(path="/auth/login")
 
 
 def not_found_handler(request: Request, exc: NotFoundException) -> Template:
