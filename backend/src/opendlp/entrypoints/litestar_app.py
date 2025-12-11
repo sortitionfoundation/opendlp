@@ -18,6 +18,7 @@ from opendlp.entrypoints.controllers.health import HealthController
 from opendlp.entrypoints.controllers.main import MainController
 from opendlp.entrypoints.controllers.profile import ProfileController
 from opendlp.entrypoints.litestar_auth import create_session_auth_config
+from opendlp.entrypoints.litestar_middleware import create_middleware_config
 
 
 def create_app(config_name: str = "") -> Litestar:
@@ -50,7 +51,13 @@ def create_app(config_name: str = "") -> Litestar:
     # Authentication configuration
     session_auth = create_session_auth_config(flask_config)
 
+    # Middleware configuration
+    # Includes structlog context and cache control for authenticated users
+    custom_middleware = create_middleware_config()
+
     # Build app
+    # Note: Litestar natively supports X-Forwarded-* headers from reverse proxies
+    # No additional configuration needed (equivalent to Flask's ProxyFix)
     app = Litestar(
         route_handlers=[
             AuthController,
@@ -63,7 +70,7 @@ def create_app(config_name: str = "") -> Litestar:
         ],
         plugins=[HTMXPlugin()],
         template_config=template_config,
-        middleware=[session_auth.middleware],
+        middleware=[session_auth.middleware, *custom_middleware],
         debug=flask_config.DEBUG,
     )
 
