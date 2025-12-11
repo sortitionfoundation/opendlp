@@ -3,6 +3,8 @@ ABOUTME: Creates and configures Litestar app instance with all necessary plugins
 
 from pathlib import Path
 
+from babel.support import Translations
+from jinja2 import Environment
 from litestar import Litestar
 from litestar.contrib.jinja import JinjaTemplateEngine
 from litestar.plugins.htmx import HTMXPlugin
@@ -21,6 +23,32 @@ from opendlp.entrypoints.litestar_auth import create_session_auth_config
 from opendlp.entrypoints.litestar_middleware import create_middleware_config
 
 
+def configure_jinja_env(engine_instance: JinjaTemplateEngine) -> None:
+    """
+    Configure Jinja2 environment with Babel extensions for i18n support.
+
+    Args:
+        engine_instance: The Jinja2 template engine instance
+    """
+    env: Environment = engine_instance.engine
+
+    # Add Babel extensions for i18n
+    env.add_extension("jinja2.ext.i18n")
+
+    # Load translations for default locale
+    # In production, we should support multiple locales and select based on user preference
+    locale_dir = config.get_config().BABEL_TRANSLATION_DIRECTORIES
+    locale = "en"  # Default locale
+
+    translations_path = Path(locale_dir) / locale / "LC_MESSAGES" / "messages.mo"
+    if translations_path.exists():
+        translations = Translations.load(dirname=locale_dir, locales=[locale])
+        env.install_gettext_translations(translations)  # type: ignore[attr-defined]
+    else:
+        # Install null translations if no translation files exist
+        env.install_null_translations()  # type: ignore[attr-defined]
+
+
 def create_app(config_name: str = "") -> Litestar:
     """
     Litestar application factory.
@@ -36,10 +64,11 @@ def create_app(config_name: str = "") -> Litestar:
     # Load configuration
     flask_config = config.get_config(config_name)
 
-    # Template configuration
+    # Template configuration with Babel i18n support
     template_config = TemplateConfig(
         directory=Path(config.get_templates_path()),
         engine=JinjaTemplateEngine,
+        engine_callback=configure_jinja_env,
     )
 
     # Static files router
