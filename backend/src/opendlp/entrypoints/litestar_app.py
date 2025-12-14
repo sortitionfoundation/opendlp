@@ -2,9 +2,10 @@
 ABOUTME: Creates and configures Litestar app instance with all necessary plugins and routes"""
 
 from pathlib import Path
+from typing import Any
 
 from babel.support import Translations
-from jinja2 import Environment
+from jinja2 import Environment, pass_context
 from litestar import Litestar
 from litestar.contrib.jinja import JinjaTemplateEngine
 from litestar.exceptions import NotAuthorizedException, NotFoundException, PermissionDeniedException
@@ -31,7 +32,7 @@ from opendlp.entrypoints.litestar_exceptions import (
 from opendlp.entrypoints.litestar_middleware import create_middleware_config
 
 
-def configure_jinja_env(engine_instance: JinjaTemplateEngine) -> None:
+def configure_jinja_env(engine_instance: JinjaTemplateEngine) -> None:  # noqa: C901
     """
     Configure Jinja2 environment with Babel extensions for i18n support and global context.
 
@@ -61,23 +62,95 @@ def configure_jinja_env(engine_instance: JinjaTemplateEngine) -> None:
     context_vars = static_versioning_context_processor()
     env.globals.update(context_vars)
 
+    # Add current_user as a template global for Flask-Login compatibility
+    # This is a simple object that provides is_authenticated property
+    @pass_context
+    def get_current_user(context: dict[str, Any]) -> Any:
+        """Get current user from request context for Flask-Login compatibility."""
+        request = context.get("request")
+        if request:
+            # Try to get user from request
+            try:
+                user = getattr(request, "user", None)
+                if user:
+                    return user
+            except Exception:  # noqa: S110
+                # User not available in request (e.g., auth middleware not run)
+                pass
+
+        # Return anonymous user placeholder
+        class AnonymousUser:
+            is_authenticated = False
+            is_active = False
+            is_anonymous = True
+
+        return AnonymousUser()
+
+    env.globals["current_user"] = get_current_user
+
+    # Add get_flashed_messages stub for Flask compatibility
+    # TODO: Implement proper flash message system for Litestar
+    def get_flashed_messages(**kwargs: Any) -> list[str]:
+        """Stub for Flask's get_flashed_messages. Returns empty list for now."""
+        return []
+
+    env.globals["get_flashed_messages"] = get_flashed_messages
+
     # Override url_for to handle Flask-style static file references
     # This is a compatibility shim for migrating from Flask templates
     original_url_for = env.globals.get("url_for")
 
-    def url_for_compat(name: str, **kwargs: str) -> str:
-        """Flask-compatible url_for that handles 'static' specially."""
+    @pass_context
+    def url_for_compat(context: dict[str, Any], name: str, **kwargs: Any) -> str:
+        """Flask-compatible url_for that handles 'static' specially.
+
+        Args:
+            context: Jinja2 template context (passed automatically via @pass_context)
+            name: Route name or 'static' for static files
+            **kwargs: Additional parameters (filename for static, path params for routes)
+        """
         if name == "static":
             # Handle static files: url_for('static', filename='css/app.css')
             filename = kwargs.get("filename", "")
             # Remove query params like 'v' for cache busting - handle separately
             return f"/static/{filename}"
-        # For non-static routes, use Litestar's url_for
+
+        # Map Flask blueprint.route names to Litestar route names
+        # This is a temporary compatibility shim for migrating templates
+        flask_to_litestar_routes = {
+            "main.index": "MainController:index",
+            "main.dashboard": "MainController:dashboard",
+            "auth.login": "AuthController:get_login",
+            "auth.logout": "AuthController:logout",
+            "auth.register": "AuthController:get_register",
+            "admin.index": "AdminController:index",
+            "admin.list_users": "AdminController:list_users_route",
+            "profile.index": "ProfileController:index",
+        }
+
+        # Try to map Flask route name to Litestar route name
+        litestar_route_name = flask_to_litestar_routes.get(name, name)
+
+        # For non-static routes, try Litestar's url_for
         if original_url_for and callable(original_url_for):
-            # Litestar's url_for expects route_name as keyword arg
-            return original_url_for(route_name=name, **kwargs)  # type: ignore[no-any-return]
-        # Fallback: construct path from route name
-        return f"/{name.replace('.', '/')}"
+            try:
+                # Litestar's url_for expects context as first arg, route_name as keyword arg
+                return original_url_for(context, route_name=litestar_route_name, **kwargs)  # type: ignore[no-any-return]
+            except Exception:  # noqa: S110
+                # If Litestar route lookup fails, fall through to simple path construction
+                pass
+
+        # Fallback: construct path from Flask route name
+        # Convert "main.index" -> "/", "auth.login" -> "/auth/login", etc.
+        if name == "main.index":
+            return "/"
+        parts = name.split(".")
+        if len(parts) == 2:
+            blueprint, route = parts
+            if blueprint == "main":
+                return f"/{route}" if route != "index" else "/"
+            return f"/{blueprint}/{route}"
+        return f"/{name}"
 
     env.globals["url_for"] = url_for_compat
 

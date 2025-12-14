@@ -63,10 +63,9 @@ def create_session_auth_config(config: FlaskBaseConfig) -> SessionAuth[User, Any
             "/auth/login",
             "/auth/logout",
             "/auth/register",
-            "/auth/register/{invite_code:str}",
+            "/auth/register/*",  # Register with invite code
             "/static/*",
             "/_health",
-            "/",  # Landing page is public
         ],
     )
 
