@@ -1,0 +1,94 @@
+"""ABOUTME: Integration tests for BlockingTaskRunner, the fake that runs each task in this process as it is sent
+ABOUTME: Covers how a task's success and failure come back through status(), against the real database"""
+
+import uuid
+
+from sortition_algorithms.settings import Settings
+
+from opendlp import config
+from opendlp.bootstrap import bootstrap
+from opendlp.domain.assembly import Assembly, SelectionRunRecord
+from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
+from tests.fakes import BlockingTaskRunner
+
+
+def _settings() -> Settings:
+    return Settings(
+        id_column="external_id",
+        check_same_address=False,
+        columns_to_keep=[],
+        solver_backend=config.get_solver_backend(),
+    )
+
+
+def _pending_record(session_factory, task_type=SelectionTaskType.SELECT_FROM_DB) -> tuple[uuid.UUID, uuid.UUID]:
+    assembly_id, task_id = uuid.uuid4(), uuid.uuid4()
+    with bootstrap(session_factory=session_factory) as uow:
+        uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Blocking runner", number_to_select=2))
+        uow.selection_run_records.add(
+            SelectionRunRecord(
+                assembly_id=assembly_id,
+                task_id=task_id,
+                celery_task_id=str(task_id),
+                task_type=task_type,
+                status=SelectionRunStatus.PENDING,
+            )
+        )
+        uow.commit()
+    return assembly_id, task_id
+
+
+class TestBlockingTaskRunner:
+    def test_the_task_runs_when_dispatched_and_reports_its_outcome(self, postgres_session_factory):
+        """A selection over an assembly with no targets fails inside the task; status() says it finished."""
+        runner = BlockingTaskRunner(postgres_session_factory)
+        assembly_id, task_id = _pending_record(postgres_session_factory)
+
+        dispatch = runner.run_select_from_db(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=_settings(),
+            test_selection=False,
+        )
+        assert runner.status(str(task_id)).state == "PENDING"
+        dispatch()
+
+        status = runner.status(str(task_id))
+        assert status.successful
+        success, panels, _report = status.value
+        assert (success, panels) == (False, [])
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            assert uow.selection_run_records.get_by_task_id(task_id).status == SelectionRunStatus.FAILED
+
+    def test_an_exception_in_the_task_becomes_a_failure_status(self, postgres_session_factory):
+        """As on a worker, the exception does not reach the code that sent the task."""
+        runner = BlockingTaskRunner(postgres_session_factory)
+        missing_task_id = uuid.uuid4()
+
+        runner.run_select_from_db(
+            task_id=missing_task_id,
+            assembly_id=uuid.uuid4(),
+            number_people_wanted=2,
+            settings=_settings(),
+            test_selection=False,
+        )()
+
+        status = runner.status(str(missing_task_id))
+        assert status.state == "FAILURE"
+        assert str(missing_task_id) in status.error
+
+    def test_task_kwargs_reach_the_task_and_the_countdown_is_ignored(self, postgres_session_factory, test_redis_client):
+        """The auto-export runs at once, with the Redis client the test gave it."""
+        test_redis_client.flushdb()
+        runner = BlockingTaskRunner(
+            postgres_session_factory, task_kwargs={"auto_export_respondents": {"redis_client": test_redis_client}}
+        )
+        assembly_id, _task_id = _pending_record(postgres_session_factory)
+
+        runner.auto_export_respondents(assembly_id=assembly_id, countdown=30)()
+
+        (result,) = runner.results.values()
+        # No export is configured for the assembly, so the task does nothing and says so.
+        assert result.successful()
+        assert result.result is False

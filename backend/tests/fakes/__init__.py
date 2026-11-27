@@ -40,7 +40,7 @@ from tests.fakes.repositories import (
     FakeUserRepository,
     FakeUserSignupSurveyRepository,
 )
-from tests.fakes.tasks import RecordingTaskRunner, SubmittedTask
+from tests.fakes.tasks import BlockingTaskRunner, RecordingTaskRunner, SubmittedTask
 from tests.fakes.uow import ClosedRepository, FakeStore, FakeUnitOfWork
 
 __all__ = [
@@ -48,6 +48,7 @@ __all__ = [
     "GOOGLE_QUOTA_EXCEEDED",
     "GOOGLE_SERVER_ERROR",
     "GOOGLE_SHEETS_MIMETYPE",
+    "BlockingTaskRunner",
     "ClosedRepository",
     "FakeAssemblyExportGSheetRepository",
     "FakeAssemblyGSheetRepository",

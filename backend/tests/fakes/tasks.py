@@ -1,5 +1,5 @@
-"""ABOUTME: RecordingTaskRunner, a TaskRunner that records the tasks it is asked to send and runs none
-ABOUTME: Tests set what each task's status reports, to drive the finished, failed and running paths"""
+"""ABOUTME: Fake TaskRunners: RecordingTaskRunner records the tasks it is sent; BlockingTaskRunner also runs them
+ABOUTME: Tests set what a recorded task's status reports, or let a blocking one run against the real database"""
 
 import pickle
 import uuid
@@ -7,8 +7,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from celery.result import EagerResult
 from sortition_algorithms.settings import Settings
+from sqlalchemy.orm import sessionmaker
 
+from opendlp.entrypoints.celery import tasks
 from opendlp.service_layer.task_runner import Dispatch, GSheetSource, TaskRunner, TaskStatus
 
 
@@ -58,8 +61,12 @@ class RecordingTaskRunner(TaskRunner):
             self.submitted.append(task)
             if self.on_dispatch is not None:
                 self.on_dispatch(task)
+            self._run(task)
 
         return dispatch
+
+    def _run(self, task: SubmittedTask) -> None:
+        """What happens to a task once it is sent. Recording it is all this runner does."""
 
     def load_gsheet(self, *, task_id: uuid.UUID, data_source: GSheetSource, settings: Settings) -> Dispatch:
         kwargs = {"task_id": task_id, "data_source": data_source, "settings": settings}
@@ -142,3 +149,49 @@ class RecordingTaskRunner(TaskRunner):
     def submitted_named(self, name: str) -> list[SubmittedTask]:
         """The submitted tasks with this name, in the order they were sent."""
         return [task for task in self.submitted if task.name == name]
+
+
+class BlockingTaskRunner(RecordingTaskRunner):
+    """Runs each task in this process as it is sent, and waits for it to finish.
+
+    The task runs through Celery's own ``Task.apply``, so a bound task gets a
+    real ``self.request``, its failure handler runs, and an exception becomes a
+    FAILURE status rather than reaching the caller - as on a worker. ``status``
+    answers from the result it returned. Tasks are still recorded in
+    ``submitted``, after the same pickle round-trip as RecordingTaskRunner.
+
+    - **Real database only.** The tasks open their own sessions from a
+      ``session_factory``, not from a UnitOfWork, so they cannot see a
+      FakeStore. The runner passes its ``session_factory`` to every task.
+    - **The Google Sheets tasks need Redis**: they report progress with
+      ``update_state``, which writes to the result backend. The database
+      selection does not, so it runs in an integration test; the others need
+      the e2e tier.
+    - **Countdown and time limits are ignored.** The auto-export's 30 second
+      delay runs at once, and the monitor's time limit is not enforced.
+    - ``task_kwargs`` adds keyword arguments for a task by name, for the ones
+      a test must point somewhere safe: the auto-export's ``target_factory``
+      and ``redis_client``, say.
+    """
+
+    def __init__(self, session_factory: sessionmaker, task_kwargs: dict[str, dict[str, Any]] | None = None) -> None:
+        super().__init__()
+        self.session_factory = session_factory
+        self.task_kwargs = task_kwargs or {}
+        self.results: dict[str, EagerResult] = {}
+
+    def _run(self, task: SubmittedTask) -> None:
+        celery_task = getattr(tasks, task.name)
+        kwargs = {**task.kwargs, "session_factory": self.session_factory, **self.task_kwargs.get(task.name, {})}
+        result = celery_task.apply(kwargs=kwargs, task_id=task.options.get("task_id"))
+        self.results[result.id] = result
+
+    def status(self, celery_task_id: str) -> TaskStatus:
+        result = self.results.get(celery_task_id)
+        if result is None:
+            return super().status(celery_task_id)
+        if result.successful():
+            return TaskStatus(state=result.state, value=result.result)
+        if result.failed():
+            return TaskStatus(state=result.state, error=str(result.result))
+        return TaskStatus(state=result.state)

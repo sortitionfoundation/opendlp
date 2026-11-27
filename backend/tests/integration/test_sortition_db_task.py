@@ -33,7 +33,13 @@ from opendlp.entrypoints.celery.tasks import (
 )
 from opendlp.service_layer import respondent_auto_export
 from opendlp.service_layer.respondent_export_service import write_respondent_export
-from opendlp.service_layer.sortition import check_db_selection_data, generate_selection_csvs
+from opendlp.service_layer.sortition import (
+    SelectionRunResult,
+    check_db_selection_data,
+    generate_selection_csvs,
+    get_selection_run_status,
+    start_db_select_task,
+)
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from tests.fakes import FakeRedis
 
@@ -707,3 +713,35 @@ class TestRunReplacementFromDb:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert not any("already hold a place" in msg for msg in record.log_messages)
+
+
+class TestStartedSelectionRunsThroughTheTaskRunner:
+    """Service to task to result, in one process, with the BlockingTaskRunner standing in for the worker."""
+
+    def test_a_started_selection_runs_and_its_result_is_read_back(
+        self, postgres_session_factory, assembly_with_data, blocking_task_runner
+    ):
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            admin = User(email="runner@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
+            uow.users.add(admin)
+            uow.commit()
+            admin_id = admin.id
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            task_id = start_db_select_task(uow, admin_id, assembly_with_data, task_runner=blocking_task_runner)
+
+        assert [task.name for task in blocking_task_runner.submitted] == ["run_select_from_db"]
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            result = get_selection_run_status(uow, task_id, task_runner=blocking_task_runner)
+            assert isinstance(result, SelectionRunResult)
+            assert result.success is True, result.run_report
+            assert result.run_record is not None
+            assert result.run_record.status == SelectionRunStatus.COMPLETED
+            (panel,) = result.selected_ids
+            assert len(panel) == 2
+            selected = [
+                r.external_id
+                for r in uow.respondents.get_by_assembly_id(assembly_with_data)
+                if r.selection_status == RespondentStatus.SELECTED
+            ]
+        assert sorted(selected) == sorted(panel)

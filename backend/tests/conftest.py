@@ -29,7 +29,7 @@ from opendlp.feature_flags import reload_flags
 from opendlp.logging import pre_chain
 from opendlp.service_layer import security, totp_service
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
-from tests.fakes import FakeEmailAdapter, FakeUnitOfWork, RecordingTaskRunner
+from tests.fakes import BlockingTaskRunner, FakeEmailAdapter, FakeUnitOfWork, RecordingTaskRunner
 
 # the plugins have to be defined at the top level, even though they only apply to the BDD tests.
 # https://daobook.github.io/pytest/how-to/writing_plugins.html#requiring-loading-plugins-in-a-test-module-or-conftest-file
@@ -512,6 +512,20 @@ def task_runner() -> Iterator[RecordingTaskRunner]:
     bootstrap.set_task_runner(runner)
     yield runner
     bootstrap.set_task_runner(None)
+
+
+@pytest.fixture
+def blocking_task_runner(task_runner, postgres_session_factory) -> BlockingTaskRunner:
+    """A BlockingTaskRunner over the test database, installed in place of the recording one.
+
+    For a test of a whole flow: a task the code under test sends runs at once,
+    in this process, and the test can look at what it did. Needs the real
+    database; the Google Sheets tasks need Redis too (see BlockingTaskRunner).
+    The autouse task_runner fixture puts things back afterwards.
+    """
+    runner = BlockingTaskRunner(postgres_session_factory)
+    bootstrap.set_task_runner(runner)
+    return runner
 
 
 @pytest.fixture

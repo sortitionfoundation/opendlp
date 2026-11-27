@@ -1,5 +1,5 @@
 """ABOUTME: End-to-end smokes for backoffice DB selection routes
-ABOUTME: Real-CSRF POST smokes plus Celery dispatch/cancel seams and real CSV/report generation"""
+ABOUTME: Real-CSRF POST smokes, a selection run end to end in one process, and real CSV/report generation"""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -119,14 +119,13 @@ def assembly_with_csv_config_unconfirmed(postgres_session_factory, admin_user):
 
 
 class TestCsvSelectionRun:
-    """Celery dispatch seam for the CSV selection run endpoint."""
+    """The CSV selection run endpoint, from the POST to the selected panel."""
 
-    @patch("opendlp.entrypoints.blueprints.db_selection.start_db_select_task")
-    def test_start_csv_selection_success(self, mock_start, logged_in_admin, assembly_with_csv_config):
-        """Test successfully starting a CSV selection task."""
+    def test_a_started_selection_runs_and_its_panel_can_be_downloaded(
+        self, logged_in_admin, assembly_with_csv_config, postgres_session_factory, blocking_task_runner
+    ):
+        """Route to task to result in one process: the BlockingTaskRunner runs the selection the route starts."""
         assembly = assembly_with_csv_config
-        mock_task_id = uuid.uuid4()
-        mock_start.return_value = mock_task_id
 
         csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
         response = logged_in_admin.post(
@@ -136,19 +135,28 @@ class TestCsvSelectionRun:
         )
 
         assert response.status_code == 302
-        assert "selection" in response.location
-        assert str(mock_task_id) in response.location
-        mock_start.assert_called_once()
-        # Verify test_selection=False was passed
-        call_kwargs = mock_start.call_args[1] or {}
-        assert call_kwargs.get("test_selection", False) is False
+        (task,) = blocking_task_runner.submitted
+        task_id = task.kwargs["task_id"]
+        assert task.kwargs["test_selection"] is False
+        assert f"current_selection={task_id}" in response.location
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record is not None
+            assert record.status == SelectionRunStatus.COMPLETED, record.error_message
+            selected = [
+                r
+                for r in uow.respondents.get_by_assembly_id(assembly.id)
+                if r.selection_status == RespondentStatus.SELECTED
+            ]
+        assert len(selected) == 10
 
-    @patch("opendlp.entrypoints.blueprints.db_selection.start_db_select_task")
-    def test_start_csv_test_selection_success(self, mock_start, logged_in_admin, assembly_with_csv_config):
-        """Test successfully starting a CSV test selection task."""
+        download = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection/db/{task_id}/download/selected")
+
+        assert download.status_code == 200
+        assert len(download.get_data(as_text=True).strip().splitlines()) == 11  # a header and the panel of ten
+
+    def test_a_test_selection_is_sent_as_one(self, logged_in_admin, assembly_with_csv_config, task_runner):
         assembly = assembly_with_csv_config
-        mock_task_id = uuid.uuid4()
-        mock_start.return_value = mock_task_id
 
         csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
         response = logged_in_admin.post(
@@ -158,10 +166,9 @@ class TestCsvSelectionRun:
         )
 
         assert response.status_code == 302
-        mock_start.assert_called_once()
-        # Verify test_selection=True was passed
-        call_kwargs = mock_start.call_args[1] or {}
-        assert call_kwargs.get("test_selection", False) is True
+        (task,) = task_runner.submitted
+        assert task.name == "run_select_from_db"
+        assert task.kwargs["test_selection"] is True
 
     @patch("opendlp.entrypoints.blueprints.db_selection.start_db_select_task")
     def test_start_csv_selection_handles_invalid_selection_error(
