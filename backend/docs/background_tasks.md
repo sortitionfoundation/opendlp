@@ -246,7 +246,12 @@ The check lives in `service_layer/writing_guard.py` and runs in three places:
    other than itself; if any, it marks its own record FAILED with a message
    naming the task that holds the assembly and returns. Otherwise it moves its
    record to RUNNING. It does not re-queue: a second run is almost never what
-   the user wanted.
+   the user wanted. A record that is no longer PENDING when the worker gets to
+   it - cancelled, failed as stuck, or failed because its publish was reported
+   lost but in fact arrived - is left alone and the task returns at once.
+   The read-only tasks, `load_gsheet` and `manage_old_tabs(dry_run=True)`, take
+   no claim, but call `_start_unclaimed_run`, which makes the same PENDING check
+   before moving the record to RUNNING.
 3. **The page.** A refused start raises `SelectionAlreadyRunning`, an
    `InvalidSelection` that carries the blocking run's id and type. The
    selection routes catch it and redirect into that run's progress modal with
