@@ -367,6 +367,13 @@ a real `self.request`. The fake keeps the returned `EagerResult` and answers
 - **Countdown and time limits are ignored.** The auto-export's 30 s countdown
   runs at once, and monitoring's `time_limit` is not enforced. Say so in the
   docstring.
+- **As built: the Google Sheets tasks also need Redis.** They report progress
+  with `update_state`, which writes to the result backend, so a blocking run
+  of one belongs in the e2e tier. The database selection does not, and runs in
+  an integration test. The integration tests of one task's own behaviour keep
+  calling the task function directly: they choose the data source and the
+  failure, which a flow through a service would not let them do. The blocking
+  runner is for flows, route or service to result.
 - **Not `task_always_eager`.** Celery's own testing docs advise against the
   global eager switch for unit tests, and it is global state where this is an
   object a fixture owns.

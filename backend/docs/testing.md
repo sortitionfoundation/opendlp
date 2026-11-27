@@ -121,9 +121,10 @@ per route in `tests/e2e/`; put the richer behavioural coverage here.
 **When NOT to use:** anything whose value is real database behaviour
 (constraints, cascades, JSON operators — mark those `db_semantics` and keep them
 in `tests/e2e/` or `tests/integration/`), anything that needs a background
-task to actually run (an integration test calls the task function directly), or
-anything asserting real cross-process visibility. A route that only *starts* a
-task belongs here: assert on `task_runner.submitted`.
+task to actually run (an integration or e2e test with the
+`blocking_task_runner` fixture), or anything asserting real cross-process
+visibility. A route that only *starts* a task belongs here: assert on
+`task_runner.submitted`.
 
 ```python
 # tests/component/test_create_project_dialog.py drives the real routes over a FakeStore
@@ -600,7 +601,7 @@ def test_user_can_delete_assembly():
 | Boundary      | Fake                                          | Fixture        |
 | ------------- | --------------------------------------------- | -------------- |
 | Email         | `FakeEmailAdapter`                            | `email_outbox` |
-| Celery        | `RecordingTaskRunner`                         | `task_runner`  |
+| Celery        | `RecordingTaskRunner` / `BlockingTaskRunner`  | `task_runner` / `blocking_task_runner` |
 | UnitOfWork    | `FakeUnitOfWork` over a `FakeStore`           | `fake_store`   |
 | Google Sheets | `FakeGSheetExportTarget`, `FakeGSpreadClient` | (per test)     |
 
@@ -617,7 +618,20 @@ reaches Celery. Assert on `task_runner.submitted` (each has a `name`, the
 `kwargs` a worker would receive and the publish `options`); drive what a task
 reports with `task_runner.finish(task_id, value=...)`, `fail(task_id, error=...)`
 and `set_state(task_id, "STARTED")`; set `task_runner.fail_dispatch` to an
-exception to test a broker failure. Collection fails if a test patches
+exception to test a broker failure.
+
+To have the task actually run, request `blocking_task_runner` instead. It
+installs a `BlockingTaskRunner` over the test database, which runs each task in
+the test's own process, through Celery's `Task.apply`, as it is sent: a route
+or service starts a selection and the test reads back the result, with no
+worker. It needs the real database, so it is for `tests/integration/` and
+`tests/e2e/`, and the Google Sheets tasks also need Redis (they report
+progress to the result backend), so those are e2e only. Countdowns and time
+limits are ignored. A test of one task's own behaviour - a particular data
+source, a failure inside the task - still calls the task function directly with
+`session_factory=`; the blocking runner is for testing a flow end to end.
+
+Collection fails if a test patches
 `.delay`, `.apply_async`, `AsyncResult` or `revoke`, except in the adapter's own
 tests.
 

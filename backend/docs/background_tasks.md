@@ -199,8 +199,9 @@ so it is safe from inside a worker. `task_runner.revoke(celery_task_id)` stops
 one.
 
 **Adding a task** means a method on `TaskRunner`, on `CeleryTaskRunner`, and on
-`RecordingTaskRunner` in `tests/fakes/tasks.py`. Tests use the
-`RecordingTaskRunner` every test is given; see the Mocking Policy in
+`RecordingTaskRunner` in `tests/fakes/tasks.py` (which `BlockingTaskRunner`
+inherits). Tests use the `RecordingTaskRunner` every test is given, or the
+`BlockingTaskRunner` to run the task in-process; see the Mocking Policy in
 [testing.md](testing.md#mocking-policy).
 
 ## One writing task per assembly
