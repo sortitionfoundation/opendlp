@@ -1,0 +1,174 @@
+"""ABOUTME: Tests for the architecture checker: the UnitOfWork convention and the layering rules
+ABOUTME: It fails the build on a function that opens a context it was handed, or an import against the layers"""
+
+import pathlib
+
+import pytest
+
+from scripts.check_architecture import DEFAULT_ROOT, find_layering_violations, find_self_managing, main
+
+SELF_MANAGING = '''
+def do_the_thing(uow, thing_id):
+    """Opens its own context, which only an entrypoint may do."""
+    with uow:
+        uow.things.get(thing_id)
+'''
+
+CALLER_MANAGES = '''
+def do_the_thing(uow, thing_id):
+    """The caller is expected to manage the `uow` context (`with uow: ...`)."""
+    return uow.things.get(thing_id)
+'''
+
+ENTRYPOINT = """
+def a_route(thing_id):
+    uow = bootstrap.get_flask_uow()
+    with uow:
+        return do_the_thing(uow, thing_id)
+"""
+
+NO_UOW = """
+def unrelated(thing_id):
+    with open(thing_id) as handle:
+        return handle.read()
+"""
+
+
+def write_module(root: pathlib.Path, name: str, source: str) -> None:
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source)
+
+
+class TestFindSelfManaging:
+    def test_reports_a_function_that_opens_its_own_context(self, tmp_path):
+        write_module(tmp_path, "thing_service.py", SELF_MANAGING)
+
+        assert find_self_managing(tmp_path) == {"thing_service.py::do_the_thing"}
+
+    def test_ignores_a_function_that_expects_an_open_context(self, tmp_path):
+        write_module(tmp_path, "thing_service.py", CALLER_MANAGES)
+
+        assert find_self_managing(tmp_path) == set()
+
+    def test_ignores_an_entrypoint_that_makes_its_own_unit_of_work(self, tmp_path):
+        """The rule is about functions handed a UnitOfWork, not ones that build one."""
+        write_module(tmp_path, "blueprints/things.py", ENTRYPOINT)
+
+        assert find_self_managing(tmp_path) == set()
+
+    def test_ignores_a_with_block_that_is_not_a_unit_of_work(self, tmp_path):
+        write_module(tmp_path, "thing_service.py", NO_UOW)
+
+        assert find_self_managing(tmp_path) == set()
+
+    def test_reports_nested_modules(self, tmp_path):
+        write_module(tmp_path, "pkg/thing_service.py", SELF_MANAGING)
+
+        assert find_self_managing(tmp_path) == {"pkg/thing_service.py::do_the_thing"}
+
+
+class TestFindLayeringViolations:
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "from opendlp.entrypoints.celery import tasks\n",
+            "import opendlp.entrypoints.celery.tasks\n",
+            "from opendlp import entrypoints\n",
+        ],
+    )
+    def test_the_service_layer_may_not_import_an_entrypoint(self, tmp_path, source):
+        write_module(tmp_path, "service_layer/thing_service.py", source)
+
+        (violation,) = find_layering_violations(tmp_path)
+        assert violation.startswith("service_layer/thing_service.py:1: imports opendlp.entrypoints")
+
+    def test_a_deferred_import_counts(self, tmp_path):
+        """Deferring an import hides a cycle from Python; the dependency is still there."""
+        write_module(
+            tmp_path,
+            "service_layer/thing_service.py",
+            "def later():\n    from opendlp.entrypoints.celery import tasks  # noqa: PLC0415\n    return tasks\n",
+        )
+
+        assert find_layering_violations(tmp_path) == {
+            "service_layer/thing_service.py:2: imports opendlp.entrypoints.celery"
+        }
+
+    @pytest.mark.parametrize(
+        ("source", "imported"),
+        [
+            ("from opendlp import bootstrap\n", "opendlp.bootstrap"),
+            ("from opendlp.bootstrap import x\n", "opendlp.bootstrap"),
+        ],
+    )
+    def test_the_domain_may_not_import_bootstrap(self, tmp_path, source, imported):
+        write_module(tmp_path, "domain/thing.py", source)
+
+        assert find_layering_violations(tmp_path) == {f"domain/thing.py:1: imports {imported}"}
+
+    def test_the_service_layer_may_import_bootstrap(self, tmp_path):
+        write_module(tmp_path, "service_layer/thing_service.py", "from opendlp import bootstrap\n")
+
+        assert find_layering_violations(tmp_path) == set()
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "from opendlp.domain import events\n",
+            "from opendlp.adapters.email import EmailAdapter\n",
+            "from opendlp import config\n",
+            "from .sibling import thing\n",
+        ],
+    )
+    def test_imports_down_the_layers_are_fine(self, tmp_path, source):
+        write_module(tmp_path, "service_layer/thing_service.py", source)
+
+        assert find_layering_violations(tmp_path) == set()
+
+    def test_the_entrypoints_may_import_anything(self, tmp_path):
+        write_module(tmp_path, "entrypoints/blueprints/things.py", "from opendlp.entrypoints.celery import tasks\n")
+
+        assert find_layering_violations(tmp_path) == set()
+
+    def test_the_known_exception_is_allowed(self, tmp_path):
+        write_module(tmp_path, "domain/assembly.py", "from opendlp.bootstrap import update_data_source\n")
+
+        assert find_layering_violations(tmp_path) == set()
+
+
+class TestMain:
+    def test_passes_when_nothing_opens_its_own_context(self, tmp_path):
+        write_module(tmp_path, "thing_service.py", CALLER_MANAGES)
+
+        assert main([str(tmp_path)]) == 0
+
+    def test_fails_on_a_layering_violation(self, tmp_path, capsys):
+        write_module(tmp_path, "service_layer/thing_service.py", "from opendlp.entrypoints import app\n")
+
+        assert main([str(tmp_path)]) == 1
+        assert "service_layer/thing_service.py:1: imports opendlp.entrypoints" in capsys.readouterr().out
+
+    def test_fails_on_an_offender(self, tmp_path, capsys):
+        write_module(tmp_path, "thing_service.py", SELF_MANAGING)
+
+        assert main([str(tmp_path)]) == 1
+        assert "thing_service.py::do_the_thing" in capsys.readouterr().out
+
+
+class TestTheRealCodebase:
+    def test_the_repository_passes_its_own_check(self, capsys):
+        exit_code = main([])
+        captured = capsys.readouterr()
+
+        assert exit_code == 0, captured.out
+
+    def test_the_default_scan_covers_the_entrypoints_too(self):
+        """An entrypoint helper handed a UnitOfWork is as much an offender as a service function."""
+        assert (DEFAULT_ROOT / "entrypoints").is_dir()
+        assert (DEFAULT_ROOT / "service_layer").is_dir()
+
+
+@pytest.mark.parametrize("source", [SELF_MANAGING, CALLER_MANAGES, ENTRYPOINT, NO_UOW])
+def test_every_sample_module_parses(source):
+    compile(source, "<sample>", "exec")

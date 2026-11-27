@@ -113,8 +113,8 @@ check:
   @uv run mypy
   @echo "🚀 Checking for obsolete dependencies: Running deptry"
   @uv run deptry src
-  @echo "🚀 Checking the UnitOfWork convention"
-  @uv run python scripts/check_uow_convention.py
+  @echo "🚀 Checking the architecture: UnitOfWork convention and layering"
+  @uv run python scripts/check_architecture.py
   @echo "🚀 Checking the translation catalogues"
   @just translate-check
   @echo "🚀 Checking the if any db migrations need to be created"
@@ -136,8 +136,8 @@ check-ci:
   @uv run mypy
   @echo "🚀 Checking for obsolete dependencies: Running deptry"
   @uv run deptry src
-  @echo "🚀 Checking the UnitOfWork convention"
-  @uv run python scripts/check_uow_convention.py
+  @echo "🚀 Checking the architecture: UnitOfWork convention and layering"
+  @uv run python scripts/check_architecture.py
   @echo "🚀 Checking the translation catalogues"
   @just translate-check
   @echo "🚀 Checking the if any db migrations need to be created"
