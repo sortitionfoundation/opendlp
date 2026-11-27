@@ -7,6 +7,7 @@ This document provides a visual and textual overview of the Flask backend archit
 - [High-Level Architecture](#high-level-architecture)
 - [Blueprint Overview](#blueprint-overview)
 - [The UnitOfWork convention](#the-unitofwork-convention)
+- [Layering](#layering)
 - [Service Layer Overview](#service-layer-overview)
 - [Adapters Layer](#adapters-layer)
 - [Background Tasks](#background-tasks)
@@ -142,7 +143,7 @@ def get_assembly_with_permissions(uow, assembly_id, user_id):
 ```
 
 Outside its block a UnitOfWork is inert: `uow.session` and every repository
-raise `UnitOfWorkError`. `scripts/check_uow_convention.py` runs in `just check`
+raise `UnitOfWorkError`. `scripts/check_architecture.py` runs in `just check`
 and fails the build if a function that takes a `uow` opens its own context.
 
 ### Why this departs from *Architecture Patterns with Python*
@@ -247,6 +248,28 @@ a 120-second gspread timeout. Today the block only reads before the write, so
 it could close before the write and reopen after; it stays as one block
 because the next round will record each export's outcome in the database,
 and the event work should settle the read → write → commit split for both.
+
+---
+
+## Layering
+
+Dependencies point inwards: entrypoints depend on the service layer, the
+service layer on the domain, and never the other way round. Two rules are
+checked by `scripts/check_architecture.py` in `just check`:
+
+- nothing under `domain/` or `service_layer/` imports `opendlp.entrypoints`;
+- nothing under `domain/` imports `opendlp.bootstrap`.
+
+An import inside a function counts: deferring an import hides a cycle from
+Python, but the dependency is still there. A service that needs something an
+entrypoint provides - Celery, Flask, the email transport - takes a port as a
+parameter instead, and the entrypoint passes the adapter
+(`task_runner=bootstrap.get_task_runner()`).
+
+The checker has one known exception, listed in `LAYERING_ALLOWED`:
+`domain/assembly.py` imports bootstrap to choose the CSV test data source. See
+[future_work/domain_imports_bootstrap.md](agent/future_work/domain_imports_bootstrap.md).
+An exception added there needs a note like it, saying how it goes away.
 
 ---
 

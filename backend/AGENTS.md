@@ -217,8 +217,9 @@ Policy in [docs/testing.md](docs/testing.md#mocking-policy).
 
 The service layer starts Celery tasks only through the `TaskRunner` port
 (`service_layer/task_runner.py`), passed in as `task_runner=`; entrypoints get
-it from `bootstrap.get_task_runner()`. Nothing under `service_layer/` imports
-`opendlp.entrypoints`. A new task needs a method on the port, on
+it from `bootstrap.get_task_runner()`. Nothing under `domain/` or
+`service_layer/` imports `opendlp.entrypoints`, and `just check` fails if
+anything does (see [Layering](docs/architecture.md#layering)). A new task needs a method on the port, on
 `CeleryTaskRunner` and on `RecordingTaskRunner`. See
 [docs/background_tasks.md](docs/background_tasks.md#dispatching-a-task).
 

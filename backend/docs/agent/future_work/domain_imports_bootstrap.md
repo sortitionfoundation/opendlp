@@ -22,9 +22,9 @@ still there. Calling `to_data_source()` in a unit test pulls in all of
 bootstrap and reads the environment.
 
 Found while planning the email and task adapters
-([more-adapters/plan.md](../more-adapters/plan.md)). The layering check that
-plan adds to `scripts/check_uow_convention.py` would flag this. Either fix this
-first, or start the check with an allowlist entry for it.
+([more-adapters/plan.md](../more-adapters/plan.md)). The layering check in
+`scripts/check_architecture.py` would flag this, so it is listed in that
+script's `LAYERING_ALLOWED`. Fixing it means removing that entry too.
 
 ## What the change could be
 
