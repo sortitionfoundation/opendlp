@@ -1,5 +1,5 @@
-"""ABOUTME: Integration tests for the worker-side claim that a writing task makes before touching data.
-ABOUTME: A task whose assembly is held by another writing run fails itself and changes nothing."""
+"""ABOUTME: Integration tests for the worker-side checks a task makes before touching data.
+ABOUTME: A writing task whose assembly is held, or any task whose record has finished, runs nothing."""
 
 import uuid
 from unittest.mock import patch
@@ -17,6 +17,8 @@ from opendlp.domain.users import User
 from opendlp.domain.value_objects import GlobalRole, RespondentStatus, SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery.tasks import (
     _claim_assembly_for_writing,
+    _start_unclaimed_run,
+    load_gsheet,
     manage_old_tabs,
     run_select,
     run_select_from_db,
@@ -305,3 +307,89 @@ class TestGsheetTasksRefuseAHeldAssembly:
         assert success is True
         assert tab_names == ["Original Selected - output - 2024-01-01"]
         assert _record(postgres_session_factory, task_id)["status"] == SelectionRunStatus.COMPLETED
+
+
+FINISHED_BEFORE_START = (SelectionRunStatus.FAILED, SelectionRunStatus.CANCELLED)
+
+
+class TestStartUnclaimedRun:
+    """The read-only tasks are not claimed, but a record finished before a worker picked them up still stops them."""
+
+    def test_a_pending_record_moves_to_running(self, postgres_session_factory):
+        assembly_id = _add_assembly(postgres_session_factory)
+        task_id = _add_record(
+            postgres_session_factory, assembly_id, SelectionTaskType.LOAD_GSHEET, SelectionRunStatus.PENDING
+        )
+
+        assert _start_unclaimed_run(task_id, RunReport(), session_factory=postgres_session_factory) is True
+
+        assert _record(postgres_session_factory, task_id)["status"] == SelectionRunStatus.RUNNING
+
+    @pytest.mark.parametrize("status", FINISHED_BEFORE_START)
+    def test_a_finished_record_is_left_alone(self, postgres_session_factory, status):
+        assembly_id = _add_assembly(postgres_session_factory)
+        task_id = _add_record(postgres_session_factory, assembly_id, SelectionTaskType.LOAD_GSHEET, status)
+        report = RunReport()
+
+        assert _start_unclaimed_run(task_id, report, session_factory=postgres_session_factory) is False
+
+        assert _record(postgres_session_factory, task_id)["status"] == status
+        assert "cancelled or failed before it started" in report.as_text()
+
+    def test_a_running_read_only_task_does_not_block_another(self, postgres_session_factory):
+        """Unlike the claim, it does not look at what else is running on the assembly."""
+        assembly_id = _add_assembly(postgres_session_factory)
+        _add_record(postgres_session_factory, assembly_id, SelectionTaskType.SELECT_GSHEET, SelectionRunStatus.RUNNING)
+        task_id = _add_record(
+            postgres_session_factory, assembly_id, SelectionTaskType.LOAD_GSHEET, SelectionRunStatus.PENDING
+        )
+
+        assert _start_unclaimed_run(task_id, RunReport(), session_factory=postgres_session_factory) is True
+
+    def test_without_a_record_raises(self, postgres_session_factory):
+        with pytest.raises(SelectionRunRecordNotFoundError):
+            _start_unclaimed_run(uuid.uuid4(), RunReport(), session_factory=postgres_session_factory)
+
+
+class TestReadOnlyTasksDoNotRunForAFinishedRecord:
+    @pytest.mark.parametrize("status", FINISHED_BEFORE_START)
+    def test_a_load_returns_its_failure_and_keeps_the_record(
+        self, postgres_session_factory, csv_gsheet_data_source, test_settings, status
+    ):
+        """A load whose publish was reported failed, or which was cancelled, reads nothing when it arrives."""
+        assembly_id = _add_assembly(postgres_session_factory)
+        task_id = _add_record(postgres_session_factory, assembly_id, SelectionTaskType.LOAD_GSHEET, status)
+
+        with patch.object(load_gsheet, "update_state"):
+            success, features, people, already_selected, report = load_gsheet(
+                task_id=task_id,
+                data_source=csv_gsheet_data_source,
+                settings=test_settings,
+                session_factory=postgres_session_factory,
+            )
+
+        assert (success, features, people, already_selected) == (False, None, None, None)
+        assert "cancelled or failed before it started" in report.as_text()
+        record = _record(postgres_session_factory, task_id)
+        assert record["status"] == status
+        assert record["log_messages"] == []
+
+    @pytest.mark.parametrize("status", FINISHED_BEFORE_START)
+    def test_a_listing_of_old_tabs_lists_nothing_and_keeps_the_record(
+        self, postgres_session_factory, csv_gsheet_data_source, status
+    ):
+        csv_gsheet_data_source.add_simulated_old_tab("Original Selected - output - 2024-01-01")
+        assembly_id = _add_assembly(postgres_session_factory)
+        task_id = _add_record(postgres_session_factory, assembly_id, SelectionTaskType.LIST_OLD_TABS, status)
+
+        with patch.object(manage_old_tabs, "update_state"):
+            success, tab_names, report = manage_old_tabs(
+                task_id=task_id,
+                data_source=csv_gsheet_data_source,
+                dry_run=True,
+                session_factory=postgres_session_factory,
+            )
+
+        assert (success, tab_names) == (False, [])
+        assert "cancelled or failed before it started" in report.as_text()
+        assert _record(postgres_session_factory, task_id)["status"] == status

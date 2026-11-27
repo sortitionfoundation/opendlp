@@ -35,6 +35,7 @@ from opendlp.adapters.sortition_progress import DatabaseProgressReporter
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, ExportTargetError
 from opendlp.bootstrap import bootstrap, get_task_runner
 from opendlp.config import RedisCfg
+from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.events import RespondentsChanged
 from opendlp.domain.value_objects import SelectionRunStatus
 from opendlp.entrypoints.celery.app import app
@@ -194,6 +195,46 @@ def _append_run_log(task_id: uuid.UUID, log_messages: list[str], session_factory
     )
 
 
+def _refuse_if_no_longer_pending(record: SelectionRunRecord, report: RunReport, kind: str) -> bool:
+    """Return True, having said why in ``report`` and the log, if the record has left PENDING.
+
+    A record leaves PENDING before its task starts when the user cancels it,
+    when the cleanup job fails it as stuck, or when the publish was reported
+    as failed but reached the broker anyway. The task must then not run.
+    """
+    if record.is_pending:
+        return False
+    logger.warning(
+        "%s task not started: its record is no longer pending. task_id=%s assembly_id=%s status=%s",
+        kind,
+        record.task_id,
+        record.assembly_id,
+        record.status.value,
+    )
+    report.add_line(_("This task was cancelled or failed before it started"))
+    return True
+
+
+def _start_unclaimed_run(task_id: uuid.UUID, report: RunReport, session_factory: sessionmaker | None = None) -> bool:
+    """Mark a read-only run RUNNING, unless its record is no longer PENDING.
+
+    A task that only reads (a load, a listing of old tabs) does not claim the
+    assembly, but it must still not run - or move a FAILED or CANCELLED record
+    to RUNNING and on to COMPLETED - once its record has been finished. Returns
+    False, leaving the record alone, in that case. Call it before the run log
+    handler is installed, for the same reason as the claim.
+    """
+    with bootstrap(session_factory=session_factory) as uow:
+        record = uow.selection_run_records.get_by_task_id(task_id)
+        if record is None:
+            raise SelectionRunRecordNotFoundError(f"SelectionRunRecord with task_id {task_id} not found")
+        if _refuse_if_no_longer_pending(record, report, "Read-only"):
+            return False
+        record.status = SelectionRunStatus.RUNNING
+        uow.commit()
+        return True
+
+
 def _claim_assembly_for_writing(
     task_id: uuid.UUID, report: RunReport, session_factory: sessionmaker | None = None
 ) -> bool:
@@ -212,14 +253,7 @@ def _claim_assembly_for_writing(
         if record is None:
             raise SelectionRunRecordNotFoundError(f"SelectionRunRecord with task_id {task_id} not found")
 
-        if not record.is_pending:
-            logger.warning(
-                "Writing task not started: its record is no longer pending. task_id=%s assembly_id=%s status=%s",
-                task_id,
-                record.assembly_id,
-                record.status.value,
-            )
-            report.add_line(_("This task was cancelled or failed before it started"))
+        if _refuse_if_no_longer_pending(record, report, "Writing"):
             return False
 
         blocking = unfinished_writing_runs(uow, record.assembly_id, exclude_task_id=task_id)
@@ -936,9 +970,12 @@ def load_gsheet(
     settings: settings.Settings,
     session_factory: sessionmaker | None = None,
 ) -> tuple[bool, FeatureCollection | None, people.People | None, people.People | None, RunReport]:
+    # A load only reads, so it is not claimed, but it still must not run for a
+    # record that was cancelled or failed before a worker picked it up.
+    report = RunReport()
+    if not _start_unclaimed_run(task_id, report, session_factory=session_factory):
+        return False, None, None, None, report
     _set_up_celery_logging(task_id, session_factory=session_factory)
-    # A load only reads, so it is not claimed; move its record to RUNNING here.
-    _update_selection_record(task_id=task_id, status=SelectionRunStatus.RUNNING, session_factory=session_factory)
     reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
     select_data = adapters.SelectionData(data_source)
     return _internal_load_gsheet(
@@ -1129,16 +1166,20 @@ def manage_old_tabs(
         Tuple of (success: bool, tab_names: list[str], report: RunReport)
     """
     report = RunReport()
-    if not dry_run and not _claim_assembly_for_writing(task_id, report, session_factory=session_factory):
+    # A listing only reads, so it is not claimed; a delete writes, so it is.
+    # Either way the record has moved to RUNNING if this returns True.
+    started = (
+        _start_unclaimed_run(task_id, report, session_factory=session_factory)
+        if dry_run
+        else _claim_assembly_for_writing(task_id, report, session_factory=session_factory)
+    )
+    if not started:
         return False, [], report
     _set_up_celery_logging(task_id, session_factory=session_factory)
 
-    # A listing only reads, so it is not claimed; move its record to RUNNING here.
-    # A delete was moved to RUNNING by the claim above.
     action = _("listing") if dry_run else _("deleting")
     _update_selection_record(
         task_id=task_id,
-        status=SelectionRunStatus.RUNNING if dry_run else None,
         log_message=_("Starting task to %(action)s old output tabs", action=action),
         session_factory=session_factory,
     )
