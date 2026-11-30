@@ -82,6 +82,18 @@ targets and how many places were `held`) and the headline arithmetic under
 their `selection_run_id`, which is how a later replacement round is told apart
 from the initial selection.
 
+**How it is built:** the task is a thin entrypoint over
+`src/opendlp/service_layer/selection_run.py`. It claims the assembly, then
+calls `load_db_selection_data`, `run_selection` and `record_db_selection`.
+Each step that touches the database gets a UnitOfWork of its own, and none is
+open while the algorithm runs, which can take minutes. Messages for the user
+go to a `RunLog` (`DatabaseRunLog` in the task, `RecordingRunLog` in a test)
+as they happen. The outcome is written once, at the end:
+`record_db_selection` marks the selected respondents and completes the record
+in the same transaction, under the record's lock. If the run was cancelled or
+failed while the algorithm ran, it marks nobody and adds a line to the log
+saying the result was not saved.
+
 #### manage_old_tabs
 
 Archives or deletes old Google Sheets tabs.
@@ -298,6 +310,8 @@ COMMITTED a write made in between was silently lost. So no writer does that
 any more. There are three kinds of write, each with its own repository method:
 
 - **A log line** goes through `uow.selection_run_records.append_log(task_id, *messages)`,
+  or, from a service that is running a task, through the `RunLog` port
+  (`service_layer/run_log.py`) it was given,
   which appends in SQL without reading the record. Two writers appending at
   once both keep their lines. Never append to `record.log_messages`:
   `just check` fails if anything outside the SQL repository does.
