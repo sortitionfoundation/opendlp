@@ -72,6 +72,10 @@ _HAND_ROLLED_FAKES = (
         re.compile(r"(patch|setattr)(\.object)?\([^)]*\b(AsyncResult|revoke)\b"),
         "patches a Celery result or revoke - use task_runner.finish/fail/set_state and task_runner.revoked",
     ),
+    (
+        re.compile(r"(patch|setattr)(\.object)?\([^)]*\bupdate_state\b"),
+        "patches update_state - no task calls it: a task reports progress through its SelectionRunRecord",
+    ),
 )
 # Test files that must reach the real boundary, so may do what the patterns
 # forbid: the adapters' own tests.

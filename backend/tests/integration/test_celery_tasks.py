@@ -340,14 +340,12 @@ class TestLoadGSheetTask:
             uow.commit()
 
         # Call the actual Celery task (bind=True automatically injects self)
-        # Mock update_state since we're not going through Celery's async infrastructure
-        with patch.object(load_gsheet, "update_state"):
-            success, features, people, already_selected, _ = load_gsheet(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                settings=test_settings,
-                session_factory=postgres_session_factory,
-            )
+        success, features, people, already_selected, _ = load_gsheet(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            settings=test_settings,
+            session_factory=postgres_session_factory,
+        )
 
         # Verify success
         assert success is True
@@ -414,7 +412,7 @@ class TestLoadGSheetTask:
         )
 
         # Attempt to load data
-        with patch.object(load_gsheet, "update_state"), caplog.at_level("ERROR"):
+        with caplog.at_level("ERROR"):
             success, features, people, already_selected, report = load_gsheet(
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
@@ -494,7 +492,6 @@ class TestLoadGsheetOpenFailures:
         task_id = uuid.uuid4()
         self._create_record(session_factory, task_id)
         with (
-            patch.object(load_gsheet, "update_state"),
             patch.object(csv_gsheet_data_source, "get_title", side_effect=error),
         ):
             success, features, people, already_selected, _ = load_gsheet(
@@ -542,13 +539,12 @@ class TestLoadGsheetOpenFailures:
         task_id = uuid.uuid4()
         self._create_record(postgres_session_factory, task_id)
         csv_gsheet_data_source.simulate_read_only()
-        with patch.object(load_gsheet, "update_state"):
-            success, features, _people, _already, _ = load_gsheet(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                settings=test_settings,
-                session_factory=postgres_session_factory,
-            )
+        success, features, _people, _already, _ = load_gsheet(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            settings=test_settings,
+            session_factory=postgres_session_factory,
+        )
         assert success is False
         assert features is None
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -639,16 +635,15 @@ class TestRunGsheetSelectTask:
             uow.commit()
 
         # Run the full selection task
-        with patch.object(run_gsheet_select, "update_state"):
-            success, selected_panels, _report = run_gsheet_select(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                number_people_wanted=22,
-                settings=test_settings,
-                test_selection=False,
-                gen_rem_tab=True,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _report = run_gsheet_select(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            number_people_wanted=22,
+            settings=test_settings,
+            test_selection=False,
+            gen_rem_tab=True,
+            session_factory=postgres_session_factory,
+        )
 
         # Verify success
         assert success is True
@@ -710,14 +705,13 @@ class TestRunGsheetSelectTask:
             gsheet_data_source=mock_gsheet,
         )
 
-        with patch.object(run_gsheet_select, "update_state"):
-            success, _selected_panels, _report = run_gsheet_select(
-                task_id=task_id,
-                data_source=data_source,
-                number_people_wanted=8,
-                settings=test_settings,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _report = run_gsheet_select(
+            task_id=task_id,
+            data_source=data_source,
+            number_people_wanted=8,
+            settings=test_settings,
+            session_factory=postgres_session_factory,
+        )
 
         assert success is False
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -751,16 +745,15 @@ class TestRunGsheetSelectTask:
             uow.commit()
 
         # Run selection in test mode
-        with patch.object(run_gsheet_select, "update_state"):
-            success, selected_panels, _report = run_gsheet_select(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                number_people_wanted=22,
-                settings=test_settings,
-                test_selection=True,
-                gen_rem_tab=True,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _report = run_gsheet_select(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            number_people_wanted=22,
+            settings=test_settings,
+            test_selection=True,
+            gen_rem_tab=True,
+            session_factory=postgres_session_factory,
+        )
 
         # Verify success
         assert success is True
@@ -795,16 +788,15 @@ class TestRunGsheetSelectTask:
             uow.commit()
 
         # Run the full selection task
-        with patch.object(run_gsheet_select, "update_state"):
-            success, selected_panels, _ = run_gsheet_select(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                number_people_wanted=22,
-                settings=test_settings,
-                test_selection=False,
-                gen_rem_tab=True,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _ = run_gsheet_select(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            number_people_wanted=22,
+            settings=test_settings,
+            test_selection=False,
+            gen_rem_tab=True,
+            session_factory=postgres_session_factory,
+        )
 
         # Verify success
         assert success is True
@@ -853,13 +845,12 @@ class TestManageOldTabsTask:
             uow.commit()
 
         # Call the task with dry_run=True
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=True,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=True,
+            session_factory=postgres_session_factory,
+        )
 
         # Verify success
         assert success is True
@@ -903,13 +894,12 @@ class TestManageOldTabsTask:
             uow.commit()
 
         # Call the task with dry_run=False
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=False,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=False,
+            session_factory=postgres_session_factory,
+        )
 
         # Verify success
         assert success is True
@@ -945,7 +935,6 @@ class TestManageOldTabsTask:
             uow.commit()
 
         with (
-            patch.object(manage_old_tabs, "update_state"),
             patch.object(
                 csv_gsheet_data_source, "delete_old_output_tabs", side_effect=_api_error(404, DRIVE_NOT_FOUND_BODY)
             ),
@@ -988,13 +977,12 @@ class TestManageOldTabsTask:
         csv_gsheet_data_source.add_simulated_old_tab("Remaining - output - 2024-01-01")
         csv_gsheet_data_source.simulate_read_only()
 
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=False,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=False,
+            session_factory=postgres_session_factory,
+        )
 
         assert success is False
         assert tab_names == []
@@ -1012,13 +1000,12 @@ class TestManageOldTabsTask:
         csv_gsheet_data_source.add_simulated_old_tab("Remaining - output - 2024-01-01")
         csv_gsheet_data_source.simulate_read_only()
 
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=True,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=True,
+            session_factory=postgres_session_factory,
+        )
 
         assert success is True
         assert tab_names == ["Remaining - output - 2024-01-01"]
@@ -1046,13 +1033,12 @@ class TestManageOldTabsTask:
             uow.commit()
 
         # Call the task
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=False,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=False,
+            session_factory=postgres_session_factory,
+        )
 
         # Verify success with empty list
         assert success is True
