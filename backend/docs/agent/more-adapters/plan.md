@@ -1,7 +1,8 @@
 # More adapters: email and background tasks
 
-Status: **agreed design, not built** (2026-11-27). Doctor Chewie's answers from
-the first review round are folded in and recorded under
+Status: steps 0–5 are **built** (2026-11-30). Step 6 is a **draft for review**
+(2026-11-30): see [section 3](#3-selection-logic-out-of-the-celery-tasks). Doctor
+Chewie's answers from the first review round are folded in and recorded under
 [Decisions](#decisions). The message bus was considered and parked; see D7.
 
 Two ports are covered here:
@@ -598,6 +599,193 @@ use instead:
   same blind spots and has been worth having. Say so in a comment, as
   `check_uow_convention.py` does for its own.
 
+## 3. Selection logic out of the Celery tasks
+
+Step 6 below. Not started; this section is the plan for review.
+
+### What exists
+
+`src/opendlp/entrypoints/celery/tasks.py` is about 1,370 lines. Besides the
+task functions it holds the application logic of a selection: loading targets
+and people (`_internal_load_gsheet`, `_internal_load_db`), running the
+algorithm and turning its errors into messages (`_internal_run_select`), and
+writing the result (`_internal_write_gsheet_results`,
+`_internal_write_db_results`).
+
+They tell the user what is happening as they go, through the
+`SelectionRunRecord`:
+
+- `_update_selection_record` and `_append_run_log` are called 42 times. Each
+  call opens its own UnitOfWork with `bootstrap(session_factory=...)` and
+  commits.
+- `SelectionRunRecordHandler` sends the sortition library's own logging to the
+  same place.
+- `DatabaseProgressReporter` (in `adapters/sortition_progress.py`) writes
+  `record.progress` the same way.
+
+That is deliberate. A selection can run for minutes, and the progress modal
+polls the record, so each message has to commit on its own. It is also why
+`session_factory` is passed to nearly every function: it appears 92 times in
+`tasks.py`.
+
+### What is wrong
+
+1. **The logic is in an entrypoint.** By the rules in
+   [architecture.md](../../architecture.md), a task should claim the record,
+   open contexts and call services. Here the task bodies *are* the service.
+2. **The tests reach into it.** `test_sortition_db_task.py`,
+   `test_celery_tasks.py` and `test_celery_tasks_progress.py` call the
+   `_internal_*` functions with a real `session_factory`. None of them can use
+   `FakeUnitOfWork`, which is why D6 gave the `BlockingTaskRunner` a real
+   database.
+3. **One outcome is split over two transactions.** `_internal_write_db_results`
+   commits the respondents as SELECTED, then `_update_selection_record` commits
+   the record as COMPLETED with its `remaining_ids`. If the worker dies between
+   the two, the people are selected but the run is still RUNNING. The cleanup
+   job then marks it FAILED, so the history shows a failed run whose people
+   were selected anyway.
+4. **Dead writes to Redis.** `_internal_load_gsheet` calls `update_state` three
+   times (`features_status`, `people_status`, `already_selected_status`).
+   Nothing reads them, because the UI reads the record. They are the only
+   reason a blocking run of a Google Sheets task needs Redis. `CeleryContextHandler`
+   in `celery/app.py`, which also calls `update_state`, is never used.
+
+### Design
+
+A run writes through two channels, and the design names them:
+
+- **The outcome** is the data and the record's final state: the respondents
+  marked SELECTED, the record's status, `error_message`, `completed_at`,
+  `run_report`, `selected_ids` and `remaining_ids`. It goes through the
+  entrypoint's UnitOfWork like any other service write. For a database
+  selection, that is one transaction.
+- **The run log** is the messages and progress a user watches while the run
+  goes on. It is written out of band, each write in its own transaction, so it
+  is visible at once. It is a port:
+
+```python
+# service_layer/run_log.py
+class RunLog(Protocol):
+    """Messages a running task shows the user while it runs.
+
+    Each call is visible at once: it does not wait for the caller's transaction.
+    """
+
+    def add(self, *messages: str) -> None: ...
+```
+
+- **`DatabaseRunLog(task_id, session_factory)`** goes in
+  `adapters/sortition_progress.py`, next to `DatabaseProgressReporter`. It does
+  what `_append_run_log` does today: append the messages and keep the record
+  RUNNING.
+- **`RecordingRunLog`** goes in `tests/fakes/`, with a `.messages` list.
+
+`ProgressReporter`, the sortition library's own protocol, stays as it is.
+Services take both.
+
+`architecture.md` gets the judgement call: out-of-band writes are the one
+place outside an entrypoint that opens its own UnitOfWork, and they write only
+the run log and progress, never the outcome.
+
+The services go in a new `service_layer/selection_run.py`. `sortition.py`
+(starting tasks, status, cancelling) is already about 1,100 lines.
+
+```python
+load_db_selection_data(uow, assembly_id, settings, *, targets_snapshot, number_to_select, run_log) -> LoadedData
+load_gsheet_selection_data(select_data, settings, *, number_to_select, run_log, progress) -> LoadedData
+run_selection(loaded, settings, *, number_people_wanted, test_selection, run_log, progress) -> SelectionOutcome
+record_db_selection(uow, task_id, assembly_id, loaded, outcome) -> None   # respondents and record together
+write_gsheet_selection(select_data, loaded, outcome, settings, *, run_log, progress) -> RunReport
+finish_run(uow, task_id, outcome) -> None                                 # the record's final state
+claim_assembly_for_writing(uow, task_id, report) -> bool                  # from tasks.py, now taking a uow
+start_unclaimed_run(uow, task_id, report) -> bool
+```
+
+`LoadedData` and `SelectionOutcome` are frozen dataclasses. They carry the
+`RunReport` and say whether the step succeeded and, if not, the message for the
+user. That replaces today's five-element tuples.
+
+A task then reads like this:
+
+```python
+@app.task(bind=True, on_failure=_on_task_failure, name="opendlp.entrypoints.celery.tasks.run_select_from_db")
+def run_db_select(self, task_id, assembly_id, number_people_wanted, settings, test_selection=False,
+                  session_factory=None, targets_snapshot=None):
+    with bootstrap(session_factory=session_factory) as uow:
+        if not selection_run.claim_assembly_for_writing(uow, task_id, report := RunReport()):
+            return False, [], report
+    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    _set_up_celery_logging(run_log)
+    progress = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
+    with bootstrap(session_factory=session_factory) as uow:
+        loaded = selection_run.load_db_selection_data(uow, assembly_id, settings, ...)
+    outcome = selection_run.run_selection(loaded, settings, ..., run_log=run_log, progress=progress)
+    with bootstrap(session_factory=session_factory) as uow:
+        selection_run.record_db_selection(uow, task_id, assembly_id, loaded, outcome)
+    return outcome.as_task_result()
+```
+
+No UnitOfWork is open while the algorithm runs. Holding a transaction for
+minutes would keep its locks and snapshot for that long, so load and write are
+separate contexts.
+
+The task signatures and broker names do not change, so a message queued before
+the deploy still runs after it. There is no schema change.
+
+`_on_task_failure` stays in the entrypoint: it is Celery's failure callback.
+
+### Tests
+
+- **The services get unit tests** with `FakeUnitOfWork`, `RecordingRunLog` and
+  `NullProgressReporter`. Running the algorithm against the example CSVs stays
+  an integration test, because it is slow, not because it needs a database.
+- **What the `_internal_*` tests check moves to the service tests.**
+  `test_celery_tasks_progress.py` checks that the reporter is passed through;
+  that becomes a service-parameter test.
+- **Task-level tests shrink** to the wiring: the claim refuses, the run log
+  handler is installed, a failure reaches `_on_task_failure`. Where a test
+  wants the whole route→task→result flow, it uses the `BlockingTaskRunner`.
+- **Two transactions become one** for a database selection. A test fails the
+  record write and checks the respondents were not marked SELECTED.
+
+### Order within step 6
+
+Each is a PR or a commit pair (code, then docs), green on its own.
+
+- **6a. Delete the dead Celery writes.** Remove the three `update_state` calls
+  and `CeleryContextHandler`, and the `patch.object(..., "update_state")` in
+  `test_writing_claim.py`. The `BlockingTaskRunner` then runs Google Sheets
+  tasks without Redis; update its docstring and `testing.md`. Small, and worth
+  doing even if the rest waits.
+- **6b. The `RunLog` port**, `DatabaseRunLog` and `RecordingRunLog`.
+  `_append_run_log` and `SelectionRunRecordHandler` write through it. Nothing
+  moves yet.
+- **6c. The database path.** `load_db_selection_data`, `run_selection`,
+  `record_db_selection` and the claim move to `selection_run.py`, and
+  `run_db_select` becomes a thin task. The respondents and the record commit
+  together. Its tests move.
+- **6d. The Google Sheets path.** `load_gsheet`, `run_gsheet_select` and
+  `manage_old_tabs` do the same. The tabs are written to Google before the
+  record commits, so there are still two writes. One of them is outside our
+  database, so that cannot be helped.
+- **6e. Docs.** `architecture.md` (the service summary, and the out-of-band
+  judgement call), `background_tasks.md`, and the `AGENTS.md` line on
+  background tasks.
+
+### Open questions for step 6
+
+- **Where the record's final state is written.** The plan writes every
+  terminal status through `finish_run` in the entrypoint's UnitOfWork, and the
+  run log only ever appends. The alternative is giving `RunLog` a
+  `fail(message)` method. That is simpler to move to, but it puts part of the
+  outcome back on the out-of-band channel.
+- **`session_factory` → a UnitOfWork factory (D6).** The tasks would take a
+  callable that returns a UnitOfWork, so the `BlockingTaskRunner` could run on
+  `FakeUnitOfWork`. `DatabaseRunLog` needs one too. This is easier after 6c,
+  when the services already take a `uow`. Proposed: a later step, not part of 6.
+- **One PR or several.** 6a stands alone. 6b–6d could be one PR, but it would
+  be a large one.
+
 ---
 
 ## Order of work
@@ -627,6 +815,10 @@ Each step is its own PR and leaves the suite green.
 5. **`BlockingTaskRunner`**, and move the integration and e2e tests that run
    tasks by hand onto it. Update the Component Tests "When NOT to use" text to
    point at it.
+6. **Selection logic out of the Celery tasks** (section 3). A `RunLog` port for
+   the out-of-band progress messages, the load, select and write steps as
+   services in `service_layer/selection_run.py`, and thin tasks. Starts with
+   6a, deleting the unread `update_state` calls, which can land on its own.
 
 Future work, not scheduled:
 [bdd_email_file_adapter](../future_work/bdd_email_file_adapter.md),
@@ -674,6 +866,14 @@ Future work, not scheduled:
   `get_email_adapter`, `MagicMock` email adapters, and patches of Celery
   dispatch and results. Each pattern lands with the PR that removes its last
   use.
+
+- **D10. Selection logic moves to the service layer behind a `RunLog` port**
+  (proposed, step 6). The run's outcome goes through the entrypoint's
+  UnitOfWork; only the run log and progress are written out of band. Rejected:
+  moving the `_internal_*` functions unchanged, which brings their own
+  transactions and `session_factory` into the service layer. Rejected:
+  splitting `tasks.py` by data source alone, which makes the file shorter but
+  leaves the layering as it is.
 
 ## Open questions
 
