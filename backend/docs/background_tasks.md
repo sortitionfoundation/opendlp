@@ -181,7 +181,7 @@ repeated permanent failures, are follow-up work.
 
 **Parameters:**
 - `assembly_id` - The assembly whose respondents to export
-- `session_factory` - Optional, for tests
+- `uow_factory` - Optional, for tests; every task takes one
 - `target_factory` - Builds the Google Sheets target from a URL; tests pass a fake
 - `redis_client` - Optional, for tests
 
