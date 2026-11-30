@@ -223,6 +223,12 @@ anything does (see [Layering](docs/architecture.md#layering)). A new task needs 
 `CeleryTaskRunner` and on `RecordingTaskRunner`. See
 [docs/background_tasks.md](docs/background_tasks.md#dispatching-a-task).
 
+Never append to a `SelectionRunRecord`'s `log_messages` list: use
+`uow.selection_run_records.append_log(task_id, ...)`, which appends in SQL so
+two writers cannot lose each other's lines. Change a run's status only on a
+record read with `get_for_update`. `just check` fails on a list append. See
+[Writing to a run record](docs/background_tasks.md#writing-to-a-run-record).
+
 ### Database Patterns
 
 - Foreign keys are regular UUID columns (not SQLAlchemy relationships in domain)
