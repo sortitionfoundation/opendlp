@@ -3,7 +3,8 @@ ABOUTME: The page for a form whose CSRF token has expired or could not be checke
 ABOUTME: Rendered by the app's CSRFError handler, on the error pages' layout
 #}
 {% extends "errors/base.html" %}
-{% block title %}{{ _("The form has expired") }}{% endblock %}
+{% set error_code = "400" %}
+{% block title %}{{ _("The form expired") }}{% endblock %}
 {% block message %}
     <p>
         {{ _("The form could not be submitted because it had been open too long or could not be verified for security reasons. Please go back, reload the page, and try again.") }}

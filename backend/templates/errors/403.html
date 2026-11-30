@@ -1,12 +1,12 @@
 {#
 ABOUTME: The 403 page: the signed-in user's account may not see the page asked for
-ABOUTME: Rendered by the app's 403 handler, on the error pages' layout, with a support contact
+ABOUTME: Rendered by the app's 403 handler, on the error pages' layout
 #}
 {% extends "errors/base.html" %}
+{% set error_code = "403" %}
 {% block title %}{{ _("You don't have access to this page") }}{% endblock %}
 {% block message %}
-    <p>{{ _("Your account doesn't have the role this page needs.") }}</p>
-{% endblock %}
-{% block support %}
-    {{ _("If you think you should have access, contact %(link_start)sOpenDLP support%(link_end)s.", link_start=support_link_start, link_end=support_link_end) }}
+    <p>
+        {{ _("Your account doesn't have the role this page needs. If you think you should have access, ask your project administrator to check your role.") }}
+    </p>
 {% endblock %}

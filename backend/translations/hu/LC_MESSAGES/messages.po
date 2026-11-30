@@ -4583,7 +4583,7 @@ msgid "Close menu"
 msgstr "Menü bezárása"
 
 #: templates/backoffice/dashboard.html templates/base.html
-#: templates/errors/base.html templates/public/_hero_demo.html
+#: templates/errors/404.html templates/public/_hero_demo.html
 msgid "Your projects"
 msgstr "Projektjeid"
 
@@ -10223,9 +10223,8 @@ msgstr ""
 "az e-mailt."
 
 #: templates/errors/400.html
-#, fuzzy
-msgid "The form has expired"
-msgstr "Az űrlap lejárt"
+msgid "The form expired"
+msgstr ""
 
 #: templates/errors/400.html
 #, fuzzy
@@ -10244,18 +10243,10 @@ msgid "You don't have access to this page"
 msgstr "Nincs hozzáférésed ehhez az oldalhoz"
 
 #: templates/errors/403.html
-#, fuzzy
-msgid "Your account doesn't have the role this page needs."
-msgstr "A fiókod nem rendelkezik az oldalhoz szükséges szerepkörrel."
-
-#: templates/errors/403.html
-#, fuzzy, python-format
 msgid ""
-"If you think you should have access, contact %(link_start)sOpenDLP "
-"support%(link_end)s."
+"Your account doesn't have the role this page needs. If you think you "
+"should have access, ask your project administrator to check your role."
 msgstr ""
-"Ha úgy gondolod, hogy hozzá kellene férned, lépj kapcsolatba "
-"%(link_start)saz OpenDLP ügyfélszolgálatával%(link_end)s."
 
 #: templates/errors/404.html
 #, fuzzy
@@ -10263,14 +10254,21 @@ msgid "Page not found"
 msgstr "Az oldal nem található"
 
 #: templates/errors/404.html
-#, fuzzy
-msgid "Check the web address is correct."
-msgstr "Ellenőrizd, hogy helyes-e a webcím."
+msgid ""
+"We couldn't find the page you were looking for. Check that the web "
+"address is correct. If you followed a link, the page may have been moved "
+"or deleted."
+msgstr ""
+
+#: templates/errors/404.html templates/errors/base.html
+#: templates/public/home.html
+msgid "Help and support"
+msgstr "Súgó és támogatás"
 
 #: templates/errors/404.html
 #, fuzzy
-msgid "If you followed a link, the page may have been moved or deleted."
-msgstr "Ha egy linket követtél, lehet, hogy az oldalt áthelyezték vagy törölték."
+msgid "Go to the home page"
+msgstr "Tovább a főoldalra"
 
 #: templates/errors/413.html
 #, fuzzy
@@ -10278,13 +10276,15 @@ msgid "The file is too large"
 msgstr "A fájl túl nagy"
 
 #: templates/errors/413.html
-#, fuzzy
+#, python-format
 msgid ""
 "The file you tried to upload is larger than OpenDLP accepts. Try again "
-"with a smaller file."
+"with a file smaller than %(size)s MB."
 msgstr ""
-"A feltölteni kívánt fájl nagyobb, mint amit az OpenDLP elfogad. Próbáld "
-"újra egy kisebb fájllal."
+
+#: templates/errors/413.html
+msgid "Go back"
+msgstr ""
 
 #: templates/errors/500.html
 #, fuzzy
@@ -10292,23 +10292,11 @@ msgid "Sorry, something went wrong"
 msgstr "Sajnáljuk, valami hiba történt"
 
 #: templates/errors/500.html
-#, fuzzy
-msgid "The problem is on our end. Please try again in a few minutes."
-msgstr "A hiba nálunk történt. Kérjük, próbáld újra néhány perc múlva."
-
-#: templates/errors/500.html
-#, fuzzy, python-format
+#, python-format
 msgid ""
-"If the problem keeps happening, contact %(link_start)sOpenDLP "
-"support%(link_end)s."
+"The problem is on our end, not yours. Please try again in a few minutes. "
+"If it keeps happening, %(link_start)scontact support%(link_end)s."
 msgstr ""
-"Ha a hiba továbbra is fennáll, lépj kapcsolatba %(link_start)saz OpenDLP "
-"ügyfélszolgálatával%(link_end)s."
-
-#: templates/errors/base.html
-#, fuzzy
-msgid "Go to the home page"
-msgstr "Tovább a főoldalra"
 
 #: templates/public/_hero.html
 #, python-format
@@ -10704,10 +10692,6 @@ msgstr "Forráskód a GitHubon"
 #: templates/public/home.html
 msgid "Support"
 msgstr "Támogatás"
-
-#: templates/public/home.html
-msgid "Help and support"
-msgstr "Súgó és támogatás"
 
 #: templates/public/home.html
 msgid "Knowledge Hub"

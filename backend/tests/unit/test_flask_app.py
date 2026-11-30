@@ -355,7 +355,7 @@ class TestErrorHandlers:
         # POST to a CSRF-protected form without a token to trigger a CSRFError.
         response = client.post("/auth/login", data={"email": "a@b.com", "password": "x"})
         assert response.status_code == 400
-        assert b"The form has expired" in response.data
+        assert b"The form expired" in response.data
 
 
 class TestConfiguration:

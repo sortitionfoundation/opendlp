@@ -1,12 +1,20 @@
 {#
-ABOUTME: Layout of the error pages: a plain heading, a message saying what to do next, and a way back
-ABOUTME: On the public layout, as the visitor may not be signed in; the way back is Your projects when signed in, else the home page
+ABOUTME: Layout of the error pages: the status code drawn in dots, a plain heading, a message saying what to do next, and the actions
+ABOUTME: On the public layout, as the visitor may not be signed in; after the "error pages" section of the Figma file "OpenDLP - UI"
 #}
 {#
-   A page sets the title block, which is its heading as well as its browser
-   title, and the message block. Where the reader may need a person, it sets
-   the support block too, linking the support address with
+   The error pages follow the "error pages" section of the Figma file
+   "OpenDLP - UI" (node 7376-10525).
+
+   A page sets error_code, which picks its illustration from
+   static/img/illustrations/error-<code>.svg; the title block, which is its
+   heading as well as its browser title; and the message block. The actions
+   block holds its buttons, and by default is a single Help and support
+   button. A message that needs the support address links it with
    support_link_start and support_link_end.
+
+   The illustration draws the status code, which the heading already says in
+   words, so it is decorative and has an empty alt.
 
    Nothing here may read the database: the 500 page has to render when the
    database is what failed. current_user is safe to ask for, as the 500
@@ -18,26 +26,25 @@ ABOUTME: On the public layout, as the visitor may not be signed in; the way back
 #}
 {% extends "public/base.html" %}
 {% from "backoffice/components/button.html" import button %}
-{% from "public/_page_heading.html" import page_heading %}
 {% set support_link_start = ('<a href="mailto:%s" class="underline font-semibold" style="color: var(--color-links);">' | format(support_email_address | e)) | safe %}
 {% set support_link_end = "</a>" | safe %}
+{# The 404's illustration has a stray dot below and to the right of the numerals, so it is larger than the rest. #}
+{% set illustration_sizes = {"404": (724, 316)} %}
+{% set illustration_width, illustration_height = illustration_sizes.get(error_code, (704, 256)) %}
 {% block content %}
-    {% set message = self.message() %}
-    {% set support = self.support() %}
-    <div class="flex flex-col gap-10">
-        {% call page_heading(self.title()) %}
-            <div class="flex flex-col gap-4 text-body-md"
-                 style="color: var(--color-body-text)">{{ message }}</div>
-        {% endcall %}
-        {% if current_user.is_authenticated %}
-            {{ button(_("Your projects"), variant="primary", href=url_for("backoffice.dashboard"), full_width=true) }}
-        {% else %}
-            {{ button(_("Go to the home page"), variant="primary", href=url_for("main.index"), full_width=true) }}
-        {% endif %}
-        {% if support | trim %}
-            <p class="text-body-md text-center" style="color: var(--color-body-text);">{{ support }}</p>
-        {% endif %}
+    <div class="flex flex-col items-center gap-10 text-center">
+        <img src="{{ url_for('static', filename='img/illustrations/error-' ~ error_code ~ '.svg') }}"
+             alt=""
+             width="{{ illustration_width }}"
+             height="{{ illustration_height }}"
+             class="w-full h-auto">
+        <div class="flex flex-col items-center gap-4">
+            <h1 class="text-display-lg" style="color: var(--color-display-text);">{{ self.title() }}</h1>
+            <div class="flex flex-col gap-4 text-body-lg"
+                 style="color: var(--color-secondary-text)">{% block message %}{% endblock %}</div>
+        </div>
+        <div class="flex flex-wrap justify-center gap-4">
+            {% block actions %}{{ button(_("Help and support"), variant="primary", href=help_site_home) }}{% endblock %}
+        </div>
     </div>
 {% endblock %}
-{% block message %}{% endblock %}
-{% block support %}{% endblock %}

@@ -1,10 +1,21 @@
 {#
 ABOUTME: The 404 page: there is no page at the address asked for
-ABOUTME: Rendered by the app's 404 handler, on the error pages' layout
+ABOUTME: Rendered by the app's 404 handler, on the error pages' layout; the way on is Your projects when signed in, else the home page
 #}
 {% extends "errors/base.html" %}
+{% from "backoffice/components/button.html" import button %}
+{% set error_code = "404" %}
 {% block title %}{{ _("Page not found") }}{% endblock %}
 {% block message %}
-    <p>{{ _("Check the web address is correct.") }}</p>
-    <p>{{ _("If you followed a link, the page may have been moved or deleted.") }}</p>
+    <p>
+        {{ _("We couldn't find the page you were looking for. Check that the web address is correct. If you followed a link, the page may have been moved or deleted.") }}
+    </p>
+{% endblock %}
+{% block actions %}
+    {{ button(_("Help and support"), variant="secondary", href=help_site_home) }}
+    {% if current_user.is_authenticated %}
+        {{ button(_("Your projects"), variant="primary", href=url_for("backoffice.dashboard")) }}
+    {% else %}
+        {{ button(_("Go to the home page"), variant="primary", href=url_for("main.index")) }}
+    {% endif %}
 {% endblock %}

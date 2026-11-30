@@ -7,7 +7,8 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 import structlog
-from flask import Config, Flask, Response, g, render_template, request
+from django.utils.http import url_has_allowed_host_and_scheme
+from flask import Config, Flask, Response, g, render_template, request, url_for
 from flask_login import current_user
 from flask_wtf.csrf import CSRFError
 from secure import Secure, headers
@@ -253,6 +254,16 @@ def render_server_error_page() -> str:
     return render_template("errors/500.html")
 
 
+def _go_back_url() -> str:
+    """The page that sent this request, if it is on this site; otherwise the way on from an error page."""
+    referrer = request.referrer or ""
+    if referrer and url_has_allowed_host_and_scheme(referrer, allowed_hosts={request.host}):
+        return referrer
+    if current_user.is_authenticated:
+        return url_for("backoffice.dashboard")
+    return url_for("main.index")
+
+
 def register_error_handlers(app: Flask) -> None:
     """Register error handlers for common HTTP errors.
 
@@ -288,8 +299,20 @@ def register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(413)
     def request_entity_too_large(error: HTTPException) -> tuple[str, int]:
-        """Handle 413 Request Entity Too Large errors (file upload size limit)."""
-        return render_template("errors/413.html"), 413
+        """Handle 413 Request Entity Too Large errors (file upload size limit).
+
+        The page names MAX_CONTENT_LENGTH, the limit that sends a 413, in
+        megabytes. Its Go back button returns to the page the upload came
+        from, when the browser says which and it is on this site.
+        """
+        return (
+            render_template(
+                "errors/413.html",
+                max_upload_mb=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024),
+                go_back_url=_go_back_url(),
+            ),
+            413,
+        )
 
     @app.errorhandler(CSRFError)
     def csrf_error(error: HTTPException) -> tuple[str, int]:

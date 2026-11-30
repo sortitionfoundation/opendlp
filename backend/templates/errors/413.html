@@ -1,9 +1,16 @@
 {#
 ABOUTME: The 413 page: an upload was larger than the largest request the app accepts
-ABOUTME: Rendered by the app's 413 handler, on the error pages' layout
+ABOUTME: Rendered by the app's 413 handler, which passes the limit in megabytes and the page to go back to
 #}
 {% extends "errors/base.html" %}
+{% from "backoffice/components/button.html" import button %}
+{% set error_code = "413" %}
 {% block title %}{{ _("The file is too large") }}{% endblock %}
 {% block message %}
-    <p>{{ _("The file you tried to upload is larger than OpenDLP accepts. Try again with a smaller file.") }}</p>
+    <p>
+        {{ _("The file you tried to upload is larger than OpenDLP accepts. Try again with a file smaller than %(size)s MB.", size=max_upload_mb) }}
+    </p>
+{% endblock %}
+{% block actions %}
+    {{ button(_("Go back"), variant="primary", href=go_back_url) }}
 {% endblock %}

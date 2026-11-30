@@ -3,10 +3,10 @@ ABOUTME: The 500 page: something failed on the server
 ABOUTME: Must render with the database down: the 500 handler sends it through render_server_error_page() in flask_app.py
 #}
 {% extends "errors/base.html" %}
+{% set error_code = "500" %}
 {% block title %}{{ _("Sorry, something went wrong") }}{% endblock %}
 {% block message %}
-    <p>{{ _("The problem is on our end. Please try again in a few minutes.") }}</p>
-{% endblock %}
-{% block support %}
-    {{ _("If the problem keeps happening, contact %(link_start)sOpenDLP support%(link_end)s.", link_start=support_link_start, link_end=support_link_end) }}
+    <p>
+        {{ _("The problem is on our end, not yours. Please try again in a few minutes. If it keeps happening, %(link_start)scontact support%(link_end)s.", link_start=support_link_start, link_end=support_link_end) }}
+    </p>
 {% endblock %}
