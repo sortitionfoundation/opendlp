@@ -1,12 +1,15 @@
 """ABOUTME: BDD steps running selection.feature against a project whose data is held in OpenDLP
 ABOUTME: Drives the data source and selection settings dialogs, and the Selection tab's progress and replacement dialogs"""
 
+import csv
+from collections import Counter
 from pathlib import Path
 
 from playwright.sync_api import Locator, Page, expect
 from pytest_bdd import given, scenarios, then, when
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import RespondentStatus
 from opendlp.service_layer import target_csv_import
 from opendlp.service_layer.assembly_service import update_csv_config, update_selection_settings
@@ -70,16 +73,50 @@ def _run_initial_selection(page: Page, assembly: Assembly) -> None:
     expect(_progress_modal(page).get_by_text("Task completed successfully.")).to_be_visible(timeout=30_000)
 
 
+def _target_bounds() -> dict[tuple[str, str], tuple[int, int]]:
+    """The (min, max) of every (feature, value) in the example targets file."""
+    with TARGETS_FILE.open(newline="") as targets:
+        return {(row["feature"], row["value"]): (int(row["min"]), int(row["max"])) for row in csv.DictReader(targets)}
+
+
+def _can_replace(withdrawn: Respondent, candidate: Respondent, selected: list[Respondent], bounds) -> bool:
+    """Whether the candidate alone fills the withdrawn person's place within every target.
+
+    A replacement selection asks each value for its min and max less what the
+    people still selected hold, so a value left below its minimum must be the
+    candidate's, and the candidate's value must still have room under its maximum.
+    """
+    features = {feature for feature, _value in bounds}
+    held = Counter(
+        (feature, person.attributes[feature]) for person in selected if person is not withdrawn for feature in features
+    )
+    held.update((feature, candidate.attributes[feature]) for feature in features)
+    return all(minimum <= held[key] <= maximum for key, (minimum, maximum) in bounds.items())
+
+
 def _withdraw_one_selected_person(test_database, assembly: Assembly) -> None:
+    """Withdraw someone selected whose place one person from the pool can fill.
+
+    The selection is random, so an arbitrary withdrawal can leave targets that
+    nobody left in the pool can meet, and the replacement would rightly fail.
+    """
+    bounds = _target_bounds()
     uow = SqlAlchemyUnitOfWork(test_database)
     with uow:
-        selected = [
-            respondent
-            for respondent in uow.respondents.get_by_assembly_id(assembly.id)
-            if respondent.selection_status == RespondentStatus.SELECTED
-        ]
+        respondents = sorted(uow.respondents.get_by_assembly_id(assembly.id), key=lambda r: r.external_id)
+        selected = [r for r in respondents if r.selection_status == RespondentStatus.SELECTED]
+        pool = [r for r in respondents if r.selection_status == RespondentStatus.POOL]
         assert len(selected) == NUMBER_TO_SELECT
-        selected[0].selection_status = RespondentStatus.WITHDRAWN
+        withdrawn = next(
+            (
+                person
+                for person in selected
+                if any(_can_replace(person, candidate, selected, bounds) for candidate in pool)
+            ),
+            None,
+        )
+        assert withdrawn is not None, "no one selected can be replaced from the pool"
+        withdrawn.selection_status = RespondentStatus.WITHDRAWN
         uow.commit()
 
 
