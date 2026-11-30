@@ -876,7 +876,11 @@ updates those docs for its own change.
   patch of `update_state`. A new test runs `load_gsheet` through the
   `BlockingTaskRunner`. Run against a dead Redis port, it failed before the
   change and passes after.
-- **6b. Writes that cannot be lost.** `append_log`, `set_progress` and
+- **6b. Writes that cannot be lost.** *Built* on `fix/run-record-writes`. As
+  built: `_update_selection_record` still appends its messages to a finished
+  run, but writes nothing else to it. The SQL `append_log` and `set_progress`
+  expire the attribute on a record the session already holds, so it reads the
+  new value as the fake's does. `append_log`, `set_progress` and
   `get_for_update` on the repository and its fake. Every writer of the record
   switches to them, the run log stops setting RUNNING, and the guard is added
   to `check_architecture.py`. This fixes problems 5 and 6 with the code still

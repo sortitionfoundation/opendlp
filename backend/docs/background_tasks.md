@@ -277,16 +277,42 @@ Task status is stored in `SelectionRunRecord` domain objects with the following 
 - **RUNNING** - Task currently executing
 - **COMPLETED** - Task finished successfully
 - **FAILED** - Task failed or crashed
+- **CANCELLED** - A user stopped it
 
 ### Status Fields
 
 - `status` - Current task state
-- `progress_percentage` - 0-100 completion percentage
+- `progress` - The algorithm's current phase and how far through it is, while it runs
 - `log_messages` - List of progress messages
 - `error_message` - User-friendly error description
 - `created_at` - Task submission time
 - `completed_at` - Task completion/failure time
 - `celery_task_id` - Celery task identifier
+
+### Writing to a run record
+
+A run record has more than one writer at once: the worker logs as it goes,
+while a user can cancel it and any polling page can fail it as timed out. Each
+writer used to load the record, change it and write it back, and at READ
+COMMITTED a write made in between was silently lost. So no writer does that
+any more. There are three kinds of write, each with its own repository method:
+
+- **A log line** goes through `uow.selection_run_records.append_log(task_id, *messages)`,
+  which appends in SQL without reading the record. Two writers appending at
+  once both keep their lines. Never append to `record.log_messages`:
+  `just check` fails if anything outside the SQL repository does.
+- **Progress** goes through `set_progress(task_id, progress)`, which only
+  writes while the run is RUNNING, so progress that arrives late cannot put a
+  progress bar back on a finished run.
+- **A change of status** (claiming a run, finishing it, cancelling or failing
+  it) reads the record with `get_for_update(task_id)`, a `SELECT … FOR UPDATE`
+  that waits for any other writer and re-reads the row. The writer then checks
+  `record.has_finished` and leaves a finished run alone.
+
+Writing a log line never changes the status: the claim moves a run to RUNNING
+once, at the start. A worker that carries on after its run was cancelled or
+failed can still add to the log, but `_update_selection_record` writes nothing
+else to a finished run.
 
 ## Task Timeout Configuration
 
