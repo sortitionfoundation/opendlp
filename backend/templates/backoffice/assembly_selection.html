@@ -104,6 +104,27 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                 attrs='data-focus-id="selection-settings-cog" hx-get="' ~ settings_url ~ '" hx-target="#project-dialog-host" hx-swap="innerHTML"') }}
             </div>
         {% endif %}
+        {# Settings nobody has saved do not stop a selection, which runs on the
+           defaults; this says what those do, until someone saves their own. #}
+        {% if not csv_settings_confirmed and not selection_settings_problem %}
+            {% call alert(variant="info", id="selection-settings-reminder", use_caller=true) %}
+                {% if assembly.selection_settings and assembly.selection_settings.check_same_address %}
+                    {{ _("Selection uses the default settings: a check for respondents with the same address, comparing %(names)s.", names=assembly.selection_settings.check_same_address_cols_string) }}
+                {% else %}
+                    {{ _("Selection uses the default settings: no check for respondents with the same address.") }}
+                {% endif %}
+                {% if can_manage_project %}
+                    {# A link, so it works without script; with it, the dialog opens in place. #}
+                    <a href="{{ settings_url }}"
+                       class="underline"
+                       data-focus-id="selection-settings-reminder-link"
+                       aria-haspopup="dialog"
+                       hx-get="{{ settings_url }}"
+                       hx-target="#project-dialog-host"
+                       hx-swap="innerHTML">{{ _("Review settings") }}</a>
+                {% endif %}
+            {% endcall %}
+        {% endif %}
         {# The two numbered steps: initial selection and replacement selection #}
         {% include "backoffice/components/selection_steps.html" %}
         {# Selection History - Full Width #}

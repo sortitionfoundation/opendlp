@@ -5639,6 +5639,23 @@ msgid "Selection settings"
 msgstr "Kiválasztási beállítások"
 
 #: templates/backoffice/assembly_selection.html
+#, python-format
+msgid ""
+"Selection uses the default settings: a check for respondents with the "
+"same address, comparing %(names)s."
+msgstr ""
+
+#: templates/backoffice/assembly_selection.html
+msgid ""
+"Selection uses the default settings: no check for respondents with the "
+"same address."
+msgstr ""
+
+#: templates/backoffice/assembly_selection.html
+msgid "Review settings"
+msgstr ""
+
+#: templates/backoffice/assembly_selection.html
 #: templates/public/_hero_demo.html
 msgid "Selection History"
 msgstr "Kiválasztások előzményei"
@@ -7140,23 +7157,6 @@ msgstr ""
 #: templates/public/_hero_demo.html
 msgid "Selected or confirmed:"
 msgstr "Kiválasztva vagy megerősítve:"
-
-#: templates/backoffice/components/selection_steps.html
-#, python-format
-msgid ""
-"Selection uses the default settings: a check for respondents with the "
-"same address, comparing %(names)s."
-msgstr ""
-
-#: templates/backoffice/components/selection_steps.html
-msgid ""
-"Selection uses the default settings: no check for respondents with the "
-"same address."
-msgstr ""
-
-#: templates/backoffice/components/selection_steps.html
-msgid "Review settings"
-msgstr ""
 
 #: templates/backoffice/components/selection_steps.html
 msgid "View Running Selection"

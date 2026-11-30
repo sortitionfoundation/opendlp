@@ -1363,22 +1363,26 @@ class TestSelectionWaitingBanner:
 
 
 class TestSelectionSettingsReminder:
-    """Until someone saves the settings, the initial selection step says what selection will use."""
+    """Until someone saves the settings, a notice above the steps says what selection will use."""
+
+    @staticmethod
+    def _reminder(client, assembly_id) -> str:
+        """The notice's markup: from its id to the steps below it."""
+        html = client.get(f"/backoffice/project/{assembly_id}/selection").data.decode()
+        start = html.index('id="selection-settings-reminder"')
+        return html[start : html.index('id="selection-steps"', start)]
 
     def test_the_reminder_says_there_is_no_address_check_and_opens_the_dialog(
         self, logged_in_admin, assembly_with_csv_config_unconfirmed
     ):
         assembly = assembly_with_csv_config_unconfirmed
 
-        step = _step(
-            logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode(), "initial-selection-step"
-        )
+        reminder = self._reminder(logged_in_admin, assembly.id)
 
-        assert 'id="selection-settings-reminder"' in step
-        assert "Selection uses the default settings: no check for respondents with the same address." in step
-        assert "Review settings" in step
-        assert f'hx-get="{_settings_url(assembly.id)}"' in step
-        assert 'hx-target="#project-dialog-host"' in step
+        assert "Selection uses the default settings: no check for respondents with the same address." in reminder
+        assert "Review settings" in reminder
+        assert f'hx-get="{_settings_url(assembly.id)}"' in reminder
+        assert 'hx-target="#project-dialog-host"' in reminder
 
     def test_the_reminder_names_the_columns_when_the_address_check_is_on(
         self, logged_in_admin, assembly_with_csv_config_unconfirmed, admin_user, fake_store
@@ -1386,13 +1390,11 @@ class TestSelectionSettingsReminder:
         assembly = assembly_with_csv_config_unconfirmed
         _set_address_check(fake_store, admin_user.id, assembly.id, ["Gender"])
 
-        step = _step(
-            logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode(), "initial-selection-step"
-        )
+        reminder = self._reminder(logged_in_admin, assembly.id)
 
         assert (
             "Selection uses the default settings: a check for respondents with the same address, comparing Gender."
-            in step
+            in reminder
         )
 
     def test_no_reminder_once_the_settings_are_saved(self, logged_in_admin, assembly_with_csv_config_unconfirmed):
