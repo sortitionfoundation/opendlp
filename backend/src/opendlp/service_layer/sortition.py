@@ -794,7 +794,7 @@ def get_selection_run_status(uow: AbstractUnitOfWork, task_id: uuid.UUID, *, tas
     result = RunResult(run_record=run_record)
     if run_record:
         # The DB record is the authoritative source for log messages — every
-        # _append_run_log call commits an update — so always read from there
+        # message a running task logs is committed as it is written — so always read from there
         # first. The task runner is only consulted to detect a successful
         # task whose final return value still lives in the result backend.
         result.log_messages = list(run_record.log_messages)

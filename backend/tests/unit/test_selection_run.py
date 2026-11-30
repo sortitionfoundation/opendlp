@@ -241,3 +241,71 @@ class TestFailRun:
         assert record.status == SelectionRunStatus.CANCELLED
         assert record.error_message == ""
         assert record.log_messages == ["Bad targets"]
+
+
+class TestCompleteRun:
+    def test_a_running_run_completes_with_its_report_and_log_line(self):
+        report = RunReport()
+        report.add_line("All loaded")
+        with FakeUnitOfWork() as uow:
+            record = _record(uow, status=SelectionRunStatus.RUNNING)
+            record.progress = {"phase": "solve"}
+
+            completed = selection_run.complete_run(uow, record.task_id, report, log_message="Done")
+
+        assert completed is True
+        assert record.status == SelectionRunStatus.COMPLETED
+        assert record.progress is None
+        assert record.log_messages == ["Done"]
+        assert "All loaded" in record.run_report.as_text()
+
+    def test_a_failed_run_is_left_failed(self):
+        with FakeUnitOfWork() as uow:
+            record = _record(uow, status=SelectionRunStatus.FAILED)
+
+            completed = selection_run.complete_run(uow, record.task_id, RunReport(), log_message="Done")
+
+        assert completed is False
+        assert record.status == SelectionRunStatus.FAILED
+        assert record.log_messages == ["Done"]
+
+
+class TestManageGsheetOldTabs:
+    def _manage(self, data_source, dry_run=True):
+        run_log = RecordingRunLog()
+        outcome = selection_run.manage_gsheet_old_tabs(
+            data_source,
+            RunReport(),
+            dry_run=dry_run,
+            run_log=run_log,
+            service_account_email="selection@example.iam.gserviceaccount.com",
+        )
+        return outcome, run_log
+
+    def test_a_listing_returns_the_tabs_without_asking_to_write(self):
+        data_source = MagicMock(name="data_source")
+        data_source.delete_old_output_tabs.return_value = ["Selected 1", "Remaining 1"]
+
+        outcome, run_log = self._manage(data_source)
+
+        assert outcome == (["Selected 1", "Remaining 1"], "Found 2 old output tab(s) that can be deleted")
+        data_source.require_writable.assert_not_called()
+        assert run_log.messages == ["Starting task to listing old output tabs"]
+
+    def test_a_delete_first_checks_the_spreadsheet_can_be_written(self):
+        data_source = MagicMock(name="data_source")
+        data_source.delete_old_output_tabs.return_value = []
+
+        outcome, _run_log = self._manage(data_source, dry_run=False)
+
+        assert outcome == ([], "No old output tabs found")
+        data_source.require_writable.assert_called_once()
+
+    def test_a_permission_error_says_who_to_share_with(self):
+        data_source = MagicMock(name="data_source")
+        data_source.delete_old_output_tabs.side_effect = PermissionError()
+
+        outcome, _run_log = self._manage(data_source)
+
+        assert isinstance(outcome, RunFailure)
+        assert "selection@example.iam.gserviceaccount.com" in outcome.error_message
