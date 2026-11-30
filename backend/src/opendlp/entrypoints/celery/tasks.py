@@ -126,15 +126,14 @@ def _on_task_failure(self: Task | None, exc: Exception, task_id: str, args: tupl
     # Update the database record
     try:
         with bootstrap(session_factory=session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(our_task_id)
+            record = uow.selection_run_records.get_for_update(our_task_id)
             if record and not record.has_finished:
                 record.status = SelectionRunStatus.FAILED
                 record.error_message = f"{error_msg}. " + _(
                     "Please contact the administrators if this problem persists."
                 )
-                record.log_messages.append(f"ERROR: {error_msg}")
                 record.completed_at = datetime.now(UTC)
-                flag_modified(record, "log_messages")
+                uow.selection_run_records.append_log(our_task_id, f"ERROR: {error_msg}")
                 uow.commit()
     except Exception as update_exc:
         logger.error(f"Failed to update task record in failure callback: {update_exc}")
@@ -152,47 +151,78 @@ def _update_selection_record(
     remaining_ids: list[str] | None = None,
     session_factory: sessionmaker | None = None,
 ) -> None:
-    """Update an existing SelectionRunRecord with progress information."""
+    """Update an existing SelectionRunRecord with progress information.
+
+    The messages are always added to the log. Nothing else is written to a run
+    that has already finished - cancelled, or failed by the cleanup job or the
+    health check while this task carried on - so a late write cannot undo it.
+    """
     assert not (log_message and log_messages), "only use log_message or log_messages, not both"
     with bootstrap(session_factory=session_factory) as uow:
         # Get existing record (should always exist since created at submit time)
-        record = uow.selection_run_records.get_by_task_id(task_id)
+        record = uow.selection_run_records.get_for_update(task_id)
 
         if record is None:
             raise SelectionRunRecordNotFoundError(f"SelectionRunRecord with task_id {task_id} not found")
 
-        # Update existing record; a call with no status leaves it as it is
-        if status is not None:
-            record.status = status
         new_messages = log_messages or ([log_message] if log_message else [])
         if new_messages:
-            record.log_messages.extend(new_messages)
-            flag_modified(record, "log_messages")
-        if error_message:
-            record.error_message = error_message
-        if completed_at:
-            record.completed_at = completed_at
-        if run_report is not None:
-            record.add_report(run_report)
-            flag_modified(record, "run_report")
-        if selected_ids is not None:
-            record.selected_ids = selected_ids
-            flag_modified(record, "selected_ids")
-        if remaining_ids is not None:
-            record.remaining_ids = remaining_ids
-            flag_modified(record, "remaining_ids")
-        if status in (SelectionRunStatus.COMPLETED, SelectionRunStatus.FAILED, SelectionRunStatus.CANCELLED):
-            record.progress = None
-            flag_modified(record, "progress")
-
+            uow.selection_run_records.append_log(task_id, *new_messages)
+        if record.has_finished:
+            logger.warning(
+                "Run already finished; only its log was updated. task_id=%s status=%s",
+                task_id,
+                record.status.value,
+            )
+        else:
+            _write_run_fields(
+                record,
+                status=status,
+                error_message=error_message,
+                completed_at=completed_at,
+                run_report=run_report,
+                selected_ids=selected_ids,
+                remaining_ids=remaining_ids,
+            )
         uow.commit()
 
 
+def _write_run_fields(
+    record: SelectionRunRecord,
+    *,
+    status: SelectionRunStatus | None,
+    error_message: str,
+    completed_at: datetime | None,
+    run_report: RunReport | None,
+    selected_ids: list[list[str]] | None,
+    remaining_ids: list[str] | None,
+) -> None:
+    """Set the fields given on a run that has not finished; a field left as None or empty is left alone."""
+    if status is not None:
+        record.status = status
+    if error_message:
+        record.error_message = error_message
+    if completed_at:
+        record.completed_at = completed_at
+    if run_report is not None:
+        record.add_report(run_report)
+        flag_modified(record, "run_report")
+    if selected_ids is not None:
+        record.selected_ids = selected_ids
+        flag_modified(record, "selected_ids")
+    if remaining_ids is not None:
+        record.remaining_ids = remaining_ids
+        flag_modified(record, "remaining_ids")
+    if status in (SelectionRunStatus.COMPLETED, SelectionRunStatus.FAILED, SelectionRunStatus.CANCELLED):
+        record.progress = None
+        flag_modified(record, "progress")
+
+
 def _append_run_log(task_id: uuid.UUID, log_messages: list[str], session_factory: sessionmaker | None = None) -> None:
-    """Add to the log while running"""
-    _update_selection_record(
-        task_id, status=SelectionRunStatus.RUNNING, log_messages=log_messages, session_factory=session_factory
-    )
+    """Add to the log while running. The status is left alone: the claim moved the run to RUNNING."""
+    with bootstrap(session_factory=session_factory) as uow:
+        uow.selection_run_records.append_log(task_id, *log_messages)
+        uow.commit()
 
 
 def _refuse_if_no_longer_pending(record: SelectionRunRecord, report: RunReport, kind: str) -> bool:
@@ -225,7 +255,7 @@ def _start_unclaimed_run(task_id: uuid.UUID, report: RunReport, session_factory:
     handler is installed, for the same reason as the claim.
     """
     with bootstrap(session_factory=session_factory) as uow:
-        record = uow.selection_run_records.get_by_task_id(task_id)
+        record = uow.selection_run_records.get_for_update(task_id)
         if record is None:
             raise SelectionRunRecordNotFoundError(f"SelectionRunRecord with task_id {task_id} not found")
         if _refuse_if_no_longer_pending(record, report, "Read-only"):
@@ -249,7 +279,7 @@ def _claim_assembly_for_writing(
     RUNNING.
     """
     with bootstrap(session_factory=session_factory) as uow:
-        record = uow.selection_run_records.get_by_task_id(task_id)
+        record = uow.selection_run_records.get_for_update(task_id)
         if record is None:
             raise SelectionRunRecordNotFoundError(f"SelectionRunRecord with task_id {task_id} not found")
 
@@ -270,8 +300,7 @@ def _claim_assembly_for_writing(
             )
             report.add_line(error_msg)
             record.status = SelectionRunStatus.FAILED
-            record.log_messages.append(error_msg)
-            flag_modified(record, "log_messages")
+            uow.selection_run_records.append_log(task_id, error_msg)
             record.error_message = error_msg
             record.completed_at = datetime.now(UTC)
             uow.commit()

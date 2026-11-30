@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.orm.attributes import flag_modified
 
 from opendlp.bootstrap import bootstrap
 
@@ -63,10 +62,5 @@ class DatabaseProgressReporter:
         }
 
         with bootstrap(session_factory=self._session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(self._task_id)
-            if record is None:
-                return
-            record.progress = payload
-            if hasattr(record, "_sa_instance_state"):
-                flag_modified(record, "progress")
+            uow.selection_run_records.set_progress(self._task_id, payload)
             uow.commit()

@@ -1,7 +1,6 @@
 """ABOUTME: Sortition service for managing selection tasks and background job coordination
 ABOUTME: Provides high-level functions for starting and monitoring Celery-based selection workflows"""
 
-import contextlib
 import csv
 import uuid
 from dataclasses import dataclass, field
@@ -14,7 +13,6 @@ from sortition_algorithms import RunReport, adapters
 from sortition_algorithms.errors import SortitionBaseError
 from sortition_algorithms.features import FeatureCollection
 from sortition_algorithms.people import People
-from sqlalchemy.orm.attributes import flag_modified
 
 from opendlp import config
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
@@ -848,8 +846,8 @@ def cancel_task(
     """
     logger.info(f"User {user_id} attempting to cancel task {task_id}")
 
-    # Get the task record
-    run_record = uow.selection_run_records.get_by_task_id(task_id)
+    # Get the task record, locked so a worker finishing it at the same moment waits
+    run_record = uow.selection_run_records.get_for_update(task_id)
     if not run_record:
         raise InvalidSelection(_("Task not found"))
 
@@ -873,11 +871,7 @@ def cancel_task(
     run_record.status = SelectionRunStatus.CANCELLED
     run_record.completed_at = datetime.now(UTC)
     run_record.error_message = _("Task cancelled by %(user_name)s", user_name=user_name)
-    run_record.log_messages.append(f"Task cancelled by {user_name} at {datetime.now(UTC).isoformat()}")
-
-    # Only flag_modified if object is attached to SQLAlchemy session (not needed for fake UoW in tests)
-    if hasattr(run_record, "_sa_instance_state"):
-        flag_modified(run_record, "log_messages")
+    uow.selection_run_records.append_log(task_id, f"Task cancelled by {user_name} at {datetime.now(UTC).isoformat()}")
 
     uow.selection_run_records.add(run_record)
     uow.commit()
@@ -1005,18 +999,18 @@ def _mark_task_as_failed(
         details=technical_msg,
     )
 
+    # Read it again under a lock: the worker may have finished it since it was read
+    locked = uow.selection_run_records.get_for_update(run_record.task_id)
+    if locked is None or locked.has_finished:
+        return
+
     # Update record with user-friendly message
-    run_record.status = SelectionRunStatus.FAILED
-    run_record.error_message = error_msg + " " + _("Please contact the administrators if this problem persists.")
-    run_record.log_messages.append(f"ERROR: {error_msg}")
-    run_record.completed_at = datetime.now(UTC)
+    locked.status = SelectionRunStatus.FAILED
+    locked.error_message = error_msg + " " + _("Please contact the administrators if this problem persists.")
+    locked.completed_at = datetime.now(UTC)
+    uow.selection_run_records.append_log(locked.task_id, f"ERROR: {error_msg}")
 
-    # flag_modified only works for SQLAlchemy-managed instances
-    # In unit tests with plain Python objects, this will fail, so we catch it
-    with contextlib.suppress(AttributeError):
-        flag_modified(run_record, "log_messages")
-
-    uow.selection_run_records.add(run_record)
+    uow.selection_run_records.add(locked)
     uow.commit()
 
 
