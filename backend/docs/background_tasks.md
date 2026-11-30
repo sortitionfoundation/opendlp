@@ -32,30 +32,57 @@ User Action → Flask Route → Submit Celery Task → Worker Executes → Updat
 
 ## Task Implementation
 
-Tasks are defined in `src/opendlp/entrypoints/celery/tasks.py`.
+Tasks are defined in `src/opendlp/entrypoints/celery/tasks.py`, and the
+selection tasks are thin. Each one claims its run (`_claim_assembly_for_writing`
+or `_start_unclaimed_run`), installs the run log, and calls the steps in
+`src/opendlp/service_layer/selection_run.py`: load, select, write. It opens a
+UnitOfWork around each step that touches the database and holds none while the
+algorithm runs. A step that fails returns a `RunFailure` (a line for the log and
+the message the user sees), which the task records with `fail_run`. A run that
+succeeds is finished with `record_db_selection` (database) or `complete_run`.
+Both of those, and `fail_run`, lock the record first and leave a run that was
+cancelled or failed meanwhile as it is. The service that starts a task creates
+its `SelectionRunRecord` before sending it.
 
 ### Current Tasks
 
 #### load_gsheet
 
-Loads data from a Google Sheets spreadsheet.
+Loads the targets and respondents from a Google Sheets spreadsheet, so the
+organiser can check them before a selection. It only reads, so it does not
+claim the assembly.
 
 **Parameters:**
-- `gsheet_id` - Google Sheets spreadsheet ID
-- `tab_name` - Name of the tab to load
+- `data_source` - The spreadsheet, as a `GSheetDataSource` (or a
+  `CSVGSheetDataSource` in tests)
+- `settings` - `sortition_algorithms` settings
 
-**Status tracking:** Creates `SelectionRunRecord` with progress updates
+**Steps:** `load_gsheet_selection_data`, then `complete_run`.
+
+**Status tracking:** `SelectionRunRecord` with task type `load_gsheet` or
+`load_replacement_gsheet`.
 
 #### run_gsheet_select
 
-Runs stratified selection algorithm on loaded data.
+Runs stratified selection against a Google Sheets spreadsheet and writes the
+selected and remaining tabs back to it, for an initial or a replacement
+selection.
 
 **Parameters:**
-- `selection_params` - Selection configuration
-- `feature_data` - Population features
-- `quota_data` - Target quotas
+- `data_source` - The spreadsheet
+- `number_people_wanted` - How many to select
+- `settings` - `sortition_algorithms` settings
+- `test_selection` - Skip the fair algorithm
+- `gen_rem_tab` - Whether to write a remaining tab
+- `for_replacements` - Whether this is a replacement selection
 
-**Status tracking:** Creates `SelectionRunRecord` with progress updates
+**Steps:** `load_gsheet_selection_data`, `run_selection`,
+`write_gsheet_selection`, then `complete_run` with the selected ids. The tabs
+are written to Google before the record completes, so a run cancelled while
+they were written keeps its status, and its log says the tabs were written.
+
+**Status tracking:** `SelectionRunRecord` with task type `select_gsheet`,
+`test_select_gsheet` or `select_replacement_gsheet`.
 
 #### run_db_select
 
@@ -82,13 +109,10 @@ targets and how many places were `held`) and the headline arithmetic under
 their `selection_run_id`, which is how a later replacement round is told apart
 from the initial selection.
 
-**How it is built:** the task is a thin entrypoint over
-`src/opendlp/service_layer/selection_run.py`. It claims the assembly, then
-calls `load_db_selection_data`, `run_selection` and `record_db_selection`.
-Each step that touches the database gets a UnitOfWork of its own, and none is
-open while the algorithm runs, which can take minutes. Messages for the user
-go to a `RunLog` (`DatabaseRunLog` in the task, `RecordingRunLog` in a test)
-as they happen. The outcome is written once, at the end:
+**Steps:** `load_db_selection_data`, `run_selection`, then
+`record_db_selection`. Messages for the user go to a `RunLog` (`DatabaseRunLog`
+in the task, `RecordingRunLog` in a test) as they happen. The outcome is
+written once, at the end:
 `record_db_selection` marks the selected respondents and completes the record
 in the same transaction, under the record's lock. If the run was cancelled or
 failed while the algorithm ran, it marks nobody and adds a line to the log
@@ -96,13 +120,18 @@ saying the result was not saved.
 
 #### manage_old_tabs
 
-Archives or deletes old Google Sheets tabs.
+Lists, or deletes, the output tabs that earlier selections left in a Google
+Sheets spreadsheet. A listing only reads; a delete writes, so it claims the
+assembly.
 
 **Parameters:**
-- `gsheet_id` - Google Sheets spreadsheet ID
-- `action` - "archive" or "delete"
+- `data_source` - The spreadsheet
+- `dry_run` - `True` to list the tabs, `False` to delete them
 
-**Status tracking:** Creates `SelectionRunRecord` with progress updates
+**Steps:** `manage_gsheet_old_tabs`, then `complete_run`.
+
+**Status tracking:** `SelectionRunRecord` with task type `list_old_tabs` or
+`delete_old_tabs`.
 
 #### auto_export_respondents
 
