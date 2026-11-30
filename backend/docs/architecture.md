@@ -181,6 +181,15 @@ which is what the pattern is for.
 - `commit_and_reset()` exists for a block that genuinely contains more than one
   logical unit of work. It commits everything pending, including the caller's,
   so reach for it deliberately rather than to make a test pass.
+- **A running task's log and progress are written out of band.** A selection
+  runs for minutes and the progress dialog polls its `SelectionRunRecord`, so
+  each message must commit as it is written, not with the task's own work.
+  `DatabaseRunLog` and `DatabaseProgressReporter` (`adapters/sortition_progress.py`)
+  open a UnitOfWork of their own for each write. They are the one exception
+  to "only entrypoints open one", and they keep it narrow: they only append
+  to the log (`append_log`) or set progress (`set_progress`), never the
+  status or the result. A run's outcome goes through the task's own
+  UnitOfWork. See [Writing to a run record](background_tasks.md#writing-to-a-run-record).
 
 ### Domain events and after-commit side effects
 
@@ -287,6 +296,8 @@ All services live in `src/opendlp/service_layer/`. Services depend on repositori
 | `respondent_export_service`  | Build tabular respondent data and export it to CSV or Google Sheets, with status filtering         | `tabular_export`, `gsheet_export`, permissions                              |
 | `target_export_service`      | Export targets to CSV or Google Sheets in the columns the targets CSV import reads                 | `tabular_export`, `gsheet_export`, permissions                              |
 | `sortition`                  | Background task dispatch for GSheet + DB selection workflows; run status/cancellation/health       | `task_runner`, `sortition-algorithms`, `error_translation`, `report_translation` |
+| `selection_run`              | The steps a selection task runs: claim the record, load from the database or a Google Sheet, run the algorithm, write the result, complete or fail the run | `run_log`, `sortition-algorithms`, `sortition_data_adapter`, `error_translation` |
+| `run_log`                    | The `RunLog` port: messages a running task shows the user, each visible at once                    | —                                                                           |
 | `replacement_targets`        | Replacement selection over the database: the places still to fill, validation, feasibility check  | `sortition-algorithms`, `sortition_data_adapter`, `error_translation`       |
 | `user_service`               | User lifecycle, authentication, OAuth linking, assembly role management, profile updates           | email adapter, template renderer, URL generator, `security`                 |
 | `invite_service`             | Invite generation (single/batch), validation, revocation, cleanup                                  | user domain, permissions                                                    |
@@ -343,6 +354,8 @@ Target management used to live here too. It now has its own module.
 
 Each start function creates a `SelectionRunRecord` and dispatches a task; see [Background Tasks](#background-tasks) and [Dispatching a task](background_tasks.md#dispatching-a-task).
 
+What the task then does is in `selection_run.py`: `claim_assembly_for_writing` / `start_unclaimed_run`, `load_db_selection_data` / `load_gsheet_selection_data`, `run_selection`, `record_db_selection` / `write_gsheet_selection`, `manage_gsheet_old_tabs`, and `complete_run` / `fail_run`. A step that touches the database takes a `uow`; the others take none, and the task holds no UnitOfWork open while the algorithm runs. Each step logs through the `RunLog` it is given and returns its result or a `RunFailure`.
+
 ### user_service
 
 Roughly grouped:
@@ -369,7 +382,7 @@ Roughly grouped:
 | `url_generator.py`          | `URLGenerator` interface + `FlaskURLGenerator`; lets services build absolute URLs for emails                         |
 | `sortition_algorithms.py`   | `CSVGSheetDataSource` and related adapters wrapping the `sortition-algorithms` library                               |
 | `sortition_data_adapter.py` | `OpenDLPDataAdapter` exposing respondent/target data to `sortition-algorithms` for DB-driven selection               |
-| `sortition_progress.py`     | `DatabaseProgressReporter` — writes `sortition-algorithms` progress into `SelectionRunRecord` rows                   |
+| `sortition_progress.py`     | `DatabaseProgressReporter` and `DatabaseRunLog` — write a running task's progress and log messages into its `SelectionRunRecord`, each in a transaction of its own |
 | `tabular_export.py`         | `TabularData`, `AbstractTabularExportTarget` and the in-memory `CsvExportTarget` for respondent exports              |
 | `gsheet_export.py`          | `GSheetExportTarget` — writes a table into a worksheet of an existing spreadsheet via `gspread`                      |
 
@@ -390,20 +403,25 @@ flowchart LR
     gsheet_sel_bp[gsheet_selection]
     db_sel_bp[db_selection]
     sortition_svc[service_layer/sortition.py]
+    runner[CeleryTaskRunner<br/>TaskRunner port]
     tasks[entrypoints/celery/tasks.py]
-    worker[Celery worker]
+    run_svc[service_layer/selection_run.py]
     pg[(PostgreSQL<br/>SelectionRunRecord)]
-    redis[(Redis<br/>broker + results)]
+    redis[(Redis<br/>broker)]
 
     gsheet_sel_bp --> sortition_svc
     db_sel_bp --> sortition_svc
-    sortition_svc -->|"delay()"| tasks
-    tasks --> worker
-    worker --> pg
-    tasks -.->|broker| redis
+    sortition_svc -->|task_runner| runner
+    runner -.->|broker| redis
+    redis -.-> tasks
+    tasks --> run_svc
+    run_svc --> pg
 ```
 
-Task functions registered on the Celery app:
+The task functions in `tasks.py` are thin entrypoints: each claims its run,
+opens a UnitOfWork around each step that touches the database, and calls the
+steps in `service_layer/selection_run.py`. Task functions registered on the
+Celery app:
 
 - `load_gsheet` — fetches respondent data from a Google Sheet into the run record.
 - `run_gsheet_select` — runs stratified selection against gsheet-sourced data (used for both selection and replacement).
@@ -412,7 +430,7 @@ Task functions registered on the Celery app:
 - `cleanup_old_password_reset_tokens` — periodic housekeeping.
 - `cleanup_orphaned_tasks` — periodic safety net that marks PENDING/RUNNING rows whose Celery task has died as FAILED.
 
-Progress is surfaced via `DatabaseProgressReporter` (adapter) writing into `SelectionRunRecord` rows, which the blueprints poll via `get_selection_run_status`.
+Progress is surfaced via `DatabaseProgressReporter` and `DatabaseRunLog` (adapters) writing into `SelectionRunRecord` rows, which the blueprints poll via `get_selection_run_status`. Celery's result backend holds only a finished task's return value.
 
 See [docs/background_tasks.md](background_tasks.md) for operational detail.
 

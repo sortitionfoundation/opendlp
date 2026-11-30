@@ -223,6 +223,12 @@ anything does (see [Layering](docs/architecture.md#layering)). A new task needs 
 `CeleryTaskRunner` and on `RecordingTaskRunner`. See
 [docs/background_tasks.md](docs/background_tasks.md#dispatching-a-task).
 
+A selection task is a thin entrypoint: what it does - load, select, write,
+complete or fail the run - is in `service_layer/selection_run.py`, and is tested
+there with `FakeUnitOfWork` and `RecordingRunLog`. Put new task logic in a
+service step, not in `tasks.py`. See
+[Task Implementation](docs/background_tasks.md#task-implementation).
+
 Never append to a `SelectionRunRecord`'s `log_messages` list: use
 `uow.selection_run_records.append_log(task_id, ...)`, which appends in SQL so
 two writers cannot lose each other's lines. Change a run's status only on a

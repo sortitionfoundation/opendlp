@@ -901,7 +901,16 @@ updates those docs for its own change.
   `record_db_selection` and the claim move to `selection_run.py`, and
   `run_db_select` becomes a thin task. The respondents and the record commit
   together. Its tests move.
-- **6e. The Google Sheets path.** `load_gsheet`, `run_gsheet_select` and
+- **6e. The Google Sheets path.** *Built* on
+  `refactor/gsheet-selection-service`. As built: `complete_run` writes every
+  successful finish except a database selection's, and `manage_old_tabs`
+  moved as `manage_gsheet_old_tabs`. The tasks pass in the service account
+  email, because `get_service_account_email` lives in the entrypoints (see
+  [service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md)).
+  `_update_selection_record` and every `_internal_*` helper are gone, and
+  `tasks.py` went from about 1,080 lines to about 540. A Google Sheets
+  selection now writes `selected_ids` when it completes, not when the
+  algorithm finishes, so a run whose tab write fails has none. `load_gsheet`, `run_gsheet_select` and
   `manage_old_tabs` do the same. The tabs are written to Google before the
   record commits, so there are still two writes. One of them is outside our
   database, so that cannot be helped.
@@ -910,7 +919,9 @@ updates those docs for its own change.
   `BlockingTaskRunner` passes one that returns a `FakeUnitOfWork`, so a test of
   a whole flow no longer needs the database. Easier once 6d and 6e have made
   the services take a `uow`.
-- **6g. Docs.** `architecture.md` (the service summary, the out-of-band
+- **6g. Docs.** *Built* with 6e. As built: the task entries in
+  `background_tasks.md` listed parameters the tasks never had, and are
+  rewritten from the code. `architecture.md` (the service summary, the out-of-band
   judgement call, and the three ways to write a run record),
   `background_tasks.md`, and the `AGENTS.md` line on background tasks.
 
