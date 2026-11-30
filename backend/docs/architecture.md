@@ -406,8 +406,8 @@ flowchart LR
 Task functions registered on the Celery app:
 
 - `load_gsheet` — fetches respondent data from a Google Sheet into the run record.
-- `run_select` — runs stratified selection against gsheet-sourced data (used for both selection and replacement).
-- `run_select_from_db` — runs stratified selection directly against database respondents. With a `targets_snapshot` it is a replacement selection: the features come from the snapshot rather than the stored targets, and the people already holding a place are handed to the algorithm so it keeps away from their households.
+- `run_gsheet_select` — runs stratified selection against gsheet-sourced data (used for both selection and replacement).
+- `run_db_select` — runs stratified selection directly against database respondents. With a `targets_snapshot` it is a replacement selection: the features come from the snapshot rather than the stored targets, and the people already holding a place are handed to the algorithm so it keeps away from their households.
 - `manage_old_tabs` — bulk tab management on a Google Sheet after a selection.
 - `cleanup_old_password_reset_tokens` — periodic housekeeping.
 - `cleanup_orphaned_tasks` — periodic safety net that marks PENDING/RUNNING rows whose Celery task has died as FAILED.

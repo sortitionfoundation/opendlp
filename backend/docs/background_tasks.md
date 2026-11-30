@@ -46,7 +46,7 @@ Loads data from a Google Sheets spreadsheet.
 
 **Status tracking:** Creates `SelectionRunRecord` with progress updates
 
-#### run_select
+#### run_gsheet_select
 
 Runs stratified selection algorithm on loaded data.
 
@@ -57,7 +57,7 @@ Runs stratified selection algorithm on loaded data.
 
 **Status tracking:** Creates `SelectionRunRecord` with progress updates
 
-#### run_select_from_db
+#### run_db_select
 
 Runs stratified selection against the respondents held in the database, for
 both an initial selection and a replacement selection.
@@ -204,6 +204,17 @@ inherits). Tests use the `RecordingTaskRunner` every test is given, or the
 `BlockingTaskRunner` to run the task in-process; see the Mocking Policy in
 [testing.md](testing.md#mocking-policy).
 
+**Renaming a task** must leave its broker name alone. Celery names a task after
+its module and function, and that name is what the broker message carries. A
+message the old code queues just before a deploy is picked up by the new
+worker, which rejects a name it does not know, so the run sits in PENDING until
+the cleanup job fails it. When you rename the function, set
+`@app.task(name=...)` to the old name - as `run_gsheet_select` and
+`run_db_select` do, still answering to `...tasks.run_select` and
+`...tasks.run_select_from_db` - and add it to `TestBrokerNames` in
+`tests/unit/test_celery_task_runner.py`. Renaming the port method alone needs
+none of this; only the Celery task's name goes over the wire.
+
 ## One writing task per assembly
 
 Two background tasks that write to the same assembly must never run at the
@@ -214,8 +225,8 @@ freely, and tasks that only read never block and are never blocked.
 | Task | Run record task type | Writes | Guarded |
 |---|---|---|---|
 | `load_gsheet` | `LOAD_GSHEET`, `LOAD_REPLACEMENT_GSHEET` | nothing | no |
-| `run_select` | `SELECT_GSHEET`, `TEST_SELECT_GSHEET`, `SELECT_REPLACEMENT_GSHEET` | spreadsheet output tabs | yes |
-| `run_select_from_db` | `SELECT_FROM_DB`, `TEST_SELECT_FROM_DB`, `SELECT_REPLACEMENT_FROM_DB` | respondent rows | yes |
+| `run_gsheet_select` | `SELECT_GSHEET`, `TEST_SELECT_GSHEET`, `SELECT_REPLACEMENT_GSHEET` | spreadsheet output tabs | yes |
+| `run_db_select` | `SELECT_FROM_DB`, `TEST_SELECT_FROM_DB`, `SELECT_REPLACEMENT_FROM_DB` | respondent rows | yes |
 | `manage_old_tabs(dry_run=True)` | `LIST_OLD_TABS` | nothing | no |
 | `manage_old_tabs(dry_run=False)` | `DELETE_OLD_TABS` | spreadsheet (deletes tabs) | yes |
 | `auto_export_respondents` | none | the respondent export spreadsheet | no (its own Redis lock) |
@@ -241,7 +252,7 @@ The check lives in `service_layer/writing_guard.py` and runs in three places:
    (`UnitOfWork.lock_assembly_for_write`), then queries unfinished writing
    runs. Two concurrent submits serialise on the lock, so the second sees the
    first's PENDING record. The lock is released at commit or rollback.
-2. **Worker start.** `run_select`, `run_select_from_db` and
+2. **Worker start.** `run_gsheet_select`, `run_db_select` and
    `manage_old_tabs(dry_run=False)` call `_claim_assembly_for_writing` before
    reading any data. Under the same lock it looks for unfinished writing runs
    other than itself; if any, it marks its own record FAILED with a message
