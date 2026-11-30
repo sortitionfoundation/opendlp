@@ -97,11 +97,14 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
         {# The cog that opens the selection settings, above the steps they govern. #}
         {% if can_manage_project %}
             <div class="flex justify-end mb-2">
+                {% set settings_cog_attrs %}
+                    title="{{ _('Selection settings') }}" data-focus-id="selection-settings-cog" hx-get="{{ settings_url }}" hx-target="#project-dialog-host" hx-swap="innerHTML"
+                {% endset %}
                 {{ button(variant="icon",
                 icon=icon_settings(),
                 aria_label=_("Selection settings"),
                 aria_haspopup="dialog",
-                attrs='data-focus-id="selection-settings-cog" hx-get="' ~ settings_url ~ '" hx-target="#project-dialog-host" hx-swap="innerHTML"') }}
+                attrs=settings_cog_attrs) }}
             </div>
         {% endif %}
         {# Settings nobody has saved do not stop a selection, which runs on the

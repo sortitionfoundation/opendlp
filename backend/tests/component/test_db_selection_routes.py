@@ -1093,6 +1093,12 @@ class TestSelectionSettingsDialog:
         assert f'hx-get="{_settings_url(assembly.id)}"' in cog
         assert 'hx-target="#project-dialog-host"' in cog
 
+    def test_the_cog_names_itself_on_hover(self, logged_in_admin, assembly_with_csv_config):
+        html = logged_in_admin.get(f"/backoffice/project/{assembly_with_csv_config.id}/selection").data.decode()
+
+        cog = html.split('data-focus-id="selection-settings-cog"')[0].rsplit("<button", 1)[1]
+        assert 'title="Selection settings"' in cog
+
     def test_unconfirmed_settings_start_with_the_address_check_off(
         self, logged_in_admin, assembly_with_csv_config_unconfirmed
     ):
