@@ -4,26 +4,20 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-import gspread
 import structlog
 from celery import Task
 from celery.signals import setup_logging
-from markupsafe import escape
 from redis import Redis
 from redis.exceptions import LockError
 from sortition_algorithms import (
     RunReport,
     adapters,
-    errors,
     people,
-    selected_remaining_tables,
     settings,
 )
-from sortition_algorithms.features import FeatureCollection, maximum_selection, minimum_selection
-from sortition_algorithms.progress import NullProgressReporter, ProgressReporter
+from sortition_algorithms.features import FeatureCollection
 from sortition_algorithms.utils import ReportLevel, override_logging_handlers
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.orm.attributes import flag_modified
 
 import opendlp.logging
 from opendlp import config
@@ -33,17 +27,10 @@ from opendlp.adapters.sortition_progress import DatabaseProgressReporter, Databa
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, ExportTargetError
 from opendlp.bootstrap import bootstrap, get_task_runner
 from opendlp.config import RedisCfg
-from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus
 from opendlp.entrypoints.celery.app import app
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.service_layer import password_reset_service, respondent_auto_export, selection_run
-from opendlp.service_layer.error_translation import (
-    translate_not_native_gsheet,
-    translate_sortition_error,
-    translate_sortition_error_to_html,
-)
-from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
 from opendlp.service_layer.monitoring import run_monitoring_selection
 from opendlp.service_layer.run_log import RunLog
 from opendlp.service_layer.sortition import check_and_update_task_health
@@ -130,90 +117,6 @@ def _on_task_failure(self: Task | None, exc: Exception, task_id: str, args: tupl
         logger.error(f"Failed to update task record in failure callback: {update_exc}")
 
 
-def _update_selection_record(
-    task_id: uuid.UUID,
-    status: SelectionRunStatus | None = None,
-    log_message: str = "",
-    log_messages: list[str] | None = None,
-    error_message: str = "",
-    completed_at: datetime | None = None,
-    run_report: RunReport | None = None,
-    selected_ids: list[list[str]] | None = None,
-    remaining_ids: list[str] | None = None,
-    session_factory: sessionmaker | None = None,
-) -> None:
-    """Update an existing SelectionRunRecord with progress information.
-
-    The messages are always added to the log. Nothing else is written to a run
-    that has already finished - cancelled, or failed by the cleanup job or the
-    health check while this task carried on - so a late write cannot undo it.
-    """
-    assert not (log_message and log_messages), "only use log_message or log_messages, not both"
-    with bootstrap(session_factory=session_factory) as uow:
-        # Get existing record (should always exist since created at submit time)
-        record = uow.selection_run_records.get_for_update(task_id)
-
-        if record is None:
-            raise SelectionRunRecordNotFoundError(f"SelectionRunRecord with task_id {task_id} not found")
-
-        new_messages = log_messages or ([log_message] if log_message else [])
-        if new_messages:
-            uow.selection_run_records.append_log(task_id, *new_messages)
-        if record.has_finished:
-            logger.warning(
-                "Run already finished; only its log was updated. task_id=%s status=%s",
-                task_id,
-                record.status.value,
-            )
-        else:
-            _write_run_fields(
-                record,
-                status=status,
-                error_message=error_message,
-                completed_at=completed_at,
-                run_report=run_report,
-                selected_ids=selected_ids,
-                remaining_ids=remaining_ids,
-            )
-        uow.commit()
-
-
-def _write_run_fields(
-    record: SelectionRunRecord,
-    *,
-    status: SelectionRunStatus | None,
-    error_message: str,
-    completed_at: datetime | None,
-    run_report: RunReport | None,
-    selected_ids: list[list[str]] | None,
-    remaining_ids: list[str] | None,
-) -> None:
-    """Set the fields given on a run that has not finished; a field left as None or empty is left alone."""
-    if status is not None:
-        record.status = status
-    if error_message:
-        record.error_message = error_message
-    if completed_at:
-        record.completed_at = completed_at
-    if run_report is not None:
-        record.add_report(run_report)
-        flag_modified(record, "run_report")
-    if selected_ids is not None:
-        record.selected_ids = selected_ids
-        flag_modified(record, "selected_ids")
-    if remaining_ids is not None:
-        record.remaining_ids = remaining_ids
-        flag_modified(record, "remaining_ids")
-    if status in (SelectionRunStatus.COMPLETED, SelectionRunStatus.FAILED, SelectionRunStatus.CANCELLED):
-        record.progress = None
-        flag_modified(record, "progress")
-
-
-def _append_run_log(task_id: uuid.UUID, log_messages: list[str], session_factory: sessionmaker | None = None) -> None:
-    """Add to the log while running. The status is left alone: the claim moved the run to RUNNING."""
-    DatabaseRunLog(task_id, session_factory=session_factory).add(*log_messages)
-
-
 def _start_unclaimed_run(task_id: uuid.UUID, report: RunReport, session_factory: sessionmaker | None = None) -> bool:
     """Mark a read-only run RUNNING unless its record has left PENDING; see selection_run.start_unclaimed_run."""
     with bootstrap(session_factory=session_factory) as uow:
@@ -226,375 +129,6 @@ def _claim_assembly_for_writing(
     """Claim the assembly for this writing run; see selection_run.claim_assembly_for_writing."""
     with bootstrap(session_factory=session_factory) as uow:
         return selection_run.claim_assembly_for_writing(uow, task_id, report)
-
-
-def _gsheet_api_error_message(err: gspread.exceptions.APIError) -> str:
-    """
-    Turn a raw gspread APIError into a message a user can act on.
-
-    The library classifies the common access failures (wrong URL, not shared,
-    read-only, uploaded .xlsx) into SelectionErrors before this is reached, so
-    what arrives here is Google's own status and message for anything else.
-    Returns plain text; callers escape it before storing it as error_message,
-    which templates render with ``| safe``.
-    """
-    return _(
-        "Google returned an error reading the spreadsheet (%(code)s: %(detail)s). "
-        "Check the URL is correct and that the spreadsheet is shared with %(email)s.",
-        code=err.code,
-        detail=str(err.error.get("message", "")),
-        email=get_service_account_email(),
-    )
-
-
-def _internal_load_gsheet(
-    task_id: uuid.UUID,
-    select_data: adapters.SelectionData,
-    settings: settings.Settings,
-    final_task: bool = True,
-    session_factory: sessionmaker | None = None,
-    progress_reporter: ProgressReporter | None = None,
-    number_to_select: int = 0,
-) -> tuple[bool, FeatureCollection | None, people.People | None, people.People | None, RunReport]:
-    """Load the targets, the pool and the people already selected from a Google Sheet.
-
-    ``number_to_select`` is checked against the targets' mins and maxes as they
-    load. A load that only reads, with no selection to follow, leaves it at 0.
-    """
-    reporter = progress_reporter or NullProgressReporter()
-    reporter.start_phase("read_gsheet", total=None)
-    data_source = select_data.data_source
-    assert isinstance(data_source, adapters.GSheetDataSource | CSVGSheetDataSource)
-    report = RunReport()
-    _update_selection_record(
-        task_id=task_id,
-        log_message=_("Starting Google Sheets load task"),
-        session_factory=session_factory,
-    )
-    # check if we can even get the title. Opening the spreadsheet is where every
-    # access problem surfaces: wrong URL, not shared, uploaded .xlsx, Google
-    # outage. Nothing may escape here, or the user sees only the Celery
-    # failure callback's "Task failed with exception" message.
-    try:
-        spreadsheet_title = data_source.get_title()
-        # a selection always writes output tabs, so refuse a read-only share
-        # now rather than after the selection has run
-        data_source.require_writable()
-    except errors.NotNativeGoogleSheetError as error:
-        user_msg = translate_not_native_gsheet(
-            file_name=error.file_name, common_name=error.common_name_for(error.mimetype)
-        )
-        _update_selection_record(
-            task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error.message,
-            error_message=user_msg,
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-        return False, None, None, None, report
-    except errors.SortitionBaseError as error:
-        # get_title() wraps gspread's SpreadsheetNotFound as a SelectionError
-        # with error_code "spreadsheet_not_found"
-        translated_msg = translate_sortition_error(error)
-        _update_selection_record(
-            task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=translated_msg,
-            error_message=translate_sortition_error_to_html(error),
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-        return False, None, None, None, report
-    except PermissionError:
-        # the PermissionError raised by gspread has no text, so appears to be blank, leading to
-        # no hint to the user as to what happened, so we deal with it differently here.
-        error_msg = _(
-            "Failed to load the spreadsheet due to permissions issues. Check the spreadsheet is shared with %(email)s",
-            email=get_service_account_email(),
-        )
-        _update_selection_record(
-            task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=error_msg,
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-        return False, None, None, None, report
-    except gspread.exceptions.APIError as error:
-        error_msg = _gsheet_api_error_message(error)
-        logger.warning(f"Google API error opening spreadsheet for task_id={task_id}: {error}")
-        _update_selection_record(
-            task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=str(escape(error_msg)),
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-        return False, None, None, None, report
-
-    try:
-        _append_run_log(
-            task_id,
-            [
-                _("Loading spreadsheet with title: %(title)s", title=spreadsheet_title),
-                _("Loading targets from tab: %(tab_name)s", tab_name=data_source.feature_tab_name),
-            ],
-            session_factory=session_factory,
-        )
-
-        features, f_report = select_data.load_features(number_to_select)
-        # print(f_report.as_text())
-        report.add_report(f_report)
-        assert features is not None
-
-        num_features = len(features)
-        num_values = sum(len(v) for v in features.values())
-        min_select, max_select = minimum_selection(features), maximum_selection(features)
-        _append_run_log(
-            task_id,
-            [
-                _(
-                    "Found %(num_features)s targets with a total of %(num_values)s values.",
-                    num_features=num_features,
-                    num_values=num_values,
-                ),
-                _(
-                    "Minimum selection for targets is %(min_select)s, maximum is %(max_select)s.",
-                    min_select=min_select,
-                    max_select=max_select,
-                ),
-                _("Loading people from tab: %(tab_name)s", tab_name=data_source.people_tab_name),
-            ],
-            session_factory=session_factory,
-        )
-
-        people, p_report = select_data.load_people(settings, features)
-        report.add_report(p_report)
-        assert people is not None
-        _append_run_log(
-            task_id,
-            [
-                _("Loaded %(count)s people.", count=people.count),
-            ],
-            session_factory=session_factory,
-        )
-
-        if data_source.already_selected_tab_name:
-            _append_run_log(
-                task_id,
-                [
-                    _(
-                        "Loading already selected from tab: %(tab_name)s",
-                        tab_name=data_source.already_selected_tab_name,
-                    ),
-                ],
-                session_factory=session_factory,
-            )
-        # always do this, as it gives a safe default
-        already_selected, a_s_report = select_data.load_already_selected(settings)
-        if data_source.already_selected_tab_name:
-            report.add_report(a_s_report)
-            _append_run_log(
-                task_id,
-                [
-                    _("Loaded %(count)s already selected people.", count=already_selected.count),
-                ],
-                session_factory=session_factory,
-            )
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.COMPLETED if final_task else SelectionRunStatus.RUNNING,
-            log_messages=[
-                _("Google Sheets load completed successfully."),
-            ],
-            completed_at=datetime.now(UTC) if final_task else None,
-            run_report=report,
-            session_factory=session_factory,
-        )
-
-        return True, features, people, already_selected, report
-    except errors.SortitionBaseError as error:
-        # Translate the error message using error codes and parameters
-        translated_msg = translate_sortition_error(error)
-        translated_html = translate_sortition_error_to_html(error)
-        report.add_line(translated_msg)
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=translated_msg,
-            error_message=translated_html,
-            completed_at=datetime.now(UTC),
-            run_report=report,
-            session_factory=session_factory,
-        )
-        return False, None, None, None, report
-
-    except PermissionError:
-        # the PermissionError raised by gspread has no text, so appears to be blank, leading to
-        # no hint to the user as to what happened, so we deal with it differently here.
-        service_account_email = get_service_account_email()
-        error_msg = _(
-            "Failed to load the spreadsheet due to permissions issues. Check the spreadsheet is shared with %(email)s",
-            email=service_account_email,
-        )
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=error_msg,
-            completed_at=datetime.now(UTC),
-            run_report=report,
-            session_factory=session_factory,
-        )
-        return False, None, None, None, report
-    except Exception as err:
-        error_msg = _("Failed to load the spreadsheet: %(error)s", error=str(err))
-
-        # TODO: just say "error occurred, contact admins" to the user, not str(err)
-        report.add_line(error_msg)
-        struct_logger.exception("load_gsheet failed", task_id=str(task_id))
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=error_msg,
-            completed_at=datetime.now(UTC),
-            run_report=report,
-            session_factory=session_factory,
-        )
-
-        return False, None, None, None, report
-
-
-def _internal_run_select(
-    task_id: uuid.UUID,
-    features: FeatureCollection,
-    people: people.People,
-    settings: settings.Settings,
-    number_people_wanted: int,
-    test_selection: bool = False,
-    already_selected: people.People | None = None,
-    final_task: bool = True,
-    session_factory: sessionmaker | None = None,
-    progress_reporter: ProgressReporter | None = None,
-) -> tuple[bool, list[frozenset[str]], RunReport]:
-    """Run the algorithm for a Google Sheets selection and record what it found on the run record."""
-    report = RunReport()
-    outcome = selection_run.run_selection(
-        selection_run.LoadedData(features=features, people=people, already_selected=already_selected),
-        settings,
-        report,
-        number_people_wanted=number_people_wanted,
-        test_selection=test_selection,
-        run_log=DatabaseRunLog(task_id, session_factory=session_factory),
-        progress=progress_reporter or NullProgressReporter(),
-    )
-    if isinstance(outcome, selection_run.RunFailure):
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=outcome.log_message,
-            error_message=outcome.error_message,
-            completed_at=datetime.now(UTC),
-            run_report=report,
-            session_factory=session_factory,
-        )
-        return False, [], report
-    _update_selection_record(
-        task_id=task_id,
-        status=SelectionRunStatus.COMPLETED if final_task else SelectionRunStatus.RUNNING,
-        completed_at=datetime.now(UTC) if final_task else None,
-        run_report=report,
-        # Lists, not frozensets, for the JSON column
-        selected_ids=[list(panel) for panel in outcome],
-        session_factory=session_factory,
-    )
-    return True, outcome, report
-
-
-def _internal_write_gsheet_results(
-    task_id: uuid.UUID,
-    select_data: adapters.SelectionData,
-    features: FeatureCollection,
-    people: people.People,
-    already_selected: people.People | None,
-    settings: settings.Settings,
-    selected_panels: list[frozenset[str]],
-    session_factory: sessionmaker | None = None,
-    progress_reporter: ProgressReporter | None = None,
-) -> RunReport:
-    reporter = progress_reporter or NullProgressReporter()
-    reporter.start_phase("write_gsheet", total=None)
-    report = RunReport()
-    _append_run_log(task_id, [_("About to write selected and remaining tabs")], session_factory=session_factory)
-    try:
-        # Format results
-        selected_table, remaining_table, _o = selected_remaining_tables(
-            full_people=people,
-            people_selected=selected_panels[0],
-            features=features,
-            settings=settings,
-            already_selected=already_selected,
-            exclude_matching_addresses=False,
-        )
-
-        # Export to Google Sheets
-        dupes, report = select_data.output_selected_remaining(
-            people_selected_rows=selected_table,
-            people_remaining_rows=remaining_table,
-            settings=settings,
-            already_selected=already_selected,
-        )
-        if dupes:
-            # TODO: do something more with dupes? Maybe save to run record extra_info JSON???
-            _append_run_log(
-                task_id,
-                [
-                    _(
-                        "In the remaining tab there are %(count)s people who share an address with "
-                        "someone else selected or remaining. They are highlighted in orange.",
-                        count=len(dupes),
-                    ),
-                ],
-                session_factory=session_factory,
-            )
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.COMPLETED,
-            log_message=_(
-                "Successfully written %(selected_count)s selected and %(remaining_count)s remaining to spreadsheet.",
-                selected_count=len(selected_table) - 1,
-                remaining_count=len(remaining_table) - 1,
-            ),
-            completed_at=datetime.now(UTC),
-            run_report=report,
-            session_factory=session_factory,
-        )
-
-        return report
-    except Exception as err:
-        error_msg = _("Writing results failed: %(error)s", error=str(err))
-
-        # TODO: just say "error occurred, contact admins" to the user, not str(err)
-        report.add_line(error_msg, ReportLevel.IMPORTANT)
-        struct_logger.exception("write_selected failed", task_id=str(task_id))
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=error_msg,
-            completed_at=datetime.now(UTC),
-            run_report=report,
-            session_factory=session_factory,
-        )
-        return report
 
 
 # A task's name is what travels in the broker message, so it outlives the
@@ -631,7 +165,7 @@ def run_db_select(
             number_to_select=number_people_wanted,
         )
     if isinstance(loaded, selection_run.RunFailure):
-        return _fail_db_run(task_id, loaded, report, session_factory)
+        return _fail_run(task_id, loaded, report, session_factory)
 
     panels = selection_run.run_selection(
         loaded,
@@ -643,7 +177,7 @@ def run_db_select(
         progress=progress,
     )
     if isinstance(panels, selection_run.RunFailure):
-        return _fail_db_run(task_id, panels, report, session_factory)
+        return _fail_run(task_id, panels, report, session_factory)
 
     run_log.add(_("Writing selection results to database"))
     try:
@@ -653,11 +187,11 @@ def run_db_select(
         error_msg = _("Writing results to database failed: %(error)s", error=str(err))
         report.add_line(error_msg, ReportLevel.IMPORTANT)
         struct_logger.exception("write_db_results failed", task_id=str(task_id))
-        return _fail_db_run(task_id, selection_run.RunFailure(error_msg, error_msg), report, session_factory)
+        return _fail_run(task_id, selection_run.RunFailure(error_msg, error_msg), report, session_factory)
     return (True, panels, report) if saved else (False, [], report)
 
 
-def _fail_db_run(
+def _fail_run(
     task_id: uuid.UUID,
     failure: selection_run.RunFailure,
     report: RunReport,
@@ -681,17 +215,23 @@ def load_gsheet(
     report = RunReport()
     if not _start_unclaimed_run(task_id, report, session_factory=session_factory):
         return False, None, None, None, report
-    _set_up_celery_logging(DatabaseRunLog(task_id, session_factory=session_factory))
-    reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
-    select_data = adapters.SelectionData(data_source)
-    return _internal_load_gsheet(
-        task_id=task_id,
-        select_data=select_data,
-        settings=settings,
-        final_task=True,
-        session_factory=session_factory,
-        progress_reporter=reporter,
+    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    _set_up_celery_logging(run_log)
+    loaded = selection_run.load_gsheet_selection_data(
+        adapters.SelectionData(data_source),
+        settings,
+        report,
+        run_log=run_log,
+        progress=DatabaseProgressReporter(task_id=task_id, session_factory=session_factory),
+        service_account_email=get_service_account_email(),
     )
+    if isinstance(loaded, selection_run.RunFailure):
+        _fail_run(task_id, loaded, report, session_factory)
+        return False, None, None, None, report
+    with bootstrap(session_factory=session_factory) as uow:
+        if not selection_run.complete_run(uow, task_id, report):
+            return False, None, None, None, report
+    return True, loaded.features, loaded.people, loaded.already_selected, report
 
 
 # Named for what travels in the broker message; see run_db_select.
@@ -710,55 +250,51 @@ def run_gsheet_select(
     report = RunReport()
     if not _claim_assembly_for_writing(task_id, report, session_factory=session_factory):
         return False, [], report
-    _set_up_celery_logging(DatabaseRunLog(task_id, session_factory=session_factory))
-    reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
+    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    _set_up_celery_logging(run_log)
+    progress = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
     select_data = adapters.SelectionData(data_source, gen_rem_tab=gen_rem_tab)
-    success, features, people, already_selected, load_report = _internal_load_gsheet(
-        task_id=task_id,
-        select_data=select_data,
-        settings=settings,
-        final_task=False,
-        session_factory=session_factory,
-        progress_reporter=reporter,
+
+    loaded = selection_run.load_gsheet_selection_data(
+        select_data,
+        settings,
+        report,
+        run_log=run_log,
+        progress=progress,
+        service_account_email=get_service_account_email(),
         number_to_select=number_people_wanted,
     )
-    report.add_report(load_report)
-    if not success:
-        return False, [], report
-    assert features is not None
-    assert people is not None
+    if isinstance(loaded, selection_run.RunFailure):
+        return _fail_run(task_id, loaded, report, session_factory)
 
-    success, selected_panels, select_report = _internal_run_select(
-        task_id=task_id,
-        features=features,
-        people=people,
-        settings=settings,
+    panels = selection_run.run_selection(
+        loaded,
+        settings,
+        report,
         number_people_wanted=number_people_wanted,
         test_selection=test_selection,
-        already_selected=already_selected,
-        final_task=False,
-        session_factory=session_factory,
-        progress_reporter=reporter,
+        run_log=run_log,
+        progress=progress,
     )
-    report.add_report(select_report)
-    if not success:
-        return False, [], report
+    if isinstance(panels, selection_run.RunFailure):
+        return _fail_run(task_id, panels, report, session_factory)
 
-    # write back to the spreadsheet
-    write_report = _internal_write_gsheet_results(
-        task_id=task_id,
-        select_data=select_data,
-        features=features,
-        people=people,
-        already_selected=already_selected,
-        settings=settings,
-        selected_panels=selected_panels,
-        session_factory=session_factory,
-        progress_reporter=reporter,
+    written = selection_run.write_gsheet_selection(
+        select_data, loaded, panels, settings, report, run_log=run_log, progress=progress
     )
-    report.add_report(write_report)
+    if isinstance(written, selection_run.RunFailure):
+        return _fail_run(task_id, written, report, session_factory)
 
-    return success, selected_panels, report
+    with bootstrap(session_factory=session_factory) as uow:
+        completed = selection_run.complete_run(
+            uow,
+            task_id,
+            report,
+            log_message=written,
+            # Lists, not frozensets, for the JSON column
+            selected_ids=[list(panel) for panel in panels],
+        )
+    return (True, panels, report) if completed else (False, [], report)
 
 
 def _background_gsheet_export_target_factory(spreadsheet_url: str) -> AbstractGSheetExportTarget:
@@ -880,99 +416,23 @@ def manage_old_tabs(
     )
     if not started:
         return False, [], report
-    _set_up_celery_logging(DatabaseRunLog(task_id, session_factory=session_factory))
+    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    _set_up_celery_logging(run_log)
 
-    action = _("listing") if dry_run else _("deleting")
-    _update_selection_record(
-        task_id=task_id,
-        log_message=_("Starting task to %(action)s old output tabs", action=action),
-        session_factory=session_factory,
+    outcome = selection_run.manage_gsheet_old_tabs(
+        data_source,
+        report,
+        dry_run=dry_run,
+        run_log=run_log,
+        service_account_email=get_service_account_email(),
     )
-
-    try:
-        if not dry_run:
-            data_source.require_writable()
-        # Call delete_old_output_tabs method
-        tab_names = data_source.delete_old_output_tabs(dry_run=dry_run)
-
-        # Log what was found/deleted
-        if len(tab_names) == 0:
-            log_message = _("No old output tabs found")
-        elif dry_run:
-            log_message = _("Found %(count)s old output tab(s) that can be deleted", count=len(tab_names))
-        else:
-            log_message = _("Successfully deleted %(count)s old output tab(s)", count=len(tab_names))
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.COMPLETED,
-            log_message=log_message,
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-
-        return True, tab_names, report
-
-    except errors.SortitionBaseError as error:
-        translated_msg = translate_sortition_error(error)
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=translated_msg,
-            error_message=translate_sortition_error_to_html(error),
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
+    if isinstance(outcome, selection_run.RunFailure):
+        _fail_run(task_id, outcome, report, session_factory)
         return False, [], report
-
-    except gspread.exceptions.APIError as error:
-        error_msg = _gsheet_api_error_message(error)
-        logger.warning(f"Google API error managing old tabs for task_id={task_id}: {error}")
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=str(escape(error_msg)),
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-        return False, [], report
-
-    except PermissionError:
-        # the PermissionError raised by gspread has no text, so appears to be blank, leading to
-        # no hint to the user as to what happened, so we deal with it differently here.
-        service_account_email = get_service_account_email()
-        error_msg = _(
-            "Failed to load the spreadsheet due to permissions issues. Check the spreadsheet is shared with %(email)s",
-            email=service_account_email,
-        )
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=error_msg,
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-
-        return False, [], report
-
-    except Exception as err:
-        error_msg = _("Failed to %(action)s old tabs: %(error)s", action=action, error=str(err))
-
-        report.add_line(error_msg)
-        struct_logger.exception("manage_old_tabs failed", task_id=str(task_id))
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            log_message=error_msg,
-            error_message=error_msg,
-            completed_at=datetime.now(UTC),
-            session_factory=session_factory,
-        )
-
-        return False, [], report
+    tab_names, log_message = outcome
+    with bootstrap(session_factory=session_factory) as uow:
+        completed = selection_run.complete_run(uow, task_id, report, log_message=log_message)
+    return (True, tab_names, report) if completed else (False, [], report)
 
 
 @app.task
