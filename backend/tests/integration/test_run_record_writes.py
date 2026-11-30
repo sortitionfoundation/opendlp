@@ -6,6 +6,7 @@ import uuid
 import pytest
 from sqlalchemy.orm import sessionmaker
 
+from opendlp.adapters.sortition_progress import DatabaseRunLog
 from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
@@ -80,3 +81,28 @@ class TestTwoWritersKeepTheirWork:
 
         with bootstrap(session_factory=read_committed) as uow:
             assert uow.selection_run_records.get_by_task_id(task_id).progress is None
+
+
+class TestDatabaseRunLog:
+    def test_each_message_is_committed_at_once_and_the_status_is_left_alone(self, read_committed):
+        task_id = _running_record(read_committed)
+        with bootstrap(session_factory=read_committed) as uow:
+            uow.selection_run_records.get_for_update(task_id).status = SelectionRunStatus.CANCELLED
+            uow.commit()
+
+        DatabaseRunLog(task_id, session_factory=read_committed).add("one", "two")
+
+        with bootstrap(session_factory=read_committed) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.log_messages == ["start", "one", "two"]
+            assert record.status == SelectionRunStatus.CANCELLED
+
+    def test_it_does_not_wait_for_an_open_unit_of_work(self, read_committed):
+        """A message written while the caller's own work is uncommitted is visible to a reader straight away."""
+        task_id = _running_record(read_committed)
+
+        with bootstrap(session_factory=read_committed) as callers_work:
+            callers_work.selection_run_records.get_by_task_id(task_id)
+            DatabaseRunLog(task_id, session_factory=read_committed).add("visible now")
+            with bootstrap(session_factory=read_committed) as reader:
+                assert reader.selection_run_records.get_by_task_id(task_id).log_messages[-1] == "visible now"
