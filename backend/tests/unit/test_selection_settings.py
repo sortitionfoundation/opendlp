@@ -262,3 +262,26 @@ class TestSelectionSettings:
 
         assert sel_settings.check_same_address_cols == []
         assert sel_settings.columns_to_keep == []
+
+
+class TestAddressColumnsMissing:
+    def test_none_are_missing_while_the_check_is_off(self):
+        sel_settings = SelectionSettings(
+            assembly_id=uuid.uuid4(), check_same_address=False, check_same_address_cols=["Street"]
+        )
+
+        assert sel_settings.address_columns_missing([]) == []
+
+    def test_the_columns_not_available_are_listed_in_order(self):
+        sel_settings = SelectionSettings(
+            assembly_id=uuid.uuid4(), check_same_address=True, check_same_address_cols=["Street", "Town", "Postcode"]
+        )
+
+        assert sel_settings.address_columns_missing(["Town", "Gender"]) == ["Street", "Postcode"]
+
+    def test_none_are_missing_when_every_column_is_available(self):
+        sel_settings = SelectionSettings(
+            assembly_id=uuid.uuid4(), check_same_address=True, check_same_address_cols=["Street", "Postcode"]
+        )
+
+        assert sel_settings.address_columns_missing(["Postcode", "Street"]) == []

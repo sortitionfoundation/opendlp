@@ -54,6 +54,7 @@ from opendlp.service_layer.permissions import (
 from opendlp.service_layer.registration_page_service import (
     list_registration_pages,
 )
+from opendlp.service_layer.sortition import db_selection_settings_problem
 from opendlp.service_layer.user_service import (
     get_user_archived_assemblies,
     get_user_assemblies,
@@ -143,6 +144,9 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
             if request.args.get("data_source") == "1" and can_manage_project:
                 project_dialog = project_dialog_context(uow, assembly_id, upload=request.args.get("upload", ""))
             team_card = team_card_context(uow, nav.assembly)
+            selection_settings_problem = (
+                db_selection_settings_problem(uow, nav.assembly) if nav.data_source == "csv" else ""
+            )
 
         # The access check panel under a Google Sheet's URL: checked afresh
         # after a save (?check=1), otherwise whatever the last check found.
@@ -188,6 +192,7 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
             # to tick.
             published_pages=published_registration_pages(registration_pages),
             csv_settings_confirmed=bool(nav.csv_status.csv_config and nav.csv_status.csv_config.settings_confirmed),
+            selection_settings_problem=selection_settings_problem,
             targets_row=targets_row(nav.assembly, nav.csv_status.targets_count),
             respondents_row=respondents_row(nav.assembly, nav.csv_status.respondents_count),
             gsheet_access_result=gsheet_access_result,

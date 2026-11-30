@@ -355,17 +355,44 @@ class TestStartReplacement:
         assert "Age allows at most 3 replacements, fewer than the 6 to select" in html
         assert "one target needs at least 4 replacements while another allows at most 3" in html
 
-    def test_requires_confirmed_settings(self, logged_in_admin, assembly_after_withdrawal, fake_store, admin_user):
+    def test_runs_on_settings_nobody_has_reviewed(
+        self, logged_in_admin, assembly_after_withdrawal, fake_store, admin_user, task_runner
+    ):
         with FakeUnitOfWork(store=fake_store) as uow:
             update_csv_config(
                 uow=uow, user_id=admin_user.id, assembly_id=assembly_after_withdrawal.id, settings_confirmed=False
             )
+        form = _plan_form(fake_store, admin_user, assembly_after_withdrawal.id, **{"min__Age__31-50": "1"})
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_after_withdrawal.id}/selection/db/replacement/run", data=form
+        )
+
+        assert response.status_code == 302
+        assert "current_selection=" in response.headers["Location"]
+        assert [task.name for task in task_runner.submitted] == ["run_select_from_db"]
+
+    def test_address_columns_the_respondents_lack_stop_the_run(
+        self, logged_in_admin, assembly_after_withdrawal, fake_store, admin_user, task_runner
+    ):
+        with FakeUnitOfWork(store=fake_store) as uow:
+            update_selection_settings(
+                uow=uow,
+                user_id=admin_user.id,
+                assembly_id=assembly_after_withdrawal.id,
+                check_same_address=True,
+                check_same_address_cols=["Street"],
+            )
+        form = _plan_form(fake_store, admin_user, assembly_after_withdrawal.id, **{"min__Age__31-50": "1"})
+
         response = logged_in_admin.post(
             f"/backoffice/project/{assembly_after_withdrawal.id}/selection/db/replacement/run",
-            data={"number_to_select": "6"},
+            data=form,
+            follow_redirects=True,
         )
-        assert response.status_code == 302
-        assert response.headers["Location"].endswith("/selection?settings=1")
+
+        assert "uses attributes the respondents do not have: Street." in response.data.decode()
+        assert task_runner.submitted == []
 
     def test_requires_login(self, client, assembly_after_withdrawal):
         response = client.post(

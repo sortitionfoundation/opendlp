@@ -2163,13 +2163,6 @@ msgstr "A táblázat nem ellenőrizhető: nincs beállítva Google szolgáltatá
 
 #: src/opendlp/entrypoints/blueprints/db_selection.py
 #: src/opendlp/entrypoints/blueprints/targets.py
-msgid "Please review and save the selection settings before running selection"
-msgstr ""
-"A kiválasztás futtatása előtt nézd át és mentsd el a kiválasztási "
-"beállításokat"
-
-#: src/opendlp/entrypoints/blueprints/db_selection.py
-#: src/opendlp/entrypoints/blueprints/targets.py
 #, python-format
 msgid "Could not start selection task: %(error)s"
 msgstr "Nem sikerült elindítani a kiválasztási feladatot: %(error)s"
@@ -4163,6 +4156,21 @@ msgid "signup"
 msgstr "regisztráció"
 
 #: src/opendlp/service_layer/sortition.py
+msgid ""
+"The check for respondents with the same address is switched on, but no "
+"address attributes are chosen. Choose the address attributes in the "
+"selection settings, or switch the check off."
+msgstr ""
+
+#: src/opendlp/service_layer/sortition.py
+#, python-format
+msgid ""
+"The check for respondents with the same address uses attributes the "
+"respondents do not have: %(names)s. Change the address attributes in the "
+"selection settings, or switch the check off."
+msgstr ""
+
+#: src/opendlp/service_layer/sortition.py
 #: src/opendlp/service_layer/task_runner.py
 msgid "The task could not be started. Please try again."
 msgstr ""
@@ -5621,12 +5629,8 @@ msgid "Go to Respondents"
 msgstr "Tovább a Jelentkezők fülre"
 
 #: templates/backoffice/assembly_selection.html
-msgid "Review and save the selection settings."
-msgstr "Nézd át és mentsd el a kiválasztási beállításokat."
-
-#: templates/backoffice/assembly_selection.html
-msgid "Review selection settings"
-msgstr "Kiválasztási beállítások áttekintése"
+msgid "Change selection settings"
+msgstr ""
 
 #: templates/backoffice/assembly_selection.html
 #: templates/backoffice/components/selection_settings_dialog.html
@@ -7067,8 +7071,10 @@ msgid "Configure how the selection algorithm runs for this project."
 msgstr "Állítsd be, hogyan fusson a kiválasztási algoritmus ennél a projektnél."
 
 #: templates/backoffice/components/selection_settings_dialog.html
-msgid "Please review and save these settings before running selection."
-msgstr "A kiválasztás futtatása előtt nézd át és mentsd el ezeket a beállításokat."
+msgid ""
+"These are the default settings. Selection uses them until you save your "
+"own."
+msgstr ""
 
 #: templates/backoffice/components/selection_settings_dialog.html
 #: templates/backoffice/data_source/_parts.html
@@ -7134,6 +7140,23 @@ msgstr ""
 #: templates/public/_hero_demo.html
 msgid "Selected or confirmed:"
 msgstr "Kiválasztva vagy megerősítve:"
+
+#: templates/backoffice/components/selection_steps.html
+#, python-format
+msgid ""
+"Selection uses the default settings: a check for respondents with the "
+"same address, comparing %(names)s."
+msgstr ""
+
+#: templates/backoffice/components/selection_steps.html
+msgid ""
+"Selection uses the default settings: no check for respondents with the "
+"same address."
+msgstr ""
+
+#: templates/backoffice/components/selection_steps.html
+msgid "Review settings"
+msgstr ""
 
 #: templates/backoffice/components/selection_steps.html
 msgid "View Running Selection"
@@ -7932,8 +7955,12 @@ msgid "Last Updated"
 msgstr "Utoljára módosítva"
 
 #: templates/backoffice/project_details/_selection_settings_card.html
-msgid "To confirm"
-msgstr "Megerősítendő"
+msgid "Stopping selection"
+msgstr ""
+
+#: templates/backoffice/project_details/_selection_settings_card.html
+msgid "Not reviewed"
+msgstr ""
 
 #: templates/backoffice/project_details/_team_add_dialog.html
 #: templates/backoffice/project_details/_team_card.html

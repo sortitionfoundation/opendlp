@@ -1,11 +1,11 @@
 """ABOUTME: BDD tests for the selection settings of a project held in OpenDLP
-ABOUTME: Checks in a browser the settings dialog, what it shows and hides, and how selection waits for it"""
+ABOUTME: Checks in a browser the settings dialog, the reminder to review it, and settings that stop selection"""
 
 from playwright.sync_api import Page, expect
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from opendlp.service_layer import target_csv_import
-from opendlp.service_layer.assembly_service import update_csv_config
+from opendlp.service_layer.assembly_service import update_csv_config, update_selection_settings
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 
@@ -22,7 +22,7 @@ def user_logged_in_as_admin(admin_logged_in_page):
     """Background step: the fixture handles the login."""
 
 
-@given("a database assembly whose selection settings are still to confirm", target_fixture="test_assembly")
+@given("a database assembly whose selection settings nobody has reviewed", target_fixture="test_assembly")
 def assembly_with_unconfirmed_settings(assembly_creator, admin_user, test_database):
     assembly = assembly_creator("DB Selection Settings Assembly", number_to_select=2)
     uow = SqlAlchemyUnitOfWork(test_database)
@@ -32,6 +32,20 @@ def assembly_with_unconfirmed_settings(assembly_creator, admin_user, test_databa
         target_csv_import.import_targets_from_csv(uow, admin_user.id, assembly.id, TARGETS_CSV)
     with uow:
         import_respondents_from_csv(uow, admin_user.id, assembly.id, RESPONDENTS_CSV, replace_existing=True)
+    return assembly
+
+
+@given(
+    "a database assembly whose address check compares an attribute the respondents do not have",
+    target_fixture="test_assembly",
+)
+def assembly_with_address_check_on_a_missing_attribute(assembly_creator, admin_user, test_database):
+    assembly = assembly_with_unconfirmed_settings(assembly_creator, admin_user, test_database)
+    uow = SqlAlchemyUnitOfWork(test_database)
+    with uow:
+        update_selection_settings(
+            uow, admin_user.id, assembly.id, check_same_address=True, check_same_address_cols=["Street"]
+        )
     return assembly
 
 
@@ -70,9 +84,15 @@ def user_opens_settings(admin_logged_in_page: Page):
     expect(_dialog(admin_logged_in_page)).to_be_visible()
 
 
-@when("the user follows the page's way to review the selection settings")
-def user_follows_review_link(admin_logged_in_page: Page):
-    admin_logged_in_page.locator("#selection-waiting").get_by_role("link", name="Review selection settings").click()
+@when("the user follows the reminder to review the selection settings")
+def user_follows_reminder_link(admin_logged_in_page: Page):
+    admin_logged_in_page.locator("#selection-settings-reminder").get_by_role("link", name="Review settings").click()
+
+
+@when("the user follows the page's way to change the selection settings")
+def user_follows_change_link(admin_logged_in_page: Page):
+    admin_logged_in_page.locator("#selection-waiting").get_by_role("link", name="Change selection settings").click()
+    expect(_dialog(admin_logged_in_page)).to_be_visible()
 
 
 @when("the user ticks Check same address")
@@ -156,11 +176,23 @@ def address_attributes_are(admin_logged_in_page: Page, attributes: str):
     expect(admin_logged_in_page.get_by_label("Address attributes")).to_have_value(attributes)
 
 
-@then("the page says selection is waiting for the selection settings")
-def page_says_waiting_for_settings(admin_logged_in_page: Page):
+@then(parsers.parse('the page says selection is waiting for the address attributes, naming "{attributes}"'))
+def page_says_waiting_for_address_attributes(admin_logged_in_page: Page, attributes: str):
     banner = admin_logged_in_page.locator("#selection-waiting")
     expect(banner).to_contain_text("Before you can run a selection:")
-    expect(banner).to_contain_text("Review and save the selection settings.")
+    expect(banner).to_contain_text(f"uses attributes the respondents do not have: {attributes}.")
+
+
+@then("the page reminds the user that selection uses the default settings")
+def page_reminds_of_default_settings(admin_logged_in_page: Page):
+    expect(admin_logged_in_page.locator("#selection-settings-reminder")).to_contain_text(
+        "Selection uses the default settings: no check for respondents with the same address."
+    )
+
+
+@then("the page does not remind the user about the selection settings")
+def page_does_not_remind(admin_logged_in_page: Page):
+    expect(admin_logged_in_page.locator("#selection-settings-reminder")).to_have_count(0)
 
 
 @then("the page does not say selection is waiting")

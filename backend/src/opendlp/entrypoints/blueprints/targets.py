@@ -27,7 +27,6 @@ from opendlp.service_layer.assembly_service import (
     get_assembly_gsheet,
     get_assembly_with_permissions,
     get_csv_upload_status,
-    get_or_create_csv_config,
     get_tab_enabled_states,
     stored_data_source,
 )
@@ -412,7 +411,7 @@ def _accept_from_form(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, form: Any
 
 
 def _start_rerun(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, run: SelectionRunRecord) -> uuid.UUID | None:
-    """Re-run the kind of selection that failed, unless its settings still need confirming.
+    """Re-run the kind of selection that failed.
 
     A failed test selection is re-run as a test selection, never as the real one.
 
@@ -420,10 +419,6 @@ def _start_rerun(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, run: Selection
     selection cannot use - is reported and swallowed rather than raised: the
     target changes are in the same unit of work, and raising would roll them back.
     """
-    csv_config = get_or_create_csv_config(uow, current_user.id, assembly_id)
-    if not csv_config.settings_confirmed:
-        flash(_("Please review and save the selection settings before running selection"), "warning")
-        return None
     try:
         task_id: uuid.UUID = start_db_select_task(
             uow,

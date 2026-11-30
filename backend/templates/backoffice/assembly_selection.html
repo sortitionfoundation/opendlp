@@ -78,7 +78,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                     {% endif %}
                     {% if "settings" in selection_waiting %}
                         <li>
-                            {{ _("Review and save the selection settings.") }}
+                            {{ selection_settings_problem }}
                             {% if can_manage_project %}
                                 {# A link, so it works without script; with it, the dialog opens in place. #}
                                 <a href="{{ settings_url }}"
@@ -87,7 +87,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                                    aria-haspopup="dialog"
                                    hx-get="{{ settings_url }}"
                                    hx-target="#project-dialog-host"
-                                   hx-swap="innerHTML">{{ _("Review selection settings") }}</a>
+                                   hx-swap="innerHTML">{{ _("Change selection settings") }}</a>
                             {% endif %}
                         </li>
                     {% endif %}

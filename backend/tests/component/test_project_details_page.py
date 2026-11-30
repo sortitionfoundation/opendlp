@@ -10,7 +10,7 @@ from flask.testing import FlaskClient
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.domain.value_objects import AssemblyRole
-from opendlp.service_layer.assembly_service import add_assembly_gsheet, create_assembly
+from opendlp.service_layer.assembly_service import add_assembly_gsheet, create_assembly, update_selection_settings
 from opendlp.service_layer.user_service import assign_assembly_role
 from tests.data import VALID_GSHEET_URL
 from tests.fakes import FakeEmailAdapter, FakeStore, FakeUnitOfWork
@@ -437,13 +437,14 @@ class TestSelectionSettingsCard:
         start = html.index('<div id="selection-settings"')
         return html[start : html.index('id="registration-link"', start)]
 
-    def test_a_project_held_in_opendlp_has_the_card_with_settings_to_confirm(
+    def test_a_project_held_in_opendlp_has_the_card_with_settings_not_reviewed(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:
         card = self._card(logged_in_admin.get(_details(existing_assembly)).data.decode())
 
         assert "Selection settings" in card
-        assert "To confirm" in card
+        assert "Not reviewed" in card
+        assert "Stopping selection" not in card
         assert 'name="check_same_address"' not in card
 
     def test_the_cog_opens_the_dialog_and_says_where_it_was_opened(
@@ -468,13 +469,31 @@ class TestSelectionSettingsCard:
 
         card = self._card(logged_in_admin.get(_details(existing_assembly)).data.decode())
         assert "Confirmed" in card
-        assert "To confirm" not in card
+        assert "Not reviewed" not in card
 
     def test_a_reader_sees_the_card_without_the_cog(self, reader: FlaskClient, existing_assembly: Assembly) -> None:
         card = self._card(reader.get(_details(existing_assembly)).data.decode())
 
-        assert "To confirm" in card
+        assert "Not reviewed" in card
         assert 'aria-label="Selection settings"' not in card
+
+    def test_settings_that_stop_selection_say_what_to_fix(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            update_selection_settings(
+                uow=uow,
+                user_id=admin_user.id,
+                assembly_id=existing_assembly.id,
+                check_same_address=True,
+                check_same_address_cols=[],
+            )
+
+        card = self._card(logged_in_admin.get(_details(existing_assembly)).data.decode())
+
+        assert "Stopping selection" in card
+        assert "Not reviewed" not in card
+        assert "but no address attributes are chosen" in card
 
     def test_a_google_sheets_project_has_no_such_card(
         self, logged_in_admin: FlaskClient, existing_assembly_with_gsheet: Assembly

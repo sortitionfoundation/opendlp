@@ -66,12 +66,6 @@ def start_db_selection(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
         uow = bootstrap.get_flask_uow()
         with uow:
-            csv_config = get_or_create_csv_config(uow, current_user.id, assembly_id)
-
-            if not csv_config.settings_confirmed:
-                flash(_("Please review and save the selection settings before running selection"), "warning")
-                return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id, settings=1))
-
             task_id = start_db_select_task(
                 uow, current_user.id, assembly_id, test_selection=test_mode, task_runner=bootstrap.get_task_runner()
             )
@@ -119,11 +113,6 @@ def start_db_replacement(assembly_id: uuid.UUID) -> ResponseReturnValue:
     try:
         uow = bootstrap.get_flask_uow()
         with uow:
-            csv_config = get_or_create_csv_config(uow, current_user.id, assembly_id)
-            if not csv_config.settings_confirmed:
-                flash(_("Please review and save the selection settings before running selection"), "warning")
-                return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id, settings=1))
-
             plan = build_replacement_plan(uow, current_user.id, assembly_id)
             validation = validate_replacement_form(uow, assembly_id, plan, request.form, check_feasibility=recheck)
 

@@ -44,6 +44,7 @@ from opendlp.service_layer.sortition import (
     LoadRunResult,
     TabManagementResult,
     check_and_update_task_health,
+    db_selection_settings_problem,
     get_active_initial_selection_run_id,
     get_manage_old_tabs_status,
     get_selected_respondents,
@@ -236,14 +237,19 @@ WAITING_FOR_RESPONDENTS = "respondents"
 WAITING_FOR_SETTINGS = "settings"
 
 
-def selection_waiting_for(csv_status: CSVUploadStatus, settings_confirmed: bool) -> list[str]:
-    """What a project held in OpenDLP still needs before a selection can run."""
+def selection_waiting_for(csv_status: CSVUploadStatus, settings_problem: str) -> list[str]:
+    """What a project held in OpenDLP still needs before a selection can run.
+
+    Settings nobody has reviewed are not waited for, as selection runs on the
+    defaults. Only settings the selection cannot use are: ``settings_problem``
+    says what is wrong with them, and is empty when nothing is.
+    """
     waiting = []
     if not csv_status.has_targets:
         waiting.append(WAITING_FOR_TARGETS)
     if not csv_status.has_respondents:
         waiting.append(WAITING_FOR_RESPONDENTS)
-    if not settings_confirmed:
+    if settings_problem:
         waiting.append(WAITING_FOR_SETTINGS)
     return waiting
 
@@ -365,6 +371,7 @@ def render_selection_page(
 
     csv_held_count = 0
     csv_settings_confirmed = True  # Default to True (not applicable for gsheet)
+    selection_settings_problem = ""
     selection_waiting: list[str] = []
     selection_settings_columns: list[str] = []
     selection_settings_open = False
@@ -372,7 +379,9 @@ def render_selection_page(
     replacement_plan = None
     if data_source == "csv" and csv_status:
         csv_settings_confirmed = csv_status.csv_config.settings_confirmed if csv_status.csv_config else False
-        selection_waiting = selection_waiting_for(csv_status, csv_settings_confirmed)
+        with uow:
+            selection_settings_problem = db_selection_settings_problem(uow, assembly)
+        selection_waiting = selection_waiting_for(csv_status, selection_settings_problem)
         # The settings dialog is drawn with the page when a save was refused
         # without htmx, or the address asks for it (?settings=1).
         selection_settings_open = can_manage_project and (
@@ -448,6 +457,7 @@ def render_selection_page(
         selection_enabled=selection_enabled,
         csv_held_count=csv_held_count,
         csv_settings_confirmed=csv_settings_confirmed,
+        selection_settings_problem=selection_settings_problem,
         selection_waiting=selection_waiting,
         can_manage_project=can_manage_project,
         selection_settings_open=selection_settings_open,

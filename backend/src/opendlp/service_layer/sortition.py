@@ -71,6 +71,38 @@ def _get_selection_settings(assembly: Assembly) -> SelectionSettings:
     return SelectionSettings.for_assembly(assembly)
 
 
+def db_selection_settings_problem(uow: AbstractUnitOfWork, assembly: Assembly) -> str:
+    """What in the stored settings stops a selection over the database, said so the organiser can put it right.
+
+    Empty when nothing does. Settings nobody has reviewed do not stop a
+    selection - it runs on the defaults - so only an address check that cannot
+    run does: one with no address columns, or with columns the respondents do
+    not have. With no respondents yet the columns are not checked, as selection
+    waits for respondents anyway.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    sel_settings = _get_selection_settings(assembly)
+    if not sel_settings.check_same_address:
+        return ""
+    if not sel_settings.check_same_address_cols:
+        return _(
+            "The check for respondents with the same address is switched on, but no address attributes are chosen. "
+            "Choose the address attributes in the selection settings, or switch the check off."
+        )
+    available_columns = uow.respondents.get_attribute_columns(assembly.id)
+    if not available_columns:
+        return ""
+    missing = sel_settings.address_columns_missing([DB_ID_COLUMN, *available_columns])
+    if missing:
+        return _(
+            "The check for respondents with the same address uses attributes the respondents do not have: "
+            "%(names)s. Change the address attributes in the selection settings, or switch the check off.",
+            names=", ".join(missing),
+        )
+    return ""
+
+
 def _commit_and_dispatch(uow: AbstractUnitOfWork, record: SelectionRunRecord, dispatch: Dispatch) -> None:
     """Commit the new run record, then send its task.
 
@@ -505,6 +537,10 @@ def start_db_select_task(
     if assembly.number_to_select < 1:
         raise InvalidSelection(_("The project needs a panel size above zero before a selection can run"))
 
+    settings_problem = db_selection_settings_problem(uow, assembly)
+    if settings_problem:
+        raise InvalidSelection(settings_problem)
+
     sel_settings = _get_selection_settings(assembly)
     try:
         settings_obj = sel_settings.to_settings(id_column=DB_ID_COLUMN)
@@ -576,6 +612,10 @@ def start_db_replace_task(
 
     if number_to_select < 1:
         raise InvalidSelection(_("The number of replacements to select must be at least one"))
+
+    settings_problem = db_selection_settings_problem(uow, assembly)
+    if settings_problem:
+        raise InvalidSelection(settings_problem)
 
     sel_settings = _get_selection_settings(assembly)
     try:

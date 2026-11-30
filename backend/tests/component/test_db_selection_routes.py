@@ -119,6 +119,14 @@ def assembly_with_csv_config_unconfirmed(fake_store, admin_user):
         return uow.assemblies.get(assembly_id).create_detached_copy()
 
 
+def _set_address_check(fake_store, user_id, assembly_id, columns: list[str]) -> None:
+    """Switch the check for respondents with the same address on, comparing ``columns``."""
+    with FakeUnitOfWork(store=fake_store) as uow:
+        update_selection_settings(
+            uow=uow, user_id=user_id, assembly_id=assembly_id, check_same_address=True, check_same_address_cols=columns
+        )
+
+
 def _add_run_record(fake_store, **kwargs):
     """Seed a SelectionRunRecord into the shared store."""
     with FakeUnitOfWork(store=fake_store) as uow:
@@ -155,19 +163,39 @@ def _set_statuses(fake_store, assembly_id, statuses: list[RespondentStatus]) -> 
 class TestCsvSelectionRun:
     """Tests for pre-dispatch validation on the CSV selection run endpoint."""
 
-    def test_start_csv_selection_requires_settings_confirmed(
-        self, logged_in_admin, assembly_with_csv_config_unconfirmed
+    def test_settings_nobody_has_reviewed_run_on_the_defaults(
+        self, logged_in_admin, assembly_with_csv_config_unconfirmed, task_runner
     ):
-        """Run selection requires settings to be confirmed first."""
         assembly = assembly_with_csv_config_unconfirmed
 
-        response = logged_in_admin.post(
-            f"/backoffice/project/{assembly.id}/selection/db/run",
-            follow_redirects=True,
-        )
+        response = logged_in_admin.post(f"/backoffice/project/{assembly.id}/selection/db/run")
+
+        assert response.status_code == 302
+        assert "current_selection=" in response.location
+        assert [task.name for task in task_runner.submitted] == ["run_select_from_db"]
+
+    def test_an_address_check_with_no_columns_stops_the_run_and_says_what_to_fix(
+        self, logged_in_admin, assembly_with_csv_config_unconfirmed, admin_user, fake_store, task_runner
+    ):
+        assembly = assembly_with_csv_config_unconfirmed
+        _set_address_check(fake_store, admin_user.id, assembly.id, [])
+
+        response = logged_in_admin.post(f"/backoffice/project/{assembly.id}/selection/db/run", follow_redirects=True)
 
         assert response.status_code == 200
-        assert b"review and save" in response.data.lower() or b"settings" in response.data.lower()
+        assert "but no address attributes are chosen" in response.data.decode()
+        assert task_runner.submitted == []
+
+    def test_address_columns_the_respondents_lack_stop_the_run_and_are_named(
+        self, logged_in_admin, assembly_with_csv_config, admin_user, fake_store, task_runner
+    ):
+        assembly = assembly_with_csv_config
+        _set_address_check(fake_store, admin_user.id, assembly.id, ["Gender", "Postcode"])
+
+        response = logged_in_admin.post(f"/backoffice/project/{assembly.id}/selection/db/run", follow_redirects=True)
+
+        assert "uses attributes the respondents do not have: Postcode." in response.data.decode()
+        assert task_runner.submitted == []
 
     def test_start_csv_selection_requires_auth(self, client, assembly_with_csv_config):
         """Run endpoint requires authentication."""
@@ -878,8 +906,11 @@ class TestSelectionSteps:
         assert 'disabled aria-disabled="true"' in replacement
         assert "Wait for the running selection to finish" in replacement
 
-    def test_settings_not_confirmed_disables_every_action(self, logged_in_admin, assembly_with_csv_config_unconfirmed):
-        assembly = assembly_with_csv_config_unconfirmed
+    def test_settings_the_selection_cannot_use_disable_every_action(
+        self, logged_in_admin, assembly_with_csv_config, admin_user, fake_store
+    ):
+        assembly = assembly_with_csv_config
+        _set_address_check(fake_store, admin_user.id, assembly.id, [])
 
         response = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection")
 
@@ -1026,7 +1057,7 @@ class TestSelectionSettingsDialog:
         assert "<html" not in html
         assert 'role="dialog"' in html
         assert "Selection settings" in html
-        assert "review and save these settings before running selection" in html
+        assert "These are the default settings. Selection uses them until you save your own." in html
         assert f'hx-post="{_settings_url(assembly.id)}"' in html
         assert 'hx-target="#project-dialog-host"' in html
 
@@ -1214,8 +1245,8 @@ class TestSelectionSettingsDialog:
 
         page = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
         assert "selection-settings-cog" not in page
-        assert "Review selection settings" not in page
-        assert "Review and save the selection settings." in page
+        assert "selection-settings-reminder-link" not in page
+        assert "Selection uses the default settings" in page
 
         assert logged_in_user.get(_settings_url(assembly.id), headers=HTMX).status_code in (302, 403)
         asked = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection?settings=1").data.decode()
@@ -1230,20 +1261,54 @@ class TestSelectionWaitingBanner:
         start = html.index('id="selection-waiting"')
         return html[start : html.index("</ul>", start)]
 
-    def test_unconfirmed_settings_are_named_with_a_way_to_open_the_dialog(
-        self, logged_in_admin, assembly_with_csv_config_unconfirmed
-    ):
+    def test_settings_nobody_has_reviewed_do_not_wait(self, logged_in_admin, assembly_with_csv_config_unconfirmed):
         assembly = assembly_with_csv_config_unconfirmed
+
+        html = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert 'id="selection-waiting"' not in html
+        assert 'disabled aria-disabled="true"' not in _step(html, "initial-selection-step")
+
+    def test_an_address_check_with_no_columns_is_named_with_a_way_to_fix_it(
+        self, logged_in_admin, assembly_with_csv_config, admin_user, fake_store
+    ):
+        assembly = assembly_with_csv_config
+        _set_address_check(fake_store, admin_user.id, assembly.id, [])
 
         html = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
 
         banner = self._banner(html)
         assert "Before you can run a selection:" in banner
-        assert "Review and save the selection settings." in banner
-        assert "Review selection settings" in banner
+        assert "but no address attributes are chosen" in banner
+        assert "Change selection settings" in banner
         assert f'hx-get="{_settings_url(assembly.id)}"' in banner
         assert "Add targets." not in banner
         assert "Add respondents." not in banner
+        assert _step(html, "initial-selection-step").count('disabled aria-disabled="true"') == 2
+        assert 'disabled aria-disabled="true"' in _step(html, "replacement-selection-step")
+
+    def test_address_columns_the_respondents_lack_are_named(
+        self, logged_in_admin, assembly_with_csv_config, admin_user, fake_store
+    ):
+        assembly = assembly_with_csv_config
+        _set_address_check(fake_store, admin_user.id, assembly.id, ["Street", "Gender"])
+
+        html = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert "uses attributes the respondents do not have: Street." in self._banner(html)
+
+    def test_address_columns_are_not_checked_before_there_are_respondents(
+        self, logged_in_admin, existing_assembly, admin_user, fake_store
+    ):
+        """Selection waits for respondents anyway, and the columns arrive with them."""
+        _set_address_check(fake_store, admin_user.id, existing_assembly.id, ["Street"])
+
+        banner = self._banner(
+            logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/selection").data.decode()
+        )
+
+        assert "Add respondents." in banner
+        assert "Change selection settings" not in banner
 
     def test_a_project_with_nothing_is_told_everything_and_keeps_its_steps(self, logged_in_admin, existing_assembly):
         html = logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/selection").data.decode()
@@ -1253,7 +1318,7 @@ class TestSelectionWaitingBanner:
         assert f'href="/backoffice/project/{existing_assembly.id}/targets"' in banner
         assert "Add respondents." in banner
         assert f'href="/backoffice/project/{existing_assembly.id}/respondents"' in banner
-        assert "Review and save the selection settings." in banner
+        assert "Change selection settings" not in banner
         assert "Please set up your data on the Project Details tab" not in html
         initial = _step(html, "initial-selection-step")
         assert initial.count('disabled aria-disabled="true"') == 2
@@ -1276,7 +1341,7 @@ class TestSelectionWaitingBanner:
         banner = self._banner(html)
         assert "Add respondents." in banner
         assert "Add targets." not in banner
-        assert "Review and save the selection settings." not in banner
+        assert "Change selection settings" not in banner
         assert _step(html, "initial-selection-step").count('disabled aria-disabled="true"') == 2
 
     def test_nothing_waiting_means_no_banner(self, logged_in_admin, assembly_with_csv_config):
@@ -1296,25 +1361,58 @@ class TestSelectionWaitingBanner:
         assert response.status_code == 302
         assert response.location.endswith(f"/backoffice/project/{assembly.id}/selection")
 
-    def test_selection_page_buttons_disabled_when_settings_not_confirmed(
+
+class TestSelectionSettingsReminder:
+    """Until someone saves the settings, the initial selection step says what selection will use."""
+
+    def test_the_reminder_says_there_is_no_address_check_and_opens_the_dialog(
         self, logged_in_admin, assembly_with_csv_config_unconfirmed
     ):
-        """Selection buttons are disabled when settings are not confirmed."""
         assembly = assembly_with_csv_config_unconfirmed
 
-        response = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection")
+        step = _step(
+            logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode(), "initial-selection-step"
+        )
 
-        assert response.status_code == 200
-        assert b"disabled" in response.data
+        assert 'id="selection-settings-reminder"' in step
+        assert "Selection uses the default settings: no check for respondents with the same address." in step
+        assert "Review settings" in step
+        assert f'hx-get="{_settings_url(assembly.id)}"' in step
+        assert 'hx-target="#project-dialog-host"' in step
 
-    def test_selection_page_no_warning_when_settings_confirmed(self, logged_in_admin, assembly_with_csv_config):
-        """Selection page does not show warning when settings are confirmed."""
-        assembly = assembly_with_csv_config
+    def test_the_reminder_names_the_columns_when_the_address_check_is_on(
+        self, logged_in_admin, assembly_with_csv_config_unconfirmed, admin_user, fake_store
+    ):
+        assembly = assembly_with_csv_config_unconfirmed
+        _set_address_check(fake_store, admin_user.id, assembly.id, ["Gender"])
 
-        response = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection")
+        step = _step(
+            logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode(), "initial-selection-step"
+        )
 
-        assert response.status_code == 200
-        assert b"review and save the selection settings" not in response.data
+        assert (
+            "Selection uses the default settings: a check for respondents with the same address, comparing Gender."
+            in step
+        )
+
+    def test_no_reminder_once_the_settings_are_saved(self, logged_in_admin, assembly_with_csv_config_unconfirmed):
+        assembly = assembly_with_csv_config_unconfirmed
+
+        logged_in_admin.post(_settings_url(assembly.id), data={"check_same_address_cols_string": ""})
+        html = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert 'id="selection-settings-reminder"' not in html
+
+    def test_no_reminder_while_the_settings_stop_selection(
+        self, logged_in_admin, assembly_with_csv_config_unconfirmed, admin_user, fake_store
+    ):
+        """The banner says what to fix; the reminder would only repeat it less usefully."""
+        assembly = assembly_with_csv_config_unconfirmed
+        _set_address_check(fake_store, admin_user.id, assembly.id, [])
+
+        html = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert 'id="selection-settings-reminder"' not in html
 
 
 class TestCsvSelectionHistory:

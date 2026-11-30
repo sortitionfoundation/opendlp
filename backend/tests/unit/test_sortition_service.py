@@ -1230,8 +1230,88 @@ class TestSortitionErrorHandling:
             )
 
 
+def _db_assembly(uow: FakeUnitOfWork, sel_settings_kwargs: dict, attributes: dict | None = None) -> Assembly:
+    """An assembly held in OpenDLP with the selection settings given, and one respondent if ``attributes``."""
+    assembly = Assembly(title="Test Assembly", number_to_select=2)
+    assembly.csv = AssemblyCSV(assembly_id=assembly.id)
+    assembly.selection_settings = SelectionSettings(assembly_id=assembly.id, **sel_settings_kwargs)
+    uow.assemblies.add(assembly)
+    if attributes is not None:
+        uow.respondents.add(Respondent(assembly_id=assembly.id, external_id="1", attributes=attributes))
+    return assembly
+
+
+class TestDbSelectionSettingsProblem:
+    """Settings nobody has reviewed are fine to run on; only an address check that cannot run is a problem."""
+
+    def test_no_address_check_is_no_problem(self, uow):
+        assembly = _db_assembly(uow, {"check_same_address": False}, {"Gender": "Male"})
+
+        assert sortition.db_selection_settings_problem(uow, assembly) == ""
+
+    def test_the_default_settings_of_a_project_held_in_opendlp_are_no_problem(self, uow):
+        assembly = Assembly(title="Test Assembly", number_to_select=2)
+        uow.assemblies.add(assembly)
+
+        assert sortition.db_selection_settings_problem(uow, assembly) == ""
+
+    def test_an_address_check_with_no_columns_says_so(self, uow):
+        assembly = _db_assembly(uow, {"check_same_address": True, "check_same_address_cols": []}, {"Gender": "Male"})
+
+        problem = sortition.db_selection_settings_problem(uow, assembly)
+
+        assert "no address attributes are chosen" in problem
+        assert "switch the check off" in problem
+
+    def test_columns_the_respondents_lack_are_named(self, uow):
+        assembly = _db_assembly(
+            uow,
+            {"check_same_address": True, "check_same_address_cols": ["Street", "Gender", "Postcode"]},
+            {"Gender": "Male"},
+        )
+
+        problem = sortition.db_selection_settings_problem(uow, assembly)
+
+        assert "the respondents do not have: Street, Postcode." in problem
+
+    def test_the_id_column_counts_as_one_the_respondents_have(self, uow):
+        assembly = _db_assembly(
+            uow, {"check_same_address": True, "check_same_address_cols": [DB_ID_COLUMN]}, {"Gender": "Male"}
+        )
+
+        assert sortition.db_selection_settings_problem(uow, assembly) == ""
+
+    def test_columns_are_not_checked_before_there_are_respondents(self, uow):
+        assembly = _db_assembly(uow, {"check_same_address": True, "check_same_address_cols": ["Street"]})
+
+        assert sortition.db_selection_settings_problem(uow, assembly) == ""
+
+
 class TestStartDbSelectTask:
     """Test starting database-based selection tasks."""
+
+    def test_runs_on_settings_nobody_has_reviewed(self, uow, task_runner):
+        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
+        uow.users.add(admin_user)
+        assembly = _db_assembly(uow, {"check_same_address": False}, {"Gender": "Male"})
+        assert assembly.csv.settings_confirmed is False
+
+        sortition.start_db_select_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+
+        assert [t.name for t in task_runner.submitted] == ["run_select_from_db"]
+
+    def test_settings_the_selection_cannot_use_are_refused_before_anything_is_written(self, uow, task_runner):
+        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
+        uow.users.add(admin_user)
+        assembly = _db_assembly(
+            uow, {"check_same_address": True, "check_same_address_cols": ["Street"]}, {"Gender": "Male"}
+        )
+
+        with pytest.raises(InvalidSelection, match="the respondents do not have: Street"):
+            sortition.start_db_select_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+
+        assert task_runner.submitted == []
+        assert uow.selection_run_records.get_by_assembly_id(assembly.id) == []
 
     def test_start_db_select_task_success(self, uow, task_runner):
         """Test successful task start by admin user."""

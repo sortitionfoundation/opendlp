@@ -22,7 +22,7 @@ class AssemblyCSV:
     csv_id_column: str = "external_id"
 
     # Whether settings have been explicitly reviewed and saved by a user.
-    # Selection cannot be run until this is True.
+    # Selection runs on the defaults until then, with a reminder to review them.
     settings_confirmed: bool = False
 
     # Timestamps
