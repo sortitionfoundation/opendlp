@@ -293,6 +293,31 @@ class SelectionRunRecordRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def get_for_update(self, task_id: uuid.UUID) -> SelectionRunRecord | None:
+        """Get a SelectionRunRecord as it is now committed, locked until the transaction ends.
+
+        Use it before writing a run's final state. A concurrent writer waits on
+        the lock, so a check such as ``record.has_finished`` stays true until
+        the commit.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def append_log(self, task_id: uuid.UUID, *messages: str) -> None:
+        """Add messages to the end of a run's log, without reading the record first.
+
+        Two writers appending at once both keep their messages. Never append to
+        ``record.log_messages`` directly: written back, that list overwrites
+        whatever was appended since it was read.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def set_progress(self, task_id: uuid.UUID, progress: dict[str, Any]) -> None:
+        """Set a run's progress, if it is still running; otherwise do nothing."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def get_by_assembly_id(self, assembly_id: uuid.UUID) -> Iterable[SelectionRunRecord]:
         """Get all SelectionRunRecords for a specific assembly."""
         raise NotImplementedError

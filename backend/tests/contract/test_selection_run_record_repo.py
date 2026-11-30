@@ -525,3 +525,85 @@ class TestGetHistorySummaries:
 
     def test_returns_empty_when_none(self, selection_run_backend: ContractBackend):
         assert selection_run_backend.repo.get_history_summaries(uuid.uuid4()) == []
+
+
+class TestAppendLog:
+    def test_adds_the_messages_after_those_already_there(self, selection_run_backend: ContractBackend):
+        record = _make_record(selection_run_backend, selection_run_backend.make_assembly().id)
+        selection_run_backend.repo.append_log(record.task_id, "first")
+        selection_run_backend.commit()
+
+        selection_run_backend.repo.append_log(record.task_id, "second", "third")
+        selection_run_backend.commit()
+
+        assert selection_run_backend.repo.get_by_task_id(record.task_id).log_messages == ["first", "second", "third"]
+
+    def test_a_record_already_read_shows_the_new_messages(self, selection_run_backend: ContractBackend):
+        record = _make_record(selection_run_backend, selection_run_backend.make_assembly().id)
+        held = selection_run_backend.repo.get_by_task_id(record.task_id)
+
+        selection_run_backend.repo.append_log(record.task_id, "added")
+
+        assert held.log_messages == ["added"]
+
+    def test_leaves_the_status_alone(self, selection_run_backend: ContractBackend):
+        record = _make_record(
+            selection_run_backend, selection_run_backend.make_assembly().id, status=SelectionRunStatus.FAILED
+        )
+
+        selection_run_backend.repo.append_log(record.task_id, "late line")
+        selection_run_backend.commit()
+
+        assert selection_run_backend.repo.get_by_task_id(record.task_id).status == SelectionRunStatus.FAILED
+
+    def test_an_unknown_task_is_ignored(self, selection_run_backend: ContractBackend):
+        selection_run_backend.repo.append_log(uuid.uuid4(), "nobody hears this")
+        selection_run_backend.commit()
+
+
+class TestSetProgress:
+    def test_sets_the_progress_of_a_running_record(self, selection_run_backend: ContractBackend):
+        record = _make_record(
+            selection_run_backend, selection_run_backend.make_assembly().id, status=SelectionRunStatus.RUNNING
+        )
+
+        selection_run_backend.repo.set_progress(record.task_id, {"phase": "solve", "current": 3})
+        selection_run_backend.commit()
+
+        assert selection_run_backend.repo.get_by_task_id(record.task_id).progress == {"phase": "solve", "current": 3}
+
+    def test_a_record_already_read_shows_the_progress(self, selection_run_backend: ContractBackend):
+        record = _make_record(
+            selection_run_backend, selection_run_backend.make_assembly().id, status=SelectionRunStatus.RUNNING
+        )
+        held = selection_run_backend.repo.get_by_task_id(record.task_id)
+
+        selection_run_backend.repo.set_progress(record.task_id, {"phase": "solve"})
+
+        assert held.progress == {"phase": "solve"}
+
+    def test_does_nothing_unless_the_record_is_running(self, selection_run_backend: ContractBackend):
+        assembly = selection_run_backend.make_assembly()
+        records = [
+            _make_record(selection_run_backend, assembly.id, status=status)
+            for status in (SelectionRunStatus.PENDING, SelectionRunStatus.COMPLETED, SelectionRunStatus.CANCELLED)
+        ]
+
+        for record in records:
+            selection_run_backend.repo.set_progress(record.task_id, {"phase": "solve"})
+        selection_run_backend.commit()
+
+        assert [selection_run_backend.repo.get_by_task_id(r.task_id).progress for r in records] == [None, None, None]
+
+
+class TestGetForUpdate:
+    def test_finds_the_record(self, selection_run_backend: ContractBackend):
+        record = _make_record(selection_run_backend, selection_run_backend.make_assembly().id)
+
+        found = selection_run_backend.repo.get_for_update(record.task_id)
+
+        assert found is not None
+        assert found.task_id == record.task_id
+
+    def test_returns_none_for_an_unknown_task(self, selection_run_backend: ContractBackend):
+        assert selection_run_backend.repo.get_for_update(uuid.uuid4()) is None

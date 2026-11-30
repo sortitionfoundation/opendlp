@@ -1,5 +1,5 @@
-"""ABOUTME: Fails the build when the code breaks the architecture's rules: UnitOfWork contexts and layering
-ABOUTME: Only entrypoints open `with uow:`, and the domain and service layer never import the entrypoints"""
+"""ABOUTME: Fails the build when the code breaks the architecture's rules: UnitOfWork contexts, layering, run logs
+ABOUTME: Only entrypoints open `with uow:`, inner layers never import outer ones, and run logs are appended in SQL"""
 
 import argparse
 import ast
@@ -108,6 +108,35 @@ def find_layering_violations(root: pathlib.Path) -> set[str]:
     return violations
 
 
+#: A run's log is appended in SQL by the repository's append_log, never by
+#: changing the list on a record: written back, the list overwrites whatever
+#: another writer appended since it was read. See docs/background_tasks.md.
+LOG_LIST_WRITERS_ALLOWED: frozenset[str] = frozenset({"adapters/sql_repository.py"})
+
+
+def _writes_log_list(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in ("append", "extend")
+        and isinstance(node.func.value, ast.Attribute)
+        and node.func.value.attr == "log_messages"
+    )
+
+
+def find_log_list_writes(root: pathlib.Path) -> set[str]:
+    """Return `<path>:<line>: writes to log_messages` for every append or extend of a record's log list."""
+    writes = set()
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if relative in LOG_LIST_WRITERS_ALLOWED:
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if _writes_log_list(node):
+                writes.add(f"{relative}:{node.lineno}: writes to log_messages")
+    return writes
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=str(DEFAULT_ROOT), help="directory to scan")
@@ -122,11 +151,17 @@ def main(argv: list[str] | None = None) -> int:
     for violation in violations:
         print(f"{violation}: the domain and service layer must not depend on the layers above them.")
 
+    log_writes = sorted(find_log_list_writes(root))
+    for write in log_writes:
+        print(f"{write}: use uow.selection_run_records.append_log(task_id, ...) instead.")
+
     if offenders:
         print(f"\n{len(offenders)} function(s) open a context they were handed.")
     if violations:
         print(f"\n{len(violations)} import(s) break the layering. See docs/architecture.md.")
-    return 1 if offenders or violations else 0
+    if log_writes:
+        print(f"\n{len(log_writes)} write(s) to a run's log list. See docs/background_tasks.md.")
+    return 1 if offenders or violations or log_writes else 0
 
 
 if __name__ == "__main__":

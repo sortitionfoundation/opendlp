@@ -5,7 +5,13 @@ import pathlib
 
 import pytest
 
-from scripts.check_architecture import DEFAULT_ROOT, find_layering_violations, find_self_managing, main
+from scripts.check_architecture import (
+    DEFAULT_ROOT,
+    find_layering_violations,
+    find_log_list_writes,
+    find_self_managing,
+    main,
+)
 
 SELF_MANAGING = '''
 def do_the_thing(uow, thing_id):
@@ -137,6 +143,36 @@ class TestFindLayeringViolations:
         assert find_layering_violations(tmp_path) == set()
 
 
+class TestFindLogListWrites:
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'record.log_messages.append("done")\n',
+            "run_record.log_messages.extend(messages)\n",
+            'self.record.log_messages.append("done")\n',
+        ],
+    )
+    def test_reports_a_write_to_the_log_list(self, tmp_path, source):
+        write_module(tmp_path, "service_layer/thing_service.py", source)
+
+        assert find_log_list_writes(tmp_path) == {"service_layer/thing_service.py:1: writes to log_messages"}
+
+    def test_reading_the_log_is_fine(self, tmp_path):
+        write_module(tmp_path, "service_layer/thing_service.py", "messages = list(record.log_messages)\n")
+
+        assert find_log_list_writes(tmp_path) == set()
+
+    def test_appending_to_another_list_is_fine(self, tmp_path):
+        write_module(tmp_path, "service_layer/thing_service.py", "messages.append(record.log_messages[0])\n")
+
+        assert find_log_list_writes(tmp_path) == set()
+
+    def test_the_sql_repository_may(self, tmp_path):
+        write_module(tmp_path, "adapters/sql_repository.py", 'record.log_messages.append("done")\n')
+
+        assert find_log_list_writes(tmp_path) == set()
+
+
 class TestMain:
     def test_passes_when_nothing_opens_its_own_context(self, tmp_path):
         write_module(tmp_path, "thing_service.py", CALLER_MANAGES)
@@ -148,6 +184,12 @@ class TestMain:
 
         assert main([str(tmp_path)]) == 1
         assert "service_layer/thing_service.py:1: imports opendlp.entrypoints" in capsys.readouterr().out
+
+    def test_fails_on_a_write_to_the_log_list(self, tmp_path, capsys):
+        write_module(tmp_path, "entrypoints/tasks.py", 'record.log_messages.append("done")\n')
+
+        assert main([str(tmp_path)]) == 1
+        assert "entrypoints/tasks.py:1: writes to log_messages" in capsys.readouterr().out
 
     def test_fails_on_an_offender(self, tmp_path, capsys):
         write_module(tmp_path, "thing_service.py", SELF_MANAGING)

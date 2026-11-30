@@ -24,6 +24,7 @@ from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery.tasks import (
+    _append_run_log,
     _gsheet_api_error_message,
     _on_task_failure,
     _update_selection_record,
@@ -224,6 +225,56 @@ class TestUpdateSelectionRecord:
             assert len(updated_record.selected_ids) == 2
             assert updated_record.selected_ids[0] == ["id1", "id2", "id3"]
             assert updated_record.selected_ids[1] == ["id4", "id5", "id6"]
+
+
+class TestALateWriteCannotUndoAFinishedRun:
+    """A worker that carries on after its run was failed or cancelled may still log, but not reopen the run."""
+
+    def _finished_record(self, session_factory, status: SelectionRunStatus) -> uuid.UUID:
+        task_id, assembly_id = uuid.uuid4(), uuid.uuid4()
+        with bootstrap(session_factory=session_factory) as uow:
+            uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Finished elsewhere"))
+            uow.selection_run_records.add(
+                SelectionRunRecord(
+                    assembly_id=assembly_id,
+                    task_id=task_id,
+                    task_type=SelectionTaskType.SELECT_FROM_DB,
+                    status=status,
+                    error_message="Timed out",
+                    log_messages=["Started"],
+                )
+            )
+            uow.commit()
+        return task_id
+
+    def test_a_log_line_does_not_move_a_failed_run_back_to_running(self, postgres_session_factory):
+        task_id = self._finished_record(postgres_session_factory, SelectionRunStatus.FAILED)
+
+        _append_run_log(task_id, ["Still solving"], session_factory=postgres_session_factory)
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.status == SelectionRunStatus.FAILED
+            assert record.log_messages == ["Started", "Still solving"]
+
+    def test_completing_a_cancelled_run_only_adds_to_its_log(self, postgres_session_factory):
+        task_id = self._finished_record(postgres_session_factory, SelectionRunStatus.CANCELLED)
+
+        _update_selection_record(
+            task_id=task_id,
+            status=SelectionRunStatus.COMPLETED,
+            log_message="Selection completed successfully",
+            selected_ids=[["a", "b"]],
+            completed_at=datetime.now(UTC),
+            session_factory=postgres_session_factory,
+        )
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.status == SelectionRunStatus.CANCELLED
+            assert record.error_message == "Timed out"
+            assert record.selected_ids is None
+            assert record.log_messages == ["Started", "Selection completed successfully"]
 
 
 class TestUpdateSelectionRecordClearsProgress:
