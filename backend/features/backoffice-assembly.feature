@@ -51,7 +51,7 @@ Feature: Backoffice Assembly Management
     And there is an assembly called "Harbour Jury" with a published registration form
     And I am assigned to "Harbour Jury" as "assembly-manager"
     When I visit the assembly details page for "Harbour Jury"
-    And I archive the project, closing its published registration page "Registration page"
+    And I archive the project, closing its published registration page
     Then I should see "Project archived, and its published registration page closed"
     And I should see "This project is archived. It doesn't appear in project lists."
     When I visit the registration tab for "Harbour Jury"

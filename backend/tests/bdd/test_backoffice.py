@@ -1228,45 +1228,33 @@ def archive_the_project(page: Page):
     page.get_by_role("button", name="Archive project", exact=True).click()
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     expect(dialog).to_be_visible()
-    # The safe action takes the focus, so a stray Enter keeps the project active.
-    expect(dialog.get_by_role("button", name="Keep it active")).to_be_focused()
-    dialog.get_by_role("button", name="Archive project", exact=True).click()
+    # Archiving can be undone, so the action takes the focus and Enter archives.
+    expect(dialog.get_by_role("button", name="Archive project", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
     page.wait_for_load_state("networkidle")
 
 
-@when(parsers.parse('I archive the project, closing its published registration page "{name}"'))
-def archive_the_project_closing_its_published_page(page: Page, name: str):
-    """Archive through the confirmation dialog, ticking the box that closes the published page.
+@when("I archive the project, closing its published registration page")
+def archive_the_project_closing_its_published_page(page: Page):
+    """Archive through the confirmation dialog, whose action closes the published page as well.
 
-    A tick does not outlive the dialog: cancelled with Escape, it gives the
-    focus back to Archive project, and opens again with the box unticked. The
-    rest is done from the keyboard: Archive waits for the tick, so Shift+Tab
-    from the focused safe action passes over it to the box.
+    Keep it active, chosen first, closes the dialog with nothing changed and
+    gives the focus back to Archive project. Opened again, the dialog puts the
+    focus on the action that closes the page and archives.
     """
     opener = page.get_by_role("button", name="Archive project", exact=True)
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
-    box = dialog.get_by_role("checkbox", name=f"Close the published registration page '{name}'")
-    archive = dialog.get_by_role("button", name="Archive project", exact=True)
-    keep_it_active = dialog.get_by_role("button", name="Keep it active")
+    close_and_archive = dialog.get_by_role("button", name="Close page and archive")
 
     opener.click()
-    expect(keep_it_active).to_be_focused()
-    box.check()
-    page.keyboard.press("Escape")
+    expect(dialog).to_contain_text("Archiving will also close its published registration page")
+    expect(close_and_archive).to_be_focused()
+    dialog.get_by_role("button", name="Keep it active").click()
     expect(dialog).to_have_count(0)
     expect(opener).to_be_focused()
 
     page.keyboard.press("Enter")
-    expect(keep_it_active).to_be_focused()
-    expect(box).not_to_be_checked()
-    expect(archive).to_be_disabled()
-    page.keyboard.press("Shift+Tab")
-    expect(box).to_be_focused()
-    page.keyboard.press("Space")
-    expect(box).to_be_checked()
-    expect(archive).to_be_enabled()
-    page.keyboard.press("Tab")
-    expect(archive).to_be_focused()
+    expect(close_and_archive).to_be_focused()
     page.keyboard.press("Enter")
     page.wait_for_load_state("networkidle")
 

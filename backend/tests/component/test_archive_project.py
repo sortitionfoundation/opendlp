@@ -55,9 +55,9 @@ def _page_status(fake_store: FakeStore, page: RegistrationPage) -> RegistrationP
         return uow.registration_pages.get(page.id).status
 
 
-def _force_box(row: str) -> str:
-    """The opening tag of the dialog's checkbox, or "" when it has none."""
-    match = re.search(r'<input\s+type="checkbox"[^>]*name="force"[^>]*>', row)
+def _force_field(row: str) -> str:
+    """The tag of the dialog's force field, or "" when it has none."""
+    match = re.search(r'<input[^>]*name="force"[^>]*>', row)
     return match.group(0) if match else ""
 
 
@@ -91,19 +91,23 @@ class TestArchiveButton:
         [opener, confirm] = _button_tags(row, "Archive project")
         assert 'aria-haspopup="dialog"' in opener
         assert "disabled" not in opener
+        # Archiving can be undone, so it is the primary and takes the focus.
         assert 'type="submit"' in confirm
-        assert "btn--danger" in confirm
+        assert "btn--primary" in confirm
+        assert 'x-ref="initialFocus"' in confirm
         assert 'x-data="confirmDialog"' in row
         assert f'action="{_details(existing_assembly)}/archive"' in row
         assert 'name="csrf_token"' in row
         assert "Archive this project?" in row
         assert "It will no longer appear in project lists." in row
         assert "Nothing is deleted, and you can unarchive it at any time." in row
-        assert _button_tags(row, "Keep it active")
-        # With nothing published there is no box to tick, and nothing to wait for.
-        assert _force_box(row) == ""
-        assert "Close the published registration page" not in row
-        assert ":disabled" not in confirm
+        [keep] = _button_tags(row, "Keep it active")
+        assert "btn--secondary" in keep
+        assert 'x-ref="initialFocus"' not in keep
+        assert row.index("Keep it active") < row.index('type="submit"')
+        # With nothing published there is nothing more to close.
+        assert _force_field(row) == ""
+        assert "published registration page" not in row
 
     @pytest.mark.parametrize("role", [AssemblyRole.READ_ONLY, AssemblyRole.CONFIRMATION_CALLER])
     def test_other_team_members_get_the_status_alone(
@@ -117,7 +121,7 @@ class TestArchiveButton:
         assert "Archive project" not in row
         assert "/archive" not in row
 
-    def test_a_published_page_is_named_in_a_box_that_archiving_waits_for(
+    def test_a_published_page_is_closed_with_the_project_without_being_named(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:
         _seed_page(fake_store, existing_assembly, "English", RegistrationPageStatus.PUBLISHED)
@@ -125,41 +129,45 @@ class TestArchiveButton:
         row = _status_row(logged_in_admin.get(_details(existing_assembly)).data.decode())
 
         # The button opens the confirmation, as it does with nothing published.
-        [opener, confirm] = _button_tags(row, "Archive project")
+        [opener] = _button_tags(row, "Archive project")
         assert "disabled" not in opener
         assert 'aria-haspopup="dialog"' in opener
         assert f'action="{_details(existing_assembly)}/archive"' in row
-        # The dialog names the page in a box that posts force=1 with the form.
-        box = _force_box(row)
-        assert 'value="1"' in box
-        assert 'id="archive-force-close"' in box
-        assert 'x-model="ticked"' in box
-        assert 'aria-describedby="archive-force-close-hint"' in box
-        assert "checked" not in box
-        assert "Close the published registration page &#39;English&#39;" in row
-        assert 'id="archive-force-close-hint"' in row
+        # The form posts force=1, and the dialog says what that does.
+        force = _force_field(row)
+        assert 'type="hidden"' in force
+        assert 'value="1"' in force
+        assert 'id="archive-closes-pages"' in row
         assert (
-            "A project can't be archived while a registration page is published. Closing it stops new registrations."
+            "Archiving will also close its published registration page, so it stops taking new registrations."
         ) in row
-        # Archiving waits for the tick, and its description says why.
-        assert ':disabled="!ticked"' in confirm
-        assert 'aria-describedby="archive-force-close-hint"' in confirm
-        assert "archive-blocked-reason" not in row
+        assert "English" not in row
+        # The action says it closes the page, is red for it, and takes the focus.
+        [confirm] = _button_tags(row, "Close page and archive")
+        assert 'type="submit"' in confirm
+        assert "btn--danger" in confirm
+        assert 'x-ref="initialFocus"' in confirm
+        assert 'aria-describedby="archive-closes-pages"' in confirm
+        assert ":disabled" not in confirm
+        assert _button_tags(row, "Keep it active")
 
-    def test_several_published_pages_are_named_together_and_no_other_page_is(
+    def test_several_published_pages_are_counted_and_no_other_page_is(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:
         _seed_page(fake_store, existing_assembly, "English", RegistrationPageStatus.PUBLISHED)
         _seed_page(fake_store, existing_assembly, "Welsh", RegistrationPageStatus.PUBLISHED)
+        _seed_page(fake_store, existing_assembly, "Gaelic", RegistrationPageStatus.PUBLISHED)
         _seed_page(fake_store, existing_assembly, "Draft", RegistrationPageStatus.TEST)
         _seed_page(fake_store, existing_assembly, "Last year", RegistrationPageStatus.CLOSED)
 
         row = _status_row(logged_in_admin.get(_details(existing_assembly)).data.decode())
 
-        assert "Close the published registration pages &#39;English&#39;, &#39;Welsh&#39;" in row
-        assert "Closing them stops new registrations." in row
-        assert "Draft" not in row
-        assert "Last year" not in row
+        assert (
+            "Archiving will also close the 3 published registration pages, so they stop taking new registrations."
+        ) in row
+        assert _button_tags(row, "Close pages and archive")
+        for name in ["English", "Welsh", "Gaelic", "Draft", "Last year"]:
+            assert name not in row
 
     @pytest.mark.parametrize("status", [RegistrationPageStatus.TEST, RegistrationPageStatus.CLOSED])
     def test_test_and_closed_pages_ask_for_no_box(
@@ -171,9 +179,9 @@ class TestArchiveButton:
 
         [_opener, confirm] = _button_tags(row, "Archive project")
         assert f'action="{_details(existing_assembly)}/archive"' in row
-        assert _force_box(row) == ""
-        assert "English" not in row
-        assert ":disabled" not in confirm
+        assert _force_field(row) == ""
+        assert "published registration page" not in row
+        assert "btn--primary" in confirm
 
     def test_an_archived_project_reads_archived_in_grey_with_no_button(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -280,7 +288,7 @@ class TestArchiveRoute:
     ) -> None:
         welsh = _seed_page(fake_store, existing_assembly, "Welsh", RegistrationPageStatus.PUBLISHED)
 
-        # An unticked box posts nothing.
+        # A form drawn before the page was published posts no force.
         response = logged_in_admin.post(f"{_details(existing_assembly)}/archive", follow_redirects=True)
 
         assert response.request.path == _details(existing_assembly)

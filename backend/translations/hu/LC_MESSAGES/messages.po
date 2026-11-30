@@ -7856,31 +7856,26 @@ msgstr ""
 "archiválást bármikor visszavonhatod."
 
 #: templates/backoffice/project_details/_archive_control.html
-#, fuzzy, python-format
-msgid "Close the published registration page %(names)s"
-msgid_plural "Close the published registration pages %(names)s"
-msgstr[0] "Zárd le a közzétett %(names)s regisztrációs oldalt"
-msgstr[1] "Zárd le a közzétett %(names)s regisztrációs oldalakat"
-
-#: templates/backoffice/project_details/_archive_control.html
-#, fuzzy
+#, python-format
 msgid ""
-"A project can't be archived while a registration page is published. "
-"Closing it stops new registrations."
+"Archiving will also close its published registration page, so it stops "
+"taking new registrations."
 msgid_plural ""
-"A project can't be archived while a registration page is published. "
-"Closing them stops new registrations."
+"Archiving will also close the %(num)d published registration pages, so "
+"they stop taking new registrations."
 msgstr[0] ""
-"Amíg egy regisztrációs oldal közzé van téve, a projekt nem archiválható. "
-"Ha lezárod, leállnak az új jelentkezések."
 msgstr[1] ""
-"Amíg egy regisztrációs oldal közzé van téve, a projekt nem archiválható. "
-"Ha lezárod őket, leállnak az új jelentkezések."
 
 #: templates/backoffice/project_details/_archive_control.html
 #, fuzzy
 msgid "Keep it active"
 msgstr "Maradjon aktív"
+
+#: templates/backoffice/project_details/_archive_control.html
+msgid "Close page and archive"
+msgid_plural "Close pages and archive"
+msgstr[0] ""
+msgstr[1] ""
 
 #: templates/backoffice/project_details/_data_source_card.html
 msgid "Data source"
