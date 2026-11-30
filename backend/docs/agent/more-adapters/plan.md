@@ -628,6 +628,17 @@ polls the record, so each message has to commit on its own. It is also why
 `session_factory` is passed to nearly every function: it appears 92 times in
 `tasks.py`.
 
+The web side writes the same record while a worker runs. `cancel_task` stops
+the worker (`revoke(terminate=True)`) and marks the record CANCELLED.
+`check_and_update_task_health`, which every polling page calls, marks a run
+FAILED when it has timed out or been stuck in PENDING, through
+`_mark_task_as_failed`. That does not stop the worker. `_on_task_failure`
+writes it from the worker when a task raises.
+
+Every one of those writers updates the record the same way: load it, change
+the object, `flag_modified`, commit. `log_messages` is a plain `JSON` column,
+so the UPDATE sends the whole list as that session last read it.
+
 ### What is wrong
 
 1. **The logic is in an entrypoint.** By the rules in
@@ -649,6 +660,21 @@ polls the record, so each message has to commit on its own. It is also why
    Nothing reads them, because the UI reads the record. They are the only
    reason a blocking run of a Google Sheets task needs Redis. `CeleryContextHandler`
    in `celery/app.py`, which also calls `update_state`, is never used.
+5. **A write to the log can lose another one.** Two writers that each load the
+   record and append overwrite each other's lines. At production's isolation
+   level (READ COMMITTED) that happens silently. A throwaway test that appended
+   from a second session in the middle of the first ended with
+   `['start', 'end']`, and the middle line was gone. Today each write is a short
+   transaction, so the window is milliseconds, between the worker and a cancel
+   or a health check. Holding a record across a long transaction would make it
+   the whole run. The integration tests run at SERIALIZABLE, where the same
+   sequence raises instead; see
+   [test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md).
+6. **A finished run can be moved back to RUNNING.** `_append_run_log` sets the
+   status to RUNNING on every call. When the health check marks a timed-out run
+   FAILED, the worker carries on, and its next log line makes the run RUNNING
+   again. It then ends COMPLETED or FAILED by its own result, and the timeout's
+   message is left in the log of a run that finished.
 
 ### Design
 
@@ -686,6 +712,67 @@ Services take both.
 `architecture.md` gets the judgement call: out-of-band writes are the one
 place outside an entrypoint that opens its own UnitOfWork, and they write only
 the run log and progress, never the outcome.
+
+#### Writing the record without losing a write
+
+No writer reads the record, changes the list and writes it back. The record
+has three kinds of write, and each gets a repository method that cannot lose
+another writer's work:
+
+```python
+class SelectionRunRecordRepository:
+    def append_log(self, task_id: uuid.UUID, *messages: str) -> None: ...
+    def set_progress(self, task_id: uuid.UUID, progress: dict[str, Any]) -> None: ...
+    def get_for_update(self, task_id: uuid.UUID) -> SelectionRunRecord | None: ...
+```
+
+- **A log line is appended in SQL, without reading the record:**
+  `UPDATE selection_run_records SET log_messages = (log_messages::jsonb || CAST(:new AS jsonb))::json WHERE task_id = :task_id`.
+  Concurrent appends queue on the row lock, and each adds to what the last one
+  committed. The cast keeps the column `JSON`, so there is no migration. Making
+  it `JSONB` would drop the casts, but that is a migration for another day.
+  `DatabaseRunLog.add`, `SelectionRunRecordHandler`, `cancel_task`,
+  `_mark_task_as_failed`, `_on_task_failure` and the outcome writers all append
+  this way.
+- **Progress is one conditional UPDATE:**
+  `SET progress = :progress WHERE task_id = :task_id AND status = 'RUNNING'`.
+  `DatabaseProgressReporter` uses it, so progress arriving after a run finished
+  cannot put a progress bar back on it.
+- **A terminal status is written under a row lock.** Every writer that finishes
+  a run reads it with `get_for_update`, which is
+  `query(...).populate_existing().with_for_update()`. `populate_existing` makes
+  it read the row again even when the session already holds the record. Under
+  READ COMMITTED, `FOR UPDATE` waits for a concurrent writer and then reads
+  what that writer committed. The writer then checks `has_finished` and stops
+  if the run is already over. Those writers are:
+  - `finish_run` and `record_db_selection`;
+  - `claim_assembly_for_writing` and `start_unclaimed_run`;
+  - `cancel_task` and `_mark_task_as_failed`;
+  - `_on_task_failure`.
+
+  These are short transactions, so the lock is held for milliseconds.
+
+Three things follow:
+
+- **The run log never sets the status.** Every task already moves its record to
+  RUNNING first, in the claim or in `_start_unclaimed_run`, so `_append_run_log`
+  setting RUNNING on each line does nothing useful. Dropping it fixes the
+  RUNNING-after-FAILED bug (problem 6).
+- **A database selection whose run was finished by someone else writes
+  nothing.** `record_db_selection` locks the record first. If it has been
+  cancelled or failed, the respondents are not marked SELECTED, and the run's
+  result is logged and dropped. Today the selection writes its respondents
+  anyway.
+- **`FakeSelectionRunRecordRepository` gets the three methods** with the same
+  meaning: append to the list, set progress only while RUNNING, and return the
+  record. `FakeUnitOfWork` has no concurrency, so the fakes need nothing more.
+
+A guard keeps it that way: `scripts/check_architecture.py` gains a rule that
+fails on `.log_messages.append` or `.log_messages.extend` anywhere under
+`src/opendlp` except the SQL repository. `progress` has no such rule, because a
+writer that finishes a run clears it on the record it has locked, which is
+safe. The domain object keeps both attributes, which the fake and the
+templates use.
 
 The services go in a new `service_layer/selection_run.py`. `sortition.py`
 (starting tasks, status, cancelling) is already about 1,100 lines.
@@ -747,6 +834,17 @@ the deploy still runs after it. There is no schema change.
   wants the whole route→task→result flow, it uses the `BlockingTaskRunner`.
 - **Two transactions become one** for a database selection. A test fails the
   record write and checks the respondents were not marked SELECTED.
+- **No lost writes.** Integration tests against the real repository:
+  - an `append_log` from a second session in the middle of a first session's
+    work survives that session's commit;
+  - `set_progress` does nothing once the run has finished;
+  - `record_db_selection` on a run cancelled mid-flight marks no respondents.
+
+  These tests set the engine to READ COMMITTED themselves, because the
+  integration engine is SERIALIZABLE and would raise rather than show the lost
+  write.
+- **The run log cannot move a finished run.** A unit test fails a run, adds a
+  log line and checks it is still FAILED.
 
 ### Order within step 6
 
@@ -757,35 +855,35 @@ Each is a PR or a commit pair (code, then docs), green on its own.
   `test_writing_claim.py`. The `BlockingTaskRunner` then runs Google Sheets
   tasks without Redis; update its docstring and `testing.md`. Small, and worth
   doing even if the rest waits.
-- **6b. The `RunLog` port**, `DatabaseRunLog` and `RecordingRunLog`.
-  `_append_run_log` and `SelectionRunRecordHandler` write through it. Nothing
-  moves yet.
-- **6c. The database path.** `load_db_selection_data`, `run_selection`,
+- **6b. Writes that cannot be lost.** `append_log`, `set_progress` and
+  `get_for_update` on the repository and its fake. Every writer of the record
+  switches to them, the run log stops setting RUNNING, and the guard is added
+  to `check_architecture.py`. This fixes problems 5 and 6 with the code still
+  where it is, so it is worth landing before the move.
+- **6c. The `RunLog` port**, `DatabaseRunLog` (over `append_log`) and
+  `RecordingRunLog`. `_append_run_log` and `SelectionRunRecordHandler` write
+  through it. Nothing moves yet.
+- **6d. The database path.** `load_db_selection_data`, `run_selection`,
   `record_db_selection` and the claim move to `selection_run.py`, and
   `run_db_select` becomes a thin task. The respondents and the record commit
   together. Its tests move.
-- **6d. The Google Sheets path.** `load_gsheet`, `run_gsheet_select` and
+- **6e. The Google Sheets path.** `load_gsheet`, `run_gsheet_select` and
   `manage_old_tabs` do the same. The tabs are written to Google before the
   record commits, so there are still two writes. One of them is outside our
   database, so that cannot be helped.
-- **6e. A UnitOfWork factory in place of `session_factory`** (D11). The tasks
+- **6f. A UnitOfWork factory in place of `session_factory`** (D11). The tasks
   and `DatabaseRunLog` take a callable that returns a UnitOfWork, and the
   `BlockingTaskRunner` passes one that returns a `FakeUnitOfWork`, so a test of
-  a whole flow no longer needs the database. Easier once 6c and 6d have made
+  a whole flow no longer needs the database. Easier once 6d and 6e have made
   the services take a `uow`.
-- **6f. Docs.** `architecture.md` (the service summary, and the out-of-band
-  judgement call), `background_tasks.md`, and the `AGENTS.md` line on
-  background tasks.
+- **6g. Docs.** `architecture.md` (the service summary, the out-of-band
+  judgement call, and the three ways to write a run record),
+  `background_tasks.md`, and the `AGENTS.md` line on background tasks.
 
 ### Open questions for step 6
 
-- **Where the record's final state is written.** The plan writes every
-  terminal status through `finish_run` in the entrypoint's UnitOfWork, and the
-  run log only ever appends. The alternative is giving `RunLog` a
-  `fail(message)` method. That is simpler to move to, but it puts part of the
-  outcome back on the out-of-band channel.
-- **One PR or several.** 6a stands alone. 6b–6e could be one PR, but it would
-  be a large one.
+- **One PR or several.** 6a and 6b stand alone. 6c–6f could be one PR, but it
+  would be a large one.
 
 ---
 
@@ -819,12 +917,14 @@ Each step is its own PR and leaves the suite green.
 6. **Selection logic out of the Celery tasks** (section 3). A `RunLog` port for
    the out-of-band progress messages, the load, select and write steps as
    services in `service_layer/selection_run.py`, and thin tasks. Starts with
-   6a, deleting the unread `update_state` calls, which can land on its own.
+   6a, deleting the unread `update_state` calls, and 6b, writes to the run
+   record that cannot lose one another. Each can land on its own.
 
 Future work, not scheduled:
 [bdd_email_file_adapter](../future_work/bdd_email_file_adapter.md),
 [domain_imports_bootstrap](../future_work/domain_imports_bootstrap.md),
-[service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md).
+[service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md),
+[test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md).
 
 ---
 
@@ -876,8 +976,23 @@ Future work, not scheduled:
   splitting `tasks.py` by data source alone, which makes the file shorter but
   leaves the layering as it is.
 
-- **D11. Tasks take a UnitOfWork factory, not a `session_factory`** (step 6e).
+- **D11. Tasks take a UnitOfWork factory, not a `session_factory`** (step 6f).
   This replaces D6's "not done now".
+- **D12. No writer reads the run record, changes it and writes it back**
+  (step 6b). Log lines are appended in SQL, progress is a conditional UPDATE,
+  and a terminal status is written under `SELECT … FOR UPDATE`. The run log
+  only appends; every terminal status goes through the entrypoint's
+  UnitOfWork. Rejected:
+  - one UnitOfWork held across the run. It loses every line written during the
+    run, and production's `idle_in_transaction_session_timeout` of 5 minutes
+    ends it. Once it has updated the row, it also blocks its own progress
+    writes.
+  - a separate table of log entries, only ever inserted into. It is the
+    cleanest split, but the migration spans two releases, and B fixes the same
+    problems without one. Worth revisiting if the progress dialog should fetch
+    only new lines.
+  - giving `RunLog` a `fail(message)`. It would put part of the outcome on the
+    out-of-band channel.
 
 ## Open questions
 
