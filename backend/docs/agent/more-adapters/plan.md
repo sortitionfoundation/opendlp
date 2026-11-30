@@ -368,10 +368,10 @@ a real `self.request`. The fake keeps the returned `EagerResult` and answers
 - **Countdown and time limits are ignored.** The auto-export's 30 s countdown
   runs at once, and monitoring's `time_limit` is not enforced. Say so in the
   docstring.
-- **As built: the Google Sheets tasks also need Redis.** They report progress
-  with `update_state`, which writes to the result backend, so a blocking run
-  of one belongs in the e2e tier. The database selection does not, and runs in
-  an integration test. The integration tests of one task's own behaviour keep
+- **As built: the Google Sheets tasks also needed Redis** until step 6a. They
+  reported progress with `update_state`, which writes to the result backend,
+  so a blocking run of one belonged in the e2e tier. 6a removed those writes,
+  and every task now runs blocking in an integration test. The integration tests of one task's own behaviour keep
   calling the task function directly: they choose the data source and the
   failure, which a flow through a service would not let them do. The blocking
   runner is for flows, route or service to result.
@@ -866,11 +866,16 @@ pass over `architecture.md` and `background_tasks.md` lands with the Google
 Sheets path, the last move. The UnitOfWork factory (6f), which comes after it,
 updates those docs for its own change.
 
-- **6a. Delete the dead Celery writes.** Remove the three `update_state` calls
+- **6a. Delete the dead Celery writes.** *Built* on
+  `chore/drop-unread-celery-state`. Remove the three `update_state` calls
   and `CeleryContextHandler`, and the `patch.object(..., "update_state")` in
   `test_writing_claim.py`. The `BlockingTaskRunner` then runs Google Sheets
   tasks without Redis; update its docstring and `testing.md`. Small, and worth
-  doing even if the rest waits.
+  doing even if the rest waits. As built: the patches were in four
+  integration test files, not one, and the collection-time guard now rejects a
+  patch of `update_state`. A new test runs `load_gsheet` through the
+  `BlockingTaskRunner`. Run against a dead Redis port, it failed before the
+  change and passes after.
 - **6b. Writes that cannot be lost.** `append_log`, `set_progress` and
   `get_for_update` on the repository and its fake. Every writer of the record
   switches to them, the run log stops setting RUNNING, and the guard is added
