@@ -3133,19 +3133,6 @@ msgstr ""
 "adminisztrátorokkal."
 
 #: src/opendlp/entrypoints/celery/tasks.py
-msgid "This task was cancelled or failed before it started"
-msgstr "Ez a feladat még az indulása előtt megszakadt vagy meghiúsult"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Another task was already writing to this project when this one started: "
-"%(task)s"
-msgstr ""
-"Amikor ez a feladat elindult, már egy másik feladat írt ebbe a projektbe:"
-" %(task)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
 #, python-format
 msgid ""
 "Google returned an error reading the spreadsheet (%(code)s: %(detail)s). "
@@ -3187,6 +3174,7 @@ msgstr ""
 " értékkel."
 
 #: src/opendlp/entrypoints/celery/tasks.py
+#: src/opendlp/service_layer/selection_run.py
 #, python-format
 msgid ""
 "Minimum selection for targets is %(min_select)s, maximum is "
@@ -3225,46 +3213,6 @@ msgid "Failed to load the spreadsheet: %(error)s"
 msgstr "A Google Táblázat betöltése sikertelen: %(error)s"
 
 #: src/opendlp/entrypoints/celery/tasks.py
-msgid ": TEST only, do not use for real selection"
-msgstr ": CSAK TESZT, ne használd valódi kiválasztáshoz"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Starting selection algorithm for %(number)s people%(suffix)s"
-msgstr "A kiválasztási algoritmus indítása %(number)s emberre%(suffix)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Running stratified selection with %(people_count)s people and "
-"%(features_count)s targets%(suffix)s"
-msgstr ""
-"Rétegzett kiválasztás futtatása %(people_count)s emberrel és "
-"%(features_count)s kiválasztási szemponttal%(suffix)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Selection completed successfully. Selected %(count)s panel(s).%(suffix)s"
-msgstr ""
-"A kiválasztás sikeresen befejeződött. %(count)s csoport-összeállítás "
-"kiválasztva.%(suffix)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Selection algorithm could not find panels meeting the specified criteria"
-msgstr ""
-"A kiválasztási algoritmus nem talált a megadott feltételeknek megfelelő "
-"csoport-összeállítást"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Selection algorithm failed to find suitable panels"
-msgstr "A kiválasztási algoritmus nem talált megfelelő csoport-összeállítást"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Selection task failed: %(error)s"
-msgstr "A kiválasztási feladat sikertelen: %(error)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
 msgid "About to write selected and remaining tabs"
 msgstr "A kiválasztottak és a fennmaradók munkalapjának írása következik"
 
@@ -3293,51 +3241,8 @@ msgid "Writing results failed: %(error)s"
 msgstr "Az eredmények kiírása sikertelen: %(error)s"
 
 #: src/opendlp/entrypoints/celery/tasks.py
-msgid "Starting database data load"
-msgstr "Az adatbázisból való adatbetöltés indítása"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Found %(num_features)s targets with %(num_values)s values."
-msgstr "%(num_features)s kiválasztási szempont található, %(num_values)s értékkel."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Loading respondents from database"
-msgstr "Jelentkezők betöltése az adatbázisból"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loaded %(count)s respondents."
-msgstr "%(count)s jelentkező betöltve."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "%(num)s person already holds a place."
-msgid_plural "%(num)s people already hold a place."
-msgstr[0] "%(num)s személynek már van helye."
-msgstr[1] "%(num)s személynek már van helye."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Database load completed successfully."
-msgstr "Az adatbázisból való betöltés sikeresen befejeződött."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Failed to load data from database: %(error)s"
-msgstr "Az adatok betöltése az adatbázisból sikertelen: %(error)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
 msgid "Writing selection results to database"
 msgstr "A kiválasztás eredményeinek írása az adatbázisba"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Successfully selected %(selected_count)s people. %(remaining_count)s "
-"remain in pool."
-msgstr ""
-"%(selected_count)s fő kiválasztva. %(remaining_count)s fő marad a "
-"jelentkezők között."
 
 #: src/opendlp/entrypoints/celery/tasks.py
 #, python-format
@@ -4150,6 +4055,108 @@ msgstr "%"
 #: src/opendlp/service_layer/selection_report.py
 msgid "#"
 msgstr "#"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "This task was cancelled or failed before it started"
+msgstr "Ez a feladat még az indulása előtt megszakadt vagy meghiúsult"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Another task was already writing to this project when this one started: "
+"%(task)s"
+msgstr ""
+"Amikor ez a feladat elindult, már egy másik feladat írt ebbe a projektbe:"
+" %(task)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Starting database data load"
+msgstr "Az adatbázisból való adatbetöltés indítása"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Found %(num_features)s targets with %(num_values)s values."
+msgstr "%(num_features)s kiválasztási szempont található, %(num_values)s értékkel."
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Loading respondents from database"
+msgstr "Jelentkezők betöltése az adatbázisból"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loaded %(count)s respondents."
+msgstr "%(count)s jelentkező betöltve."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "%(num)s person already holds a place."
+msgid_plural "%(num)s people already hold a place."
+msgstr[0] "%(num)s személynek már van helye."
+msgstr[1] "%(num)s személynek már van helye."
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Database load completed successfully."
+msgstr "Az adatbázisból való betöltés sikeresen befejeződött."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Failed to load data from database: %(error)s"
+msgstr "Az adatok betöltése az adatbázisból sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid ": TEST only, do not use for real selection"
+msgstr ": CSAK TESZT, ne használd valódi kiválasztáshoz"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Starting selection algorithm for %(number)s people%(suffix)s"
+msgstr "A kiválasztási algoritmus indítása %(number)s emberre%(suffix)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Running stratified selection with %(people_count)s people and "
+"%(features_count)s targets%(suffix)s"
+msgstr ""
+"Rétegzett kiválasztás futtatása %(people_count)s emberrel és "
+"%(features_count)s kiválasztási szemponttal%(suffix)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Selection task failed: %(error)s"
+msgstr "A kiválasztási feladat sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Selection algorithm could not find panels meeting the specified criteria"
+msgstr ""
+"A kiválasztási algoritmus nem talált a megadott feltételeknek megfelelő "
+"csoport-összeállítást"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Selection algorithm failed to find suitable panels"
+msgstr "A kiválasztási algoritmus nem talált megfelelő csoport-összeállítást"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Selection completed successfully. Selected %(count)s panel(s).%(suffix)s"
+msgstr ""
+"A kiválasztás sikeresen befejeződött. %(count)s csoport-összeállítás "
+"kiválasztva.%(suffix)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid ""
+"The selection finished after this run was stopped, so its result was not "
+"saved."
+msgstr ""
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Successfully selected %(selected_count)s people. %(remaining_count)s "
+"remain in pool."
+msgstr ""
+"%(selected_count)s fő kiválasztva. %(remaining_count)s fő marad a "
+"jelentkezők között."
 
 #: src/opendlp/service_layer/signup_rate_limit_service.py
 msgid "signup"

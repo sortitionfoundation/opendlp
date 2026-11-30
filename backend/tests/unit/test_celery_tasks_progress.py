@@ -1,17 +1,19 @@
-"""ABOUTME: Unit tests for progress reporter wiring in celery task helpers.
-ABOUTME: Asserts _internal_run_select and the gsheet load/write helpers forward progress events."""
+"""ABOUTME: Unit tests for progress reporter wiring in the Celery tasks and their helpers.
+ABOUTME: Asserts each task builds a DatabaseProgressReporter and every step it calls is given it."""
 
 import uuid
 from unittest.mock import MagicMock, patch
 
 import pytest
 from sortition_algorithms import settings
+from sortition_algorithms.progress import NullProgressReporter
 from sortition_algorithms.utils import RunReport
 
 from opendlp.bootstrap import bootstrap as bootstrap_uow
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery import tasks
+from opendlp.service_layer import selection_run
 
 pytestmark = pytest.mark.requires_db
 
@@ -62,7 +64,7 @@ class TestInternalRunSelectForwardsReporter:
         people = MagicMock(name="People")
         people.count = 0
 
-        with patch.object(tasks, "run_stratification") as mock_run:
+        with patch.object(selection_run, "run_stratification") as mock_run:
             mock_run.return_value = (True, [frozenset()], RunReport())
             tasks._internal_run_select(
                 task_id=task_id,
@@ -98,7 +100,7 @@ class TestInternalRunSelectForwardsReporter:
         people = MagicMock(name="People")
         people.count = 0
 
-        with patch.object(tasks, "run_stratification") as mock_run:
+        with patch.object(selection_run, "run_stratification") as mock_run:
             mock_run.return_value = (True, [frozenset()], RunReport())
             tasks._internal_run_select(
                 task_id=task_id,
@@ -109,7 +111,7 @@ class TestInternalRunSelectForwardsReporter:
                 session_factory=postgres_session_factory,
             )
 
-        assert mock_run.call_args.kwargs["progress_reporter"] is None
+        assert isinstance(mock_run.call_args.kwargs["progress_reporter"], NullProgressReporter)
 
 
 class TestInternalLoadGsheetEmitsReadPhase:
@@ -271,14 +273,16 @@ class TestCeleryTasksInstantiateReporter:
 
         with (
             patch.object(tasks, "DatabaseProgressReporter") as mock_reporter_cls,
-            patch.object(tasks, "_internal_load_db") as mock_load,
-            patch.object(tasks, "_internal_run_select") as mock_select,
-            patch.object(tasks, "_internal_write_db_results") as mock_write,
+            patch.object(selection_run, "load_db_selection_data") as mock_load,
+            patch.object(selection_run, "run_selection") as mock_select,
+            patch.object(selection_run, "record_db_selection") as mock_record,
         ):
             mock_reporter_cls.return_value = MagicMock(name="reporter_instance")
-            mock_load.return_value = (True, MagicMock(), MagicMock(), MagicMock(), RunReport())
-            mock_select.return_value = (True, [frozenset({"id1"})], RunReport())
-            mock_write.return_value = RunReport()
+            mock_load.return_value = selection_run.LoadedData(
+                features=MagicMock(), people=MagicMock(), already_selected=None
+            )
+            mock_select.return_value = [frozenset({"id1"})]
+            mock_record.return_value = True
 
             tasks.run_db_select(
                 task_id=task_id,
@@ -290,7 +294,7 @@ class TestCeleryTasksInstantiateReporter:
 
         mock_reporter_cls.assert_called_once()
         reporter_instance = mock_reporter_cls.return_value
-        assert mock_select.call_args.kwargs["progress_reporter"] is reporter_instance
+        assert mock_select.call_args.kwargs["progress"] is reporter_instance
 
     def test_load_gsheet_instantiates_reporter_and_forwards_it(self, postgres_session_factory):
         task_id, _assembly_id = self._seed(postgres_session_factory, SelectionTaskType.LOAD_GSHEET)
