@@ -768,7 +768,12 @@ Each is a PR or a commit pair (code, then docs), green on its own.
   `manage_old_tabs` do the same. The tabs are written to Google before the
   record commits, so there are still two writes. One of them is outside our
   database, so that cannot be helped.
-- **6e. Docs.** `architecture.md` (the service summary, and the out-of-band
+- **6e. A UnitOfWork factory in place of `session_factory`** (D11). The tasks
+  and `DatabaseRunLog` take a callable that returns a UnitOfWork, and the
+  `BlockingTaskRunner` passes one that returns a `FakeUnitOfWork`, so a test of
+  a whole flow no longer needs the database. Easier once 6c and 6d have made
+  the services take a `uow`.
+- **6f. Docs.** `architecture.md` (the service summary, and the out-of-band
   judgement call), `background_tasks.md`, and the `AGENTS.md` line on
   background tasks.
 
@@ -779,11 +784,7 @@ Each is a PR or a commit pair (code, then docs), green on its own.
   run log only ever appends. The alternative is giving `RunLog` a
   `fail(message)` method. That is simpler to move to, but it puts part of the
   outcome back on the out-of-band channel.
-- **`session_factory` → a UnitOfWork factory (D6).** The tasks would take a
-  callable that returns a UnitOfWork, so the `BlockingTaskRunner` could run on
-  `FakeUnitOfWork`. `DatabaseRunLog` needs one too. This is easier after 6c,
-  when the services already take a `uow`. Proposed: a later step, not part of 6.
-- **One PR or several.** 6a stands alone. 6b–6d could be one PR, but it would
+- **One PR or several.** 6a stands alone. 6b–6e could be one PR, but it would
   be a large one.
 
 ---
@@ -874,6 +875,9 @@ Future work, not scheduled:
   transactions and `session_factory` into the service layer. Rejected:
   splitting `tasks.py` by data source alone, which makes the file shorter but
   leaves the layering as it is.
+
+- **D11. Tasks take a UnitOfWork factory, not a `session_factory`** (step 6e).
+  This replaces D6's "not done now".
 
 ## Open questions
 
