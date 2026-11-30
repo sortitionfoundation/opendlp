@@ -630,7 +630,7 @@ def _internal_run_select(
 
         # TODO: just say "error occurred, contact admins" to the user, not str(err)
         report.add_line(error_msg, ReportLevel.IMPORTANT)
-        struct_logger.exception("run_select failed", task_id=str(task_id))
+        struct_logger.exception("run_gsheet_select failed", task_id=str(task_id))
 
         _update_selection_record(
             task_id=task_id,
@@ -644,7 +644,7 @@ def _internal_run_select(
         return False, [], report
 
 
-def _internal_write_selected(
+def _internal_write_gsheet_results(
     task_id: uuid.UUID,
     select_data: adapters.SelectionData,
     features: FeatureCollection,
@@ -902,8 +902,11 @@ def _internal_write_db_results(
         return report
 
 
-@app.task(bind=True, on_failure=_on_task_failure)
-def run_select_from_db(
+# A task's name is what travels in the broker message, so it outlives the
+# function's: changing it would leave a message queued by the code before a
+# deploy unrecognised by the worker after it.
+@app.task(bind=True, on_failure=_on_task_failure, name="opendlp.entrypoints.celery.tasks.run_select_from_db")
+def run_db_select(
     self: Task,
     task_id: uuid.UUID,
     assembly_id: uuid.UUID,
@@ -989,8 +992,9 @@ def load_gsheet(
     )
 
 
-@app.task(bind=True, on_failure=_on_task_failure)
-def run_select(
+# Named for what travels in the broker message; see run_db_select.
+@app.task(bind=True, on_failure=_on_task_failure, name="opendlp.entrypoints.celery.tasks.run_select")
+def run_gsheet_select(
     self: Task,
     task_id: uuid.UUID,
     data_source: adapters.GSheetDataSource | CSVGSheetDataSource,
@@ -1040,7 +1044,7 @@ def run_select(
         return False, [], report
 
     # write back to the spreadsheet
-    write_report = _internal_write_selected(
+    write_report = _internal_write_gsheet_results(
         task_id=task_id,
         select_data=select_data,
         features=features,

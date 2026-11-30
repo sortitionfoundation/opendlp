@@ -49,7 +49,7 @@ class CeleryTaskRunner(TaskRunner):
         kwargs = {"task_id": task_id, "data_source": data_source, "settings": settings}
         return _prepare(tasks.load_gsheet, kwargs, task_id=str(task_id))
 
-    def run_select(
+    def run_gsheet_select(
         self,
         *,
         task_id: uuid.UUID,
@@ -72,7 +72,7 @@ class CeleryTaskRunner(TaskRunner):
             "for_replacements": for_replacements,
         }
         return _prepare(
-            tasks.run_select,
+            tasks.run_gsheet_select,
             kwargs,
             task_id=str(task_id),
             time_limit=time_limit,
@@ -83,7 +83,7 @@ class CeleryTaskRunner(TaskRunner):
         kwargs = {"task_id": task_id, "data_source": data_source, "dry_run": dry_run}
         return _prepare(tasks.manage_old_tabs, kwargs, task_id=str(task_id))
 
-    def run_select_from_db(
+    def run_db_select(
         self,
         *,
         task_id: uuid.UUID,
@@ -101,7 +101,7 @@ class CeleryTaskRunner(TaskRunner):
             "test_selection": test_selection,
             "targets_snapshot": targets_snapshot,
         }
-        return _prepare(tasks.run_select_from_db, kwargs, task_id=str(task_id))
+        return _prepare(tasks.run_db_select, kwargs, task_id=str(task_id))
 
     def auto_export_respondents(self, *, assembly_id: uuid.UUID, countdown: int) -> Dispatch:
         return _prepare(tasks.auto_export_respondents, {"assembly_id": assembly_id}, countdown=countdown)

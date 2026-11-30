@@ -172,7 +172,7 @@ class TestCsvSelectionRun:
 
         assert response.status_code == 302
         assert "current_selection=" in response.location
-        assert [task.name for task in task_runner.submitted] == ["run_select_from_db"]
+        assert [task.name for task in task_runner.submitted] == ["run_db_select"]
 
     def test_an_address_check_with_no_columns_stops_the_run_and_says_what_to_fix(
         self, logged_in_admin, assembly_with_csv_config_unconfirmed, admin_user, fake_store, task_runner
@@ -228,7 +228,7 @@ class TestCsvSelectionRunThatCannotBeSent:
         retry = logged_in_admin.post(f"/backoffice/project/{assembly.id}/selection/db/run")
 
         assert "current_selection=" in retry.location
-        assert [task.name for task in task_runner.submitted] == ["run_select_from_db"]
+        assert [task.name for task in task_runner.submitted] == ["run_db_select"]
 
 
 class TestCsvSelectionProgressModal:

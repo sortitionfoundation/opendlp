@@ -167,7 +167,7 @@ class TestCsvSelectionRun:
 
         assert response.status_code == 302
         (task,) = task_runner.submitted
-        assert task.name == "run_select_from_db"
+        assert task.name == "run_db_select"
         assert task.kwargs["test_selection"] is True
 
     @patch("opendlp.entrypoints.blueprints.db_selection.start_db_select_task")

@@ -32,7 +32,7 @@ from opendlp.entrypoints.celery.tasks import (
     manage_old_tabs,
     monitor_selection_periodic,
     prune_monitor_run_records,
-    run_select,
+    run_gsheet_select,
 )
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
 from opendlp.service_layer.monitoring import MonitorResult
@@ -613,10 +613,12 @@ class TestGsheetApiErrorMessage:
         assert "Quota exceeded" in message
 
 
-class TestRunSelectTask:
-    """Test the run_select Celery task (full selection workflow)."""
+class TestRunGsheetSelectTask:
+    """Test the run_gsheet_select Celery task (full selection workflow)."""
 
-    def test_run_select_success(self, postgres_session_factory, csv_gsheet_data_source, test_settings, csv_files):
+    def test_run_gsheet_select_success(
+        self, postgres_session_factory, csv_gsheet_data_source, test_settings, csv_files
+    ):
         """Test successful full selection workflow (load, select, write)."""
         task_id = uuid.uuid4()
         assembly_id = uuid.uuid4()
@@ -637,8 +639,8 @@ class TestRunSelectTask:
             uow.commit()
 
         # Run the full selection task
-        with patch.object(run_select, "update_state"):
-            success, selected_panels, _report = run_select(
+        with patch.object(run_gsheet_select, "update_state"):
+            success, selected_panels, _report = run_gsheet_select(
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 number_people_wanted=22,
@@ -669,7 +671,7 @@ class TestRunSelectTask:
             assert "Selection completed successfully" in log_text  # From selection stage
             assert "Successfully written" in log_text  # From write stage
 
-    def test_run_select_reports_conflicting_targets_against_number_to_select(
+    def test_run_gsheet_select_reports_conflicting_targets_against_number_to_select(
         self, postgres_session_factory, test_settings, csv_files, tmp_path
     ):
         """Targets that conflict with each other are reported against the number to select."""
@@ -708,8 +710,8 @@ class TestRunSelectTask:
             gsheet_data_source=mock_gsheet,
         )
 
-        with patch.object(run_select, "update_state"):
-            success, _selected_panels, _report = run_select(
+        with patch.object(run_gsheet_select, "update_state"):
+            success, _selected_panels, _report = run_gsheet_select(
                 task_id=task_id,
                 data_source=data_source,
                 number_people_wanted=8,
@@ -726,7 +728,9 @@ class TestRunSelectTask:
             assert "Maximum for feature age (4) is less than number to select (8)" in record.error_message
             assert "Inconsistent numbers" not in record.error_message
 
-    def test_run_select_test_mode(self, postgres_session_factory, csv_gsheet_data_source, test_settings, csv_files):
+    def test_run_gsheet_select_test_mode(
+        self, postgres_session_factory, csv_gsheet_data_source, test_settings, csv_files
+    ):
         """Test selection in test mode (doesn't write results)."""
         task_id = uuid.uuid4()
         assembly_id = uuid.uuid4()
@@ -747,8 +751,8 @@ class TestRunSelectTask:
             uow.commit()
 
         # Run selection in test mode
-        with patch.object(run_select, "update_state"):
-            success, selected_panels, _report = run_select(
+        with patch.object(run_gsheet_select, "update_state"):
+            success, selected_panels, _report = run_gsheet_select(
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 number_people_wanted=22,
@@ -768,7 +772,7 @@ class TestRunSelectTask:
             assert updated_record is not None
             assert any("TEST only" in msg for msg in updated_record.log_messages)
 
-    def test_run_select_saves_selected_ids(
+    def test_run_gsheet_select_saves_selected_ids(
         self, postgres_session_factory, csv_gsheet_data_source, test_settings, csv_files
     ):
         """Test that selected_ids are properly saved when selection succeeds."""
@@ -791,8 +795,8 @@ class TestRunSelectTask:
             uow.commit()
 
         # Run the full selection task
-        with patch.object(run_select, "update_state"):
-            success, selected_panels, _ = run_select(
+        with patch.object(run_gsheet_select, "update_state"):
+            success, selected_panels, _ = run_gsheet_select(
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 number_people_wanted=22,

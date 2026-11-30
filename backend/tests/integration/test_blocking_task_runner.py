@@ -44,7 +44,7 @@ class TestBlockingTaskRunner:
         runner = BlockingTaskRunner(postgres_session_factory)
         assembly_id, task_id = _pending_record(postgres_session_factory)
 
-        dispatch = runner.run_select_from_db(
+        dispatch = runner.run_db_select(
             task_id=task_id,
             assembly_id=assembly_id,
             number_people_wanted=2,
@@ -66,7 +66,7 @@ class TestBlockingTaskRunner:
         runner = BlockingTaskRunner(postgres_session_factory)
         missing_task_id = uuid.uuid4()
 
-        runner.run_select_from_db(
+        runner.run_db_select(
             task_id=missing_task_id,
             assembly_id=uuid.uuid4(),
             number_people_wanted=2,

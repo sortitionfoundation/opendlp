@@ -13,7 +13,7 @@ from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import GlobalRole, SelectionRunStatus, SelectionTaskType
-from opendlp.entrypoints.celery.tasks import run_select_from_db
+from opendlp.entrypoints.celery.tasks import run_db_select
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.sortition import check_db_selection_data
 from opendlp.service_layer.target_csv_import import TargetImportResult, import_targets_from_csv
@@ -189,8 +189,8 @@ class TestExamplePair:
             assembly = uow.assemblies.get(assembly_id)
             settings = SelectionSettings.for_assembly(assembly).to_settings(id_column=DB_ID_COLUMN)
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, panels, _report = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, panels, _report = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=NUMBER_TO_SELECT,

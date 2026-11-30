@@ -1065,7 +1065,7 @@ class TestStartGsheetSelectTaskTimeLimits:
 
         task_id = sortition.start_gsheet_select_task(uow, admin.id, assembly.id, task_runner=task_runner)
 
-        assert [t.name for t in task_runner.submitted] == ["run_select"]
+        assert [t.name for t in task_runner.submitted] == ["run_gsheet_select"]
         submitted = task_runner.submitted[0]
         assert set(submitted.kwargs.keys()) == {
             "task_id",
@@ -1092,7 +1092,7 @@ class TestStartGsheetSelectTaskTimeLimits:
             soft_time_limit=4,
         )
 
-        assert [t.name for t in task_runner.submitted] == ["run_select"]
+        assert [t.name for t in task_runner.submitted] == ["run_gsheet_select"]
         submitted = task_runner.submitted[0]
         assert submitted.options == {"task_id": str(task_id), "time_limit": 5, "soft_time_limit": 4}
         assert "time_limit" not in submitted.kwargs
@@ -1298,7 +1298,7 @@ class TestStartDbSelectTask:
 
         sortition.start_db_select_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
 
-        assert [t.name for t in task_runner.submitted] == ["run_select_from_db"]
+        assert [t.name for t in task_runner.submitted] == ["run_db_select"]
 
     def test_settings_the_selection_cannot_use_are_refused_before_anything_is_written(self, uow, task_runner):
         admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
@@ -1338,7 +1338,7 @@ class TestStartDbSelectTask:
 
         assert record.celery_task_id == str(task_id)
 
-        assert [t.name for t in task_runner.submitted] == ["run_select_from_db"]
+        assert [t.name for t in task_runner.submitted] == ["run_db_select"]
         call_kwargs = task_runner.submitted[0].kwargs
         assert call_kwargs["task_id"] == task_id
         assert call_kwargs["assembly_id"] == assembly.id
@@ -1509,7 +1509,7 @@ class TestStartDbReplaceTask:
         assert record.celery_task_id == str(task_id)
         assert record.user_id == admin_user.id
 
-        assert [t.name for t in task_runner.submitted] == ["run_select_from_db"]
+        assert [t.name for t in task_runner.submitted] == ["run_db_select"]
         kwargs = task_runner.submitted[0].kwargs
         assert kwargs["task_id"] == task_id
         assert kwargs["number_people_wanted"] == 4

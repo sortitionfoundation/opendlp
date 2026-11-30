@@ -27,12 +27,27 @@ def runner() -> CeleryTaskRunner:
     return CeleryTaskRunner()
 
 
+class TestBrokerNames:
+    """A task's name travels in the broker message, so it must not follow a rename of its function."""
+
+    @pytest.mark.parametrize(
+        ("task", "broker_name"),
+        [
+            (tasks.run_gsheet_select, "opendlp.entrypoints.celery.tasks.run_select"),
+            (tasks.run_db_select, "opendlp.entrypoints.celery.tasks.run_select_from_db"),
+        ],
+    )
+    def test_a_renamed_task_keeps_the_name_it_was_queued_under(self, task, broker_name):
+        assert task.name == broker_name
+        assert broker_name in app.tasks
+
+
 class TestTaskMethodsPrepareWithoutSending:
     def test_nothing_is_published_until_the_dispatch_is_called(self, runner):
         task_id = uuid.uuid4()
 
-        with patch.object(tasks.run_select_from_db, "apply_async") as apply_async:
-            dispatch = runner.run_select_from_db(
+        with patch.object(tasks.run_db_select, "apply_async") as apply_async:
+            dispatch = runner.run_db_select(
                 task_id=task_id,
                 assembly_id=uuid.uuid4(),
                 number_people_wanted=5,
@@ -56,8 +71,8 @@ class TestWhatIsPublished:
         task_id = uuid.uuid4()
         settings = _settings()
 
-        with patch.object(tasks.run_select_from_db, "apply_async") as apply_async:
-            runner.run_select_from_db(
+        with patch.object(tasks.run_db_select, "apply_async") as apply_async:
+            runner.run_db_select(
                 task_id=task_id,
                 assembly_id=(assembly_id := uuid.uuid4()),
                 number_people_wanted=5,
@@ -79,8 +94,8 @@ class TestWhatIsPublished:
         )
 
     def test_time_limits_are_passed_only_when_given(self, runner):
-        with patch.object(tasks.run_select, "apply_async") as apply_async:
-            runner.run_select(
+        with patch.object(tasks.run_gsheet_select, "apply_async") as apply_async:
+            runner.run_gsheet_select(
                 task_id=uuid.uuid4(),
                 data_source=None,  # type: ignore[arg-type]
                 number_people_wanted=5,
@@ -88,7 +103,7 @@ class TestWhatIsPublished:
                 test_selection=False,
                 gen_rem_tab=True,
             )()
-            runner.run_select(
+            runner.run_gsheet_select(
                 task_id=uuid.uuid4(),
                 data_source=None,  # type: ignore[arg-type]
                 number_people_wanted=5,

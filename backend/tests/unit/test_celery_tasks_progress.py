@@ -204,7 +204,7 @@ class TestInternalWriteSelectedEmitsWritePhase:
             "opendlp.entrypoints.celery.tasks.selected_remaining_tables",
             return_value=([["header"]], [["header"]], None),
         ):
-            tasks._internal_write_selected(
+            tasks._internal_write_gsheet_results(
                 task_id=task_id,
                 select_data=select_data,
                 features=features,
@@ -240,7 +240,7 @@ class TestCeleryTasksInstantiateReporter:
             uow.commit()
         return task_id, assembly_id
 
-    def test_run_select_instantiates_reporter_and_forwards_it(self, postgres_session_factory):
+    def test_run_gsheet_select_instantiates_reporter_and_forwards_it(self, postgres_session_factory):
         task_id, _assembly_id = self._seed(postgres_session_factory, SelectionTaskType.SELECT_GSHEET)
         data_source = MagicMock(name="data_source")
 
@@ -248,14 +248,14 @@ class TestCeleryTasksInstantiateReporter:
             patch.object(tasks, "DatabaseProgressReporter") as mock_reporter_cls,
             patch.object(tasks, "_internal_load_gsheet") as mock_load,
             patch.object(tasks, "_internal_run_select") as mock_select,
-            patch.object(tasks, "_internal_write_selected") as mock_write,
+            patch.object(tasks, "_internal_write_gsheet_results") as mock_write,
         ):
             mock_reporter_cls.return_value = MagicMock(name="reporter_instance")
             mock_load.return_value = (True, MagicMock(), MagicMock(), MagicMock(), RunReport())
             mock_select.return_value = (True, [frozenset({"id1"})], RunReport())
             mock_write.return_value = RunReport()
 
-            tasks.run_select(
+            tasks.run_gsheet_select(
                 task_id=task_id,
                 data_source=data_source,
                 number_people_wanted=1,
@@ -269,7 +269,7 @@ class TestCeleryTasksInstantiateReporter:
         assert mock_select.call_args.kwargs["progress_reporter"] is reporter_instance
         assert mock_write.call_args.kwargs["progress_reporter"] is reporter_instance
 
-    def test_run_select_from_db_instantiates_reporter_and_forwards_it(self, postgres_session_factory):
+    def test_run_db_select_instantiates_reporter_and_forwards_it(self, postgres_session_factory):
         task_id, assembly_id = self._seed(postgres_session_factory, SelectionTaskType.SELECT_FROM_DB)
 
         with (
@@ -283,7 +283,7 @@ class TestCeleryTasksInstantiateReporter:
             mock_select.return_value = (True, [frozenset({"id1"})], RunReport())
             mock_write.return_value = RunReport()
 
-            tasks.run_select_from_db(
+            tasks.run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=1,

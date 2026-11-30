@@ -74,21 +74,21 @@ STARTS = [
         lambda uow, admin, assembly, runner: sortition.start_gsheet_select_task(
             uow, admin.id, assembly.id, task_runner=runner
         ),
-        "run_select",
+        "run_gsheet_select",
         id="gsheet_select",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_select_task(
             uow, admin.id, assembly.id, True, task_runner=runner
         ),
-        "run_select",
+        "run_gsheet_select",
         id="gsheet_test_select",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_replace_task(
             uow, admin.id, assembly.id, 3, task_runner=runner
         ),
-        "run_select",
+        "run_gsheet_select",
         id="gsheet_replace",
     ),
     pytest.param(
@@ -102,21 +102,21 @@ STARTS = [
         lambda uow, admin, assembly, runner: sortition.start_db_select_task(
             uow, admin.id, assembly.id, task_runner=runner
         ),
-        "run_select_from_db",
+        "run_db_select",
         id="db_select",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_db_select_task(
             uow, admin.id, assembly.id, True, task_runner=runner
         ),
-        "run_select_from_db",
+        "run_db_select",
         id="db_test_select",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_db_replace_task(
             uow, admin.id, assembly.id, 4, SNAPSHOT, INFO, task_runner=runner
         ),
-        "run_select_from_db",
+        "run_db_select",
         id="db_replace",
     ),
 ]

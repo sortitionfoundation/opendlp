@@ -72,7 +72,7 @@ class RecordingTaskRunner(TaskRunner):
         kwargs = {"task_id": task_id, "data_source": data_source, "settings": settings}
         return self._prepare("load_gsheet", kwargs, task_id=str(task_id))
 
-    def run_select(
+    def run_gsheet_select(
         self,
         *,
         task_id: uuid.UUID,
@@ -95,14 +95,14 @@ class RecordingTaskRunner(TaskRunner):
             "for_replacements": for_replacements,
         }
         return self._prepare(
-            "run_select", kwargs, task_id=str(task_id), time_limit=time_limit, soft_time_limit=soft_time_limit
+            "run_gsheet_select", kwargs, task_id=str(task_id), time_limit=time_limit, soft_time_limit=soft_time_limit
         )
 
     def manage_old_tabs(self, *, task_id: uuid.UUID, data_source: GSheetSource, dry_run: bool) -> Dispatch:
         kwargs = {"task_id": task_id, "data_source": data_source, "dry_run": dry_run}
         return self._prepare("manage_old_tabs", kwargs, task_id=str(task_id))
 
-    def run_select_from_db(
+    def run_db_select(
         self,
         *,
         task_id: uuid.UUID,
@@ -120,7 +120,7 @@ class RecordingTaskRunner(TaskRunner):
             "test_selection": test_selection,
             "targets_snapshot": targets_snapshot,
         }
-        return self._prepare("run_select_from_db", kwargs, task_id=str(task_id))
+        return self._prepare("run_db_select", kwargs, task_id=str(task_id))
 
     def auto_export_respondents(self, *, assembly_id: uuid.UUID, countdown: int) -> Dispatch:
         return self._prepare("auto_export_respondents", {"assembly_id": assembly_id}, countdown=countdown)

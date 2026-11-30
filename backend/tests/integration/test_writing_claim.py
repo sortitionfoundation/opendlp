@@ -20,8 +20,8 @@ from opendlp.entrypoints.celery.tasks import (
     _start_unclaimed_run,
     load_gsheet,
     manage_old_tabs,
-    run_select,
-    run_select_from_db,
+    run_db_select,
+    run_gsheet_select,
 )
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
 
@@ -177,7 +177,7 @@ class TestClaimAssemblyForWriting:
             _claim_assembly_for_writing(uuid.uuid4(), RunReport(), session_factory=postgres_session_factory)
 
 
-class TestRunSelectFromDbRefusesAHeldAssembly:
+class TestRunDbSelectRefusesAHeldAssembly:
     def test_held_assembly_fails_the_run_and_selects_nobody(self, postgres_session_factory, test_settings):
         """The task returns its failure tuple and no respondent leaves the pool."""
         assembly_id = _add_assembly(postgres_session_factory, number_to_select=2)
@@ -192,8 +192,8 @@ class TestRunSelectFromDbRefusesAHeldAssembly:
             postgres_session_factory, assembly_id, SelectionTaskType.SELECT_FROM_DB, SelectionRunStatus.PENDING
         )
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, panels, report = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, panels, report = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=2,
@@ -224,8 +224,8 @@ class TestRunSelectFromDbRefusesAHeldAssembly:
             with_user=True,
         )
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, panels, _report = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, panels, _report = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=2,
@@ -239,7 +239,7 @@ class TestRunSelectFromDbRefusesAHeldAssembly:
 
 
 class TestGsheetTasksRefuseAHeldAssembly:
-    def test_run_select_held_assembly_writes_no_tabs(
+    def test_run_gsheet_select_held_assembly_writes_no_tabs(
         self, postgres_session_factory, csv_gsheet_data_source, test_settings, csv_files
     ):
         """The spreadsheet-backed selection fails before reading, and the output files never appear."""
@@ -249,8 +249,8 @@ class TestGsheetTasksRefuseAHeldAssembly:
             postgres_session_factory, assembly_id, SelectionTaskType.TEST_SELECT_GSHEET, SelectionRunStatus.PENDING
         )
 
-        with patch.object(run_select, "update_state"):
-            success, panels, report = run_select(
+        with patch.object(run_gsheet_select, "update_state"):
+            success, panels, report = run_gsheet_select(
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 number_people_wanted=22,

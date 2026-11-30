@@ -370,7 +370,7 @@ class TestStartReplacement:
 
         assert response.status_code == 302
         assert "current_selection=" in response.headers["Location"]
-        assert [task.name for task in task_runner.submitted] == ["run_select_from_db"]
+        assert [task.name for task in task_runner.submitted] == ["run_db_select"]
 
     def test_address_columns_the_respondents_lack_stop_the_run(
         self, logged_in_admin, assembly_after_withdrawal, fake_store, admin_user, task_runner

@@ -230,7 +230,7 @@ def start_gsheet_select_task(
         if test_selection
         else "Task submitted for Google Sheets selection"
     )
-    dispatch = task_runner.run_select(
+    dispatch = task_runner.run_gsheet_select(
         task_id=task_id,
         data_source=data_source,
         number_people_wanted=assembly.number_to_select,
@@ -359,7 +359,7 @@ def start_gsheet_replace_task(
         raise InvalidSelection(str(e)) from e
 
     task_id = uuid.uuid4()
-    dispatch = task_runner.run_select(
+    dispatch = task_runner.run_gsheet_select(
         task_id=task_id,
         data_source=data_source,
         number_people_wanted=number_to_select,
@@ -556,7 +556,7 @@ def start_db_select_task(
     )
 
     target_categories = uow.target_categories.get_by_assembly_id(assembly_id)
-    dispatch = task_runner.run_select_from_db(
+    dispatch = task_runner.run_db_select(
         task_id=task_id,
         assembly_id=assembly_id,
         number_people_wanted=assembly.number_to_select,
@@ -626,7 +626,7 @@ def start_db_replace_task(
     refuse_if_writing_run_unfinished(uow, assembly_id)
 
     task_id = uuid.uuid4()
-    dispatch = task_runner.run_select_from_db(
+    dispatch = task_runner.run_db_select(
         task_id=task_id,
         assembly_id=assembly_id,
         number_people_wanted=number_to_select,

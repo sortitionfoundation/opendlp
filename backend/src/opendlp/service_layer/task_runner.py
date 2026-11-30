@@ -71,7 +71,7 @@ class TaskRunner(ABC):
         """Read and check the respondents and targets in a Google Sheet."""
 
     @abstractmethod
-    def run_select(
+    def run_gsheet_select(
         self,
         *,
         task_id: uuid.UUID,
@@ -95,7 +95,7 @@ class TaskRunner(ABC):
         """List, or with ``dry_run=False`` delete, the old output tabs in a Google Sheet."""
 
     @abstractmethod
-    def run_select_from_db(
+    def run_db_select(
         self,
         *,
         task_id: uuid.UUID,

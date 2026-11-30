@@ -29,7 +29,7 @@ from opendlp.entrypoints.celery.tasks import (
     _internal_load_db,
     _internal_run_select,
     _internal_write_db_results,
-    run_select_from_db,
+    run_db_select,
 )
 from opendlp.service_layer import respondent_auto_export
 from opendlp.service_layer.respondent_export_service import write_respondent_export
@@ -175,8 +175,8 @@ class TestTargetsCheckedAgainstNumberToSelect:
             uow.commit()
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, _selected_panels, _ = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, _selected_panels, _ = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=2,
@@ -343,8 +343,8 @@ class TestGenerateSelectionCsvs:
         """Whatever the selection settings hold, a download has the columns the export has."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with patch.object(run_select_from_db, "update_state"):
-            success, _selected_panels, _ = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, _selected_panels, _ = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=2,
@@ -471,8 +471,8 @@ class TestStoredIdColumnIgnored:
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, _selected_panels, _ = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, _selected_panels, _ = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=2,
@@ -499,14 +499,14 @@ class TestStoredIdColumnIgnored:
             assert "nationbuilder_id" not in lines[0]
 
 
-class TestRunSelectFromDb:
-    def test_run_select_from_db_end_to_end(self, postgres_session_factory, assembly_with_data, test_settings):
-        """Test that run_select_from_db orchestrates load, select, and write correctly."""
+class TestRunDbSelect:
+    def test_run_db_select_end_to_end(self, postgres_session_factory, assembly_with_data, test_settings):
+        """Test that run_db_select orchestrates load, select, and write correctly."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, selected_panels, _ = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, selected_panels, _ = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=2,
@@ -535,7 +535,7 @@ class TestRunSelectFromDb:
 
 
 class TestRunReplacementFromDb:
-    """run_select_from_db with a targets snapshot fills the places withdrawn people left."""
+    """run_db_select with a targets snapshot fills the places withdrawn people left."""
 
     @pytest.fixture
     def assembly_after_withdrawal(self, postgres_session_factory):
@@ -594,8 +594,8 @@ class TestRunReplacementFromDb:
             solver_backend=config.get_solver_backend(),
         )
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, panels, _ = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, panels, _ = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=1,
@@ -653,8 +653,8 @@ class TestRunReplacementFromDb:
             }
         ]
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with patch.object(run_select_from_db, "update_state"):
-            success, panels, report = run_select_from_db(
+        with patch.object(run_db_select, "update_state"):
+            success, panels, report = run_db_select(
                 task_id=task_id,
                 assembly_id=assembly_id,
                 number_people_wanted=2,
@@ -730,7 +730,7 @@ class TestStartedSelectionRunsThroughTheTaskRunner:
         with bootstrap(session_factory=postgres_session_factory) as uow:
             task_id = start_db_select_task(uow, admin_id, assembly_with_data, task_runner=blocking_task_runner)
 
-        assert [task.name for task in blocking_task_runner.submitted] == ["run_select_from_db"]
+        assert [task.name for task in blocking_task_runner.submitted] == ["run_db_select"]
         with bootstrap(session_factory=postgres_session_factory) as uow:
             result = get_selection_run_status(uow, task_id, task_runner=blocking_task_runner)
             assert isinstance(result, SelectionRunResult)
