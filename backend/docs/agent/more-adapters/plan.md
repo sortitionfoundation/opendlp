@@ -885,10 +885,19 @@ updates those docs for its own change.
   switches to them, the run log stops setting RUNNING, and the guard is added
   to `check_architecture.py`. This fixes problems 5 and 6 with the code still
   where it is, so it is worth landing before the move.
-- **6c. The `RunLog` port**, `DatabaseRunLog` (over `append_log`) and
+- **6c. The `RunLog` port**, *built* on `refactor/db-selection-service`, `DatabaseRunLog` (over `append_log`) and
   `RecordingRunLog`. `_append_run_log` and `SelectionRunRecordHandler` write
   through it. Nothing moves yet.
-- **6d. The database path.** `load_db_selection_data`, `run_selection`,
+- **6d. The database path.** *Built* on `refactor/db-selection-service`. As
+  built: the steps return a `LoadedData`, a list of panels or a `RunFailure`
+  (a log line and the user's message) and add to a `RunReport` the task passes
+  in. `finish_run` is `fail_run`, since `record_db_selection` writes the only
+  success. `_claim_assembly_for_writing` and `_start_unclaimed_run` stay in
+  `tasks.py` as wrappers that open the UnitOfWork, because the Google Sheets
+  tasks call them too. `_internal_run_select` stays, over `run_selection`,
+  until 6e moves the Google Sheets path. The record's `run_report` for a
+  database run is written once, with the outcome. Nothing shows it before the
+  run finishes. As planned: `load_db_selection_data`, `run_selection`,
   `record_db_selection` and the claim move to `selection_run.py`, and
   `run_db_select` becomes a thin task. The respondents and the record commit
   together. Its tests move.
