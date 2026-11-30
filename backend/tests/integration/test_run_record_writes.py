@@ -10,6 +10,7 @@ from opendlp.adapters.sortition_progress import DatabaseRunLog
 from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
+from tests.fakes import uow_factory_over
 
 
 @pytest.fixture
@@ -90,7 +91,7 @@ class TestDatabaseRunLog:
             uow.selection_run_records.get_for_update(task_id).status = SelectionRunStatus.CANCELLED
             uow.commit()
 
-        DatabaseRunLog(task_id, session_factory=read_committed).add("one", "two")
+        DatabaseRunLog(task_id, uow_factory=uow_factory_over(read_committed)).add("one", "two")
 
         with bootstrap(session_factory=read_committed) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
@@ -103,6 +104,6 @@ class TestDatabaseRunLog:
 
         with bootstrap(session_factory=read_committed) as callers_work:
             callers_work.selection_run_records.get_by_task_id(task_id)
-            DatabaseRunLog(task_id, session_factory=read_committed).add("visible now")
+            DatabaseRunLog(task_id, uow_factory=uow_factory_over(read_committed)).add("visible now")
             with bootstrap(session_factory=read_committed) as reader:
                 assert reader.selection_run_records.get_by_task_id(task_id).log_messages[-1] == "visible now"

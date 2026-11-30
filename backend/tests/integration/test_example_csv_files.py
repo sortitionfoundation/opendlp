@@ -17,6 +17,7 @@ from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.sortition import check_db_selection_data
 from opendlp.service_layer.target_csv_import import TargetImportResult, import_targets_from_csv
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
+from tests.fakes import uow_factory_over
 
 # The panel size the Targets card tells organisers to set to use the example targets.
 NUMBER_TO_SELECT = 30
@@ -194,7 +195,7 @@ class TestExamplePair:
             number_people_wanted=NUMBER_TO_SELECT,
             settings=settings,
             test_selection=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         assert success is True

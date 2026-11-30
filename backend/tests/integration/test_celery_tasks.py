@@ -35,6 +35,7 @@ from opendlp.entrypoints.celery.tasks import (
 from opendlp.service_layer import selection_run
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
 from opendlp.service_layer.monitoring import MonitorResult
+from tests.fakes import uow_factory_over
 
 
 @pytest.fixture
@@ -181,7 +182,7 @@ class TestLoadGSheetTask:
             task_id=task_id,
             data_source=csv_gsheet_data_source,
             settings=test_settings,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         # Verify success
@@ -254,7 +255,7 @@ class TestLoadGSheetTask:
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 settings=test_settings,
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
             )
 
         # Verify failure
@@ -335,7 +336,7 @@ class TestLoadGsheetOpenFailures:
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 settings=test_settings,
-                session_factory=session_factory,
+                uow_factory=uow_factory_over(session_factory),
             )
         assert success is False
         assert features is None and people is None and already_selected is None
@@ -380,7 +381,7 @@ class TestLoadGsheetOpenFailures:
             task_id=task_id,
             data_source=csv_gsheet_data_source,
             settings=test_settings,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
         assert success is False
         assert features is None
@@ -482,7 +483,7 @@ class TestRunGsheetSelectTask:
             settings=test_settings,
             test_selection=False,
             gen_rem_tab=True,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         # Verify success
@@ -550,7 +551,7 @@ class TestRunGsheetSelectTask:
             data_source=data_source,
             number_people_wanted=8,
             settings=test_settings,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         assert success is False
@@ -592,7 +593,7 @@ class TestRunGsheetSelectTask:
             settings=test_settings,
             test_selection=True,
             gen_rem_tab=True,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         # Verify success
@@ -635,7 +636,7 @@ class TestRunGsheetSelectTask:
             settings=test_settings,
             test_selection=False,
             gen_rem_tab=True,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         # Verify success
@@ -689,7 +690,7 @@ class TestManageOldTabsTask:
             task_id=task_id,
             data_source=csv_gsheet_data_source,
             dry_run=True,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         # Verify success
@@ -738,7 +739,7 @@ class TestManageOldTabsTask:
             task_id=task_id,
             data_source=csv_gsheet_data_source,
             dry_run=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         # Verify success
@@ -783,7 +784,7 @@ class TestManageOldTabsTask:
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 dry_run=True,
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
             )
 
         assert success is False
@@ -821,7 +822,7 @@ class TestManageOldTabsTask:
             task_id=task_id,
             data_source=csv_gsheet_data_source,
             dry_run=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         assert success is False
@@ -844,7 +845,7 @@ class TestManageOldTabsTask:
             task_id=task_id,
             data_source=csv_gsheet_data_source,
             dry_run=True,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         assert success is True
@@ -877,7 +878,7 @@ class TestManageOldTabsTask:
             task_id=task_id,
             data_source=csv_gsheet_data_source,
             dry_run=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         # Verify success with empty list
@@ -924,7 +925,7 @@ class TestOnTaskFailure:
             exc=test_exception,
             task_id=celery_task_id,
             args=(),
-            kwargs={"task_id": task_id, "session_factory": postgres_session_factory},
+            kwargs={"task_id": task_id, "uow_factory": uow_factory_over(postgres_session_factory)},
             einfo=None,
         )
 
@@ -967,7 +968,7 @@ class TestOnTaskFailure:
             exc=test_exception,
             task_id=celery_task_id,
             args=(),
-            kwargs={"task_id": task_id, "session_factory": postgres_session_factory},
+            kwargs={"task_id": task_id, "uow_factory": uow_factory_over(postgres_session_factory)},
             einfo=None,
         )
 
@@ -991,7 +992,7 @@ class TestOnTaskFailure:
             exc=test_exception,
             task_id=celery_task_id,
             args=(),
-            kwargs={"session_factory": postgres_session_factory},  # No task_id!
+            kwargs={"uow_factory": uow_factory_over(postgres_session_factory)},  # No task_id!
             einfo=None,
         )
 
@@ -1053,7 +1054,7 @@ class TestCleanupOrphanedTasks:
         task_runner.set_state("active-task-789", "STARTED")
 
         # Run the cleanup task
-        result = cleanup_orphaned_tasks(session_factory=postgres_session_factory)
+        result = cleanup_orphaned_tasks(uow_factory=uow_factory_over(postgres_session_factory))
 
         # Verify results
         assert result["checked"] == 2  # Two unfinished tasks checked
@@ -1104,7 +1105,7 @@ class TestCleanupOrphanedTasks:
             uow.commit()
 
         # The task runner reports PENDING for both, as Celery does for a message no worker has taken
-        result = cleanup_orphaned_tasks(session_factory=postgres_session_factory)
+        result = cleanup_orphaned_tasks(uow_factory=uow_factory_over(postgres_session_factory))
 
         assert result == {"checked": 2, "marked_failed": 1, "errors": 0}
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -1118,7 +1119,7 @@ class TestCleanupOrphanedTasks:
         # No tasks created
 
         # Run the cleanup task
-        result = cleanup_orphaned_tasks(session_factory=postgres_session_factory)
+        result = cleanup_orphaned_tasks(uow_factory=uow_factory_over(postgres_session_factory))
 
         # Verify results
         assert result["checked"] == 0
@@ -1145,7 +1146,7 @@ class TestMonitorBeatTasks:
                 message="ok",
             ),
         ) as mock_service:
-            result = monitor_selection_periodic(session_factory=postgres_session_factory)
+            result = monitor_selection_periodic(uow_factory=uow_factory_over(postgres_session_factory))
 
         mock_service.assert_called_once()
         assert result == {
@@ -1189,7 +1190,9 @@ class TestMonitorBeatTasks:
                 )
             uow.commit()
 
-        deleted = prune_monitor_run_records(session_factory=postgres_session_factory, keep_successful=2, keep_failed=2)
+        deleted = prune_monitor_run_records(
+            uow_factory=uow_factory_over(postgres_session_factory), keep_successful=2, keep_failed=2
+        )
 
         # 3 completed + 1 failed pruned, newest 2 of each kept
         assert deleted == 4
@@ -1203,6 +1206,6 @@ class TestMonitorBeatTasks:
     def test_prune_monitor_run_records_no_op_when_unconfigured(self, postgres_session_factory, clear_env_vars):
         clear_env_vars("MONITOR_ASSEMBLY_ID")
 
-        deleted = prune_monitor_run_records(session_factory=postgres_session_factory)
+        deleted = prune_monitor_run_records(uow_factory=uow_factory_over(postgres_session_factory))
 
         assert deleted == 0

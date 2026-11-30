@@ -13,7 +13,7 @@ from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus
 from opendlp.entrypoints.celery.tasks import AUTO_EXPORT_MAX_RETRIES, auto_export_respondents
 from opendlp.service_layer.respondent_auto_export import lock_key, pending_key
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
-from tests.fakes import FakeGSheetExportTarget
+from tests.fakes import FakeGSheetExportTarget, uow_factory_over
 
 # The integration directory is auto-marked requires_db only; this file also needs the test Redis.
 pytestmark = pytest.mark.requires_redis
@@ -48,7 +48,7 @@ def _task_kwargs(assembly_id, session_factory, target_factory, redis_client) -> 
     """The task's keyword arguments for an eager ``apply()``, which takes them as one dict."""
     return {
         "assembly_id": assembly_id,
-        "session_factory": session_factory,
+        "uow_factory": uow_factory_over(session_factory),
         "target_factory": target_factory,
         "redis_client": redis_client,
     }
@@ -74,7 +74,7 @@ class TestAutoExportRespondentsTask:
 
         result = auto_export_respondents(
             assembly_id=auto_export_assembly,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
             target_factory=factory,
             redis_client=redis,
         )
@@ -105,7 +105,7 @@ class TestAutoExportRespondentsTask:
 
         result = auto_export_respondents(
             assembly_id=auto_export_assembly,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
             target_factory=factory,
             redis_client=redis,
         )
@@ -130,7 +130,7 @@ class TestAutoExportRespondentsTask:
         with caplog.at_level("WARNING"):
             result = auto_export_respondents(
                 assembly_id=auto_export_assembly,
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
                 target_factory=lambda url: _TargetThatOutlivesTheLock(),
                 redis_client=redis,
             )
@@ -154,7 +154,7 @@ class TestAutoExportRespondentsTask:
 
         result = auto_export_respondents(
             assembly_id=auto_export_assembly,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
             target_factory=factory,
             redis_client=redis,
         )
@@ -173,7 +173,7 @@ class TestAutoExportRespondentsTask:
         with caplog.at_level("WARNING"), pytest.raises(ExportTargetError):
             auto_export_respondents(
                 assembly_id=auto_export_assembly,
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
                 target_factory=factory,
                 redis_client=redis,
             )
@@ -235,7 +235,7 @@ class TestAutoExportRespondentsTask:
             with caplog.at_level("WARNING"):
                 result = auto_export_respondents(
                     assembly_id=auto_export_assembly,
-                    session_factory=postgres_session_factory,
+                    uow_factory=uow_factory_over(postgres_session_factory),
                     target_factory=factory,
                     redis_client=redis,
                 )

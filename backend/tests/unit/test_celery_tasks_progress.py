@@ -13,7 +13,7 @@ from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery import tasks
 from opendlp.service_layer import selection_run
-from tests.fakes import RecordingRunLog
+from tests.fakes import RecordingRunLog, uow_factory_over
 
 pytestmark = pytest.mark.requires_db
 
@@ -149,7 +149,7 @@ class TestCeleryTasksInstantiateReporter:
                 data_source=data_source,
                 number_people_wanted=1,
                 settings=_empty_settings(),
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
             )
 
         mock_reporter_cls.assert_called_once()
@@ -179,7 +179,7 @@ class TestCeleryTasksInstantiateReporter:
                 assembly_id=assembly_id,
                 number_people_wanted=1,
                 settings=_empty_settings(),
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
             )
 
         mock_reporter_cls.assert_called_once()
@@ -203,7 +203,7 @@ class TestCeleryTasksInstantiateReporter:
                 task_id=task_id,
                 data_source=data_source,
                 settings=_empty_settings(),
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
             )
 
         mock_reporter_cls.assert_called_once()

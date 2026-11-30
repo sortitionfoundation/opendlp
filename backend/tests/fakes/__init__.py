@@ -41,7 +41,7 @@ from tests.fakes.repositories import (
     FakeUserSignupSurveyRepository,
 )
 from tests.fakes.run_log import RecordingRunLog
-from tests.fakes.tasks import BlockingTaskRunner, RecordingTaskRunner, SubmittedTask
+from tests.fakes.tasks import BlockingTaskRunner, RecordingTaskRunner, SubmittedTask, uow_factory_over
 from tests.fakes.uow import ClosedRepository, FakeStore, FakeUnitOfWork
 
 __all__ = [
@@ -88,4 +88,5 @@ __all__ = [
     "RecordingTaskRunner",
     "SubmittedTask",
     "google_api_error",
+    "uow_factory_over",
 ]

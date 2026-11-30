@@ -39,7 +39,7 @@ from opendlp.service_layer.sortition import (
     start_db_select_task,
 )
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
-from tests.fakes import FakeRedis, RecordingRunLog
+from tests.fakes import FakeRedis, RecordingRunLog, uow_factory_over
 
 
 @pytest.fixture
@@ -196,7 +196,7 @@ class TestTargetsCheckedAgainstNumberToSelect:
             number_people_wanted=2,
             settings=test_settings,
             test_selection=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         assert success is False
@@ -347,7 +347,7 @@ class TestGenerateSelectionCsvs:
             number_people_wanted=2,
             settings=test_settings,
             test_selection=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
         assert success is True
 
@@ -447,7 +447,7 @@ class TestStoredIdColumnIgnored:
             number_people_wanted=2,
             settings=test_settings,
             test_selection=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
         assert success is True
 
@@ -480,7 +480,7 @@ class TestRunDbSelect:
             number_people_wanted=2,
             settings=test_settings,
             test_selection=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
         )
 
         assert success is True
@@ -568,7 +568,7 @@ class TestRunReplacementFromDb:
             number_people_wanted=1,
             settings=settings,
             test_selection=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
             targets_snapshot=self._replacement_snapshot(),
         )
 
@@ -626,7 +626,7 @@ class TestRunReplacementFromDb:
             number_people_wanted=2,
             settings=settings,
             test_selection=False,
-            session_factory=postgres_session_factory,
+            uow_factory=uow_factory_over(postgres_session_factory),
             targets_snapshot=snapshot,
         )
 

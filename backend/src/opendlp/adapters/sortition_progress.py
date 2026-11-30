@@ -6,9 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy.orm import sessionmaker
-
-from opendlp.bootstrap import bootstrap
+from opendlp.bootstrap import UowFactory, default_uow_factory
 
 
 class DatabaseProgressReporter:
@@ -27,11 +25,11 @@ class DatabaseProgressReporter:
         self,
         task_id: uuid.UUID,
         *,
-        session_factory: sessionmaker | None = None,
+        uow_factory: UowFactory | None = None,
         min_interval_seconds: float = 0.5,
     ) -> None:
         self._task_id = task_id
-        self._session_factory = session_factory
+        self._uow_factory = uow_factory or default_uow_factory
         self._min_interval = min_interval_seconds
         self._last_write = 0.0
         self._phase_name = ""
@@ -61,7 +59,7 @@ class DatabaseProgressReporter:
             "updated_at": datetime.now(UTC).isoformat(),
         }
 
-        with bootstrap(session_factory=self._session_factory) as uow:
+        with self._uow_factory() as uow:
             uow.selection_run_records.set_progress(self._task_id, payload)
             uow.commit()
 
@@ -77,13 +75,13 @@ class DatabaseRunLog:
     written by anyone else.
     """
 
-    def __init__(self, task_id: uuid.UUID, *, session_factory: sessionmaker | None = None) -> None:
+    def __init__(self, task_id: uuid.UUID, *, uow_factory: UowFactory | None = None) -> None:
         self._task_id = task_id
-        self._session_factory = session_factory
+        self._uow_factory = uow_factory or default_uow_factory
 
     def add(self, *messages: str) -> None:
         if not messages:
             return
-        with bootstrap(session_factory=self._session_factory) as uow:
+        with self._uow_factory() as uow:
             uow.selection_run_records.append_log(self._task_id, *messages)
             uow.commit()

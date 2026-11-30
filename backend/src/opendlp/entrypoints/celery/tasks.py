@@ -17,7 +17,6 @@ from sortition_algorithms import (
 )
 from sortition_algorithms.features import FeatureCollection
 from sortition_algorithms.utils import ReportLevel, override_logging_handlers
-from sqlalchemy.orm import sessionmaker
 
 import opendlp.logging
 from opendlp import config
@@ -25,7 +24,7 @@ from opendlp.adapters.gsheet_export import GSheetExportTarget
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.adapters.sortition_progress import DatabaseProgressReporter, DatabaseRunLog
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, ExportTargetError
-from opendlp.bootstrap import bootstrap, get_task_runner
+from opendlp.bootstrap import UowFactory, bootstrap, default_uow_factory, get_task_runner
 from opendlp.config import RedisCfg
 from opendlp.domain.value_objects import SelectionRunStatus
 from opendlp.entrypoints.celery.app import app
@@ -34,10 +33,20 @@ from opendlp.service_layer import password_reset_service, respondent_auto_export
 from opendlp.service_layer.monitoring import run_monitoring_selection
 from opendlp.service_layer.run_log import RunLog
 from opendlp.service_layer.sortition import check_and_update_task_health
+from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import gettext as _
 
 logger = logging.getLogger()
 struct_logger = structlog.get_logger(__name__)
+
+
+def _uow(uow_factory: UowFactory | None) -> AbstractUnitOfWork:
+    """A UnitOfWork from the factory a test passed in, or production's.
+
+    Every task takes ``uow_factory``, never a session, so a test can run one
+    on a FakeUnitOfWork as well as on the database.
+    """
+    return (uow_factory or default_uow_factory)()
 
 
 @setup_logging.connect
@@ -89,7 +98,7 @@ def _on_task_failure(self: Task | None, exc: Exception, task_id: str, args: tupl
         logger.error(f"Task {task_id} failed but no task_id in kwargs")
         return
 
-    session_factory = kwargs.get("session_factory")
+    uow_factory = kwargs.get("uow_factory")
 
     # Format error details
     error_msg = f"Task failed with exception: {type(exc).__name__}"
@@ -103,7 +112,7 @@ def _on_task_failure(self: Task | None, exc: Exception, task_id: str, args: tupl
 
     # Update the database record
     try:
-        with bootstrap(session_factory=session_factory) as uow:
+        with _uow(uow_factory) as uow:
             record = uow.selection_run_records.get_for_update(our_task_id)
             if record and not record.has_finished:
                 record.status = SelectionRunStatus.FAILED
@@ -117,17 +126,15 @@ def _on_task_failure(self: Task | None, exc: Exception, task_id: str, args: tupl
         logger.error(f"Failed to update task record in failure callback: {update_exc}")
 
 
-def _start_unclaimed_run(task_id: uuid.UUID, report: RunReport, session_factory: sessionmaker | None = None) -> bool:
+def _start_unclaimed_run(task_id: uuid.UUID, report: RunReport, uow_factory: UowFactory | None = None) -> bool:
     """Mark a read-only run RUNNING unless its record has left PENDING; see selection_run.start_unclaimed_run."""
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         return selection_run.start_unclaimed_run(uow, task_id, report)
 
 
-def _claim_assembly_for_writing(
-    task_id: uuid.UUID, report: RunReport, session_factory: sessionmaker | None = None
-) -> bool:
+def _claim_assembly_for_writing(task_id: uuid.UUID, report: RunReport, uow_factory: UowFactory | None = None) -> bool:
     """Claim the assembly for this writing run; see selection_run.claim_assembly_for_writing."""
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         return selection_run.claim_assembly_for_writing(uow, task_id, report)
 
 
@@ -142,19 +149,19 @@ def run_db_select(
     number_people_wanted: int,
     settings: settings.Settings,
     test_selection: bool = False,
-    session_factory: sessionmaker | None = None,
+    uow_factory: UowFactory | None = None,
     targets_snapshot: list[dict[str, Any]] | None = None,
 ) -> tuple[bool, list[frozenset[str]], RunReport]:
     report = RunReport()
-    if not _claim_assembly_for_writing(task_id, report, session_factory=session_factory):
+    if not _claim_assembly_for_writing(task_id, report, uow_factory=uow_factory):
         return False, [], report
-    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    run_log = DatabaseRunLog(task_id, uow_factory=uow_factory)
     _set_up_celery_logging(run_log)
-    progress = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
+    progress = DatabaseProgressReporter(task_id=task_id, uow_factory=uow_factory)
 
     # Each step that touches the database has a context of its own, and none
     # is open while the algorithm runs: that can take minutes.
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         loaded = selection_run.load_db_selection_data(
             uow,
             assembly_id,
@@ -165,7 +172,7 @@ def run_db_select(
             number_to_select=number_people_wanted,
         )
     if isinstance(loaded, selection_run.RunFailure):
-        return _fail_run(task_id, loaded, report, session_factory)
+        return _fail_run(task_id, loaded, report, uow_factory)
 
     panels = selection_run.run_selection(
         loaded,
@@ -177,17 +184,17 @@ def run_db_select(
         progress=progress,
     )
     if isinstance(panels, selection_run.RunFailure):
-        return _fail_run(task_id, panels, report, session_factory)
+        return _fail_run(task_id, panels, report, uow_factory)
 
     run_log.add(_("Writing selection results to database"))
     try:
-        with bootstrap(session_factory=session_factory) as uow:
+        with _uow(uow_factory) as uow:
             saved = selection_run.record_db_selection(uow, task_id, assembly_id, loaded.people, panels, report)
     except Exception as err:
         error_msg = _("Writing results to database failed: %(error)s", error=str(err))
         report.add_line(error_msg, ReportLevel.IMPORTANT)
         struct_logger.exception("write_db_results failed", task_id=str(task_id))
-        return _fail_run(task_id, selection_run.RunFailure(error_msg, error_msg), report, session_factory)
+        return _fail_run(task_id, selection_run.RunFailure(error_msg, error_msg), report, uow_factory)
     return (True, panels, report) if saved else (False, [], report)
 
 
@@ -195,9 +202,9 @@ def _fail_run(
     task_id: uuid.UUID,
     failure: selection_run.RunFailure,
     report: RunReport,
-    session_factory: sessionmaker | None,
+    uow_factory: UowFactory | None,
 ) -> tuple[bool, list[frozenset[str]], RunReport]:
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         selection_run.fail_run(uow, task_id, failure, report)
     return False, [], report
 
@@ -208,27 +215,27 @@ def load_gsheet(
     task_id: uuid.UUID,
     data_source: adapters.GSheetDataSource | CSVGSheetDataSource,
     settings: settings.Settings,
-    session_factory: sessionmaker | None = None,
+    uow_factory: UowFactory | None = None,
 ) -> tuple[bool, FeatureCollection | None, people.People | None, people.People | None, RunReport]:
     # A load only reads, so it is not claimed, but it still must not run for a
     # record that was cancelled or failed before a worker picked it up.
     report = RunReport()
-    if not _start_unclaimed_run(task_id, report, session_factory=session_factory):
+    if not _start_unclaimed_run(task_id, report, uow_factory=uow_factory):
         return False, None, None, None, report
-    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    run_log = DatabaseRunLog(task_id, uow_factory=uow_factory)
     _set_up_celery_logging(run_log)
     loaded = selection_run.load_gsheet_selection_data(
         adapters.SelectionData(data_source),
         settings,
         report,
         run_log=run_log,
-        progress=DatabaseProgressReporter(task_id=task_id, session_factory=session_factory),
+        progress=DatabaseProgressReporter(task_id=task_id, uow_factory=uow_factory),
         service_account_email=get_service_account_email(),
     )
     if isinstance(loaded, selection_run.RunFailure):
-        _fail_run(task_id, loaded, report, session_factory)
+        _fail_run(task_id, loaded, report, uow_factory)
         return False, None, None, None, report
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         if not selection_run.complete_run(uow, task_id, report):
             return False, None, None, None, report
     return True, loaded.features, loaded.people, loaded.already_selected, report
@@ -245,14 +252,14 @@ def run_gsheet_select(
     test_selection: bool = False,
     gen_rem_tab: bool = True,
     for_replacements: bool = False,
-    session_factory: sessionmaker | None = None,
+    uow_factory: UowFactory | None = None,
 ) -> tuple[bool, list[frozenset[str]], RunReport]:
     report = RunReport()
-    if not _claim_assembly_for_writing(task_id, report, session_factory=session_factory):
+    if not _claim_assembly_for_writing(task_id, report, uow_factory=uow_factory):
         return False, [], report
-    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    run_log = DatabaseRunLog(task_id, uow_factory=uow_factory)
     _set_up_celery_logging(run_log)
-    progress = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
+    progress = DatabaseProgressReporter(task_id=task_id, uow_factory=uow_factory)
     select_data = adapters.SelectionData(data_source, gen_rem_tab=gen_rem_tab)
 
     loaded = selection_run.load_gsheet_selection_data(
@@ -265,7 +272,7 @@ def run_gsheet_select(
         number_to_select=number_people_wanted,
     )
     if isinstance(loaded, selection_run.RunFailure):
-        return _fail_run(task_id, loaded, report, session_factory)
+        return _fail_run(task_id, loaded, report, uow_factory)
 
     panels = selection_run.run_selection(
         loaded,
@@ -277,15 +284,15 @@ def run_gsheet_select(
         progress=progress,
     )
     if isinstance(panels, selection_run.RunFailure):
-        return _fail_run(task_id, panels, report, session_factory)
+        return _fail_run(task_id, panels, report, uow_factory)
 
     written = selection_run.write_gsheet_selection(
         select_data, loaded, panels, settings, report, run_log=run_log, progress=progress
     )
     if isinstance(written, selection_run.RunFailure):
-        return _fail_run(task_id, written, report, session_factory)
+        return _fail_run(task_id, written, report, uow_factory)
 
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         completed = selection_run.complete_run(
             uow,
             task_id,
@@ -319,7 +326,7 @@ AUTO_EXPORT_MAX_RETRIES = 3
 def auto_export_respondents(
     self: Task,
     assembly_id: uuid.UUID,
-    session_factory: sessionmaker | None = None,
+    uow_factory: UowFactory | None = None,
     target_factory: Callable[[str], AbstractGSheetExportTarget] = _background_gsheet_export_target_factory,
     redis_client: Redis | None = None,
 ) -> bool:
@@ -339,7 +346,7 @@ def auto_export_respondents(
         return False
     try:
         r.delete(respondent_auto_export.pending_key(assembly_id))
-        with bootstrap(session_factory=session_factory) as uow:
+        with _uow(uow_factory) as uow:
             return respondent_auto_export.run_auto_export(uow, assembly_id, target_factory)
     except ExportTargetError as exc:
         attempt = self.request.retries + 1
@@ -391,7 +398,7 @@ def manage_old_tabs(
     task_id: uuid.UUID,
     data_source: adapters.GSheetDataSource | CSVGSheetDataSource,
     dry_run: bool = True,
-    session_factory: sessionmaker | None = None,
+    uow_factory: UowFactory | None = None,
 ) -> tuple[bool, list[str], RunReport]:
     """
     Manage (list or delete) old output tabs in the spreadsheet.
@@ -401,7 +408,7 @@ def manage_old_tabs(
         task_id: UUID of the task for tracking
         data_source: Data source with access to spreadsheet
         dry_run: If True, list tabs without deleting. If False, delete them.
-        session_factory: Optional session factory for database operations
+        uow_factory: Makes the UnitOfWork for each step; production's when None
 
     Returns:
         Tuple of (success: bool, tab_names: list[str], report: RunReport)
@@ -410,13 +417,13 @@ def manage_old_tabs(
     # A listing only reads, so it is not claimed; a delete writes, so it is.
     # Either way the record has moved to RUNNING if this returns True.
     started = (
-        _start_unclaimed_run(task_id, report, session_factory=session_factory)
+        _start_unclaimed_run(task_id, report, uow_factory=uow_factory)
         if dry_run
-        else _claim_assembly_for_writing(task_id, report, session_factory=session_factory)
+        else _claim_assembly_for_writing(task_id, report, uow_factory=uow_factory)
     )
     if not started:
         return False, [], report
-    run_log = DatabaseRunLog(task_id, session_factory=session_factory)
+    run_log = DatabaseRunLog(task_id, uow_factory=uow_factory)
     _set_up_celery_logging(run_log)
 
     outcome = selection_run.manage_gsheet_old_tabs(
@@ -427,16 +434,16 @@ def manage_old_tabs(
         service_account_email=get_service_account_email(),
     )
     if isinstance(outcome, selection_run.RunFailure):
-        _fail_run(task_id, outcome, report, session_factory)
+        _fail_run(task_id, outcome, report, uow_factory)
         return False, [], report
     tab_names, log_message = outcome
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         completed = selection_run.complete_run(uow, task_id, report, log_message=log_message)
     return (True, tab_names, report) if completed else (False, [], report)
 
 
 @app.task
-def cleanup_orphaned_tasks(session_factory: sessionmaker | None = None) -> dict[str, int]:
+def cleanup_orphaned_tasks(uow_factory: UowFactory | None = None) -> dict[str, int]:
     """
     Periodic task to find and mark orphaned selection tasks as FAILED.
 
@@ -458,7 +465,7 @@ def cleanup_orphaned_tasks(session_factory: sessionmaker | None = None) -> dict[
     logger.info("Starting cleanup_orphaned_tasks periodic job")
 
     try:
-        with bootstrap(session_factory=session_factory) as uow:
+        with _uow(uow_factory) as uow:
             # Get all unfinished tasks (PENDING or RUNNING)
             unfinished_tasks = uow.selection_run_records.get_all_unfinished()
             logger.info(f"Found {len(unfinished_tasks)} unfinished task(s) to check")
@@ -498,9 +505,9 @@ def cleanup_orphaned_tasks(session_factory: sessionmaker | None = None) -> dict[
 
 
 @app.task
-def monitor_selection_periodic(session_factory: sessionmaker | None = None) -> dict[str, Any]:
+def monitor_selection_periodic(uow_factory: UowFactory | None = None) -> dict[str, Any]:
     """Periodic heartbeat — run one full monitor selection (every 15 minutes)."""
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         result = run_monitoring_selection(uow, get_task_runner())
 
     logger.info(
@@ -518,7 +525,7 @@ def monitor_selection_periodic(session_factory: sessionmaker | None = None) -> d
 
 @app.task
 def prune_monitor_run_records(
-    session_factory: sessionmaker | None = None,
+    uow_factory: UowFactory | None = None,
     keep_successful: int = 500,
     keep_failed: int = 40,
 ) -> int:
@@ -528,7 +535,7 @@ def prune_monitor_run_records(
     if assembly_id is None:
         return 0
 
-    with bootstrap(session_factory=session_factory) as uow:
+    with _uow(uow_factory) as uow:
         deleted = uow.selection_run_records.prune_by_status(
             assembly_id, keep_successful=keep_successful, keep_failed=keep_failed
         )

@@ -12,7 +12,7 @@ from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
-from tests.fakes import BlockingTaskRunner
+from tests.fakes import BlockingTaskRunner, uow_factory_over
 
 
 def _settings() -> Settings:
@@ -61,7 +61,7 @@ def _csv_spreadsheet(csv_files) -> CSVGSheetDataSource:
 class TestBlockingTaskRunner:
     def test_the_task_runs_when_dispatched_and_reports_its_outcome(self, postgres_session_factory):
         """A selection over an assembly with no targets fails inside the task; status() says it finished."""
-        runner = BlockingTaskRunner(postgres_session_factory)
+        runner = BlockingTaskRunner(uow_factory_over(postgres_session_factory))
         assembly_id, task_id = _pending_record(postgres_session_factory)
 
         dispatch = runner.run_db_select(
@@ -83,7 +83,7 @@ class TestBlockingTaskRunner:
 
     def test_an_exception_in_the_task_becomes_a_failure_status(self, postgres_session_factory):
         """As on a worker, the exception does not reach the code that sent the task."""
-        runner = BlockingTaskRunner(postgres_session_factory)
+        runner = BlockingTaskRunner(uow_factory_over(postgres_session_factory))
         missing_task_id = uuid.uuid4()
 
         runner.run_db_select(
@@ -102,7 +102,8 @@ class TestBlockingTaskRunner:
         """The auto-export runs at once, with the Redis client the test gave it."""
         test_redis_client.flushdb()
         runner = BlockingTaskRunner(
-            postgres_session_factory, task_kwargs={"auto_export_respondents": {"redis_client": test_redis_client}}
+            uow_factory_over(postgres_session_factory),
+            task_kwargs={"auto_export_respondents": {"redis_client": test_redis_client}},
         )
         assembly_id, _task_id = _pending_record(postgres_session_factory)
 
@@ -115,7 +116,7 @@ class TestBlockingTaskRunner:
 
     def test_a_google_sheets_task_runs_without_the_result_backend(self, postgres_session_factory, csv_files):
         """The Google Sheets load reports its progress to the run record only, so it needs no Redis."""
-        runner = BlockingTaskRunner(postgres_session_factory)
+        runner = BlockingTaskRunner(uow_factory_over(postgres_session_factory))
         _assembly_id, task_id = _pending_record(postgres_session_factory, SelectionTaskType.LOAD_GSHEET)
 
         runner.load_gsheet(
