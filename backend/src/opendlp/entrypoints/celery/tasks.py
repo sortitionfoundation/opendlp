@@ -302,7 +302,6 @@ def _gsheet_api_error_message(err: gspread.exceptions.APIError) -> str:
 
 
 def _internal_load_gsheet(
-    task_obj: Task,
     task_id: uuid.UUID,
     select_data: adapters.SelectionData,
     settings: settings.Settings,
@@ -403,10 +402,6 @@ def _internal_load_gsheet(
         features, f_report = select_data.load_features(number_to_select)
         # print(f_report.as_text())
         report.add_report(f_report)
-        task_obj.update_state(
-            state="PROGRESS",
-            meta={"features_status": f_report.as_text()},
-        )
         assert features is not None
 
         num_features = len(features)
@@ -432,10 +427,6 @@ def _internal_load_gsheet(
 
         people, p_report = select_data.load_people(settings, features)
         report.add_report(p_report)
-        task_obj.update_state(
-            state="PROGRESS",
-            meta={"people_status": p_report.as_text()},
-        )
         assert people is not None
         _append_run_log(
             task_id,
@@ -460,10 +451,6 @@ def _internal_load_gsheet(
         already_selected, a_s_report = select_data.load_already_selected(settings)
         if data_source.already_selected_tab_name:
             report.add_report(a_s_report)
-            task_obj.update_state(
-                state="progress",
-                meta={"already_selected_status": a_s_report.as_text()},
-            )
             _append_run_log(
                 task_id,
                 [
@@ -982,7 +969,6 @@ def load_gsheet(
     reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
     select_data = adapters.SelectionData(data_source)
     return _internal_load_gsheet(
-        task_obj=self,
         task_id=task_id,
         select_data=select_data,
         settings=settings,
@@ -1012,7 +998,6 @@ def run_gsheet_select(
     reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
     select_data = adapters.SelectionData(data_source, gen_rem_tab=gen_rem_tab)
     success, features, people, already_selected, load_report = _internal_load_gsheet(
-        task_obj=self,
         task_id=task_id,
         select_data=select_data,
         settings=settings,

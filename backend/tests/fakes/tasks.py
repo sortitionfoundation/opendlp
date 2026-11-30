@@ -163,10 +163,10 @@ class BlockingTaskRunner(RecordingTaskRunner):
     - **Real database only.** The tasks open their own sessions from a
       ``session_factory``, not from a UnitOfWork, so they cannot see a
       FakeStore. The runner passes its ``session_factory`` to every task.
-    - **The Google Sheets tasks need Redis**: they report progress with
-      ``update_state``, which writes to the result backend. The database
-      selection does not, so it runs in an integration test; the others need
-      the e2e tier.
+    - **No Redis.** A task reports its progress through its SelectionRunRecord,
+      never Celery's result backend, so every task runs in an integration
+      test. A Google Sheets task needs a data source that can be pickled: a
+      CSVGSheetDataSource over a real, unconnected GSheetDataSource, not a Mock.
     - **Countdown and time limits are ignored.** The auto-export's 30 second
       delay runs at once, and the monitor's time limit is not enforced.
     - ``task_kwargs`` adds keyword arguments for a task by name, for the ones

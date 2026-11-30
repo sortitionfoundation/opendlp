@@ -175,15 +175,14 @@ class TestTargetsCheckedAgainstNumberToSelect:
             uow.commit()
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_db_select, "update_state"):
-            success, _selected_panels, _ = run_db_select(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            session_factory=postgres_session_factory,
+        )
 
         assert success is False
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -343,15 +342,14 @@ class TestGenerateSelectionCsvs:
         """Whatever the selection settings hold, a download has the columns the export has."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with patch.object(run_db_select, "update_state"):
-            success, _selected_panels, _ = run_db_select(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            session_factory=postgres_session_factory,
+        )
         assert success is True
 
         export = CsvExportTarget()
@@ -471,15 +469,14 @@ class TestStoredIdColumnIgnored:
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_db_select, "update_state"):
-            success, _selected_panels, _ = run_db_select(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            session_factory=postgres_session_factory,
+        )
         assert success is True
 
         # Simulate a run recorded before the fix, when the stored gsheet column
@@ -505,15 +502,14 @@ class TestRunDbSelect:
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_db_select, "update_state"):
-            success, selected_panels, _ = run_db_select(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            session_factory=postgres_session_factory,
+        )
 
         assert success is True
         assert len(selected_panels) == 1
@@ -594,16 +590,15 @@ class TestRunReplacementFromDb:
             solver_backend=config.get_solver_backend(),
         )
 
-        with patch.object(run_db_select, "update_state"):
-            success, panels, _ = run_db_select(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=1,
-                settings=settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-                targets_snapshot=self._replacement_snapshot(),
-            )
+        success, panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=1,
+            settings=settings,
+            test_selection=False,
+            session_factory=postgres_session_factory,
+            targets_snapshot=self._replacement_snapshot(),
+        )
 
         assert success is True
         assert len(panels[0]) == 1
@@ -653,16 +648,15 @@ class TestRunReplacementFromDb:
             }
         ]
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with patch.object(run_db_select, "update_state"):
-            success, panels, report = run_db_select(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-                targets_snapshot=snapshot,
-            )
+        success, panels, report = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=settings,
+            test_selection=False,
+            session_factory=postgres_session_factory,
+            targets_snapshot=snapshot,
+        )
 
         assert success is True, report.as_text()
         assert set(panels[0]) == {"M3", "F4"}

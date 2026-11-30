@@ -3,7 +3,6 @@ ABOUTME: Keeps them loadable, free of warnings and selectable, so the files cann
 
 import uuid
 from collections import Counter
-from unittest.mock import patch
 
 import pytest
 
@@ -189,15 +188,14 @@ class TestExamplePair:
             assembly = uow.assemblies.get(assembly_id)
             settings = SelectionSettings.for_assembly(assembly).to_settings(id_column=DB_ID_COLUMN)
 
-        with patch.object(run_db_select, "update_state"):
-            success, panels, _report = run_db_select(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=NUMBER_TO_SELECT,
-                settings=settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, panels, _report = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=NUMBER_TO_SELECT,
+            settings=settings,
+            test_selection=False,
+            session_factory=postgres_session_factory,
+        )
 
         assert success is True
         assert len(panels) == 1

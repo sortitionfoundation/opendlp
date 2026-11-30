@@ -152,14 +152,11 @@ class TestInternalLoadGsheetEmitsReadPhase:
         select_data.load_people.return_value = (people_loaded, RunReport())
         select_data.load_already_selected.return_value = (already_selected, RunReport())
 
-        task_obj = MagicMock(name="task")
-
         with (
             patch("opendlp.entrypoints.celery.tasks.minimum_selection", return_value=0),
             patch("opendlp.entrypoints.celery.tasks.maximum_selection", return_value=0),
         ):
             tasks._internal_load_gsheet(
-                task_obj=task_obj,
                 task_id=task_id,
                 select_data=select_data,
                 settings=_empty_settings(),
