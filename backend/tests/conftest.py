@@ -515,17 +515,20 @@ def task_runner() -> Iterator[RecordingTaskRunner]:
 
 
 @pytest.fixture
-def blocking_task_runner(task_runner, postgres_session_factory) -> BlockingTaskRunner:
+def blocking_task_runner(task_runner, postgres_session_factory) -> Iterator[BlockingTaskRunner]:
     """A BlockingTaskRunner over the test database, installed in place of the recording one.
 
     For a test of a whole flow: a task the code under test sends runs at once,
     in this process, and the test can look at what it did. Needs the real
     database; the Google Sheets tasks need Redis too (see BlockingTaskRunner).
-    The autouse task_runner fixture puts things back afterwards.
+    Depends on task_runner so that it is installed after the recording runner,
+    and puts the recording runner back afterwards: a task sent while later
+    fixtures tear down is recorded, not run.
     """
     runner = BlockingTaskRunner(postgres_session_factory)
     bootstrap.set_task_runner(runner)
-    return runner
+    yield runner
+    bootstrap.set_task_runner(task_runner)
 
 
 @pytest.fixture
