@@ -548,18 +548,19 @@ file's source (`_DISGUISED_ROUTE_TEST`). Do the same here (D9).
   out of the "mock at the boundary" list. Replace them with "these
   boundaries have fakes; use them", and add a short table:
 
-  | Boundary      | Fake                                           | Fixture        |
-  | ------------- | ---------------------------------------------- | -------------- |
-  | Email         | `FakeEmailAdapter`                             | `email_outbox` |
-  | Celery        | `RecordingTaskRunner` / `BlockingTaskRunner`   | `task_runner`  |
-  | UnitOfWork    | `FakeUnitOfWork` over a `FakeStore`            | `fake_store`   |
-  | Google Sheets | `FakeGSheetExportTarget`, `FakeGSpreadClient`  | (per test)     |
+  | Boundary      | Fake                                          | Fixture        |
+  | ------------- | --------------------------------------------- | -------------- |
+  | Email         | `FakeEmailAdapter`                            | `email_outbox` |
+  | Celery        | `RecordingTaskRunner` / `BlockingTaskRunner`  | `task_runner`  |
+  | UnitOfWork    | `FakeUnitOfWork` over a `FakeStore`           | `fake_store`   |
+  | Google Sheets | `FakeGSheetExportTarget`, `FakeGSpreadClient` | (per test)     |
 
   Then a sentence on what to do when a new adapter is added: write a fake in
   `tests/fakes/`, register it as a fixture, and add a row here.
+
 - **`docs/testing.md`, Component Tests, "When NOT to use":** drop "anything
   dispatching Celery". With `RecordingTaskRunner` a component test can assert
-  that a route dispatched a task. What it still can't do is *run* the task,
+  that a route dispatched a task. What it still can't do is _run_ the task,
   so "anything that needs a task to run" moves to integration and e2e, with
   `BlockingTaskRunner`.
 - **`AGENTS.md`:** one line under Development Patterns, because agents are the
@@ -578,12 +579,12 @@ each unit test file's source for the disguised-route check. Widen that read to
 all test files and add these patterns, each with a message that names the fixture to
 use instead:
 
-| Pattern (regex over the test file source)                              | Message points to                    |
-| ---------------------------------------------------------------------- | ------------------------------------ |
-| `(patch\|setattr)\([^)]*get_email_adapter`                             | `email_outbox`                       |
-| `email_adapter\s*=\s*(Magic)?Mock\(`                                   | `FakeEmailAdapter` / `email_outbox`  |
-| `opendlp\.[\w.]*\.(delay\|apply_async)\b` inside a `patch(` string     | `task_runner`                        |
-| `(patch\|setattr)\([^)]*(AsyncResult\|control\.revoke)`                | `task_runner` (outcome methods)      |
+| Pattern (regex over the test file source)                          | Message points to                   |
+| ------------------------------------------------------------------ | ----------------------------------- |
+| `(patch\|setattr)\([^)]*get_email_adapter`                         | `email_outbox`                      |
+| `email_adapter\s*=\s*(Magic)?Mock\(`                               | `FakeEmailAdapter` / `email_outbox` |
+| `opendlp\.[\w.]*\.(delay\|apply_async)\b` inside a `patch(` string | `task_runner`                       |
+| `(patch\|setattr)\([^)]*(AsyncResult\|control\.revoke)`            | `task_runner` (outcome methods)     |
 
 - **Allowlist:** the adapters' own tests have to reach the real boundary.
   `tests/unit/test_email_adapters.py` patches `smtplib`, which no pattern
@@ -643,7 +644,7 @@ so the UPDATE sends the whole list as that session last read it.
 
 1. **The logic is in an entrypoint.** By the rules in
    [architecture.md](../../architecture.md), a task should claim the record,
-   open contexts and call services. Here the task bodies *are* the service.
+   open contexts and call services. Here the task bodies _are_ the service.
 2. **The tests reach into it.** `test_sortition_db_task.py`,
    `test_celery_tasks.py` and `test_celery_tasks_progress.py` call the
    `_internal_*` functions with a real `session_factory`. None of them can use
@@ -843,12 +844,27 @@ the deploy still runs after it. There is no schema change.
   These tests set the engine to READ COMMITTED themselves, because the
   integration engine is SERIALIZABLE and would raise rather than show the lost
   write.
+
 - **The run log cannot move a finished run.** A unit test fails a run, adds a
   log line and checks it is still FAILED.
 
 ### Order within step 6
 
-Each is a PR or a commit pair (code, then docs), green on its own.
+Five branches, each its own PR, each stacked on the one before and green on its
+own:
+
+| Branch | Steps |
+| --- | --- |
+| 1 | 6a |
+| 2 | 6b |
+| 3 | 6c and 6d |
+| 4 | 6e and 6g |
+| 5 | 6f |
+
+Each PR carries the doc changes for what it does, in a separate commit. 6g's
+pass over `architecture.md` and `background_tasks.md` lands with the Google
+Sheets path, the last move. The UnitOfWork factory (6f), which comes after it,
+updates those docs for its own change.
 
 - **6a. Delete the dead Celery writes.** Remove the three `update_state` calls
   and `CeleryContextHandler`, and the `patch.object(..., "update_state")` in
@@ -882,8 +898,7 @@ Each is a PR or a commit pair (code, then docs), green on its own.
 
 ### Open questions for step 6
 
-- **One PR or several.** 6a and 6b stand alone. 6c–6f could be one PR, but it
-  would be a large one.
+None.
 
 ---
 
@@ -993,6 +1008,7 @@ Future work, not scheduled:
     only new lines.
   - giving `RunLog` a `fail(message)`. It would put part of the outcome on the
     out-of-band channel.
+- **D13. Step 6 is five PRs:** 6a; 6b; 6c with 6d; 6e with 6g; then 6f.
 
 ## Open questions
 
