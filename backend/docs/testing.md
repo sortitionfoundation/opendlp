@@ -625,15 +625,18 @@ installs a `BlockingTaskRunner` over the test database, which runs each task in
 the test's own process, through Celery's `Task.apply`, as it is sent: a route
 or service starts a selection and the test reads back the result, with no
 worker. It needs the real database, so it is for `tests/integration/` and
-`tests/e2e/`, and the Google Sheets tasks also need Redis (they report
-progress to the result backend), so those are e2e only. Countdowns and time
+`tests/e2e/`. It does not need Redis: a task reports its progress through its
+`SelectionRunRecord`, never Celery's result backend. A Google Sheets task needs
+a data source that can be pickled, which a `Mock` cannot. Wrap a real,
+unconnected `GSheetDataSource` in a `CSVGSheetDataSource`, as
+`tests/integration/test_blocking_task_runner.py` does. Countdowns and time
 limits are ignored. A test of one task's own behaviour - a particular data
 source, a failure inside the task - still calls the task function directly with
 `session_factory=`; the blocking runner is for testing a flow end to end.
 
 Collection fails if a test patches
 `.delay`, `.apply_async`, `AsyncResult` or `revoke`, except in the adapter's own
-tests.
+tests, or `update_state`, which no task calls.
 
 When you add an adapter for a new boundary, write its fake in `tests/fakes/`,
 give it a fixture, and add a row here.
