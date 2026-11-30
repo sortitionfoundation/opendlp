@@ -468,6 +468,7 @@ def test_fails_without_required_env_var(clear_env_vars):
 
 - `postgres_engine` - PostgreSQL test database engine (port 54322), automatically targets per-worker database when running with xdist
 - `postgres_session_factory` - PostgreSQL session factory with mappers
+- `postgres_uow_factory` - A UnitOfWork factory over it, for code that takes one: the Celery tasks, `DatabaseRunLog`
 - `postgres_session` - Individual test session with rollback
 - `worker_db_url` - Session-scoped URL pointing to the per-worker database (used by e2e Flask app fixtures)
 
@@ -624,15 +625,20 @@ To have the task actually run, request `blocking_task_runner` instead. It
 installs a `BlockingTaskRunner` over the test database, which runs each task in
 the test's own process, through Celery's `Task.apply`, as it is sent: a route
 or service starts a selection and the test reads back the result, with no
-worker. It needs the real database, so it is for `tests/integration/` and
-`tests/e2e/`. It does not need Redis: a task reports its progress through its
+worker. The runner hands every task its `uow_factory`, so it is not tied to the
+database: `BlockingTaskRunner(lambda: FakeUnitOfWork(store=store))` runs a
+database selection on a shared `FakeStore`, in a unit test, as
+`tests/unit/test_blocking_task_runner_fake_uow.py` does. It does not need Redis: a task reports its progress through its
 `SelectionRunRecord`, never Celery's result backend. A Google Sheets task needs
 a data source that can be pickled, which a `Mock` cannot. Wrap a real,
 unconnected `GSheetDataSource` in a `CSVGSheetDataSource`, as
 `tests/integration/test_blocking_task_runner.py` does. Countdowns and time
 limits are ignored. A test of one task's own behaviour - a particular data
-source, a failure inside the task - still calls the task function directly with
-`session_factory=`; the blocking runner is for testing a flow end to end.
+source, a failure inside the task - calls the steps in
+`service_layer/selection_run.py`, or the task function directly with
+`uow_factory=` (`uow_factory_over(postgres_session_factory)`, or the
+`postgres_uow_factory` fixture); the blocking runner is for testing a flow end
+to end.
 
 Collection fails if a test patches
 `.delay`, `.apply_async`, `AsyncResult` or `revoke`, except in the adapter's own

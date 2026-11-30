@@ -1,7 +1,7 @@
 # More adapters: email and background tasks
 
-Status: steps 0–5 are **built** (2026-11-30). Step 6 is a **draft for review**
-(2026-11-30): see [section 3](#3-selection-logic-out-of-the-celery-tasks). Doctor
+Status: steps 0–6 are **built** (2026-11-30), step 6 as five stacked branches;
+see [section 3](#3-selection-logic-out-of-the-celery-tasks). Doctor
 Chewie's answers from the first review round are folded in and recorded under
 [Decisions](#decisions). The message bus was considered and parked; see D7.
 
@@ -602,7 +602,7 @@ use instead:
 
 ## 3. Selection logic out of the Celery tasks
 
-Step 6 below. Not started; this section is the plan for review.
+Step 6 below. Built; each sub-step notes what was done differently.
 
 ### What exists
 
@@ -914,7 +914,14 @@ updates those docs for its own change.
   `manage_old_tabs` do the same. The tabs are written to Google before the
   record commits, so there are still two writes. One of them is outside our
   database, so that cannot be helped.
-- **6f. A UnitOfWork factory in place of `session_factory`** (D11). The tasks
+- **6f. A UnitOfWork factory in place of `session_factory`** (D11). *Built*
+  on `refactor/task-uow-factory`. As built: it reuses `bootstrap.UowFactory`
+  and `default_uow_factory`, which the Flask app already had. Every task takes
+  `uow_factory`, as do `DatabaseRunLog` and `DatabaseProgressReporter`. Tests
+  build one with `uow_factory_over(session_factory)` or the
+  `postgres_uow_factory` fixture. `tests/unit/test_blocking_task_runner_fake_uow.py`
+  runs a database selection from the service to the respondents being marked,
+  on a `FakeStore`. The tasks
   and `DatabaseRunLog` take a callable that returns a UnitOfWork, and the
   `BlockingTaskRunner` passes one that returns a `FakeUnitOfWork`, so a test of
   a whole flow no longer needs the database. Easier once 6d and 6e have made
@@ -968,7 +975,8 @@ Future work, not scheduled:
 [bdd_email_file_adapter](../future_work/bdd_email_file_adapter.md),
 [domain_imports_bootstrap](../future_work/domain_imports_bootstrap.md),
 [service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md),
-[test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md).
+[test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md),
+[bdd_rate_limit_counters_survive_runs](../future_work/bdd_rate_limit_counters_survive_runs.md).
 
 ---
 
