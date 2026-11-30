@@ -31,7 +31,7 @@ from opendlp import config
 from opendlp.adapters.gsheet_export import GSheetExportTarget
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.adapters.sortition_data_adapter import OpenDLPDataAdapter
-from opendlp.adapters.sortition_progress import DatabaseProgressReporter
+from opendlp.adapters.sortition_progress import DatabaseProgressReporter, DatabaseRunLog
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, ExportTargetError
 from opendlp.bootstrap import bootstrap, get_task_runner
 from opendlp.config import RedisCfg
@@ -48,6 +48,7 @@ from opendlp.service_layer.error_translation import (
 )
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
 from opendlp.service_layer.monitoring import run_monitoring_selection
+from opendlp.service_layer.run_log import RunLog
 from opendlp.service_layer.sortition import check_and_update_task_health
 from opendlp.service_layer.writing_guard import unfinished_writing_runs
 from opendlp.translations import gettext as _
@@ -65,26 +66,21 @@ def config_loggers(*args: Any, **kwargs: Any) -> None:
 
 
 class SelectionRunRecordHandler(logging.Handler):
-    """
-    A logger that sends the log messages through Celery to the AsyncResult
-    object.
-    """
+    """A logging handler that adds each message to a run's log, for the user watching the run."""
 
-    def __init__(self, task_id: uuid.UUID, session_factory: sessionmaker | None = None) -> None:
+    def __init__(self, run_log: RunLog) -> None:
         super().__init__()
-        self.task_id = task_id
+        self.run_log = run_log
         self.setFormatter(logging.Formatter(fmt="%(message)s"))
-        self.session_factory = session_factory
 
     def emit(self, record: logging.LogRecord) -> None:
-        msg = self.format(record)
-        _append_run_log(self.task_id, [msg], session_factory=self.session_factory)
+        self.run_log.add(self.format(record))
 
 
-def _set_up_celery_logging(task_id: uuid.UUID, session_factory: sessionmaker | None = None) -> None:
+def _set_up_celery_logging(run_log: RunLog) -> None:
     global logger
     # get log messages written back as we go
-    handler = SelectionRunRecordHandler(task_id, session_factory=session_factory)
+    handler = SelectionRunRecordHandler(run_log)
     handler.setLevel(logging.DEBUG)
     override_logging_handlers([handler], [handler])
     logger = logging.getLogger()
@@ -220,9 +216,7 @@ def _write_run_fields(
 
 def _append_run_log(task_id: uuid.UUID, log_messages: list[str], session_factory: sessionmaker | None = None) -> None:
     """Add to the log while running. The status is left alone: the claim moved the run to RUNNING."""
-    with bootstrap(session_factory=session_factory) as uow:
-        uow.selection_run_records.append_log(task_id, *log_messages)
-        uow.commit()
+    DatabaseRunLog(task_id, session_factory=session_factory).add(*log_messages)
 
 
 def _refuse_if_no_longer_pending(record: SelectionRunRecord, report: RunReport, kind: str) -> bool:
@@ -935,7 +929,7 @@ def run_db_select(
     report = RunReport()
     if not _claim_assembly_for_writing(task_id, report, session_factory=session_factory):
         return False, [], report
-    _set_up_celery_logging(task_id, session_factory=session_factory)
+    _set_up_celery_logging(DatabaseRunLog(task_id, session_factory=session_factory))
     reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
 
     success, features, loaded_people, already_selected, load_report = _internal_load_db(
@@ -994,7 +988,7 @@ def load_gsheet(
     report = RunReport()
     if not _start_unclaimed_run(task_id, report, session_factory=session_factory):
         return False, None, None, None, report
-    _set_up_celery_logging(task_id, session_factory=session_factory)
+    _set_up_celery_logging(DatabaseRunLog(task_id, session_factory=session_factory))
     reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
     select_data = adapters.SelectionData(data_source)
     return _internal_load_gsheet(
@@ -1023,7 +1017,7 @@ def run_gsheet_select(
     report = RunReport()
     if not _claim_assembly_for_writing(task_id, report, session_factory=session_factory):
         return False, [], report
-    _set_up_celery_logging(task_id, session_factory=session_factory)
+    _set_up_celery_logging(DatabaseRunLog(task_id, session_factory=session_factory))
     reporter = DatabaseProgressReporter(task_id=task_id, session_factory=session_factory)
     select_data = adapters.SelectionData(data_source, gen_rem_tab=gen_rem_tab)
     success, features, people, already_selected, load_report = _internal_load_gsheet(
@@ -1193,7 +1187,7 @@ def manage_old_tabs(
     )
     if not started:
         return False, [], report
-    _set_up_celery_logging(task_id, session_factory=session_factory)
+    _set_up_celery_logging(DatabaseRunLog(task_id, session_factory=session_factory))
 
     action = _("listing") if dry_run else _("deleting")
     _update_selection_record(

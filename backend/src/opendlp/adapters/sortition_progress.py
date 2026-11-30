@@ -1,5 +1,5 @@
-"""ABOUTME: DatabaseProgressReporter persists sortition-algorithms progress events to SelectionRunRecord.
-ABOUTME: Throttles writes to once per min_interval_seconds; phase transitions always force-flush."""
+"""ABOUTME: Writes a running task's progress and log to its SelectionRunRecord, each in a transaction of its own
+ABOUTME: DatabaseProgressReporter throttles the algorithm's progress events; DatabaseRunLog appends log messages"""
 
 import time
 import uuid
@@ -63,4 +63,27 @@ class DatabaseProgressReporter:
 
         with bootstrap(session_factory=self._session_factory) as uow:
             uow.selection_run_records.set_progress(self._task_id, payload)
+            uow.commit()
+
+
+class DatabaseRunLog:
+    """The RunLog port over a SelectionRunRecord: each call appends to its log and commits.
+
+    It opens a UnitOfWork of its own, as DatabaseProgressReporter does, which
+    is the out-of-band exception to the rule that only entrypoints open one: a
+    user watching the run sees each message as it is written, not when the
+    run's own work commits. It only ever appends, through
+    ``append_log``, so it cannot overwrite a message, a status or a result
+    written by anyone else.
+    """
+
+    def __init__(self, task_id: uuid.UUID, *, session_factory: sessionmaker | None = None) -> None:
+        self._task_id = task_id
+        self._session_factory = session_factory
+
+    def add(self, *messages: str) -> None:
+        if not messages:
+            return
+        with bootstrap(session_factory=self._session_factory) as uow:
+            uow.selection_run_records.append_log(self._task_id, *messages)
             uow.commit()
