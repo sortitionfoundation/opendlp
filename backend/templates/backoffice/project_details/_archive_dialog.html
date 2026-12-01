@@ -1,10 +1,10 @@
 {#
-ABOUTME: The Archive this project? confirmation, shared by the project details page and the All projects table
+ABOUTME: The Archive this project? confirmation, shared by the project details page, the project cards and All projects
 ABOUTME: While a registration page is published, it says archiving closes it as well and posts force=1
 #}
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/modal.html" import controlled_alert_dialog %}
-{% macro archive_dialog(assembly_id, published_count, id="archive-project-dialog", open_expr="isOpen", close_expr="cancel()", return_query=none) %}
+{% macro archive_dialog(assembly_id, published_count, id="archive-project-dialog", open_expr="isOpen", close_expr="cancel()", return_to="", return_query="") %}
     {#
     Args:
         assembly_id: the active project to archive
@@ -14,8 +14,9 @@ ABOUTME: While a registration page is published, it says archiving closes it as 
         id: element id stem, unique on the page
         open_expr, close_expr: the Alpine state that opens and dismisses it. The
             archive button carries x-ref="initialFocus" for the opener to focus.
-        return_query: when set, the action comes back to the All projects page
-            with this query string rather than to the project.
+        return_to, return_query: when set, the action comes back to that list,
+            "projects" (All projects) or "dashboard" (Your projects), in the view
+            this query string names, rather than to the project.
     #}
     {# Archiving takes the project out of every list, so it is confirmed first. It
        can be undone, so the action is the primary on the right and takes the
@@ -31,8 +32,8 @@ ABOUTME: While a registration page is published, it says archiving closes it as 
           action="{{ url_for('backoffice.archive_project', assembly_id=assembly_id) }}"
           class="flex flex-col gap-4 w-full">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-        {% if return_query is not none %}
-            <input type="hidden" name="return_to" value="projects" />
+        {% if return_to %}
+            <input type="hidden" name="return_to" value="{{ return_to }}" />
             <input type="hidden" name="return_query" value="{{ return_query }}" />
         {% endif %}
         {% if published_count %}

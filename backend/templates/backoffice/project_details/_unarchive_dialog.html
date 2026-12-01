@@ -1,0 +1,38 @@
+{#
+ABOUTME: The Unarchive this project? confirmation, opened from a project's card menu and the Status row's pencil
+ABOUTME: Unarchiving brings the project back into the lists; its registration pages stay as they are
+#}
+{% from "backoffice/components/button.html" import button %}
+{% from "backoffice/components/modal.html" import controlled_alert_dialog %}
+{% macro unarchive_dialog(assembly_id, id="unarchive-project-dialog", open_expr="isOpen", close_expr="cancel()", return_to="", return_query="") %}
+    {#
+    Args:
+        assembly_id: the archived project to unarchive
+        id: element id stem, unique on the page
+        open_expr, close_expr: the Alpine state that opens and dismisses it. The
+            unarchive button carries x-ref="initialFocus" for the opener to focus.
+        return_to, return_query: as archive_dialog - when set, the action comes
+            back to that list in the view the query string names.
+    #}
+    {# Unarchiving can be undone too, so as in the archive confirmation the action
+       is the primary on the right and takes the focus. #}
+    {% call controlled_alert_dialog(id=id,
+    title=_("Unarchive this project?"),
+    description=_("It will appear in project lists again. Its registration pages stay as they are, so a closed page stays closed until you reopen it."),
+    open_expr=open_expr,
+    close_expr=close_expr) %}
+    <form method="post"
+          action="{{ url_for('backoffice.unarchive_project', assembly_id=assembly_id) }}"
+          class="flex flex-col gap-4 w-full">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        {% if return_to %}
+            <input type="hidden" name="return_to" value="{{ return_to }}" />
+            <input type="hidden" name="return_query" value="{{ return_query }}" />
+        {% endif %}
+        <div class="flex justify-end gap-2">
+            {{ button(_("Keep it archived"), variant="secondary", attrs='@click="' ~ close_expr ~ '"') }}
+            {{ button(_("Unarchive project"), type="submit", variant="primary", attrs='x-ref="initialFocus"') }}
+        </div>
+    </form>
+{% endcall %}
+{% endmacro %}

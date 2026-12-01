@@ -49,11 +49,11 @@ from opendlp.service_layer.project_creation_service import (
     create_project_with_respondents_csv,
     create_project_with_targets_csv,
 )
+from opendlp.service_layer.project_listing import list_your_projects
 from opendlp.service_layer.respondent_field_schema_service import compute_diff_for_pending_csv
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.target_csv_import import import_targets_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
-from opendlp.service_layer.user_service import get_user_member_assemblies
 from opendlp.translations import gettext as _
 
 data_source_bp = Blueprint("data_source", __name__)
@@ -401,8 +401,8 @@ def new_project() -> ResponseReturnValue:
         return render_template(DIALOG_TEMPLATE, ds=context), 200
     uow = bootstrap.get_flask_uow()
     with uow:
-        assemblies = get_user_member_assemblies(uow, current_user.id)
-    return render_template("backoffice/dashboard.html", assemblies=assemblies, project_dialog=context), 200
+        cards = list_your_projects(uow, current_user.id)
+    return render_template("backoffice/dashboard.html", cards=cards, show_archived=False, project_dialog=context), 200
 
 
 @data_source_bp.route("/project/new/step", methods=["POST"])

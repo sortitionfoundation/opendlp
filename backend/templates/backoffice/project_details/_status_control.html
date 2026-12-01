@@ -1,0 +1,30 @@
+{#
+ABOUTME: The pencil at the end of the Status row on the project details page, for the project's managers
+ABOUTME: Opens the Archive confirmation on an active project and the Unarchive one on an archived project
+#}
+{% from "backoffice/components/icons.html" import icon_pencil %}
+{% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
+{% from "backoffice/project_details/_unarchive_dialog.html" import unarchive_dialog %}
+{#
+    Included in the Status row of the project details page.
+
+    Context:
+        assembly: a project the viewer manages
+        published_pages: its published registration pages. Archiving closes
+            them as well, so the archive confirmation says how many.
+#}
+<div x-data="confirmDialog" class="shrink-0">
+    <button type="button"
+            id="change-status-button"
+            x-ref="opener"
+            @click="open()"
+            aria-haspopup="dialog"
+            aria-label="{{ _('Change status') }}"
+            title="{{ _('Change status') }}"
+            class="icon-button">{{ icon_pencil(classes="w-4 h-4") }}</button>
+    {% if assembly.is_active() %}
+        {{ archive_dialog(assembly.id, published_pages | length) }}
+    {% else %}
+        {{ unarchive_dialog(assembly.id) }}
+    {% endif %}
+</div>
