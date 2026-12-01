@@ -10,6 +10,11 @@ Who can do what, and how to ask.
 | `organiser` | yes — and becomes assembly manager of what they create | only assemblies they hold a role on | no | no |
 | `user` | no | only assemblies they hold a role on | no | no |
 
+"Sees" is what a user may open. What the Your projects home page *lists* is
+narrower and the same for everyone: the assemblies they hold a role on. An
+admin finds every other assembly in the All projects table
+(`/backoffice/projects`, behind `can_see_all_assemblies`).
+
 **No non-admin role sees every assembly.** Creating an assembly is not the same
 capability as reading everyone else's; an organiser has the first and not the
 second. This is what distinguishes `organiser` from the `global-organiser` it
