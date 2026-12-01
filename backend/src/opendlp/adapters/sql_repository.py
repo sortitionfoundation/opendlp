@@ -16,7 +16,7 @@ from opendlp.domain.password_reset import PasswordResetToken
 from opendlp.domain.registration_content_block import RegistrationContentBlock
 from opendlp.domain.registration_document import RegistrationDocument
 from opendlp.domain.registration_image import RegistrationImage
-from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml
+from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml, RegistrationPageStatus
 from opendlp.domain.respondent_field_schema import (
     RespondentFieldDefinition,
     RespondentFieldMappingEntry,
@@ -44,7 +44,9 @@ from opendlp.domain.value_objects import (
 from opendlp.service_layer.repositories import (
     AssemblyExportGSheetRepository,
     AssemblyGSheetRepository,
+    AssemblyListQuery,
     AssemblyRepository,
+    AssemblySort,
     EmailConfirmationTokenRepository,
     EmailTemplateRepository,
     PasswordResetTokenRepository,
@@ -334,6 +336,40 @@ class SqlAlchemyAssemblyRepository(SqlAlchemyRepository, AssemblyRepository):
             query = query.filter(orm.assemblies.c.status == AssemblyStatus.ACTIVE)
         return query.order_by(orm.assemblies.c.created_at.desc()).all()
 
+    def list_page(self, query: AssemblyListQuery, limit: int, offset: int) -> tuple[list[Assembly], int]:
+        """One page of the assemblies matching `query`, and how many match in all - two queries."""
+        assemblies = self.session.query(Assembly)
+        if query.status is not None:
+            assemblies = assemblies.filter(orm.assemblies.c.status == query.status)
+        if query.registration_published is not None:
+            published_ids = select(orm.registration_pages.c.assembly_id).where(
+                orm.registration_pages.c.status == RegistrationPageStatus.PUBLISHED
+            )
+            if query.registration_published:
+                assemblies = assemblies.filter(orm.assemblies.c.id.in_(published_ids))
+            else:
+                assemblies = assemblies.filter(orm.assemblies.c.id.not_in(published_ids))
+        if query.member_email:
+            member_ids = (
+                select(orm.user_assembly_roles.c.assembly_id)
+                .join(orm.users, orm.users.c.id == orm.user_assembly_roles.c.user_id)
+                .where(func.lower(orm.users.c.email) == query.member_email.strip().lower())
+            )
+            assemblies = assemblies.filter(orm.assemblies.c.id.in_(member_ids))
+
+        total_count = assemblies.count()
+
+        sort_column = {
+            AssemblySort.CREATED: orm.assemblies.c.created_at,
+            AssemblySort.UPDATED: orm.assemblies.c.updated_at,
+            AssemblySort.TITLE: func.lower(orm.assemblies.c.title),
+        }[query.sort]
+        ordered = assemblies.order_by(
+            sort_column.desc() if query.descending else sort_column.asc(),
+            orm.assemblies.c.id.asc(),
+        )
+        return list(ordered.limit(limit).offset(offset).all()), total_count
+
 
 class SqlAlchemyUserInviteRepository(SqlAlchemyRepository, UserInviteRepository):
     """SQLAlchemy implementation of UserInviteRepository."""
@@ -518,6 +554,15 @@ class SqlAlchemyAssemblyGSheetRepository(SqlAlchemyRepository, AssemblyGSheetRep
         """Get an AssemblyGSheet by its assembly ID."""
         return self.session.query(AssemblyGSheet).filter_by(assembly_id=assembly_id).first()
 
+    def get_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, AssemblyGSheet]:
+        """The Google Sheets config of each of these assemblies that has one, in one query."""
+        if not assembly_ids:
+            return {}
+        gsheets = (
+            self.session.query(AssemblyGSheet).filter(orm.assembly_gsheets.c.assembly_id.in_(list(assembly_ids))).all()
+        )
+        return {gsheet.assembly_id: gsheet for gsheet in gsheets}
+
     def delete(self, item: AssemblyGSheet) -> None:
         """Delete an AssemblyGSheet from the repository."""
         self.session.delete(item)
@@ -585,6 +630,23 @@ class SqlAlchemyRegistrationPageRepository(SqlAlchemyRepository, RegistrationPag
             .order_by(orm.registration_pages.c.created_at)
             .all()
         )
+
+    def statuses_by_assembly_ids(
+        self, assembly_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, list[RegistrationPageStatus]]:
+        """The status of every registration page of each of these assemblies, in one query."""
+        if not assembly_ids:
+            return {}
+        rows = (
+            self.session
+            .query(orm.registration_pages.c.assembly_id, orm.registration_pages.c.status)
+            .filter(orm.registration_pages.c.assembly_id.in_(list(assembly_ids)))
+            .all()
+        )
+        statuses: dict[uuid.UUID, list[RegistrationPageStatus]] = {}
+        for assembly_id, status in rows:
+            statuses.setdefault(assembly_id, []).append(status)
+        return statuses
 
     def get_by_url_slug(self, url_slug: str) -> RegistrationPage | None:
         """Get a registration page by its url_slug. Empty input returns None."""
@@ -1191,6 +1253,18 @@ class SqlAlchemyTargetCategoryRepository(SqlAlchemyRepository, TargetCategoryRep
     def count_by_assembly_id(self, assembly_id: uuid.UUID) -> int:
         return self.session.query(TargetCategory).filter(orm.target_categories.c.assembly_id == assembly_id).count()
 
+    def count_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        if not assembly_ids:
+            return {}
+        rows = (
+            self.session
+            .query(orm.target_categories.c.assembly_id, func.count(orm.target_categories.c.id))
+            .filter(orm.target_categories.c.assembly_id.in_(list(assembly_ids)))
+            .group_by(orm.target_categories.c.assembly_id)
+            .all()
+        )
+        return dict(rows)
+
     def delete(self, item: TargetCategory) -> None:
         self.session.delete(item)
 
@@ -1291,6 +1365,19 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
         if not include_deleted:
             query = query.filter(orm.respondents.c.selection_status != RespondentStatus.DELETED)
         return query.count()
+
+    def count_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        if not assembly_ids:
+            return {}
+        rows = (
+            self.session
+            .query(orm.respondents.c.assembly_id, func.count(orm.respondents.c.id))
+            .filter(orm.respondents.c.assembly_id.in_(list(assembly_ids)))
+            .filter(orm.respondents.c.selection_status != RespondentStatus.DELETED)
+            .group_by(orm.respondents.c.assembly_id)
+            .all()
+        )
+        return dict(rows)
 
     def get_by_assembly_id_paginated(
         self,

@@ -2,6 +2,7 @@
 ABOUTME: Part of the tests.fakes package of in-memory test doubles"""
 
 import uuid
+from collections.abc import Collection
 from typing import Any
 
 from opendlp.domain.respondent_field_schema import (
@@ -132,6 +133,13 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             for r in self._items
             if r.assembly_id == assembly_id and (include_deleted or r.selection_status != RespondentStatus.DELETED)
         )
+
+    def count_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        counts: dict[uuid.UUID, int] = {}
+        for r in self._items:
+            if r.assembly_id in assembly_ids and r.selection_status != RespondentStatus.DELETED:
+                counts[r.assembly_id] = counts.get(r.assembly_id, 0) + 1
+        return counts
 
     def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
         return sum(

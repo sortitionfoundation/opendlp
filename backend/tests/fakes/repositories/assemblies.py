@@ -8,6 +8,7 @@ from typing import Any
 
 from opendlp.domain.assembly import Assembly, AssemblyGSheet, RunSummary, SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
+from opendlp.domain.registration_page import RegistrationPageStatus
 from opendlp.domain.targets import TargetCategory
 from opendlp.domain.value_objects import (
     AssemblyStatus,
@@ -17,24 +18,29 @@ from opendlp.domain.value_objects import (
 from opendlp.service_layer.repositories import (
     AssemblyExportGSheetRepository,
     AssemblyGSheetRepository,
+    AssemblyListQuery,
     AssemblyRepository,
+    AssemblySort,
     SelectionRunRecordRepository,
     TargetCategoryRepository,
 )
 from tests.fakes.repositories.base import FakeRepository
+from tests.fakes.repositories.registration import FakeRegistrationPageRepository
 from tests.fakes.repositories.users import FakeUserRepository
 
 
 class FakeAssemblyRepository(FakeRepository, AssemblyRepository):
     """Fake implementation of AssemblyRepository."""
 
-    def __init__(self, users: FakeUserRepository) -> None:
+    def __init__(self, users: FakeUserRepository, registration_pages: FakeRegistrationPageRepository) -> None:
         super().__init__()
         # Required, not optional: assembly roles hang off the User in the fake,
         # so get_assemblies_for_user cannot be answered without it. Defaulting it
         # to None would let a caller receive a confidently empty list instead of
-        # an error.
+        # an error. The registration pages answer list_page's published filter,
+        # as the SQL repository's subquery does, for the same reason.
         self._users = users
+        self._registration_pages = registration_pages
 
     def _newest_first(self, assemblies: Iterable[Assembly]) -> list[Assembly]:
         """Order as the SQL repository does, so a test cannot pass here and fail there."""
@@ -70,6 +76,37 @@ class FakeAssemblyRepository(FakeRepository, AssemblyRepository):
             assemblies = [a for a in assemblies if a.id in assembly_ids]
         return self._newest_first(assemblies)
 
+    def list_page(self, query: AssemblyListQuery, limit: int, offset: int) -> tuple[list[Assembly], int]:
+        """One page of the assemblies matching `query`, ordered as the SQL repository orders them."""
+        assemblies = [a for a in self._items if query.status is None or a.status == query.status]
+        if query.registration_published is not None:
+            published_ids = {
+                page.assembly_id
+                for page in self._registration_pages.all()
+                if page.status == RegistrationPageStatus.PUBLISHED
+            }
+            assemblies = [a for a in assemblies if (a.id in published_ids) == query.registration_published]
+        if query.member_email:
+            wanted = query.member_email.strip().lower()
+            member_ids = {
+                role.assembly_id
+                for user in self._users.all()
+                if user.email.lower() == wanted
+                for role in user.assembly_roles
+            }
+            assemblies = [a for a in assemblies if a.id in member_ids]
+
+        sort_keys: dict[AssemblySort, Any] = {
+            AssemblySort.CREATED: lambda a: a.created_at,
+            AssemblySort.UPDATED: lambda a: a.updated_at,
+            AssemblySort.TITLE: lambda a: a.title.lower(),
+        }
+        # Ties are broken by id, ascending, whichever way the sort runs: sorting
+        # by id first and relying on the stable sort keeps them in that order.
+        by_id = sorted(assemblies, key=lambda a: a.id)
+        ordered = sorted(by_id, key=sort_keys[query.sort], reverse=query.descending)
+        return ordered[offset : offset + limit], len(ordered)
+
     def search_by_title(self, search_term: str) -> Iterable[Assembly]:
         """Search the active assemblies by title (case-insensitive partial match), newest first."""
         search_term = search_term.lower()
@@ -92,6 +129,10 @@ class FakeAssemblyGSheetRepository(FakeRepository, AssemblyGSheetRepository):
             if item.assembly_id == assembly_id:
                 return item
         return None
+
+    def get_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, AssemblyGSheet]:
+        """The Google Sheets config of each of these assemblies that has one."""
+        return {item.assembly_id: item for item in self._items if item.assembly_id in assembly_ids}
 
     def delete(self, item: AssemblyGSheet) -> None:
         """Delete an AssemblyGSheet from the repository."""
@@ -269,6 +310,13 @@ class FakeTargetCategoryRepository(FakeRepository, TargetCategoryRepository):
 
     def count_by_assembly_id(self, assembly_id: uuid.UUID) -> int:
         return sum(1 for c in self._items if c.assembly_id == assembly_id)
+
+    def count_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        counts: dict[uuid.UUID, int] = {}
+        for c in self._items:
+            if c.assembly_id in assembly_ids:
+                counts[c.assembly_id] = counts.get(c.assembly_id, 0) + 1
+        return counts
 
     def delete(self, item: TargetCategory) -> None:
         self._items = [c for c in self._items if c.id != item.id]

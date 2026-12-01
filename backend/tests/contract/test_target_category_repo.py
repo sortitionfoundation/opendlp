@@ -165,3 +165,18 @@ class TestNewFieldsRoundTrip:
         assert value.percentage_target == 48.5
         assert value.comment == "boosted by 2"
         assert value.minmax_manual is True
+
+
+class TestCountByAssemblyIds:
+    def test_counts_each_assembly_leaving_out_empty_ones(self, target_category_backend: ContractBackend):
+        two = target_category_backend.make_assembly()
+        empty = target_category_backend.make_assembly()
+        elsewhere = target_category_backend.make_assembly()
+        _make_category(target_category_backend, two.id)
+        _make_category(target_category_backend, two.id)
+        _make_category(target_category_backend, elsewhere.id)
+
+        assert target_category_backend.repo.count_by_assembly_ids([two.id, empty.id]) == {two.id: 2}
+
+    def test_no_ids_no_counts(self, target_category_backend: ContractBackend):
+        assert target_category_backend.repo.count_by_assembly_ids([]) == {}
