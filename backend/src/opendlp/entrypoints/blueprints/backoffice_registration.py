@@ -59,6 +59,7 @@ from opendlp.service_layer.email_template_service import (
     update_email_template,
 )
 from opendlp.service_layer.exceptions import (
+    CannotPublishWhileArchived,
     DocumentQuotaExceeded,
     EmailTemplateInvalid,
     EmailTemplateNotFoundError,
@@ -579,6 +580,10 @@ def save_assembly_registration(assembly_id: uuid.UUID, url_slug: str) -> Respons
             "Registration page not ready for assembly", assembly_id=str(assembly_id), error_message=error_message
         )
         flash(error_message, "error")
+        return redirect_preserving_scroll(error_redirect_url)
+    except CannotPublishWhileArchived as e:
+        logger.info("Refused to put a registration page live in an archived project", assembly_id=str(assembly_id))
+        flash(e.user_msg(), "error")
         return redirect_preserving_scroll(error_redirect_url)
     except RegistrationPageNotFoundError:
         flash(_("That registration page could not be found"), "warning")

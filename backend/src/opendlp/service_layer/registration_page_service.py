@@ -35,6 +35,7 @@ from opendlp.translations import gettext as _
 
 from .exceptions import (
     AssemblyNotFoundError,
+    CannotPublishWhileArchived,
     RegistrationPageNotFoundError,
     SlugError,
     UserNotFoundError,
@@ -203,6 +204,16 @@ def _load_manageable_page(
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
     check_project_permission(user, assembly, permission)
     return user, page
+
+
+def _refuse_if_archived(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> None:
+    """Refuse to put a page live while its project is archived.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    assembly = uow.assemblies.get(assembly_id)
+    if assembly is not None and not assembly.is_active():
+        raise CannotPublishWhileArchived()
 
 
 def _load_viewable_page(
@@ -766,11 +777,13 @@ def update_registration_page_intro_html(
 def publish_registration_page(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = ""
 ) -> RegistrationPage:
-    """Publish the page. Raises RegistrationPageNotReady if it is not ready.
+    """Publish the page. Raises RegistrationPageNotReady if it is not ready,
+    and CannotPublishWhileArchived while its project is archived.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    _refuse_if_archived(uow, page.assembly_id)
     page.publish(_load_html_source(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -802,11 +815,13 @@ def close_registration_page(
 def reopen_registration_page(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = ""
 ) -> RegistrationPage:
-    """Reopen a closed page. Runs the same readiness check as publish.
+    """Reopen a closed page. Runs the same readiness check as publish, and is
+    refused with CannotPublishWhileArchived while its project is archived.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    _refuse_if_archived(uow, page.assembly_id)
     page.reopen(_load_html_source(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -874,6 +889,7 @@ def _bulk_status_change(
     user_id: uuid.UUID,
     assembly_id: uuid.UUID,
     transition: Callable[[AbstractUnitOfWork, RegistrationPage, uuid.UUID], BulkStatusResult],
+    refuse_while_archived: bool = False,
 ) -> list[BulkStatusResult]:
     """Apply a transition to every page of an assembly, best effort.
 
@@ -882,7 +898,9 @@ def _bulk_status_change(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, _assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION)
+    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION)
+    if refuse_while_archived and not assembly.is_active():
+        raise CannotPublishWhileArchived()
 
     return [transition(uow, page, user.id) for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
 
@@ -892,9 +910,12 @@ def publish_all_registration_pages(
 ) -> list[BulkStatusResult]:
     """Publish every page of an assembly that is ready to go live.
 
+    Refused as a whole with CannotPublishWhileArchived while the assembly is
+    archived.
+
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    return _bulk_status_change(uow, user_id, assembly_id, _bulk_publish_one)
+    return _bulk_status_change(uow, user_id, assembly_id, _bulk_publish_one, refuse_while_archived=True)
 
 
 def unpublish_all_registration_pages(
