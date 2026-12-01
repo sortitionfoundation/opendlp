@@ -1,0 +1,189 @@
+# ABOUTME: Unit tests for the All projects listing service and the reading of its query string
+# ABOUTME: Covers permission, paging, the facts beside each project, and how filters and sort are parsed
+
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+
+from opendlp.domain.assembly import Assembly, AssemblyGSheet
+from opendlp.domain.registration_page import (
+    RegistrationPage,
+    RegistrationPageStatus,
+    RegistrationSummary,
+    summarise_registration,
+)
+from opendlp.domain.respondents import Respondent
+from opendlp.domain.targets import TargetCategory
+from opendlp.domain.users import User, UserAssemblyRole
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, DataSource, GlobalRole, RespondentStatus
+from opendlp.entrypoints.all_projects_params import AllProjectsParams
+from opendlp.service_layer.exceptions import InsufficientPermissions, UserNotFoundError
+from opendlp.service_layer.project_listing import DEFAULT_PER_PAGE, list_all_projects
+from opendlp.service_layer.repositories import AssemblyListQuery, AssemblySort
+
+GSHEET_URL = "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit"
+
+
+def _user(uow, role: GlobalRole = GlobalRole.ADMIN) -> User:
+    user = User(
+        email=f"{role.value}-{uuid.uuid4().hex[:6]}@example.com",
+        global_role=role,
+        password_hash="hash",  # pragma: allowlist secret
+    )
+    uow.users.add(user)
+    return user
+
+
+def _assembly(uow, title: str, day: int = 1, **kwargs) -> Assembly:
+    assembly = Assembly(title=title, created_at=datetime(2026, 3, day, tzinfo=UTC), **kwargs)
+    uow.assemblies.add(assembly)
+    return assembly
+
+
+class TestSummariseRegistration:
+    @pytest.mark.parametrize(
+        ("statuses", "expected"),
+        [
+            ([], RegistrationSummary.NONE),
+            ([RegistrationPageStatus.CLOSED], RegistrationSummary.CLOSED),
+            ([RegistrationPageStatus.CLOSED, RegistrationPageStatus.TEST], RegistrationSummary.TEST),
+            (
+                [RegistrationPageStatus.TEST, RegistrationPageStatus.PUBLISHED, RegistrationPageStatus.CLOSED],
+                RegistrationSummary.PUBLISHED,
+            ),
+        ],
+    )
+    def test_the_liveliest_page_speaks_for_the_project(self, statuses, expected) -> None:
+        assert summarise_registration(statuses) == expected
+
+
+class TestListAllProjects:
+    def test_only_someone_who_sees_every_project_may_list_them(self, uow) -> None:
+        for role in (GlobalRole.ORGANISER, GlobalRole.USER):
+            with pytest.raises(InsufficientPermissions):
+                list_all_projects(uow, _user(uow, role).id, AssemblyListQuery())
+
+    def test_an_unknown_user_is_refused(self, uow) -> None:
+        with pytest.raises(UserNotFoundError):
+            list_all_projects(uow, uuid.uuid4(), AssemblyListQuery())
+
+    def test_lists_every_project_whoever_holds_roles_on_it(self, uow) -> None:
+        admin = _user(uow)
+        mine = _assembly(uow, "Mine", day=1)
+        _assembly(uow, "Someone else's", day=2)
+        admin.assembly_roles.append(
+            UserAssemblyRole(user_id=admin.id, assembly_id=mine.id, role=AssemblyRole.READ_ONLY)
+        )
+
+        listing = list_all_projects(uow, admin.id, AssemblyListQuery())
+
+        assert [(row.title, row.is_member) for row in listing.rows] == [("Someone else's", False), ("Mine", True)]
+        assert (listing.total_count, listing.total_pages, listing.page) == (2, 1, 1)
+
+    def test_gives_each_row_its_facts(self, uow) -> None:
+        admin = _user(uow)
+        in_sheets = _assembly(uow, "In Sheets", day=1)
+        in_opendlp = _assembly(uow, "In OpenDLP", day=2, data_source=DataSource.OPENDLP)
+        uow.assembly_gsheets.add(AssemblyGSheet(assembly_id=in_sheets.id, url=GSHEET_URL))
+        uow.target_categories.add(TargetCategory(assembly_id=in_opendlp.id, name="Age"))
+        for external_id in ("R1", "R2"):
+            uow.respondents.add(Respondent(assembly_id=in_opendlp.id, external_id=external_id))
+        uow.respondents.add(
+            Respondent(assembly_id=in_opendlp.id, external_id="R3", selection_status=RespondentStatus.DELETED)
+        )
+        for status in (RegistrationPageStatus.PUBLISHED, RegistrationPageStatus.PUBLISHED, RegistrationPageStatus.TEST):
+            uow.registration_pages.add(RegistrationPage(assembly_id=in_opendlp.id, status=status))
+
+        rows = {row.title: row for row in list_all_projects(uow, admin.id, AssemblyListQuery()).rows}
+
+        assert rows["In Sheets"].data_source == "gsheet"
+        assert rows["In Sheets"].respondents_count == 0
+        assert rows["In Sheets"].registration == RegistrationSummary.NONE
+        assert rows["In OpenDLP"].data_source == "csv"
+        assert rows["In OpenDLP"].respondents_count == 2
+        assert rows["In OpenDLP"].registration == RegistrationSummary.PUBLISHED
+        assert rows["In OpenDLP"].published_pages_count == 2
+
+    def test_pages_through_the_projects(self, uow) -> None:
+        admin = _user(uow)
+        for day in range(1, 6):
+            _assembly(uow, f"P{day}", day=day)
+
+        listing = list_all_projects(uow, admin.id, AssemblyListQuery(), page=3, per_page=2)
+
+        assert [row.title for row in listing.rows] == ["P1"]
+        assert (listing.total_count, listing.total_pages, listing.page, listing.per_page) == (5, 3, 3, 2)
+
+    @pytest.mark.parametrize(("page", "per_page"), [(0, 0), (-1, 101)])
+    def test_out_of_range_paging_falls_back_to_the_defaults(self, uow, page: int, per_page: int) -> None:
+        admin = _user(uow)
+        _assembly(uow, "Only")
+
+        listing = list_all_projects(uow, admin.id, AssemblyListQuery(), page=page, per_page=per_page)
+
+        assert (listing.page, listing.per_page) == (1, DEFAULT_PER_PAGE)
+        assert [row.title for row in listing.rows] == ["Only"]
+
+    def test_archived_rows_say_so(self, uow) -> None:
+        admin = _user(uow)
+        _assembly(uow, "Old", status=AssemblyStatus.ARCHIVED)
+
+        [row] = list_all_projects(uow, admin.id, AssemblyListQuery(status=None)).rows
+
+        assert row.is_archived
+
+
+class TestAllProjectsParams:
+    def test_defaults(self) -> None:
+        params = AllProjectsParams.from_args({})
+
+        assert params.list_query() == AssemblyListQuery()
+        assert params.url_args() == {}
+        assert not params.is_filtered
+
+    def test_reads_every_filter_and_the_sort(self) -> None:
+        params = AllProjectsParams.from_args({
+            "status": "all",
+            "registration": "unpublished",
+            "member": " pat@example.com ",
+            "sort": "title",
+            "page": "2",
+            "per_page": "50",
+        })
+
+        assert params.list_query() == AssemblyListQuery(
+            status=None,
+            registration_published=False,
+            member_email="pat@example.com",
+            sort=AssemblySort.TITLE,
+            descending=False,
+        )
+        assert params.is_filtered
+        assert params.url_args() == {
+            "status": "all",
+            "registration": "unpublished",
+            "member": "pat@example.com",
+            "sort": "title",
+            "dir": "asc",
+            "per_page": 50,
+            "page": 2,
+        }
+        assert "page" not in params.url_args(with_page=False)
+
+    def test_unknown_values_fall_back_to_the_defaults(self) -> None:
+        params = AllProjectsParams.from_args({
+            "status": "deleted",
+            "registration": "maybe",
+            "sort": "colour",
+            "dir": "sideways",
+            "page": "first",
+            "per_page": "1000",
+        })
+
+        assert params == AllProjectsParams()
+
+    def test_round_trips_through_a_query_string(self) -> None:
+        params = AllProjectsParams.from_query_string("status=archived&sort=updated&dir=asc&page=3&evil=https://x.test")
+
+        assert params.url_args() == {"status": "archived", "sort": "updated", "dir": "asc", "page": 3}

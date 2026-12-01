@@ -14,6 +14,7 @@ import { dialogLeaveGuard } from "../components/dialog-leave-guard.js";
 import { infoToggletip } from "../components/info-toggletip.js";
 import { inlineEdit } from "../components/inline-edit.js";
 import { modal } from "../components/modal.js";
+import { projectRow } from "../components/project-row.js";
 import { registrationMethod } from "../components/registration-method.js";
 import { registrationPageRow } from "../components/registration-page-row.js";
 import { replacementSuggestions } from "../components/replacement-suggestions.js";
@@ -53,6 +54,7 @@ document.addEventListener("alpine:init", function () {
   Alpine.data("inlineEdit", inlineEdit);
   Alpine.data("modal", modal);
   Alpine.data("progressModalDemo", progressModalDemo);
+  Alpine.data("projectRow", projectRow);
   Alpine.data("charCount", charCount);
   Alpine.data("clearableInput", clearableInput);
   Alpine.data("registrationMethod", registrationMethod);

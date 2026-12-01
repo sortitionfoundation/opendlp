@@ -30,7 +30,6 @@ from opendlp.service_layer.assembly_service import (
     add_assembly_gsheet,
     get_assembly_gsheet,
     get_assembly_nav_context,
-    get_user_assemblies,
     is_title_available,
     set_data_sources,
     update_assembly_gsheet,
@@ -51,6 +50,7 @@ from opendlp.service_layer.respondent_field_schema_service import compute_diff_f
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.target_csv_import import import_targets_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
+from opendlp.service_layer.user_service import get_user_member_assemblies
 from opendlp.translations import gettext as _
 
 data_source_bp = Blueprint("data_source", __name__)
@@ -398,7 +398,7 @@ def new_project() -> ResponseReturnValue:
         return render_template(DIALOG_TEMPLATE, ds=context), 200
     uow = bootstrap.get_flask_uow()
     with uow:
-        assemblies = get_user_assemblies(uow, current_user.id)
+        assemblies = get_user_member_assemblies(uow, current_user.id)
     return render_template("backoffice/dashboard.html", assemblies=assemblies, project_dialog=context), 200
 
 

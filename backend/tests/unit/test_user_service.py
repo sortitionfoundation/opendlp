@@ -491,8 +491,49 @@ class TestGetUserAssemblies:
             user_service.get_user_assemblies(uow=uow, user_id=uuid.uuid4())
 
 
+class TestGetUserMemberAssemblies:
+    """The Your projects page lists the projects the user holds a role on, whatever their global role."""
+
+    @staticmethod
+    def _user(uow, role: GlobalRole) -> User:
+        user = User(
+            email=f"{role.value}@example.com",
+            global_role=role,
+            password_hash="hash",  # pragma: allowlist secret
+        )
+        uow.users.add(user)
+        return user
+
+    @pytest.mark.parametrize("role", [GlobalRole.ADMIN, GlobalRole.ORGANISER, GlobalRole.USER])
+    def test_lists_only_the_active_projects_the_user_holds_a_role_on(self, uow, role):
+        user = self._user(uow, role)
+        theirs = Assembly(title="Theirs", created_at=datetime(2026, 6, 1, tzinfo=UTC))
+        newer = Assembly(title="Theirs, newer", created_at=datetime(2026, 6, 2, tzinfo=UTC))
+        archived = Assembly(title="Theirs, archived", status=AssemblyStatus.ARCHIVED)
+        for assembly in (theirs, newer, archived, Assembly(title="Someone else's")):
+            uow.assemblies.add(assembly)
+        for assembly in (theirs, newer, archived):
+            user.assembly_roles.append(
+                UserAssemblyRole(user_id=user.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
+            )
+
+        assemblies = user_service.get_user_member_assemblies(uow, user.id)
+
+        assert [a.title for a in assemblies] == ["Theirs, newer", "Theirs"]
+
+    def test_an_admin_with_no_roles_has_no_projects_there(self, uow):
+        admin = self._user(uow, GlobalRole.ADMIN)
+        uow.assemblies.add(Assembly(title="Someone else's"))
+
+        assert user_service.get_user_member_assemblies(uow, admin.id) == []
+
+    def test_user_not_found(self, uow):
+        with pytest.raises(UserNotFoundError):
+            user_service.get_user_member_assemblies(uow, uuid.uuid4())
+
+
 class TestGetUserArchivedAssemblies:
-    """The Archived projects page: admins find every archived project, everyone else their own."""
+    """The Archived projects page: everyone, admins included, finds the archived projects they hold a role on."""
 
     @staticmethod
     def _user(uow, role: GlobalRole) -> User:
@@ -514,11 +555,16 @@ class TestGetUserArchivedAssemblies:
         uow.assemblies.add(assembly)
         return assembly
 
-    def test_an_admin_sees_every_archived_project_newest_first(self, uow):
+    def test_an_admin_sees_only_their_own_archived_projects_newest_first(self, uow):
         admin = self._user(uow, GlobalRole.ADMIN)
-        self._assembly(uow, "Older archive", days_ago=10)
-        self._assembly(uow, "Newer archive", days_ago=1)
+        older = self._assembly(uow, "Older archive", days_ago=10)
+        newer = self._assembly(uow, "Newer archive", days_ago=1)
+        self._assembly(uow, "Someone else's archive", days_ago=5)
         self._assembly(uow, "Still active", status=AssemblyStatus.ACTIVE)
+        for assembly in (older, newer):
+            admin.assembly_roles.append(
+                UserAssemblyRole(user_id=admin.id, assembly_id=assembly.id, role=AssemblyRole.ASSEMBLY_MANAGER)
+            )
 
         assemblies = user_service.get_user_archived_assemblies(uow, admin.id)
 

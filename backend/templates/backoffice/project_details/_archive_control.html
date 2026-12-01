@@ -3,7 +3,7 @@ ABOUTME: The Archive project button beside the Status tag on the project details
 ABOUTME: Asks for confirmation first, and while a registration page is published, says archiving closes it as well
 #}
 {% from "backoffice/components/button.html" import button %}
-{% from "backoffice/components/modal.html" import controlled_alert_dialog %}
+{% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
 {#
     Included in the Status row of the project details page.
 
@@ -13,39 +13,7 @@ ABOUTME: Asks for confirmation first, and while a registration page is published
             while one is, so the dialog says how many it will close, and the
             form posts force=1 to close them as well.
 #}
-{# Archiving takes the project out of every list, so it is confirmed first. It
-   can be undone, so the action is the primary on the right and takes the
-   focus. It is red only while it closes registration pages too. #}
 <div x-data="confirmDialog">
     {{ button(_("Archive project"), variant="secondary", aria_haspopup="dialog", attrs='x-ref="opener" @click="open()"') }}
-    {% call controlled_alert_dialog(id="archive-project-dialog",
-    title=_("Archive this project?"),
-    description=_("It will no longer appear in project lists. Nothing is deleted, and you can unarchive it at any time."),
-    open_expr="isOpen",
-    close_expr="cancel()") %}
-    {# Gives the number of published pages rather than their names: a project
-       can have one per language, and twenty names would bury the question. #}
-    <form method="post"
-          action="{{ url_for('backoffice.archive_project', assembly_id=assembly.id) }}"
-          class="flex flex-col gap-4 w-full">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-        {% if published_pages %}
-            {% set page_count = published_pages | length %}
-            <input type="hidden" name="force" value="1" />
-            <p id="archive-closes-pages" class="dialog-text-stack__description">
-                {{ ngettext("Archiving will also close its published registration page, so it stops taking new registrations.", "Archiving will also close the %(num)d published registration pages, so they stop taking new registrations.", page_count) }}
-            </p>
-        {% endif %}
-        <div class="flex justify-end gap-2">
-            {{ button(_("Keep it active"), variant="secondary", attrs='@click="cancel()"') }}
-            {% if published_pages %}
-                {{ button(ngettext("Close page and archive", "Close pages and archive", page_count), type="submit", variant="danger",
-                aria_describedby="archive-closes-pages",
-                attrs='x-ref="initialFocus"') }}
-            {% else %}
-                {{ button(_("Archive project"), type="submit", variant="primary", attrs='x-ref="initialFocus"') }}
-            {% endif %}
-        </div>
-    </form>
-    {% endcall %}
+    {{ archive_dialog(assembly.id, published_pages | length) }}
 </div>
