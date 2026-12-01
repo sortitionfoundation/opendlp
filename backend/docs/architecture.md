@@ -275,10 +275,15 @@ entrypoint provides - Celery, Flask, the email transport - takes a port as a
 parameter instead, and the entrypoint passes the adapter
 (`task_runner=bootstrap.get_task_runner()`).
 
-The checker has one known exception, listed in `LAYERING_ALLOWED`:
-`domain/assembly.py` imports bootstrap to choose the CSV test data source. See
-[future_work/domain_imports_bootstrap.md](agent/future_work/domain_imports_bootstrap.md).
-An exception added there needs a note like it, saying how it goes away.
+Choosing between production and test adapters is bootstrap's job, so the domain
+does not do it either. `AssemblyGSheet.to_data_source()` builds the Google
+Sheet's data source and nothing else; the Google Sheets services take a
+`GSheetSourceFactory` as `gsheet_source_factory=`, and
+`bootstrap.get_gsheet_source_factory()` hands the entrypoints one that reads
+CSV files instead when `USE_CSV_DATA_SOURCE` is set, as the BDD tests do.
+
+The checker has no known exceptions. One added to `LAYERING_ALLOWED` needs a
+note in `docs/agent/future_work/` saying how it goes away.
 
 ---
 
@@ -345,7 +350,7 @@ Target management used to live here too. It now has its own module.
 
 ### sortition
 
-`sortition.py` orchestrates background tasks for two workflows. It reaches them through the `TaskRunner` port (`service_layer/task_runner.py`), which each function takes as `task_runner=`, and never imports Celery.
+`sortition.py` orchestrates background tasks for two workflows. It reaches them through the `TaskRunner` port (`service_layer/task_runner.py`), which each function takes as `task_runner=`, and never imports Celery. The Google Sheets functions also take `gsheet_source_factory=`, which builds the data source the task reads the spreadsheet through.
 
 - **Google Sheets:** `start_gsheet_load_task`, `start_gsheet_select_task`, `start_gsheet_replace_load_task`, `start_gsheet_replace_task`, `start_gsheet_manage_tabs_task`
 - **Database selection:** `start_db_select_task`, `start_db_replace_task`, `check_db_selection_data`, `generate_selection_csvs`
@@ -391,6 +396,8 @@ Roughly grouped:
 It also provides the seam web entrypoints use to obtain a UnitOfWork. `default_uow_factory()` builds a `SqlAlchemyUnitOfWork` over the cached session factory; `create_app(uow_factory=…)` registers a factory on the app (`app.extensions["uow_factory"]`, defaulting to `default_uow_factory`); and routes/decorators/forms call `get_flask_uow()` (or `get_flask_uow_factory()`) to resolve that factory for the current request. Tests can inject a fake factory through `create_app`. CLI code runs outside an app context and calls `bootstrap()` instead. A Celery task takes an optional `uow_factory` and falls back to `default_uow_factory`, so a test can run one over the test database or a `FakeUnitOfWork`.
 
 `get_task_runner()` returns the process's `TaskRunner`: a `CeleryTaskRunner` (`entrypoints/celery/runner.py`, which only bootstrap imports), unless `set_task_runner()` installed another. Entrypoints pass it to the services; `default_event_handlers()` passes it to the event handlers. Tests install a `RecordingTaskRunner` there for every test.
+
+`get_gsheet_source_factory()` returns the `GSheetSourceFactory` (`adapters/sortition_algorithms.py`) the entrypoints pass to the Google Sheets services: a `GoogleSheetSourceFactory`, or a `CSVGSheetSourceFactory` over `CSV_TEST_DATA_DIR` when `USE_CSV_DATA_SOURCE` is set. Unit tests pass the one they want.
 
 ---
 

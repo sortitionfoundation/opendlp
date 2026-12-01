@@ -405,9 +405,10 @@ The script's name and ABOUTME then undersell it. Rename it to
 `scripts/check_architecture.py` and update the two `justfile` lines that call
 it.
 
-`domain/assembly.py` imports `opendlp.bootstrap` today, so the check needs that
-fixed first or an allowlist entry for it. See
-[future_work/domain_imports_bootstrap.md](../future_work/domain_imports_bootstrap.md).
+`domain/assembly.py` imported `opendlp.bootstrap` to choose the CSV test data
+source, so the check started with an allowlist entry for it. That has since
+gone: the Google Sheets services take an injected `GSheetSourceFactory`, which
+bootstrap chooses (see [Layering](../../architecture.md#layering)).
 The other edge found on the way, `tasks.py` importing a Flask context processor
 module, is an entrypoint importing an entrypoint, so the check allows it. It is
 filed as
@@ -959,9 +960,9 @@ Each step is its own PR and leaves the suite green.
    dry-run `manage_old_tabs`). Small and independent of the port: it fixes
    today's "cancelled load still runs" case too, so it can go first if
    convenient.
-4. **Layering check** in the renamed `scripts/check_architecture.py`, after
-   [domain_imports_bootstrap](../future_work/domain_imports_bootstrap.md) or
-   with an allowlist entry for it.
+4. **Layering check** in the renamed `scripts/check_architecture.py`, with an
+   allowlist entry for `domain/assembly.py` importing bootstrap, since removed
+   by injecting a `GSheetSourceFactory`.
 5. **`BlockingTaskRunner`**, and move the integration and e2e tests that run
    tasks by hand onto it. Update the Component Tests "When NOT to use" text to
    point at it.
@@ -973,7 +974,6 @@ Each step is its own PR and leaves the suite green.
 
 Future work, not scheduled:
 [bdd_email_file_adapter](../future_work/bdd_email_file_adapter.md),
-[domain_imports_bootstrap](../future_work/domain_imports_bootstrap.md),
 [service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md),
 [test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md),
 [bdd_rate_limit_counters_survive_runs](../future_work/bdd_rate_limit_counters_survive_runs.md).
