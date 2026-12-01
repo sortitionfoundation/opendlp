@@ -1,9 +1,9 @@
 # Address Check — Research
 
-**Status:** Draft for team discussion — nothing decided, nothing implemented
-**Date:** 2026-11-27
+**Status:** Reviewed once — the decisions taken are in [§12](#12-decisions-and-open-questions); the rest waits on the team. Nothing implemented
+**Date:** 2026-11-27, revised 2026-12-01 after review
 **Issue:** 1335
-**Scope:** How OpenDLP could check that a respondent registered from an address an invitation was posted to: where the invited addresses live, how matching works, where the result is stored, how a human reviews it, and how it keeps people out of selection. Options and a recommendation for each; the questions the team needs to answer are in [§12](#12-questions-for-the-team).
+**Scope:** How OpenDLP could check that a respondent registered from an address an invitation was posted to: where the invited addresses live, how matching works, where the result is stored, how a human reviews it, and how it keeps people out of selection. The options are kept for the record, with the decision taken where there is one; the questions still to put to the team are in [§12](#12-decisions-and-open-questions).
 
 All addresses in this document are made up.
 
@@ -18,22 +18,23 @@ An address check has four parts, and they can be decided fairly independently:
 3. **The review** — a person turns each `CHECK` into `OK` or `BAD`.
 4. **The gate** — only `OK` respondents reach the selection algorithm.
 
-What I would recommend, with the reasoning in the sections below:
+Where each question stands, with the reasoning in the sections below:
 
-| Question                             | Recommendation                                                                                                                                                         | Section |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| Is the address check a target?       | **No.** Keep it out of the targets table and filter before selection, next to `eligible` and `can_attend`.                                                               | §6      |
-| Is it a derived (computed) question? | **No**, though it borrows the pattern. A human decision has to survive a recompute, and derivation is built so that it never does.                                       | §5      |
-| Where do invited addresses live?     | A new table, one row per address, keyed by project and normalised postcode. The uploaded file is parsed in memory and not kept.                                          | §4      |
-| How do we match?                     | Our own code, in the domain layer: narrow by postcode, compare the numbers in the address **exactly**, compare the words fuzzily. No new library needed for a first cut. | §3      |
-| Which questions are the address?     | An explicit setting: one postcode question plus an ordered list of address-line questions. Not CSV-header matching.                                                      | §7      |
-| What about `CHECK` at selection?     | Excluded, with the count shown on the Selection tab and a link to the review queue. Selection is not blocked.                                                           | §6      |
-| Can the matcher ever say `BAD`?      | **No.** It says `OK` or `CHECK`. Only a person says `BAD`.                                                                                                               | §3      |
+| Question                             | Answer                                                                                                                                                   | Status                                    | Section |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------- |
+| Is the address check a target?       | **No.** Filter before selection, next to `eligible` and `can_attend`.                                                                                     | Agreed, pending how "relaxing" works      | §6      |
+| What about `CHECK` at selection?     | Excluded, with a warning and the count on the Selection tab. Selection is not blocked.                                                                    | **Decided**                               | §6      |
+| Is it a derived (computed) question? | **No.** Dedicated fields on the respondent; who and when go in the respondent's comments.                                                                 | Shape agreed, columns proposed            | §5      |
+| Who reviews?                         | Assembly managers only, for now. A decision can be changed later. The registrant is never told.                                                           | **Decided**                               | §8      |
+| Where do invited addresses live?     | A new table, one row per address, keyed by project and normalised postcode. The uploaded file is parsed in memory and not kept.                           | Recommended                               | §4      |
+| How do we match?                     | Our own code, in the domain layer: narrow by postcode, compare the numbers in the address **exactly**, compare the words fuzzily. No new library.         | Recommended; rules wait on measurement    | §3      |
+| Can the matcher ever say `BAD`?      | **No.** It says `OK` or `CHECK`. Only a person says `BAD`.                                                                                                | Recommended                               | §3      |
+| Which questions are the address?     | An explicit setting: one postcode question plus an ordered list of address-line questions. Not CSV-header matching.                                       | Recommended                               | §7      |
+| A code on each letter instead?       | **No.** Identical letters keep the mailing cheap.                                                                                                         | **Decided**                               | §9      |
 
-Two things I would put to the team before any of that is planned in detail:
+The one thing still to do before the matcher's rules are settled:
 
-- **Measure first.** The past "our working version" spreadsheets are a labelled data set: every row has the address typed, the formula's verdict, and the human's final verdict. Running candidate matchers over a few of them tells us how big the review queue really is and whether the matcher beats the formula. Without that we are tuning thresholds on invented addresses (§10).
-- **A printed code on each letter** would do most of this job without fuzzy matching at all. It has real operational costs, so it may well be a "no", but it should be a deliberate no (§9).
+- **Measure first.** The past "our working version" spreadsheets are a labelled data set: every row has the address typed, the formula's verdict, and the human's final verdict. Running candidate matchers over a few of them tells us how big the review queue really is and whether the matcher beats the formula. Without that we are tuning thresholds on invented addresses (§10). This needs a conversation with the team.
 
 ---
 
@@ -165,7 +166,7 @@ The token approach copes, because it does not depend on where the number sits or
 
 ### Options
 
-**A. A new table** — `invited_addresses` or similar: `id`, `assembly_id`, `postcode_key` (normalised), the address as supplied, `created_at`; indexed on `(assembly_id, postcode_key)`.
+**A. A new table** — `invited_addresses` or similar: `id`, `assembly_id`, `postcode_key` (normalised), the postcode and the address lines as supplied, `created_at`; indexed on `(assembly_id, postcode_key)`. Keeping the lines separate, in the same roles as the respondent's address questions (§7), is what makes a "use this address" button possible in the review (§8).
 
 **B. Reuse `respondent_field_mapping_entries`.** It is the existing "big uploaded lookup table". But it is unique on `(field_id, lookup_key)` — one output per key — and we need many addresses per postcode. It could only hold a pre-computed key such as `postcode|number`, which reproduces the spreadsheet's first-token check and gives the reviewer no candidates to look at.
 
@@ -183,11 +184,11 @@ Things to decide:
 
 - **Column mapping.** The file has a postcode column and one or more address columns. Asking the organiser to pick them on a confirmation step is more robust than matching headers to question keys, which you rightly called fiddly. Header matching can still pre-fill the picks.
 - **Replace or add.** Projects that send a second mailing need to add addresses. "Replace the whole list" is simpler and always correct if the organiser uploads the combined file. I would start with replace-only.
-- **Size.** The large-mapping cap is 500,000 rows. An invite list is far smaller; I have assumed tens of thousands and would like a real number (§12).
+- **Size.** A typical invite list is in the low tens of thousands of addresses. That is small: the large-mapping upload already handles 500,000 rows in a request, and even comparing one respondent against a whole 30,000-address list took under a third of a second in the spike (§3). No background task is needed for the upload on size grounds, though the whole-pool recheck that follows it should be timed before we decide.
 
 ### Who may upload and see it
 
-The list is project data, so `can_manage_assembly` for upload and delete is the obvious starting point. Who can see candidates in the review screen is a separate question (§8).
+The list is project data, so `can_manage_assembly` covers upload and delete. The review is assembly managers only too (§8), so for now one capability covers everything.
 
 ---
 
@@ -200,11 +201,9 @@ A result has two layers, and the design should keep them apart:
 
 The effective value is the human decision if there is one, otherwise the automatic verdict. A fourth state, "not checked", covers projects with the check switched on but no list uploaded yet.
 
-When the respondent's address is edited after a human decision, the decision should probably be cleared, because the person decided about a different address. That is worth confirming (§12).
-
 ### Options
 
-**A. Dedicated fields on the respondent.** Either a few columns (`address_check`, `address_check_decided_by`, …) or one JSON column holding verdict, reason, matched invited-address id, and the decision with who and when. Follows the `eligible` / `can_attend` precedent of top-level respondent state.
+**A. Dedicated fields on the respondent.** A few columns, following the `eligible` / `can_attend` precedent of top-level respondent state.
 
 **B. A computed question** — a new `DerivationType` writing `OK` / `CHECK` into `attributes`. It gets the four write paths and the recompute for free. But `_recompute` is documented as "the derivation always wins over whatever value the attribute held", computed questions are deliberately not editable, and the rule machinery reads one source question (`derived_from[0]`) where we need several. The human decision would need its own storage anyway, at which point most of the benefit has gone.
 
@@ -212,22 +211,63 @@ When the respondent's address is edited after a human decision, the decision sho
 
 **D. A plain attribute plus a target**, as the spreadsheet does. See §6 for why I would not.
 
-I recommend **A**, borrowing two things from B: call the check from the same four write paths that call `apply_derivations`, and model the whole-pool recheck on `_recompute` (including its report of how many changed).
+**Decision: A.** It borrows two things from B: the check is called from the same four write paths that call `apply_derivations`, and the whole-pool recheck is modelled on `_recompute` (including its report of how many changed).
 
-Storing the **matched invited-address id** is worth the extra field. It lets the review screen show what was matched, lets us spot five registrations from one address, makes "how many invited households responded" a query, and helps with erasure (§11).
+### The columns
+
+Your proposal from review was `address_check_calc` (`OK` / `CHECK`), `address_check_final` (`OK` / `CHECK` / `BAD`), `address_check_decided_by` (a user id, or all zeros when nobody has decided) and `address_check_notes` — with the thought that the last two could live in `Respondent.comments` under a new `RespondentAction.ADDRESS_CHECK`.
+
+I agree with the comments route, and would change one column. What I would build:
+
+| Column                     | Values                                | Written by                                    |
+| -------------------------- | ------------------------------------- | --------------------------------------------- |
+| `address_check_calc`       | `OK`, `CHECK`, or empty (not checked) | the matcher only                              |
+| `address_check_decision`   | `OK`, `BAD`, or empty (no decision)   | a reviewer only                               |
+| `address_check_matched_id` | an invited-address id, or empty       | the matcher on `OK`; a reviewer who picks one |
+
+The value everything else reads — your `address_check_final` — is the decision if there is one, otherwise the calculated value. I would compute it (a property on `Respondent`, `COALESCE` in SQL) instead of storing it, for three reasons:
+
+- **A recompute cannot wipe a decision.** The matcher writes one column and the reviewer writes another. With a stored `final`, every recompute has to remember to ask "did a person set this?" before writing, and the day one code path forgets, decisions vanish silently.
+- **Nothing can drift.** Three stored values (`calc`, `final`, `decided_by`) have combinations that mean nothing, such as a `final` of `BAD` with nobody having decided.
+- **No sentinel user.** "Has a person decided?" is "is `decision` set?", so the all-zeros id is not needed.
+
+The cost is that a query filters on `COALESCE(decision, calc) = 'OK'` and not on one column. At tens of thousands of respondents per project that needs no index. If you would still prefer a stored `final` for readability in exports and `psql`, it works — it just needs the recompute rule above written down and tested.
+
+**Who, when and why go in the comments**, as a `RespondentComment` with `RespondentAction.ADDRESS_CHECK`. A comment already carries the author, the timestamp and free text, and the respondent's activity view already shows comments, so `decided_by` and `notes` columns would duplicate it. Three things to know:
+
+- **Comments survive erasure.** `delete_personal_data` blanks the attributes and keeps the comment text. So the text the system writes must not contain an address: it says something like "Address check: waiting → OK" plus the reviewer's own note, and the address that was identified is the `matched_id` column, not prose. (A reviewer can still type an address into the note, as they can into any comment today.)
+- **The new action value needs care on deploy.** Comments are JSON, so no database enum changes. But `RespondentComment.from_dict` does `RespondentAction(value)`, which raises on a value it does not know — so during a rolling deploy, the previous release would fail to load a respondent whose comments include `ADDRESS_CHECK`. Shipping the feature behind a flag that is off for its first release covers this; without a flag, the enum member has to ship one release before anything writes it.
+- **The review queue does not need them.** Listing who is waiting reads the columns. Only the single-respondent view reads the comment, to show who decided.
+
+The three columns are nullable additions, which is a backwards-compatible migration. I would store the values as short strings, not a database enum type, so that a later change of values is not a two-release job.
+
+**Not stored: the reason and the candidates.** Why something is `CHECK`, and which invited addresses are closest, can be worked out again by running the matcher when the review screen opens. Storing them would mean keeping them in step with the invite list.
+
+Storing the **matched invited-address id** is worth it. It lets the review screen show what was matched, lets us spot five registrations from one address, makes "how many invited households responded" a query, and helps with erasure (§11).
+
+### When the address changes
+
+Any edit to one of the address questions re-runs the matcher, as it does for computed questions. The question was what happens to an existing human decision. Your answer from review reframes it: in practice the edit and the decision are one act — the reviewer sees a typo, fixes it, and marks it `OK`.
+
+That suggests two rules:
+
+- **An address edit clears the decision, unless the same action sets one.** A decision was about the old address. If the reviewer fixes the address and decides in one go, the decision stands; if someone edits the address later for another reason, the respondent goes back to whatever the matcher now says.
+- **"Use this address"** (§8) is the common case made into a button: it copies an invited address into the respondent's address questions. The matcher then says `OK` by construction, so no decision needs recording at all — only the comment saying who did it.
+
+Whether reviewers do correct the address when moving `CHECK` to `OK`, or leave what the respondent typed, is a question for the team (§12). If they leave it, "it is this one" — a decision of `OK` plus the matched id, with the address untouched — is the main button instead.
 
 ### Knock-on changes with option A
 
-- **Export and import.** The respondent export should carry the effective value. `IMPORT_LIFTED_COLUMNS` could lift an `address_check` column from a CSV into the new field, which gives a migration path for pools that were checked in a spreadsheet — their `ok` / `BAD` decisions arrive as human decisions.
+- **Export and import.** The respondent export should carry the effective value. `IMPORT_LIFTED_COLUMNS` could lift an `address_check` column from a CSV into `address_check_decision`, which gives a migration path for pools that were checked in a spreadsheet — their `ok` / `BAD` decisions arrive as human decisions.
 - **Name collision.** Pools imported from spreadsheets may already have an `address_check` key in `attributes`, and possibly an `address_check` target. Making the name reserved affects them. This needs checking against real projects before we pick the name.
-- **Activity log.** A human decision should write a `RespondentComment`, as status changes do, so the respondent's history shows who decided and when.
-- **Erasure.** `delete_personal_data` must clear the new fields.
+- **Erasure.** `delete_personal_data` must clear the three columns.
+- **Correcting a postcode re-runs the computed questions** that read it (region, deprivation and so on), through the normal edit path. That is correct, but a reviewer fixing an address may not expect a target value to change, so the review screen should say when it has.
 
 ---
 
 ## 6. Keeping people out of selection
 
-You named the two options: a target with zero for `BAD`, or a filter before the algorithm.
+You named the two options: a target with zero for `BAD`, or a filter before the algorithm. **We are going with a filter**, with one thing to settle with the team first — see [Relaxing the check](#relaxing-the-check) below.
 
 **A target** is how the spreadsheet does it, and for Google Sheets projects it will stay that way. In the database I would not copy it:
 
@@ -250,10 +290,22 @@ The filter applies only when the project has the address check switched on. With
 
 ### What happens to `CHECK` at selection time
 
-- **Exclude and warn** (recommended): `CHECK` and `BAD` are left out; the Selection tab says "12 respondents are waiting for an address check and will not be included", linking to the review queue. The selection run record stores the counts in `settings_used`.
-- **Block**: refuse to run a selection while any `CHECK` remains. Safer for fairness — a `CHECK` person later found to be `OK` has missed the draw — but it stops test selections and holds the project hostage to one awkward address.
+**Decision: exclude and warn.** `CHECK` and `BAD` are left out; the Selection tab says something like "12 respondents are waiting for an address check and will not be included", linking to the review queue. The selection run record stores the counts in `settings_used`.
 
-Excluding matches what you described ("only OK is eligible"). The warning makes the fairness cost visible to the person who can do something about it.
+The alternative was to refuse to run a selection while any `CHECK` remains. That is safer for fairness — a `CHECK` person later found to be `OK` has missed the draw — but it stops test selections and holds the project hostage to one awkward address. The warning makes the fairness cost visible to the person who can do something about it.
+
+### Relaxing the check
+
+Open, and it bears on target-versus-filter. In the spreadsheet the check is a target, so it can be loosened as well as removed: raise the maximum for `BAD` from zero to two and up to two uninvited people may be selected. You need to ask the team when they relax the check and which of these they do.
+
+What a filter can and cannot express:
+
+- **Switch the check off for one selection** — everyone is included. Easy: an option on the selection, recorded in `settings_used`.
+- **Include those still waiting, but not `BAD`** — also easy, the same option with a middle setting.
+- **Let individuals through** — already there: the reviewer changes their decision to `OK`.
+- **"At most N people who failed the check"** — a filter cannot do this. A cap on a group is a quota, which is what a target is.
+
+If the team only ever discards the check, or lets named people through, the filter stands. If they really do use "a few `BAD` are acceptable", then that one case needs something target-shaped, and the cleanest version is probably the filter plus an optional generated target for that selection only — not a permanent `address_check` row among the real targets.
 
 ---
 
@@ -265,13 +317,15 @@ Your options, plus one:
 
 | Option                                                   | For                                                                                   | Against                                                                                                              |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| A setting holding a list of question keys                | Simple; mirrors `check_same_address_cols`                                             | A flat list does not say which one is the postcode. Keys are strings, so a renamed question breaks it silently.      |
-| A setting holding references to the questions (by id)    | Survives renames; can hold the two roles explicitly                                   | A little more modelling.                                                                                             |
+| A setting holding a list of question keys                | Simple; mirrors `check_same_address_cols`                                             | A flat list does not say which one is the postcode.                                                                  |
+| A setting holding the two roles explicitly               | Says which question is the postcode and what order the lines go in                    | A little more modelling.                                                                                             |
 | A flag on each question ("use for address check")        | Visible where questions are edited                                                    | Still needs a role (postcode or line) and an order, so it is really an enum plus the question order, spread across rows. |
 | Match CSV headers to question keys                       | No configuration                                                                      | Fiddly, as you said; depends on the mailing house's column names.                                                    |
 | Reuse `check_same_address_cols`                          | One definition of "the address" for both features                                     | Same flat-list problem; and a project may want one feature without the other.                                        |
 
-I would go for **explicit references with roles**: one postcode question, an ordered list of address-line questions, stored with the address-check settings for the project. The upload's column-mapping step (§4) then maps the file's columns to the same two roles, and the two sides never need matching names.
+I would go for **explicit roles**: one postcode question, an ordered list of address-line questions, stored with the address-check settings for the project. The upload's column-mapping step (§4) then maps the file's columns to the same two roles, and the two sides never need matching names.
+
+Keys or ids? I found no way to rename a question's key — the schema service's update functions do not take one — so referring to questions by key is as safe here as it is for `derived_from` and `check_same_address_cols`, and is the simpler choice. What does need guarding is **deleting** a question the address check uses, the way `derivations_depending_on` guards a computed question's source.
 
 Worth a thought for later, not now: `check_same_address_cols` answers the same question ("which columns are the address") for the household rule. If the address check introduces a proper definition, the household rule could read it too, and could compare normalised addresses instead of raw strings. That is a separate change.
 
@@ -288,17 +342,33 @@ The reviewer needs, for each `CHECK`:
 - the address as the respondent typed it
 - the reason (`postcode not on the list`, `no matching number`, …)
 - the closest invited addresses, ideally with the differences made obvious
-- buttons for `OK` and `BAD`, and perhaps "it is this one" to record which invited address was meant
-
-COMMENT: need to check with the team if we want to edit the address to correct it if the review says it is a typo.
+- the actions below
 
 And across the queue: a count, a filter on the respondents list by address-check state, and probably a bulk action for the obvious cases.
 
-Questions this raises:
+### The actions
 
-- **Who can review?** Assembly managers, certainly. Confirmation callers already handle respondent contact details; whether they should also make this call is a policy question. It should be a capability in `permissions.py`, not a role test.
-- **Can a decision be undone?** I would assume yes, with the change logged.
-- **Is the registrant told?** I would assume not. The registration succeeds as normal either way; telling someone their address did not match invites argument and helps anyone trying to game it.
+| Action                     | What it does                                                                                           | Stored                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| **Use this address**       | Copies a suggested invited address into the respondent's address questions; the matcher then says `OK` | address edited; `calc` = `OK`; matched id; comment |
+| **OK — it is this one**    | Accepts the match and leaves what the respondent typed                                                 | `decision` = `OK`; matched id; comment             |
+| **BAD**                    | Rejects                                                                                                | `decision` = `BAD`; comment                        |
+| **Edit the address**       | The reviewer retypes it by hand (a typo with no good suggestion); the matcher runs again               | address edited; `calc` recomputed; comment         |
+| **Undo**                   | Removes the decision; back to what the matcher says                                                    | `decision` emptied; comment                        |
+
+"Use this address" came out of your review, and I like it: it makes the common case one click and leaves no decision to go stale. Three things it needs:
+
+- **Invited addresses stored as lines**, in the same roles as the respondent's address questions (§4, §7). When the two do not have the same number of lines — the file has one address column, the form has two lines — we need a rule; I would put the whole address in the first line and empty the rest.
+- **It overwrites what the respondent typed**, and nothing keeps the old value: an edit comment holds the reviewer's words, not the before-and-after. Probably fine, since the old value was a typo, but worth saying out loud.
+- **It may change target values**, when the postcode changes (§5).
+
+Which of the first two actions is the main one depends on what reviewers do today (§12). And one more for the team: can something be marked `OK` without pointing at any invited address? The spreadsheet allows it. I would lean towards requiring a match, because an `OK` that matches nothing is hard to defend later — but there may be real cases (a new-build the mailing house's list describes differently) where the reviewer just knows.
+
+### Settled in review
+
+- **Who can review:** assembly managers only, for now — so `can_manage_assembly`. If confirmation callers are added later it becomes its own capability in `permissions.py`.
+- **A decision can be changed later.** Every change writes a comment.
+- **The registrant is not told.** The registration succeeds as normal either way.
 
 This is a new UI surface, so the `ui-components` skill, the accessibility rules and `docs/language.md` all apply when we get there. The interface words (`OK` / `CHECK` / `BAD` are spreadsheet jargon) need choosing, and the labels need a translated labels dict rather than rendering an enum value.
 
@@ -306,17 +376,13 @@ This is a new UI surface, so the `ui-components` skill, the accessibility rules 
 
 ## 9. Alternatives to matching typed addresses
 
-Returning the serve here: these avoid the fuzzy problem instead of solving it.
+These avoid the fuzzy problem instead of solving it. All three were considered in review and none is being built now; they are recorded so the reasons are not lost.
 
-**A unique code printed on each letter.** The respondent types the code (or follows a QR code or personalised URL), and the code identifies the invited address exactly. No typos, no abbreviations, works in every country, and tells us the response rate per address for free.
+**A unique code printed on each letter — rejected.** The respondent would type a code (or follow a QR code or personalised URL) that identifies the invited address exactly. No typos, no abbreviations, works in every country. But the mailing is cheap because every letter is identical; a code per letter is a mail-merge cost the team does not want to take on.
 
-- Costs: the mailing house has to mail-merge a code per letter; we generate and store the codes; people mistype codes too (a check digit helps); and a code proves someone had the letter, not that they live there — though a typed address proves even less.
-- It could sit alongside address matching: a valid code gives `OK` at once, and anything else falls back to the matcher and the review queue.
-- If the team has considered and rejected this before, it would be good to record why.
+**Pick your address from a list — rejected.** The respondent would enter a postcode and choose from the invited addresses there. It shows anyone who types a postcode which households were invited, and it hands an uninvited neighbour the answer they would otherwise have had to guess.
 
-**Pick your address from a list.** The respondent enters a postcode and chooses from the invited addresses there. Matching becomes exact. But it shows anyone who types a postcode which households were invited, and it hands an uninvited neighbour the answer they would otherwise have had to guess. I would not do this.
-
-**A commercial address finder** on the registration page. The respondent picks their real address from the national address file, so both sides are canonical. It costs per lookup, adds a third-party script to the public form (which reopens the analysis in `docs/personal-data.md` — read its "what would change the answer" list first), and needs a different supplier per country. It also only helps if the invite list uses the same canonical form.
+**A commercial address finder — maybe later.** The respondent would pick their real address from the national address file, so both sides are canonical. It costs per lookup, adds a third-party script to the public form (which reopens the analysis in `docs/personal-data.md` — read its "what would change the answer" list first), and needs a different supplier per country. We build the generic matcher now; a finder could later sit in front of it for countries where one is worth paying for, and the matcher would simply see cleaner input.
 
 ---
 
@@ -332,7 +398,7 @@ Run offline over a few of those, a candidate matcher gives us:
 
 This is real personal data, so it must stay out of the repository and out of test fixtures: run it on a machine that is already allowed to hold those spreadsheets, and bring back only counts and made-up examples that reproduce the patterns found. The matcher's unit tests are then written from those patterns with invented addresses.
 
-I would do this before settling the matcher's rules, and ideally before the detailed plan. It needs someone with access to the sheets — that is you or the team, not me.
+I would do this before settling the matcher's rules, and ideally before the detailed plan. It needs someone with access to the sheets — that is you or the team, not me. **To do: raise with the team** (§12).
 
 ---
 
@@ -350,32 +416,55 @@ The invite list is a new store of personal data and of a new kind: addresses of 
 
 ---
 
-## 12. Questions for the team
+## 12. Decisions and open questions
+
+### Decided
+
+| What                                         | Decision                                                                        | Section |
+| -------------------------------------------- | ------------------------------------------------------------------------------- | ------- |
+| Target or filter                             | Filter — subject to the "relaxing" question below                               | §6      |
+| `CHECK` at selection time                    | Excluded, with a warning. Selection is not blocked                              | §6      |
+| Where the result is stored                   | Dedicated fields on the respondent; who and when in the comments                | §5      |
+| Who may review                               | Assembly managers only, for now                                                 | §8      |
+| Can a decision be changed                    | Yes                                                                             | §8      |
+| Is the registrant told                       | No                                                                              | §8      |
+| A code on each letter                        | No — identical letters keep the cost down                                       | §9      |
+| Pick your address from a list                | No                                                                              | §9      |
+| A commercial address finder                  | Not now; possibly later                                                         | §9      |
+| Invite list size to design for               | Low tens of thousands of addresses                                              | §4      |
+
+### For you to confirm
+
+Proposals of mine that came out of your review comments, not yet agreed:
+
+1. Store `calc` and `decision` and compute the final value, instead of storing `final` and `decided_by` (§5).
+2. An address edit clears the decision unless the same action sets one (§5).
+3. The review actions in §8, including "Use this address".
+
+### To ask the team
 
 About how the check is used today:
 
-1. In past projects, roughly what share of respondents came out as `CHECK`, and what share of those ended up `BAD`? (§10 would answer this properly.)
-2. How big is a typical invite list, and what does the file from the mailing house look like — which columns, one address column or several, any identifier per address?
-3. What are reviewers actually doing when they resolve a `CHECK`? Which cases are quick and which are painful?
-4. What is `BAD` in practice — mostly people who heard about it from a neighbour, mostly typos, mostly spam?
-5. Does this need to work outside the UK from the start? Hungary and Australia change the candidate-set sizes considerably (§3).
+1. In past projects, roughly what share of respondents came out as `CHECK`, and what share of those ended up `BAD`? Can we run a candidate matcher over a few past spreadsheets to find out (§10)?
+2. What does the file from the mailing house look like — which columns, one address column or several, any identifier per address?
+3. When a reviewer moves a `CHECK` to `OK`, do they correct the address to match the invite, or leave what the respondent typed (§5, §8)?
+4. Can something be `OK` without matching any invited address (§8)?
+5. Which `CHECK`s are quick to resolve and which are painful?
+6. What is `BAD` in practice — mostly people who heard about it from a neighbour, mostly typos, mostly spam?
+7. When is the address check relaxed, and how: dropped entirely, or loosened to allow a few (§6)?
+8. Does this need to work outside the UK from the start? Hungary and Australia change the candidate-set sizes considerably (§3).
 
 About the design:
 
-6. Target or filter (§6)? I recommend a filter.
-7. Should a selection be blocked while `CHECK`s remain, or exclude them and warn (§6)?
-8. Who may review — assembly managers only, or confirmation callers too (§8)?
-9. If a respondent's address is edited after a human decision, is the decision cleared (§5)?
-10. Second mailings: is "upload the combined list again" acceptable, or is adding to a list needed (§4)?
-11. How long is the invite list kept, and does erasing a respondent remove their invited address (§11)?
-12. Has a code on the letter been considered (§9)?
-13. Where does the set-up live in the interface, and what are `OK` / `CHECK` / `BAD` called there (§7, §8)?
+9. Second mailings: is "upload the combined list again" acceptable, or is adding to a list needed (§4)?
+10. How long is the invite list kept, and does erasing a respondent remove their invited address (§11)?
+11. Where does the set-up live in the interface, and what are `OK` / `CHECK` / `BAD` called there (§7, §8)?
 
-Things I still need to check in the code, not questions for the team:
+### Still to check, not questions for the team
 
-- Whether any database project already has an `address_check` attribute or target that a reserved name would collide with (§5).
-- Whether question keys can be renamed, and what follows them when they are (§7).
+- Whether any database project already has an `address_check` attribute or target that a reserved name would collide with (§5). This needs a look at real projects.
 - The actual spreadsheet formulas, against the Gemini description (§2).
+- How long a whole-pool recheck takes at realistic sizes, to decide whether it runs in the request or as a background task (§4).
 
 ---
 
@@ -386,9 +475,9 @@ Not a plan — just the dependencies as I see them, to help the team discussion.
 1. **Measure** on past spreadsheets (§10). Independent of everything else.
 2. **Matcher** as pure domain code with a table of test cases. No database, no UI; could be written and reviewed before any design question is settled, and is what step 1 runs.
 3. **Invited-address table, upload and settings.**
-4. **Result storage and the four write paths, plus whole-pool recheck.**
+4. **Result storage and the four write paths, plus whole-pool recheck.** Behind a feature flag from here on (§5 explains why the flag also matters for the deploy).
 5. **The selection gate** — possibly preceded by pulling the "available for selection" rule into one place.
 6. **Review screen, list filter, counts on the Selection tab.**
 7. **Export/import, clone, erasure, retention, documentation.**
 
-Steps 3 to 7 are where the decisions in §12 bite.
+Steps 3 to 7 are where the open questions in §12 bite.
