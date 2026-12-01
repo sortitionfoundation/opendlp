@@ -5,6 +5,7 @@ import pathlib
 
 import pytest
 
+from scripts import check_architecture
 from scripts.check_architecture import (
     DEFAULT_ROOT,
     find_layering_violations,
@@ -137,8 +138,11 @@ class TestFindLayeringViolations:
 
         assert find_layering_violations(tmp_path) == set()
 
-    def test_the_known_exception_is_allowed(self, tmp_path):
-        write_module(tmp_path, "domain/assembly.py", "from opendlp.bootstrap import update_data_source\n")
+    def test_a_listed_exception_is_allowed(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            check_architecture, "LAYERING_ALLOWED", frozenset({("domain/thing.py", "opendlp.bootstrap")})
+        )
+        write_module(tmp_path, "domain/thing.py", "from opendlp.bootstrap import x\n")
 
         assert find_layering_violations(tmp_path) == set()
 

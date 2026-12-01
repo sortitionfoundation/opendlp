@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Callable
 
+    from opendlp.adapters.sortition_algorithms import GSheetSourceFactory
     from opendlp.domain.assembly import SelectionRunRecord
     from opendlp.service_layer.task_runner import TaskRunner
     from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
@@ -307,12 +308,20 @@ def _start_select_or_failure(
     *,
     start_select_fn: Callable[..., uuid.UUID],
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
     time_limits: dict[str, int],
     start_time: datetime,
     now_fn: Callable[[], datetime],
 ) -> tuple[uuid.UUID | None, MonitorResult | None]:
     try:
-        task_id = start_select_fn(uow, user_id, assembly_id, task_runner=task_runner, **time_limits)
+        task_id = start_select_fn(
+            uow,
+            user_id,
+            assembly_id,
+            task_runner=task_runner,
+            gsheet_source_factory=gsheet_source_factory,
+            **time_limits,
+        )
     except (
         AssemblyNotFoundError,
         GoogleSheetConfigNotFoundError,
@@ -335,6 +344,7 @@ def _start_select_or_failure(
 def run_monitoring_selection(
     uow: AbstractUnitOfWork,
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
     *,
     start_select_fn: Callable[..., uuid.UUID] = start_gsheet_select_task,
     start_cleanup_fn: Callable[..., uuid.UUID] = start_gsheet_manage_tabs_task,
@@ -373,6 +383,7 @@ def run_monitoring_selection(
         assembly_id,
         start_select_fn=start_select_fn,
         task_runner=task_runner,
+        gsheet_source_factory=gsheet_source_factory,
         time_limits=time_limits,
         start_time=start_time,
         now_fn=now_fn,
@@ -415,7 +426,14 @@ def run_monitoring_selection(
 
     if record.is_completed:
         try:
-            start_cleanup_fn(uow, user_id, assembly_id, dry_run=False, task_runner=task_runner)
+            start_cleanup_fn(
+                uow,
+                user_id,
+                assembly_id,
+                dry_run=False,
+                task_runner=task_runner,
+                gsheet_source_factory=gsheet_source_factory,
+            )
         except Exception as exc:
             logger.warning("monitor cleanup dispatch failed", error=str(exc))
         return MonitorResult(

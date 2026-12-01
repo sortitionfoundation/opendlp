@@ -24,7 +24,7 @@ from opendlp.adapters.gsheet_export import GSheetExportTarget
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.adapters.sortition_progress import DatabaseProgressReporter, DatabaseRunLog
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, ExportTargetError
-from opendlp.bootstrap import UowFactory, bootstrap, default_uow_factory, get_task_runner
+from opendlp.bootstrap import UowFactory, bootstrap, default_uow_factory, get_gsheet_source_factory, get_task_runner
 from opendlp.config import RedisCfg
 from opendlp.domain.value_objects import SelectionRunStatus
 from opendlp.entrypoints.celery.app import app
@@ -508,7 +508,7 @@ def cleanup_orphaned_tasks(uow_factory: UowFactory | None = None) -> dict[str, i
 def monitor_selection_periodic(uow_factory: UowFactory | None = None) -> dict[str, Any]:
     """Periodic heartbeat — run one full monitor selection (every 15 minutes)."""
     with _uow(uow_factory) as uow:
-        result = run_monitoring_selection(uow, get_task_runner())
+        result = run_monitoring_selection(uow, get_task_runner(), get_gsheet_source_factory())
 
     logger.info(
         "monitor selection completed: success=%s, message=%s",

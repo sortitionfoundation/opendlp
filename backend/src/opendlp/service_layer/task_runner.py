@@ -7,10 +7,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sortition_algorithms import adapters
 from sortition_algorithms.settings import Settings
 
-from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
+from opendlp.adapters.sortition_algorithms import GSheetSource
 from opendlp.service_layer.exceptions import CuratedMessage, ServiceLayerError
 from opendlp.translations import gettext as _
 
@@ -19,8 +18,6 @@ from opendlp.translations import gettext as _
 #: so the caller decides when the task goes: after its commit, so the worker can
 #: find the record the task reports into.
 Dispatch = Callable[[], None]
-
-GSheetSource = adapters.GSheetDataSource | CSVGSheetDataSource
 
 
 class TaskDispatchError(CuratedMessage, ServiceLayerError):

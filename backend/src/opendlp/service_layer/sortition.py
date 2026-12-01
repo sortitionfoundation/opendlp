@@ -15,6 +15,7 @@ from sortition_algorithms.features import FeatureCollection
 from sortition_algorithms.people import People
 
 from opendlp import config
+from opendlp.adapters.sortition_algorithms import GSheetSourceFactory
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.respondents import Respondent
@@ -128,7 +129,12 @@ def _commit_and_dispatch(uow: AbstractUnitOfWork, record: SelectionRunRecord, di
 
 @require_assembly_permission(can_manage_assembly)
 def start_gsheet_load_task(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, *, task_runner: TaskRunner
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    *,
+    task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets load task for an assembly.
@@ -138,6 +144,7 @@ def start_gsheet_load_task(
         user_id: ID of user requesting the task (checked for permissions)
         assembly_id: ID of assembly to load data for
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -160,7 +167,7 @@ def start_gsheet_load_task(
 
     sel_settings = _get_selection_settings(assembly)
     try:
-        data_source = gsheet.to_data_source(for_replacements=False, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=False, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -190,6 +197,7 @@ def start_gsheet_select_task(
     test_selection: bool = False,
     *,
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
     time_limit: int | None = None,
     soft_time_limit: int | None = None,
 ) -> uuid.UUID:
@@ -216,7 +224,7 @@ def start_gsheet_select_task(
     refuse_if_writing_run_unfinished(uow, assembly_id)
 
     try:
-        data_source = gsheet.to_data_source(for_replacements=False, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=False, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -255,7 +263,12 @@ def start_gsheet_select_task(
 
 @require_assembly_permission(can_manage_assembly)
 def start_gsheet_replace_load_task(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, *, task_runner: TaskRunner
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    *,
+    task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets load task for an assembly's replacement data.
@@ -265,6 +278,7 @@ def start_gsheet_replace_load_task(
         user_id: ID of user requesting the task (checked for permissions)
         assembly_id: ID of assembly to load replacement data for
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -287,7 +301,7 @@ def start_gsheet_replace_load_task(
 
     sel_settings = _get_selection_settings(assembly)
     try:
-        data_source = gsheet.to_data_source(for_replacements=True, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=True, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -317,6 +331,7 @@ def start_gsheet_replace_task(
     number_to_select: int,
     *,
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets replacement selection task for an assembly.
@@ -327,6 +342,7 @@ def start_gsheet_replace_task(
         assembly_id: ID of assembly to run replacement selection for
         number_to_select: Number of people to select in the replacement selection
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -351,7 +367,7 @@ def start_gsheet_replace_task(
     refuse_if_writing_run_unfinished(uow, assembly_id)
 
     try:
-        data_source = gsheet.to_data_source(for_replacements=True, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=True, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -389,6 +405,7 @@ def start_gsheet_manage_tabs_task(
     dry_run: bool = True,
     *,
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets tab management task for an assembly.
@@ -399,6 +416,7 @@ def start_gsheet_manage_tabs_task(
         assembly_id: ID of assembly to manage tabs for
         dry_run: If True, list tabs without deleting. If False, delete them.
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -423,7 +441,7 @@ def start_gsheet_manage_tabs_task(
         refuse_if_writing_run_unfinished(uow, assembly_id)
 
     try:
-        data_source = gsheet.to_data_source(for_replacements=False)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=False)
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
 

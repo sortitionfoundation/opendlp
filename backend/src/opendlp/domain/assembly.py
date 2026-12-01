@@ -12,7 +12,6 @@ from sortition_algorithms.errors import InfeasibleQuotasError
 from sortition_algorithms.utils import RunReport
 
 from opendlp import config
-from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.domain.email_template import ReplyTo, reply_to_address
 from opendlp.domain.respondents import normalise_field_name
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator, validate_email
@@ -275,12 +274,8 @@ class AssemblyGSheet:
                 raise ValueError(f"Cannot update field {field_name} in AssemblyGSheet")
             setattr(self, field_name, value)
 
-    def to_data_source(
-        self, *, for_replacements: bool = False, id_column: str = ""
-    ) -> adapters.GSheetDataSource | CSVGSheetDataSource:
-        # import here to avoid circular import
-        from opendlp.bootstrap import update_data_source_from_assembly_gsheet  # noqa: PLC0415
-
+    def to_data_source(self, *, for_replacements: bool = False, id_column: str = "") -> adapters.GSheetDataSource:
+        """The Google Sheet's data source. Services ask a GSheetSourceFactory, which may use another."""
         if for_replacements:
             # already selected only makes sense for replacements
             # and we only need id_column set when using already_selected_tab
@@ -298,8 +293,7 @@ class AssemblyGSheet:
                 auth_json_path=config.get_google_auth_json_path(),
             )
         gsheet_data_source.set_g_sheet_name(self.url)
-
-        return update_data_source_from_assembly_gsheet(gsheet_data_source)
+        return gsheet_data_source
 
     def registrants_tab(self, for_replacements: bool = False) -> str:
         return self.replace_registrants_tab if for_replacements else self.select_registrants_tab

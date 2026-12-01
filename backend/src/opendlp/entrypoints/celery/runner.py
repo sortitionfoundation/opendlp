@@ -8,9 +8,10 @@ from typing import Any
 from celery import Task
 from sortition_algorithms.settings import Settings
 
+from opendlp.adapters.sortition_algorithms import GSheetSource
 from opendlp.entrypoints.celery import tasks
 from opendlp.entrypoints.celery.app import app
-from opendlp.service_layer.task_runner import Dispatch, GSheetSource, TaskRunner, TaskStatus
+from opendlp.service_layer.task_runner import Dispatch, TaskRunner, TaskStatus
 
 _FAILED_STATES = frozenset({"FAILURE", "REVOKED", "REJECTED"})
 

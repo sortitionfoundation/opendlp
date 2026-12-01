@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from opendlp.adapters.sortition_algorithms import GoogleSheetSourceFactory
 from opendlp.domain.assembly import Assembly, AssemblyGSheet, SelectionRunRecord
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.respondents import Respondent
@@ -31,6 +32,7 @@ from tests.fakes import FakeUnitOfWork
 READ_ONLY_TASK_TYPES = frozenset(SelectionTaskType) - WRITING_TASK_TYPES - {SelectionTaskType.RESET_TO_POOL}
 FINISHED = (SelectionRunStatus.COMPLETED, SelectionRunStatus.FAILED, SelectionRunStatus.CANCELLED)
 UNFINISHED = (SelectionRunStatus.PENDING, SelectionRunStatus.RUNNING)
+GSHEETS = GoogleSheetSourceFactory()
 
 SNAPSHOT = [
     {
@@ -72,28 +74,28 @@ def _add_record(uow: FakeUnitOfWork, assembly_id, task_type, status, minutes_ago
 STARTS = [
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_select_task(
-            uow, admin.id, assembly.id, task_runner=runner
+            uow, admin.id, assembly.id, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         "run_gsheet_select",
         id="gsheet_select",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_select_task(
-            uow, admin.id, assembly.id, True, task_runner=runner
+            uow, admin.id, assembly.id, True, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         "run_gsheet_select",
         id="gsheet_test_select",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_replace_task(
-            uow, admin.id, assembly.id, 3, task_runner=runner
+            uow, admin.id, assembly.id, 3, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         "run_gsheet_select",
         id="gsheet_replace",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_manage_tabs_task(
-            uow, admin.id, assembly.id, False, task_runner=runner
+            uow, admin.id, assembly.id, False, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         "manage_old_tabs",
         id="gsheet_delete_tabs",
@@ -180,7 +182,9 @@ class TestListingOldTabsIsNeverRefused:
         admin, assembly = _setup(uow)
         _add_record(uow, assembly.id, SelectionTaskType.SELECT_GSHEET, SelectionRunStatus.RUNNING)
 
-        sortition.start_gsheet_manage_tabs_task(uow, admin.id, assembly.id, dry_run=True, task_runner=task_runner)
+        sortition.start_gsheet_manage_tabs_task(
+            uow, admin.id, assembly.id, dry_run=True, task_runner=task_runner, gsheet_source_factory=GSHEETS
+        )
 
         assert [task.name for task in task_runner.submitted] == ["manage_old_tabs"]
         assert uow.locked_assembly_ids == []

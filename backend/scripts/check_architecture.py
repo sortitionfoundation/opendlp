@@ -57,11 +57,7 @@ FORBIDDEN_IMPORTS: dict[str, tuple[str, ...]] = {
 
 #: Known exceptions, as (path under the root, forbidden module). Each needs a
 #: note in docs/agent/future_work/ saying how it should go away.
-LAYERING_ALLOWED: frozenset[tuple[str, str]] = frozenset({
-    # AssemblyGSheet.to_data_source() picks the CSV test data source through
-    # bootstrap. See docs/agent/future_work/domain_imports_bootstrap.md.
-    ("domain/assembly.py", "opendlp.bootstrap"),
-})
+LAYERING_ALLOWED: frozenset[tuple[str, str]] = frozenset()
 
 
 def _import_statements(tree: ast.Module) -> list[tuple[int, list[str]]]:

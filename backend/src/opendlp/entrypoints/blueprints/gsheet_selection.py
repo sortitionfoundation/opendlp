@@ -163,7 +163,13 @@ def start_selection_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
     try:
         uow = bootstrap.get_flask_uow()
         with uow:
-            task_id = start_gsheet_load_task(uow, current_user.id, assembly_id, task_runner=bootstrap.get_task_runner())
+            task_id = start_gsheet_load_task(
+                uow,
+                current_user.id,
+                assembly_id,
+                task_runner=bootstrap.get_task_runner(),
+                gsheet_source_factory=bootstrap.get_gsheet_source_factory(),
+            )
 
         return redirect(
             url_for(
@@ -201,7 +207,12 @@ def start_selection_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             task_id = start_gsheet_select_task(
-                uow, current_user.id, assembly_id, test_selection=test_mode, task_runner=bootstrap.get_task_runner()
+                uow,
+                current_user.id,
+                assembly_id,
+                test_selection=test_mode,
+                task_runner=bootstrap.get_task_runner(),
+                gsheet_source_factory=bootstrap.get_gsheet_source_factory(),
             )
 
         return redirect(
@@ -278,7 +289,12 @@ def start_manage_tabs_list(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             task_id = start_gsheet_manage_tabs_task(
-                uow, current_user.id, assembly_id, dry_run=True, task_runner=bootstrap.get_task_runner()
+                uow,
+                current_user.id,
+                assembly_id,
+                dry_run=True,
+                task_runner=bootstrap.get_task_runner(),
+                gsheet_source_factory=bootstrap.get_gsheet_source_factory(),
             )
 
         return redirect(
@@ -310,7 +326,12 @@ def start_manage_tabs_delete(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             task_id = start_gsheet_manage_tabs_task(
-                uow, current_user.id, assembly_id, dry_run=False, task_runner=bootstrap.get_task_runner()
+                uow,
+                current_user.id,
+                assembly_id,
+                dry_run=False,
+                task_runner=bootstrap.get_task_runner(),
+                gsheet_source_factory=bootstrap.get_gsheet_source_factory(),
             )
 
         return redirect(
@@ -435,7 +456,11 @@ def start_replacement_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             task_id = start_gsheet_replace_load_task(
-                uow, current_user.id, assembly_id, task_runner=bootstrap.get_task_runner()
+                uow,
+                current_user.id,
+                assembly_id,
+                task_runner=bootstrap.get_task_runner(),
+                gsheet_source_factory=bootstrap.get_gsheet_source_factory(),
             )
 
         return redirect(
@@ -498,7 +523,12 @@ def start_replacement_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             task_id = start_gsheet_replace_task(
-                uow, current_user.id, assembly_id, number_to_select, task_runner=bootstrap.get_task_runner()
+                uow,
+                current_user.id,
+                assembly_id,
+                number_to_select,
+                task_runner=bootstrap.get_task_runner(),
+                gsheet_source_factory=bootstrap.get_gsheet_source_factory(),
             )
 
         return redirect(

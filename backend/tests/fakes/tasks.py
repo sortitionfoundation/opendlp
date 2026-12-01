@@ -12,9 +12,10 @@ from celery.result import EagerResult
 from sortition_algorithms.settings import Settings
 from sqlalchemy.orm import sessionmaker
 
+from opendlp.adapters.sortition_algorithms import GSheetSource
 from opendlp.bootstrap import UowFactory, bootstrap
 from opendlp.entrypoints.celery import tasks
-from opendlp.service_layer.task_runner import Dispatch, GSheetSource, TaskRunner, TaskStatus
+from opendlp.service_layer.task_runner import Dispatch, TaskRunner, TaskStatus
 
 
 @dataclass(frozen=True)

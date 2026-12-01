@@ -1,8 +1,15 @@
+"""ABOUTME: Adapters around the sortition-algorithms data sources for an assembly's Google Sheet
+ABOUTME: The factories that build its data source, and the CSV stand-in the BDD tests use instead of Google"""
+
+from abc import ABC, abstractmethod
 from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 from sortition_algorithms import AbstractDataSource, CSVFileDataSource, GSheetDataSource, RunReport, errors
+
+from opendlp.domain.assembly import AssemblyGSheet
 
 
 @dataclass
@@ -15,7 +22,8 @@ class CSVGSheetDataSource(AbstractDataSource):
     This is a fake that can be used by the code in tasks.py that expects a GSheetDataSource
     but where we want to actually use CSV data.
 
-    This is for BDD tests - see `update_data_source_from_assembly_gsheet()` in bootstrap.py
+    This is for BDD tests - see `CSVGSheetSourceFactory` below, which bootstrap chooses when
+    USE_CSV_DATA_SOURCE is set.
     """
 
     def __init__(self, csv_data_source: CSVFileDataSource, gsheet_data_source: GSheetDataSource) -> None:
@@ -134,3 +142,58 @@ class CSVGSheetDataSource(AbstractDataSource):
         self, error: errors.ParseTableMultiError, headers: Sequence[str]
     ) -> errors.SelectionMultilineError:
         return error
+
+
+GSheetSource = GSheetDataSource | CSVGSheetDataSource
+
+
+class GSheetSourceFactory(ABC):
+    """Builds the data source a Google Sheets task reads from and writes to.
+
+    The services that start those tasks take one as ``gsheet_source_factory``.
+    Entrypoints get it from ``bootstrap.get_gsheet_source_factory()``; tests pass
+    the one they want.
+    """
+
+    @abstractmethod
+    def for_gsheet(
+        self, gsheet: AssemblyGSheet, *, for_replacements: bool = False, id_column: str = ""
+    ) -> GSheetSource:
+        raise NotImplementedError
+
+
+class GoogleSheetSourceFactory(GSheetSourceFactory):
+    """The production factory: the assembly's Google Sheet itself."""
+
+    def for_gsheet(
+        self, gsheet: AssemblyGSheet, *, for_replacements: bool = False, id_column: str = ""
+    ) -> GSheetSource:
+        return gsheet.to_data_source(for_replacements=for_replacements, id_column=id_column)
+
+
+class CSVGSheetSourceFactory(GSheetSourceFactory):
+    """Reads the CSV files in ``csv_dir`` instead of the Google Sheet, and writes results to ``output_dir``.
+
+    The Google Sheet's data source is still built and wrapped, so the tab names
+    and URL the task reports come from the assembly as they would in production.
+    """
+
+    def __init__(self, csv_dir: Path, output_dir: Path) -> None:
+        self.csv_dir = csv_dir
+        self.output_dir = output_dir
+
+    def for_gsheet(
+        self, gsheet: AssemblyGSheet, *, for_replacements: bool = False, id_column: str = ""
+    ) -> GSheetSource:
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        csv_data_source = CSVFileDataSource(
+            features_file=self.csv_dir / "features.csv",
+            people_file=self.csv_dir / "candidates.csv",
+            already_selected_file=self.csv_dir / "already_selected.csv",
+            selected_file=self.output_dir / "selected.csv",
+            remaining_file=self.output_dir / "remaining.csv",
+        )
+        return CSVGSheetDataSource(
+            csv_data_source=csv_data_source,
+            gsheet_data_source=gsheet.to_data_source(for_replacements=for_replacements, id_column=id_column),
+        )
