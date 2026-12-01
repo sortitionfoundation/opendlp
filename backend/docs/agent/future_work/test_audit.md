@@ -10,6 +10,8 @@ Another angle is to look for tests that have only been added to ensure one parti
 
 Tests that are added to ensure a database migration works are valuable ahead of the migration being run. But once the migration has run in production and the database structure has been live for a while, the migration would only ever be run again on a blank database. So detailed tests of data migrations have no value after that.
 
+Another angle is to look at use of mock/patch - if there is a lot, does that point at architectural issues where we should do some more structured dependency injection?
+
 ## What to do with findings
 
 A markdown file report of the tests found that could be deleted should be written. It will be reviewed by a team member and on their instruction some or all of the tests identified may be deleted.
