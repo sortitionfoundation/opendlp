@@ -85,7 +85,8 @@ as it was.
 ### Project details page
 
 - **Archive project** sits beside the Status tag in the Basic details card,
-  for managers only (`project_details/_archive_control.html`). It opens a
+  for managers only (`project_details/_archive_control.html`; since replaced by
+  the Status row's pencil, see [1425-archiving-ux](../1425-archiving-ux/plan.md)). It opens a
   `controlled_alert_dialog`, as the registration editor's close confirmation
   does: the project leaves the project lists, nothing is deleted, and it can be
   unarchived. "Keep it active" is the primary button and takes the focus; the
@@ -131,6 +132,9 @@ lists.", with an **Unarchive project** button for managers.
   and Link targets to questions.
 
 ### Archived projects page
+
+Since replaced by the Archived view of Your projects (`/backoffice/dashboard?show=archived`);
+the old address redirects there. See [1425-archiving-ux](../1425-archiving-ux/plan.md).
 
 `GET /backoffice/projects/archived` (`backoffice.archived_projects`), linked from
 the header row of Your projects. It is a plain list, newest first: every

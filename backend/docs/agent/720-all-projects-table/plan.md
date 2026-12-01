@@ -11,7 +11,9 @@ projects table with pagination, sorting, filters and row actions.
   Before, an admin got every active project there. Organisers and users see no
   change.
 - **Archived projects follows.** It is the archived side of Your projects, so it
-  too lists only the viewer's own archived projects, admins included. Every
+  too lists only the viewer's own archived projects, admins included. (It is
+  now the Archived view of Your projects, `?show=archived`; see
+  [1425-archiving-ux](../1425-archiving-ux/plan.md).) Every
   archived project is in All projects with the Archived status filter.
 - **No feature flag.** Only admins' home page changes, and the way to the rest
   is one button away.
