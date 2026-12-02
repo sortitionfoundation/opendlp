@@ -288,8 +288,7 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
 
             # The test-send card is a manage-only action; the page itself renders for
             # anyone who can view, so gate the card on EDIT_REGISTRATION.
-            viewer = uow.users.get(current_user.id)
-            project_perms = project_permissions_for(viewer, nav.assembly) if viewer and nav.assembly else frozenset()
+            project_perms = project_permissions_for(current_user, nav.assembly)
 
             # The editor renders as a modal over the pages list, so the list rows are
             # needed here too — they form the (inert) backdrop behind the dialog.

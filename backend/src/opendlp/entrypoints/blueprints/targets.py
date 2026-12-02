@@ -89,16 +89,6 @@ def _is_htmx() -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-def _project_perms(assembly_id: uuid.UUID) -> frozenset[ProjectPermission]:
-    uow = bootstrap.get_flask_uow()
-    with uow:
-        user = uow.users.get(current_user.id)
-        assembly = uow.assemblies.get(assembly_id)
-        if user and assembly:
-            return project_permissions_for(user, assembly)
-    return frozenset()
-
-
 def _target_counts(
     project_perms: frozenset[ProjectPermission],
     assembly_id: uuid.UUID,
@@ -171,7 +161,7 @@ def view_assembly_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
             csv_id_column = assembly.csv.csv_id_column if assembly.csv else ""
 
         value_form = TargetValueForm()
-        project_perms = _project_perms(assembly_id)
+        project_perms = project_permissions_for(current_user, assembly)
         can_manage = ProjectPermission.EDIT_TARGETS in project_perms
 
         attribute_columns = get_assembly_respondent_attribute_columns(assembly_id)
@@ -365,7 +355,7 @@ def check_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
             rerun = _selection_to_rerun(uow, assembly_id, request.args)
 
         value_form = TargetValueForm()
-        project_perms = _project_perms(assembly_id)
+        project_perms = project_permissions_for(current_user, assembly)
         can_manage = ProjectPermission.EDIT_TARGETS in project_perms
 
         attribute_columns = get_assembly_respondent_attribute_columns(assembly_id)
@@ -565,7 +555,7 @@ def _render_targets_edit_errors(
         rerun = _selection_to_rerun(uow, assembly_id, form_data)
 
     attribute_columns = get_assembly_respondent_attribute_columns(assembly_id)
-    project_perms = _project_perms(assembly_id)
+    project_perms = project_permissions_for(current_user, assembly)
     respondent_counts, selected_counts = _target_counts(
         project_perms, assembly_id, target_categories, attribute_columns
     )

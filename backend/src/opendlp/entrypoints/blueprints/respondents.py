@@ -83,7 +83,6 @@ from opendlp.service_layer.respondent_service import (
     transition_respondent_status,
     update_respondent,
 )
-from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import gettext as _
 
 respondents_bp = Blueprint("respondents", __name__)
@@ -168,18 +167,6 @@ def _run_csv_import(
             "success",
         )
     return redirect(url_for("backoffice.view_assembly", assembly_id=assembly_id, _anchor="data-source"))
-
-
-def _project_perms(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> frozenset[ProjectPermission]:
-    """What the signed-in user may do on this project; nothing if either is gone.
-
-    The caller is expected to manage the `uow` context (`with uow: ...`).
-    """
-    viewer = uow.users.get(current_user.id)
-    assembly = uow.assemblies.get(assembly_id)
-    if viewer is None or assembly is None:
-        return frozenset()
-    return project_permissions_for(viewer, assembly)
 
 
 @respondents_bp.route("/project/<uuid:assembly_id>/data/upload-respondents/confirm-diff", methods=["GET"])
@@ -616,7 +603,7 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
                     status=status_filter,
                 )
             status_counts = uow.respondents.count_by_status(assembly_id)
-            project_perms = _project_perms(uow, assembly_id)
+            project_perms = project_permissions_for(current_user, assembly)
 
         # Calculate pagination info
         total_pages = (total_count + per_page - 1) // per_page if total_count > 0 else 1
@@ -766,7 +753,7 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             respondent, comment_authors = get_respondent_with_comment_authors(
                 uow, current_user.id, assembly_id, respondent_id
             )
-            project_perms = _project_perms(uow, assembly_id)
+            project_perms = project_permissions_for(current_user, assembly)
 
             # The fields in sections at each heading on the questions list.
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
@@ -904,7 +891,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
         uow = bootstrap.get_flask_uow()
         with uow:
             assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
-            if ProjectPermission.EDIT_RESPONDENTS not in _project_perms(uow, assembly_id):
+            if ProjectPermission.EDIT_RESPONDENTS not in project_permissions_for(current_user, assembly):
                 flash(_("You don't have permission to edit respondents"), "error")
                 return redirect(
                     url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id)
