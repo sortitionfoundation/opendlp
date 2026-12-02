@@ -1,5 +1,5 @@
-"""ABOUTME: Fails the build when the code breaks the architecture's rules: UnitOfWork contexts, layering, run logs
-ABOUTME: Only entrypoints open `with uow:`, inner layers never import outer ones, and run logs are appended in SQL"""
+"""ABOUTME: Fails the build when the code breaks the architecture's rules: UoW contexts, layering, run logs, roles
+ABOUTME: Only entrypoints open `with uow:`, layers import downwards, logs append in SQL, and code asks permissions"""
 
 import argparse
 import ast
@@ -133,6 +133,70 @@ def find_log_list_writes(root: pathlib.Path) -> set[str]:
     return writes
 
 
+#: Code asks a permission, never a role: comparing a user's global role, or an
+#: assembly role, decides who may do what somewhere the permission tables
+#: cannot see. See docs/roles-and-permissions.md. A comparison that is about
+#: the role as data - a filter, a count, a change - is listed here with why,
+#: as `<path>::<function>`, or `<path>` for the whole file.
+ROLE_COMPARISONS_ALLOWED: dict[str, str] = {
+    "domain/permissions.py": "the role grants tables",
+    "service_layer/permissions.py": "the resolver that reads the grants",
+    "adapters/sql_repository.py::filter": "lists users with a given role",
+    "adapters/sql_repository.py::filter_paginated": "lists users with a given role",
+    "entrypoints/cli/invites.py::list_invites_cmd": "lists invites for a given role",
+    "service_layer/user_service.py::update_user": "notices a change of role",
+    "service_layer/user_service.py::get_user_stats": "counts users by role",
+    "service_layer/user_service.py::grant_user_assembly_role": "the last-manager rule: a project keeps a manager",
+    "service_layer/user_service.py::sole_assembly_manager_id": "the last-manager rule: a project keeps a manager",
+}
+
+_COMPARISON_OPS = (ast.Eq, ast.NotEq, ast.In, ast.NotIn, ast.Is, ast.IsNot)
+_ROLE_ENUMS = ("GlobalRole", "AssemblyRole")
+
+
+def _names_a_role(node: ast.expr) -> bool:
+    if isinstance(node, ast.Attribute):
+        if node.attr == "global_role":
+            return True
+        if isinstance(node.value, ast.Name) and node.value.id in _ROLE_ENUMS:
+            return True
+    if isinstance(node, ast.Tuple | ast.List | ast.Set):
+        return any(_names_a_role(element) for element in node.elts)
+    return False
+
+
+def _compares_a_role(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Compare)
+        and any(isinstance(op, _COMPARISON_OPS) for op in node.ops)
+        and any(_names_a_role(operand) for operand in (node.left, *node.comparators))
+    )
+
+
+def _role_comparisons_in(tree: ast.AST, function: str) -> list[tuple[str, int]]:
+    """Each role comparison under tree, with the innermost function it sits in."""
+    found = []
+    for child in ast.iter_child_nodes(tree):
+        inner = child.name if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) else function
+        if _compares_a_role(child):
+            found.append((inner, child.lineno))
+        found.extend(_role_comparisons_in(child, inner))
+    return found
+
+
+def find_role_comparisons(root: pathlib.Path) -> set[str]:
+    """Return `<path>:<line>: compares a role in <function>` for every role comparison not allowed."""
+    comparisons = set()
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if relative in ROLE_COMPARISONS_ALLOWED:
+            continue
+        for function, lineno in _role_comparisons_in(ast.parse(path.read_text()), "<module>"):
+            if f"{relative}::{function}" not in ROLE_COMPARISONS_ALLOWED:
+                comparisons.add(f"{relative}:{lineno}: compares a role in {function}")
+    return comparisons
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=str(DEFAULT_ROOT), help="directory to scan")
@@ -151,13 +215,19 @@ def main(argv: list[str] | None = None) -> int:
     for write in log_writes:
         print(f"{write}: use uow.selection_run_records.append_log(task_id, ...) instead.")
 
+    role_comparisons = sorted(find_role_comparisons(root))
+    for comparison in role_comparisons:
+        print(f"{comparison}: ask a permission (has_project_permission, has_global_permission) instead.")
+
     if offenders:
         print(f"\n{len(offenders)} function(s) open a context they were handed.")
     if violations:
         print(f"\n{len(violations)} import(s) break the layering. See docs/architecture.md.")
     if log_writes:
         print(f"\n{len(log_writes)} write(s) to a run's log list. See docs/background_tasks.md.")
-    return 1 if offenders or violations or log_writes else 0
+    if role_comparisons:
+        print(f"\n{len(role_comparisons)} role comparison(s). See docs/roles-and-permissions.md.")
+    return 1 if offenders or violations or log_writes or role_comparisons else 0
 
 
 if __name__ == "__main__":
