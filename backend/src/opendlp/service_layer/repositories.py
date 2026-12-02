@@ -592,12 +592,14 @@ class RespondentRepository(AbstractRepository):
         self,
         assembly_id: uuid.UUID,
         statuses: list[RespondentStatus] | None = None,
+        selection_run_id: uuid.UUID | None = None,
     ) -> list[Respondent]:
         """Get respondents for an assembly ordered by created_at ascending.
 
         With ``statuses=None`` returns every non-DELETED respondent; with a list
-        returns respondents whose selection_status is in that list. Used by the
-        export, which needs a stable oldest-first order across status filters.
+        returns respondents whose selection_status is in that list. A
+        ``selection_run_id`` narrows that to the respondents the run selected.
+        Used by the export, which needs a stable oldest-first order across filters.
         """
         raise NotImplementedError
 
@@ -610,8 +612,12 @@ class RespondentRepository(AbstractRepository):
         status: RespondentStatus | None = None,
         eligible_only: bool = False,
         include_deleted: bool = False,
+        selection_run_id: uuid.UUID | None = None,
     ) -> tuple[list[Respondent], int]:
-        """Get paginated respondents for an assembly. Returns (respondents, total_count)."""
+        """Get paginated respondents for an assembly. Returns (respondents, total_count).
+
+        A ``selection_run_id`` keeps only the respondents that run selected.
+        """
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -650,6 +656,15 @@ class RespondentRepository(AbstractRepository):
 
         Every status is included, DELETED among them. Only statuses actually
         present appear, so callers wanting a complete breakdown fill the zeros.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_by_selection_run(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        """Count an assembly's respondents by the selection run that selected them, in one query.
+
+        Respondents with no selection run are left out. Only runs that hold
+        someone appear.
         """
         raise NotImplementedError
 
