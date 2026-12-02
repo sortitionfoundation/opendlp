@@ -546,7 +546,8 @@ pie charts, and the counts on the targets and registration tabs — but **no
 individual respondent's data**. In grant terms: `VIEW_PROJECT` and
 `VIEW_RESPONDENT_STATISTICS`, without `VIEW_RESPONDENTS`.
 
-**Release 5a — the role exists but cannot be given.** A new enum value written
+**Release 5a — the role exists but cannot be given.** Status: **done**, on
+branch `718-permissions-phase-5a`. A new enum value written
 by new code makes old code's `EnumAsString` raise on that row
 ([deploy.md](../../deploy.md#writing-migrations-for-zero-downtime-deploys)), so:
 
@@ -571,6 +572,40 @@ by new code makes old code's `EnumAsString` raise on that row
   dashboard and the target counts; a BDD scenario in which this role opens the
   project, sees the dashboard's table and charts, sees counts on the targets
   tab, and finds no Respondents tab (and gets a 403 on its URL).
+
+What 5a did:
+
+- [x] The role, its grants, its label, and "Read Only (all data)" for
+  `READ_ONLY`. Descriptions for all four roles live in
+  `assembly_role_descriptions`; `assembly_role_options` is built from it for
+  the three roles the forms offer, and a guard test keeps the fourth out. The
+  role-assigned email has a paragraph for it.
+- [x] Audit. One leak: the selection progress modal (and the selection page
+  that includes it) listed every selected respondent's name and email to
+  anyone who could view the project. It now loads them only for
+  `VIEW_RESPONDENTS`, and leaves the "Selected this round" section out
+  otherwise. Clear: run logs (counts; duplicate-ID warnings name external IDs
+  only), the run report (category tables), CSV upload status (counts), the
+  registration preview (submission disabled, no respondents), target set-up and
+  the field schema (column names and counts). The activity log (922) has not
+  landed; it must ask `VIEW_RESPONDENTS` for any entry naming a respondent.
+- [x] The Respondents tab is hidden without `VIEW_RESPONDENTS`
+  (`show_respondents` on the tabs macro, passed by every page), as is the "Go
+  to Respondents" link on the selection page; the list and a respondent's page
+  wear `require_project_permission(VIEW_RESPONDENTS)`, so the URL gives a 403.
+- [x] Controls Phase 3 missed, found on the way: the modal's download buttons
+  now ask `EXPORT_RESPONDENTS` / `EXPORT_REPORTS`, and the dashboard's Export
+  button asks `EXPORT_REPORTS`. The modal's "Cancel Task" button still shows to
+  everyone (the route asks `RUN_SELECTION`) — left for a follow-up.
+- [x] Small-counts warnings: in the role's description (with a test that it
+  mentions small groups), in roles-and-permissions.md and in personal-data.md.
+- [x] Tests: matrix rows; `TestReadOnlyWithoutPersonalData` integration tests;
+  the clone guard now uses the real role; component tests of the modal; e2e
+  tests of the tab and the 403s; the BDD feature
+  `read-only-no-personal-data.feature`. The dashboard is reached by its URL in
+  BDD, since its tab is behind `FF_RESULTS_DASHBOARD`.
+- Translations: rewording the Read Only label and description dropped their
+  Hungarian translations; they need retranslating, as do the new strings.
 
 **Release 5b — the role can be given.** Once 5a is deployed everywhere, add it
 to `assembly_role_options`, remove the guard test, and update
