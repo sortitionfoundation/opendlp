@@ -24,7 +24,6 @@ from opendlp.service_layer.permissions import (
     capabilities_for,
     has_global_admin,
     require_assembly_permission,
-    require_global_role,
 )
 
 
@@ -401,50 +400,6 @@ class TestUserCapabilities:
         assert NO_CAPABILITIES.administer_site is False
 
 
-class TestRequireGlobalRoleDecorator:
-    """Test global role requirement decorator."""
-
-    def test_require_global_role_success(self):
-        """Test decorator allows access with sufficient role."""
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-
-        @require_global_role(GlobalRole.ORGANISER)
-        def test_function(uow, user):
-            return "success"
-
-        # Should succeed because admin >= global organiser
-        result = test_function(None, admin_user)
-        assert result == "success"
-
-    def test_require_global_role_failure(self):
-        """Test decorator blocks access with insufficient role."""
-        regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        @require_global_role(GlobalRole.ORGANISER)
-        def test_function(uow, user):
-            return "success"  # pragma: no cover
-
-        # Should fail because user < global organiser
-        with pytest.raises(InsufficientPermissions):
-            test_function(None, regular_user)
-
-    def test_require_global_role_exact_match(self):
-        """Test decorator allows access with exact role match."""
-        organiser_user = User(
-            email="organiser@example.com",
-            global_role=GlobalRole.ORGANISER,
-            password_hash="hash",  # pragma: allowlist secret
-        )
-
-        @require_global_role(GlobalRole.ORGANISER)
-        def test_function(uow, user):
-            return "success"
-
-        # Should succeed with exact match
-        result = test_function(None, organiser_user)
-        assert result == "success"
-
-
 class TestRequireAssemblyPermissionDecorator:
     """Test assembly permission requirement decorator."""
 
@@ -559,6 +514,99 @@ class TestRequireAssemblyPermissionDecorator:
         # Should fail for manage (user cannot manage)
         with pytest.raises(InsufficientPermissions):
             manage_function(uow, regular_user.id, assembly.id)
+
+
+class TestRequireAssemblyPermissionArgumentBinding:
+    """The decorator finds its arguments by name, however the caller passes them.
+
+    It once read them positionally and skipped the check entirely when they came
+    as keywords - see docs/agent/718-permissions/issues-noted.md.
+    """
+
+    def _user_and_assembly(self, uow, global_role: GlobalRole) -> tuple[User, Assembly]:
+        user = _user(global_role)
+        uow.users.add(user)
+        assembly = Assembly(title="Binding", question="?", first_assembly_date=date.today() + timedelta(days=30))
+        uow.assemblies.add(assembly)
+        return user, assembly
+
+    def test_keyword_call_is_checked_and_denied(self, uow):
+        user, assembly = self._user_and_assembly(uow, GlobalRole.USER)
+
+        @require_assembly_permission(can_manage_assembly)
+        def service(uow, user_id, assembly_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(InsufficientPermissions):
+            service(uow=uow, user_id=user.id, assembly_id=assembly.id)
+
+    def test_mixed_positional_and_keyword_call_is_checked_and_denied(self, uow):
+        user, assembly = self._user_and_assembly(uow, GlobalRole.USER)
+
+        @require_assembly_permission(can_manage_assembly)
+        def service(uow, user_id, assembly_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(InsufficientPermissions):
+            service(uow, user_id=user.id, assembly_id=assembly.id)
+
+    def test_keyword_call_that_is_permitted_runs_with_its_arguments(self, uow):
+        user, assembly = self._user_and_assembly(uow, GlobalRole.ADMIN)
+
+        @require_assembly_permission(can_manage_assembly)
+        def service(uow, user_id, assembly_id, data=""):
+            return (user_id, assembly_id, data)
+
+        assert service(uow=uow, assembly_id=assembly.id, user_id=user.id, data="x") == (user.id, assembly.id, "x")
+
+    def test_arguments_are_read_by_name_not_position(self, uow):
+        """A function whose ids come in another order is still checked against the right ones."""
+        user, assembly = self._user_and_assembly(uow, GlobalRole.USER)
+
+        @require_assembly_permission(can_manage_assembly)
+        def service(uow, assembly_id, user_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(InsufficientPermissions):
+            service(uow, assembly.id, user.id)
+
+    def test_decorating_a_function_without_uow_fails_at_once(self):
+        def service(user_id, assembly_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(TypeError, match="uow"):
+            require_assembly_permission(can_manage_assembly)(service)
+
+    def test_decorating_a_function_without_user_id_fails_at_once(self):
+        def service(uow, assembly_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(TypeError, match="user_id"):
+            require_assembly_permission(can_manage_assembly)(service)
+
+    def test_decorating_a_function_without_assembly_id_fails_at_once(self):
+        def service(uow, user_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(TypeError, match="assembly_id"):
+            require_assembly_permission(can_manage_assembly)(service)
+
+    def test_annotations_naming_type_checking_only_imports_are_not_evaluated(self, uow):
+        """Services annotate `uow` with a type imported only under TYPE_CHECKING."""
+        user, assembly = self._user_and_assembly(uow, GlobalRole.ADMIN)
+
+        @require_assembly_permission(can_manage_assembly)
+        def service(uow: NotImportedAtRuntime, user_id, assembly_id):  # noqa: F821  # type: ignore[name-defined]
+            return "ran"
+
+        assert service(uow, user.id, assembly.id) == "ran"
+
+    def test_decorating_a_function_that_takes_only_kwargs_fails_at_once(self):
+        def service(**kwargs):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(TypeError, match="uow"):
+            require_assembly_permission(can_manage_assembly)(service)
 
 
 # The permission matrix, written as a table because the table *is* the
