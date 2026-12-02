@@ -1,6 +1,6 @@
 # Fine-grained permissions: plan
 
-Status: **fourth draft** (2026-12-02). Ticket 718. No code yet.
+Status: **implemented** (2026-12-02). Ticket 718. Every phase is done, each on its own stacked branch.
 
 Builds on [ideas.md](ideas.md) (the sketch) and
 [issues-noted.md](issues-noted.md) (the fail-open decorator), and replaces the
