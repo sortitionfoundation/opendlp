@@ -347,10 +347,11 @@ def delete_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents/export")
 @login_required
 def export_respondents_csv(assembly_id: uuid.UUID) -> ResponseReturnValue:
-    """Export respondents as a CSV download, filtered by selection status."""
+    """Export respondents as a CSV download, filtered by selection status and round."""
     respondents_url = url_for("respondents.view_assembly_respondents", assembly_id=assembly_id)
     try:
         status_filter = resolve_status_filter(request.args.get("status", ""))
+        selection_run_id = _resolve_round_filter(request.args.get("round", ""))
     except InvalidSelection as e:
         flash(_("Invalid export filter: %(error)s", error=str(e)), "error")
         return redirect(respondents_url)
@@ -369,6 +370,7 @@ def export_respondents_csv(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 assembly_id,
                 status_filter=status_filter,
                 target=target,
+                selection_run_id=selection_run_id,
             )
     except InsufficientPermissions as e:
         logger.warning(
@@ -396,6 +398,25 @@ def _csv_download_response(assembly_id: uuid.UUID, target: CsvExportTarget) -> R
     )
 
 
+def _resolve_round_filter(raw: str) -> uuid.UUID | None:
+    """The selection run an export is narrowed to, or None for every round.
+
+    Raises InvalidSelection when the value is not a run id.
+    """
+    selection_run_id, valid = _parse_round_filter(raw.strip())
+    if not valid:
+        raise InvalidSelection(_("Invalid selection round filter: %(value)s", value=raw))
+    return selection_run_id
+
+
+def _export_round_options(rounds: list[SelectionRound]) -> list[dict[str, str]]:
+    """Round options offered in the export modal (value, label)."""
+    return [
+        {"value": "", "label": _("All respondents")},
+        *({"value": str(r.run_id), "label": r.name} for r in rounds),
+    ]
+
+
 def _export_status_options() -> list[dict[str, str]]:
     """Filter options offered in the export modal (value, label)."""
     return [
@@ -418,6 +439,7 @@ def export_modal(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             gsheet_config = get_respondent_gsheet_config(uow, current_user.id, assembly_id)
+            rounds = get_selection_rounds(uow, assembly_id)
     except InsufficientPermissions:
         flash(_("You don't have permission to export respondents"), "error")
         return redirect(url_for("respondents.view_assembly_respondents", assembly_id=assembly_id))
@@ -427,10 +449,13 @@ def export_modal(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
     # While auto-export is on, its saved filter is what the next export would
     # overwrite, so show that rather than the page's current table filter.
+    # The automatic export has no round filter, so it starts from every round.
     if gsheet_config is not None and gsheet_config.auto_export:
         selected_status = gsheet_config.auto_export_status_filter
+        selected_round = ""
     else:
         selected_status = request.args.get("status", "")
+        selected_round = request.args.get("round", "")
 
     return render_template(
         "backoffice/respondents/export_modal.html",
@@ -438,6 +463,8 @@ def export_modal(assembly_id: uuid.UUID) -> ResponseReturnValue:
         gsheet_config=gsheet_config,
         status_options=_export_status_options(),
         selected_status=selected_status,
+        round_options=_export_round_options(rounds),
+        selected_round=selected_round,
         service_account_email=get_service_account_email(),
     ), 200
 
@@ -448,10 +475,20 @@ def run_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Run an export from the modal: CSV download or Google Sheets write."""
     respondents_url = url_for("respondents.view_assembly_respondents", assembly_id=assembly_id)
     destination = request.form.get("destination", "csv")
+    auto_export = destination == "gsheet" and bool(request.form.get("auto_export"))
     try:
         status_filter = resolve_status_filter(request.form.get("status", ""))
+        selection_run_id = _resolve_round_filter(request.form.get("round", ""))
     except InvalidSelection as e:
         flash(_("Invalid export filter: %(error)s", error=str(e)), "error")
+        return redirect(respondents_url)
+    if auto_export and selection_run_id is not None:
+        # The automatic export rewrites the tab with every round, so one narrowed
+        # to a round now would be undone by the next change.
+        flash(
+            _("The automatic export always includes every selection round. Choose all respondents, or untick it."),
+            "error",
+        )
         return redirect(respondents_url)
 
     try:
@@ -460,8 +497,9 @@ def run_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 assembly_id,
                 status_filter,
                 respondents_url,
-                auto_export=bool(request.form.get("auto_export")),
+                auto_export=auto_export,
                 auto_export_status_filter=request.form.get("status", ""),
+                selection_run_id=selection_run_id,
             )
         target = CsvExportTarget()
         uow = bootstrap.get_flask_uow()
@@ -472,6 +510,7 @@ def run_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 assembly_id,
                 status_filter=status_filter,
                 target=target,
+                selection_run_id=selection_run_id,
             )
         return _csv_download_response(assembly_id, target)
     except InsufficientPermissions:
@@ -489,6 +528,7 @@ def _run_gsheet_export(
     *,
     auto_export: bool,
     auto_export_status_filter: str,
+    selection_run_id: uuid.UUID | None,
 ) -> ResponseReturnValue:
     """Export to Google Sheets via the shared flow, then flash the outcome.
 
@@ -509,6 +549,7 @@ def _run_gsheet_export(
                 target=target,
                 auto_export=auto_export,
                 auto_export_status_filter=auto_export_status_filter,
+                selection_run_id=selection_run_id,
             )
 
     if auto_export:
