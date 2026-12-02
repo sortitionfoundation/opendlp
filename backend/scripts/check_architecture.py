@@ -138,9 +138,20 @@ def find_log_list_writes(root: pathlib.Path) -> set[str]:
 #: cannot see. See docs/roles-and-permissions.md. A comparison that is about
 #: the role as data - a filter, a count, a change - is listed here with why,
 #: as `<path>::<function>`, or `<path>` for the whole file.
+#:
+#: The permission modules themselves are not listed: the grant tables and the
+#: resolver look roles up, they never compare them, so a shortcut such as
+#: `if user.global_role == GlobalRole.ADMIN: return True` in the resolver is
+#: reported like anywhere else.
+#:
+#: The check reads the syntax of a comparison, so it is a guard against the
+#: usual spelling, not a proof. It does not see a comparison against a role's
+#: string value (`user.global_role.value == "admin"`), a `match` on a role, a
+#: tuple of roles held in a variable (`role.role in MANAGERS`), a dict keyed on
+#: roles, an enum imported under another name, or a template. A function entry
+#: is matched by name alone, so it excuses a function of that name anywhere in
+#: the file.
 ROLE_COMPARISONS_ALLOWED: dict[str, str] = {
-    "domain/permissions.py": "the role grants tables",
-    "service_layer/permissions.py": "the resolver that reads the grants",
     "adapters/sql_repository.py::filter": "lists users with a given role",
     "adapters/sql_repository.py::filter_paginated": "lists users with a given role",
     "entrypoints/cli/invites.py::list_invites_cmd": "lists invites for a given role",

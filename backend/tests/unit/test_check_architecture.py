@@ -232,6 +232,13 @@ class TestFindRoleComparisons:
 
         assert find_role_comparisons(tmp_path) == set()
 
+    @pytest.mark.parametrize("path", ["domain/permissions.py", "service_layer/permissions.py"])
+    def test_the_permission_modules_are_checked(self, tmp_path, path):
+        """A role shortcut in the grants or the resolver would bypass the tables unseen."""
+        write_module(tmp_path, path, "def granted(user):\n    return user.global_role == GlobalRole.ADMIN\n")
+
+        assert find_role_comparisons(tmp_path) == {f"{path}:2: compares a role in granted"}
+
     def test_every_allowed_entry_names_a_real_file(self):
         """A stale allowance would quietly permit a new comparison in a file that came back."""
         for entry in check_architecture.ROLE_COMPARISONS_ALLOWED:
