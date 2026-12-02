@@ -6,11 +6,12 @@ import uuid
 import structlog
 
 from opendlp.adapters.tabular_export import AbstractTabularExportTarget, TabularData
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.user_signup_surveys import SIGNUP_SURVEY_QUESTIONS, UserSignupSurvey, leftover_answer_keys
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator
 
-from .exceptions import InsufficientPermissions, UserNotFoundError
-from .permissions import has_global_admin
+from .exceptions import UserNotFoundError
+from .permissions import check_global_permission
 from .unit_of_work import AbstractUnitOfWork
 
 logger = structlog.get_logger(__name__)
@@ -23,8 +24,7 @@ def _require_admin(uow: AbstractUnitOfWork, admin_user_id: uuid.UUID, action: st
     admin_user = uow.users.get(admin_user_id)
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions(f"Only admins can {action}")
+    check_global_permission(admin_user, GlobalPermission.VIEW_SIGNUP_SURVEYS)
 
 
 def save_signup_survey(uow: AbstractUnitOfWork, user_id: uuid.UUID, answers: dict[str, str]) -> None:

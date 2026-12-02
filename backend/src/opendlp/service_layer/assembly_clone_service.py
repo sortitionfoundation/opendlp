@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.email_template import EmailTemplate
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_asset_urls import rewrite_asset_urls
 from opendlp.domain.registration_content_block import RegistrationContentBlock
 from opendlp.domain.registration_document import RegistrationDocument
@@ -25,11 +26,10 @@ from .exceptions import (
     AssemblyNotFoundError,
     AssemblyTitleTaken,
     CannotCloneGSheetAssembly,
-    InsufficientPermissions,
     InvalidCloneOptions,
     UserNotFoundError,
 )
-from .permissions import can_create_assembly, can_view_assembly
+from .permissions import check_global_permission, check_project_permission
 from .registration_page_service import generate_page_url_slug, generate_unique_short_url_slug
 from .unit_of_work import AbstractUnitOfWork
 from .user_service import assign_assembly_role
@@ -96,12 +96,10 @@ def _load_source(uow: AbstractUnitOfWork, user_id: uuid.UUID, source_assembly_id
     source = uow.assemblies.get(source_assembly_id)
     if not source:
         raise AssemblyNotFoundError(f"Assembly {source_assembly_id} not found")
-    if not can_create_assembly(user):
-        raise InsufficientPermissions(action="clone assembly", required_role="organiser or admin")
+    check_global_permission(user, GlobalPermission.CREATE_PROJECT)
     # TODO: revisit once the permissions refactor lands - cloning the team hands
     # out roles on the new project, which may want a manage capability.
-    if not can_view_assembly(user, source):
-        raise InsufficientPermissions(action="clone assembly", required_role="assembly role or admin")
+    check_project_permission(user, source, ProjectPermission.VIEW_PROJECT)
     if source.gsheet is not None:
         raise CannotCloneGSheetAssembly()
     return user, source

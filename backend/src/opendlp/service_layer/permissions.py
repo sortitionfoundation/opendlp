@@ -21,11 +21,6 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-# The role wording used in InsufficientPermissions for manage-level actions. It
-# feeds user-facing error messages, so it lives once here for every service that
-# guards on can_manage_assembly.
-MANAGE_ROLE = "assembly-manager or admin"
-
 
 def load_user_and_assembly(uow: AbstractUnitOfWork, user_id: Any, assembly_id: Any) -> tuple[User, Assembly]:
     """Fetch a user and assembly by id, raising the not-found errors services expect.
@@ -236,49 +231,6 @@ def require_project_permission(
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             uow, user_id, assembly_id = read(*args, **kwargs)
             require_project_permission_for(uow, user_id, assembly_id, permission)
-            return func(*args, **kwargs)
-
-        return wrapper
-
-    return decorator
-
-
-def require_assembly_permission(
-    permission_func: Callable[[User, Assembly], bool],
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """
-    Decorator to require assembly permission for a service function.
-
-    The decorated function must have parameters named `uow`, `user_id` and
-    `assembly_id`, where `user_id` is the user performing the action - not a
-    user being acted upon. They are found by name, so the check runs however the
-    caller passes them, and a function without them fails when it is decorated
-    rather than going unchecked.
-
-    Args:
-        permission_func: Function that checks permission (user, assembly) -> bool
-
-    Returns:
-        Decorator function
-
-    Raises:
-        TypeError: At decoration time, if the function lacks a required parameter
-    """
-
-    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-        read = _bind_by_name("require_assembly_permission", func)
-
-        @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            uow, user_id, assembly_id = read(*args, **kwargs)
-            user, assembly = load_user_and_assembly(uow, user_id, assembly_id)
-
-            # Check permission using the provided function
-            if not permission_func(user, assembly):
-                raise InsufficientPermissions(
-                    action=func.__name__, required_role=f"permission check: {permission_func.__name__}"
-                )
-
             return func(*args, **kwargs)
 
         return wrapper

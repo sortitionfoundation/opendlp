@@ -30,7 +30,6 @@ from opendlp.service_layer.permissions import (
     has_project_permission,
     holds_everywhere,
     project_permissions_for,
-    require_assembly_permission,
     require_project_permission,
     require_project_permission_for,
 )
@@ -502,10 +501,10 @@ class TestUserCapabilities:
         assert NO_CAPABILITIES.administer_site is False
 
 
-class TestRequireAssemblyPermissionDecorator:
-    """Test assembly permission requirement decorator."""
+class TestRequireProjectPermissionLoading:
+    """The service decorator loads the user and project, and refuses what the user may not do."""
 
-    def test_require_assembly_permission_success(self, uow):
+    def test_permitted_call_runs_with_its_arguments(self, uow):
         """Test decorator allows access with sufficient permission."""
         admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
         uow.users.add(admin_user)
@@ -518,7 +517,7 @@ class TestRequireAssemblyPermissionDecorator:
         )
         uow.assemblies.add(assembly)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def test_function(uow, user_id, assembly_id, data):
             return f"success with {data}"
 
@@ -526,7 +525,7 @@ class TestRequireAssemblyPermissionDecorator:
         result = test_function(uow, admin_user.id, assembly.id, "test_data")
         assert result == "success with test_data"
 
-    def test_require_assembly_permission_failure(self, uow):
+    def test_refused_call_raises(self, uow):
         """Test decorator blocks access with insufficient permission."""
         regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
         uow.users.add(regular_user)
@@ -539,7 +538,7 @@ class TestRequireAssemblyPermissionDecorator:
         )
         uow.assemblies.add(assembly)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def test_function(uow, user_id, assembly_id, data):
             return f"success with {data}"  # pragma: no cover
 
@@ -547,7 +546,7 @@ class TestRequireAssemblyPermissionDecorator:
         with pytest.raises(InsufficientPermissions):
             test_function(uow, regular_user.id, assembly.id, "test_data")
 
-    def test_require_assembly_permission_user_not_found(self, uow):
+    def test_missing_user_raises_not_found(self, uow):
         """Test decorator handles user not found."""
         future_date = date.today() + timedelta(days=30)
         assembly = Assembly(
@@ -557,7 +556,7 @@ class TestRequireAssemblyPermissionDecorator:
         )
         uow.assemblies.add(assembly)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def test_function(uow, user_id, assembly_id, data):
             return f"success with {data}"  # pragma: no cover
 
@@ -566,12 +565,12 @@ class TestRequireAssemblyPermissionDecorator:
             test_function(uow, uuid.uuid4(), assembly.id, "test_data")
         assert "User" in str(exc_info.value) and "not found" in str(exc_info.value)
 
-    def test_require_assembly_permission_assembly_not_found(self, uow):
+    def test_missing_assembly_raises_not_found(self, uow):
         """Test decorator handles assembly not found."""
         admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
         uow.users.add(admin_user)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def test_function(uow, user_id, assembly_id, data):
             return f"success with {data}"  # pragma: no cover
 
@@ -580,7 +579,7 @@ class TestRequireAssemblyPermissionDecorator:
             test_function(uow, admin_user.id, uuid.uuid4(), "test_data")
         assert "Assembly" in str(exc_info.value) and "not found" in str(exc_info.value)
 
-    def test_require_assembly_permission_different_permission_functions(self, uow):
+    def test_each_decorator_asks_its_own_permission(self, uow):
         """Test decorator works with different permission functions."""
         regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
         uow.users.add(regular_user)
@@ -601,11 +600,11 @@ class TestRequireAssemblyPermissionDecorator:
         )
         regular_user.assembly_roles.append(assembly_role)
 
-        @require_assembly_permission(can_view_assembly)
+        @require_project_permission(ProjectPermission.VIEW_PROJECT)
         def view_function(uow, user_id, assembly_id):
             return "can view"
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def manage_function(uow, user_id, assembly_id):
             return "can manage"  # pragma: no cover
 
@@ -618,7 +617,7 @@ class TestRequireAssemblyPermissionDecorator:
             manage_function(uow, regular_user.id, assembly.id)
 
 
-class TestRequireAssemblyPermissionArgumentBinding:
+class TestRequireProjectPermissionArgumentBinding:
     """The decorator finds its arguments by name, however the caller passes them.
 
     It once read them positionally and skipped the check entirely when they came
@@ -635,7 +634,7 @@ class TestRequireAssemblyPermissionArgumentBinding:
     def test_keyword_call_is_checked_and_denied(self, uow):
         user, assembly = self._user_and_assembly(uow, GlobalRole.USER)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def service(uow, user_id, assembly_id):
             return "ran"  # pragma: no cover
 
@@ -645,7 +644,7 @@ class TestRequireAssemblyPermissionArgumentBinding:
     def test_mixed_positional_and_keyword_call_is_checked_and_denied(self, uow):
         user, assembly = self._user_and_assembly(uow, GlobalRole.USER)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def service(uow, user_id, assembly_id):
             return "ran"  # pragma: no cover
 
@@ -655,7 +654,7 @@ class TestRequireAssemblyPermissionArgumentBinding:
     def test_keyword_call_that_is_permitted_runs_with_its_arguments(self, uow):
         user, assembly = self._user_and_assembly(uow, GlobalRole.ADMIN)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def service(uow, user_id, assembly_id, data=""):
             return (user_id, assembly_id, data)
 
@@ -665,7 +664,7 @@ class TestRequireAssemblyPermissionArgumentBinding:
         """A function whose ids come in another order is still checked against the right ones."""
         user, assembly = self._user_and_assembly(uow, GlobalRole.USER)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def service(uow, assembly_id, user_id):
             return "ran"  # pragma: no cover
 
@@ -677,27 +676,27 @@ class TestRequireAssemblyPermissionArgumentBinding:
             return "ran"  # pragma: no cover
 
         with pytest.raises(TypeError, match="uow"):
-            require_assembly_permission(can_manage_assembly)(service)
+            require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)(service)
 
     def test_decorating_a_function_without_user_id_fails_at_once(self):
         def service(uow, assembly_id):
             return "ran"  # pragma: no cover
 
         with pytest.raises(TypeError, match="user_id"):
-            require_assembly_permission(can_manage_assembly)(service)
+            require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)(service)
 
     def test_decorating_a_function_without_assembly_id_fails_at_once(self):
         def service(uow, user_id):
             return "ran"  # pragma: no cover
 
         with pytest.raises(TypeError, match="assembly_id"):
-            require_assembly_permission(can_manage_assembly)(service)
+            require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)(service)
 
     def test_annotations_naming_type_checking_only_imports_are_not_evaluated(self, uow):
         """Services annotate `uow` with a type imported only under TYPE_CHECKING."""
         user, assembly = self._user_and_assembly(uow, GlobalRole.ADMIN)
 
-        @require_assembly_permission(can_manage_assembly)
+        @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
         def service(uow: NotImportedAtRuntime, user_id, assembly_id):  # noqa: F821  # type: ignore[name-defined]
             return "ran"
 
@@ -708,7 +707,7 @@ class TestRequireAssemblyPermissionArgumentBinding:
             return "ran"  # pragma: no cover
 
         with pytest.raises(TypeError, match="uow"):
-            require_assembly_permission(can_manage_assembly)(service)
+            require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)(service)
 
 
 # The permission matrix, written as a table because the table *is* the

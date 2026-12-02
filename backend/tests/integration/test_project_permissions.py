@@ -1,4 +1,4 @@
-"""ABOUTME: Integration tests that services ask the right project permission, against a real database
+"""ABOUTME: Integration tests that services ask the right permission, against a real database
 ABOUTME: For each area, one call a role may make and one it may not, through a real UnitOfWork"""
 
 import pytest
@@ -10,6 +10,7 @@ from opendlp.service_layer import (
     assembly_service,
     dashboard_stats,
     email_template_service,
+    invite_service,
     registration_page_service,
     respondent_field_schema_service,
     respondent_service,
@@ -221,3 +222,46 @@ class TestDashboardAndReports:
     def test_read_only_may_not_export_the_report(self, uow, assembly, read_only):
         with pytest.raises(InsufficientPermissions):
             dashboard_stats.export_dashboard_report(uow, read_only.id, assembly.id, target=None)
+
+
+def _global_user(uow, role: GlobalRole) -> User:
+    user = User(
+        email=f"global-{role.value}@perm.test",
+        global_role=role,
+        password_hash="hash",  # pragma: allowlist secret
+    )
+    uow.users.add(user)
+    uow.flush()
+    return user
+
+
+class TestGlobalPermissions:
+    """Organisers create projects; only admins manage users and invites."""
+
+    def test_organiser_may_create_a_project(self, uow):
+        organiser = _global_user(uow, GlobalRole.ORGANISER)
+
+        assert assembly_service.create_assembly(uow, "Mine", organiser.id).title == "Mine"
+
+    def test_user_may_not_create_a_project(self, uow):
+        user = _global_user(uow, GlobalRole.USER)
+
+        with pytest.raises(InsufficientPermissions):
+            assembly_service.create_assembly(uow, "Mine", user.id)
+
+    def test_organiser_may_not_list_invites(self, uow):
+        organiser = _global_user(uow, GlobalRole.ORGANISER)
+
+        with pytest.raises(InsufficientPermissions):
+            invite_service.list_invites(uow, organiser.id)
+
+    def test_organiser_may_not_list_users(self, uow):
+        organiser = _global_user(uow, GlobalRole.ORGANISER)
+
+        with pytest.raises(InsufficientPermissions):
+            user_service.list_users_paginated(uow, organiser.id)
+
+    def test_admin_may_list_users(self, uow, admin):
+        users, _total, _pages = user_service.list_users_paginated(uow, admin.id)
+
+        assert admin.id in {user.id for user in users}

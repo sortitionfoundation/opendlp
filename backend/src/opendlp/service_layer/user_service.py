@@ -33,9 +33,8 @@ from .exceptions import (
     UserNotFoundError,
 )
 from .permissions import (
-    can_see_all_assemblies,
+    check_global_permission,
     check_project_permission,
-    has_global_admin,
     has_global_permission,
     has_project_permission,
     holds_everywhere,
@@ -193,7 +192,7 @@ def get_user_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) -> list[Ass
         raise UserNotFoundError(f"User {user_id} not found")
 
     # Only global admins see every assembly
-    if can_see_all_assemblies(user):
+    if has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS):
         return list(uow.assemblies.get_active_assemblies())
 
     # Regular users see only assemblies they have specific roles for
@@ -212,7 +211,7 @@ def get_user_archived_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) ->
     if not user:
         raise UserNotFoundError(f"User {user_id} not found")
 
-    if can_see_all_assemblies(user):
+    if has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS):
         return list(uow.assemblies.get_assemblies_by_status(AssemblyStatus.ARCHIVED))
 
     return list(uow.assemblies.get_assemblies_for_user(user_id, status=AssemblyStatus.ARCHIVED))
@@ -457,8 +456,7 @@ def list_users_paginated(
     if not admin_user:
         raise UserNotFoundError(f"User {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can list all users")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     # Calculate offset
     offset = (page - 1) * per_page
@@ -500,8 +498,7 @@ def get_user_by_id(uow: AbstractUnitOfWork, user_id: uuid.UUID, admin_user_id: u
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can view user details")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     user = uow.users.get(user_id)
     if not user:
@@ -547,8 +544,7 @@ def update_user(
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can update users")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     user = uow.users.get(user_id)
     if not user:
@@ -576,8 +572,7 @@ def _target_of_admin_account_action(uow: AbstractUnitOfWork, user_id: uuid.UUID,
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can enable or disable users")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     user = uow.users.get(user_id)
     if not user:
@@ -807,8 +802,7 @@ def get_user_stats(uow: AbstractUnitOfWork, admin_user_id: uuid.UUID) -> dict[st
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can view user statistics")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     all_users = list(uow.users.all())
 
