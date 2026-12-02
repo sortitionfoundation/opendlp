@@ -19,10 +19,11 @@ projects table with pagination, sorting, filters and row actions.
   admin: everything) and is used for that elsewhere, such as the title
   uniqueness check. The lists use the new
   `user_service.get_user_member_assemblies(uow, user_id, status)`.
-- **Who may open All projects:** whoever passes `can_see_all_assemblies`, today
-  admins. The route uses `require_capability(can_see_all_assemblies)`, so
-  anyone else gets a 403, as the other capability-guarded pages do; the service
-  checks again and raises `InsufficientPermissions`.
+- **Who may open All projects:** whoever holds `GlobalPermission.SEE_ALL_PROJECTS`,
+  today admins. The route uses
+  `require_global_permission(GlobalPermission.SEE_ALL_PROJECTS)`, so anyone else
+  gets a 403, as the other permission-guarded pages do; the service checks again
+  with `check_global_permission` and raises `InsufficientPermissions`.
 - **Columns:** Title (a link, with a "Member" tag when the viewer holds a role on
   the project) · Status (Active / Archived, the `tag` component and
   `assembly_status_labels`) · Registration · Data source (OpenDLP / Google
