@@ -6,7 +6,13 @@ import pytest
 from opendlp import bootstrap
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole
+from opendlp.domain.value_objects import (
+    AssemblyRole,
+    GlobalRole,
+    assembly_role_email_headings,
+    assembly_role_email_summaries,
+    assembly_role_labels,
+)
 from opendlp.service_layer.user_service import send_assembly_role_assigned_email
 from tests.fakes import FakeEmailAdapter
 
@@ -30,8 +36,19 @@ def _send(app, role: AssemblyRole) -> dict:
 def test_every_role_has_its_own_paragraph(app, role):
     """A role with no paragraph would send an email that never says what the role may do."""
     sent = _send(app, role)
+    summary = str(assembly_role_email_summaries[role])
 
-    assert "you can" in sent["text_body"].lower()
+    assert summary in sent["text_body"]
+    assert str(assembly_role_email_headings[role]) in sent["html_body"]
+    assert summary in sent["html_body"]
+
+
+@pytest.mark.parametrize("role", list(AssemblyRole))
+def test_the_role_is_named_by_its_label(app, role):
+    """The paragraph says what the role may do, so naming it is enough."""
+    sent = _send(app, role)
+
+    assert f"Your role: {assembly_role_labels[role]}\n" in sent["text_body"]
 
 
 def test_read_only_without_personal_data_is_told_it_sees_no_records(app):
@@ -40,3 +57,4 @@ def test_read_only_without_personal_data_is_told_it_sees_no_records(app):
     assert "Read Only (no personal data)" in sent["text_body"]
     assert "but not their records" in sent["text_body"]
     assert "but not their records" in sent["html_body"]
+    assert "small groups" in sent["text_body"]

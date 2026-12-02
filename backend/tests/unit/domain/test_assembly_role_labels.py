@@ -4,6 +4,8 @@ ABOUTME: Every role needs one, because a role's stored value is never shown."""
 from opendlp.domain.value_objects import (
     AssemblyRole,
     assembly_role_descriptions,
+    assembly_role_email_headings,
+    assembly_role_email_summaries,
     assembly_role_labels,
     assembly_role_options,
 )
@@ -39,3 +41,17 @@ class TestAssemblyRoleLabels:
         description = str(assembly_role_descriptions[AssemblyRole.READ_ONLY_NO_PERSONAL_DATA])
 
         assert "small groups" in description
+
+    def test_every_role_tells_its_email_what_it_may_do(self):
+        """A role missing here would be emailed with nothing about what it may do."""
+        assert set(assembly_role_email_headings) == set(AssemblyRole)
+        assert set(assembly_role_email_summaries) == set(AssemblyRole)
+
+    def test_each_email_heading_names_its_role(self):
+        for role, heading in assembly_role_email_headings.items():
+            assert str(heading).lower().startswith(str(assembly_role_labels[role]).lower()), role
+
+    def test_the_email_to_read_only_without_personal_data_warns_about_small_groups(self):
+        summary = str(assembly_role_email_summaries[AssemblyRole.READ_ONLY_NO_PERSONAL_DATA])
+
+        assert "small groups" in summary

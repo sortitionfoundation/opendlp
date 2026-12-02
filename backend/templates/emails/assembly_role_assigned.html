@@ -95,43 +95,17 @@
             <div class="button-container">
                 <a href="{{ assembly_url }}" class="button">{{ _("View project") }}</a>
             </div>
-            {% if role == "ASSEMBLY_MANAGER" %}
-                <p style="background-color: #fff3cd;
-                          border-left: 4px solid #ffc107;
-                          padding: 15px;
-                          border-radius: 4px">
-                    <strong>{{ _("Project Manager permissions:") }}</strong>
-                    <br>
-                    {{ _("As a Project Manager, you can change the project's settings, add other team members, and run every part of the project.") }}
-                </p>
-            {% elif role == "CONFIRMATION_CALLER" %}
-                <p style="background-color: #d1ecf1;
-                          border-left: 4px solid #0c5460;
-                          padding: 15px;
-                          border-radius: 4px">
-                    <strong>{{ _("Confirmation Caller Permissions:") }}</strong>
-                    <br>
-                    {{ _("As a Confirmation Caller, you can call confirmations for selected participants.") }}
-                </p>
-            {% elif role == "READ_ONLY" %}
-                <p style="background-color: #e9ecef;
-                          border-left: 4px solid #6c757d;
-                          padding: 15px;
-                          border-radius: 4px">
-                    <strong>{{ _("Read Only Permissions:") }}</strong>
-                    <br>
-                    {{ _("As a Read Only member, you can view the project but cannot make changes.") }}
-                </p>
-            {% elif role == "READ_ONLY_NO_PERSONAL_DATA" %}
-                <p style="background-color: #e9ecef;
-                          border-left: 4px solid #6c757d;
-                          padding: 15px;
-                          border-radius: 4px">
-                    <strong>{{ _("Read Only Permissions:") }}</strong>
-                    <br>
-                    {{ _("You can see the project and counts of its respondents, but not their records, and cannot make changes.") }}
-                </p>
-            {% endif %}
+            {# Each role's own colour; one not listed here gets the neutral grey. #}
+            {% set colours = {"ASSEMBLY_MANAGER": ("#fff3cd", "#ffc107"), "CONFIRMATION_CALLER": ("#d1ecf1", "#0c5460")} %}
+            {% set background, border = colours.get(role, ("#e9ecef", "#6c757d")) %}
+            <p style="background-color: {{ background }};
+                      border-left: 4px solid {{ border }};
+                      padding: 15px;
+                      border-radius: 4px">
+                <strong>{{ role_heading }}</strong>
+                <br>
+                {{ role_summary }}
+            </p>
             <div class="footer">
                 <p>
                     <strong>{{ _("OpenDLP Team") }}</strong>

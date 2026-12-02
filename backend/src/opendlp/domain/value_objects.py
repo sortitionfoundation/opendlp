@@ -76,6 +76,33 @@ assembly_role_labels = {
     AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l("Read Only (no personal data)"),
 }
 
+# What the email sent to someone given a role says that role may do: a heading,
+# then a sentence addressed to them.
+assembly_role_email_headings = {
+    AssemblyRole.ASSEMBLY_MANAGER: _l("Project Manager permissions:"),
+    AssemblyRole.CONFIRMATION_CALLER: _l("Confirmation Caller Permissions:"),
+    AssemblyRole.READ_ONLY: _l("Read Only (all data) permissions:"),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l("Read Only (no personal data) permissions:"),
+}
+
+assembly_role_email_summaries = {
+    AssemblyRole.ASSEMBLY_MANAGER: _l(
+        "As a Project Manager, you can change the project's settings, add other team members, "
+        "and run every part of the project."
+    ),
+    AssemblyRole.CONFIRMATION_CALLER: _l(
+        "As a Confirmation Caller, you can call confirmations for selected participants."
+    ),
+    AssemblyRole.READ_ONLY: _l(
+        "As a Read Only (all data) member, you can view the project and its respondents but cannot make changes."
+    ),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l(
+        "As a Read Only (no personal data) member, you can see the project and counts of its respondents, "
+        "but not their records, and cannot make changes. Counts of small groups can still point to a "
+        "particular person."
+    ),
+}
+
 
 class AssemblyStatus(Enum):
     ACTIVE = "active"
