@@ -519,12 +519,23 @@ Status: **done**, on branch `718-permissions-phase-3`.
 
 ### Phase 4 — the check, and the docs
 
-- `just check` role-comparison checker, with its own tests.
-- Rewrite [roles-and-permissions.md](../../roles-and-permissions.md) around
+Status: **done**, on branch `718-permissions-phase-4`.
+
+- [x] `just check` role-comparison checker, with its own tests: part of
+  `scripts/check_architecture.py`. It flags `==`, `!=`, `in` and `is` (and
+  their negations) on a `.global_role` or a `GlobalRole` / `AssemblyRole`
+  member. `ROLE_COMPARISONS_ALLOWED` lists the permission modules and, by
+  function, the places that treat a role as data — user filters and stats,
+  change detection, the last-manager rule — each with its reason. Templates
+  hold no role comparisons today; the checker does not read them.
+- [x] Rewrite [roles-and-permissions.md](../../roles-and-permissions.md) around
   permissions and role grants; update the CLAUDE.md "Ask a capability, not a
-  role" section to "Ask a permission".
-- Update the backoffice `service_docs` templates, which hard-code
-  `🔒 can_manage_assembly()` labels.
+  role" section to "Ask a permission". Live docs that named the old functions
+  (`architecture.md`, `respondent_field_spec.md`, a future-work note) were
+  brought up to date; dated plans under `docs/agent/` were left as written.
+- [x] Update the backoffice `service_docs` templates, which hard-coded
+  `🔒 can_manage_assembly()` labels: each now names the permission its service
+  asks, read from the code.
 
 ### Phase 5 — a read-only role without personal data (follow-on)
 
