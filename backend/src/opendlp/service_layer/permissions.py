@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from functools import wraps
 from typing import TYPE_CHECKING, Any
 
+import structlog
+
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import GLOBAL_ROLE_GRANTS, PROJECT_ROLE_GRANTS, GlobalPermission, ProjectPermission
 from opendlp.domain.users import User
@@ -16,6 +18,8 @@ from .exceptions import AssemblyNotFoundError, InsufficientPermissions, UserNotF
 
 if TYPE_CHECKING:
     from .unit_of_work import AbstractUnitOfWork
+
+logger = structlog.get_logger(__name__)
 
 # The role wording used in InsufficientPermissions for manage-level actions. It
 # feeds user-facing error messages, so it lives once here for every service that
@@ -138,9 +142,100 @@ def capabilities_for(user: User) -> UserCapabilities:
     )
 
 
-# The parameters require_assembly_permission reads from the decorated function,
-# by name. `user_id` must be the *acting* user.
+# The parameters the service decorators read from the decorated function, by
+# name. `user_id` must be the *acting* user.
 _ASSEMBLY_PERMISSION_PARAMETERS = ("uow", "user_id", "assembly_id")
+
+
+def _bind_by_name(decorator_name: str, func: Callable[..., Any]) -> Callable[..., tuple[Any, Any, Any]]:
+    """Check `func` takes uow, user_id and assembly_id, and return a reader for them.
+
+    Raises TypeError at once if any is missing, so an undecoratable function
+    fails at import rather than going unchecked.
+    """
+    signature = inspect.signature(func, annotation_format=annotationlib.Format.FORWARDREF)
+    missing = [name for name in _ASSEMBLY_PERMISSION_PARAMETERS if name not in signature.parameters]
+    if missing:
+        raise TypeError(
+            f"@{decorator_name} needs {func.__qualname__} to take parameters named "
+            f"{', '.join(_ASSEMBLY_PERMISSION_PARAMETERS)}; missing: {', '.join(missing)}"
+        )
+
+    def read(*args: Any, **kwargs: Any) -> tuple[Any, Any, Any]:
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        return bound.arguments["uow"], bound.arguments["user_id"], bound.arguments["assembly_id"]
+
+    return read
+
+
+def check_project_permission(user: User, assembly: Assembly, permission: ProjectPermission) -> None:
+    """Raise InsufficientPermissions unless the user holds the permission on this project.
+
+    The message is generic; the refused permission goes to the log.
+    """
+    if not has_project_permission(user, assembly, permission):
+        logger.warning(
+            "Project permission refused",
+            user_id=str(user.id),
+            assembly_id=str(assembly.id),
+            permission=permission.value,
+        )
+        raise InsufficientPermissions()
+
+
+def check_global_permission(user: User, permission: GlobalPermission) -> None:
+    """Raise InsufficientPermissions unless the user holds the global permission."""
+    if not has_global_permission(user, permission):
+        logger.warning("Global permission refused", user_id=str(user.id), permission=permission.value)
+        raise InsufficientPermissions()
+
+
+def require_project_permission_for(
+    uow: AbstractUnitOfWork, user_id: Any, assembly_id: Any, permission: ProjectPermission
+) -> tuple[User, Assembly]:
+    """Load the user and project, and refuse unless the user holds the permission there.
+
+    Returns the loaded user and assembly, which callers need next.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    user, assembly = load_user_and_assembly(uow, user_id, assembly_id)
+    check_project_permission(user, assembly, permission)
+    return user, assembly
+
+
+def require_project_permission(
+    permission: ProjectPermission,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Decorator requiring a project permission for a service function.
+
+    The decorated function must have parameters named `uow`, `user_id` and
+    `assembly_id`, where `user_id` is the user performing the action - not a
+    user being acted upon. They are found by name, so the check runs however the
+    caller passes them.
+
+    Raises:
+        TypeError: At decoration time, if the function lacks a required parameter
+
+    Usage:
+        @require_project_permission(ProjectPermission.RUN_SELECTION)
+        def start_db_select_task(uow, user_id, assembly_id, ...):
+            ...
+    """
+
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
+        read = _bind_by_name("require_project_permission", func)
+
+        @wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            uow, user_id, assembly_id = read(*args, **kwargs)
+            require_project_permission_for(uow, user_id, assembly_id, permission)
+            return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 def require_assembly_permission(
@@ -163,38 +258,15 @@ def require_assembly_permission(
 
     Raises:
         TypeError: At decoration time, if the function lacks a required parameter
-
-    Usage:
-        @require_assembly_permission(can_manage_assembly)
-        def start_db_select_task(uow, user_id, assembly_id, ...):
-            ...
     """
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-        signature = inspect.signature(func, annotation_format=annotationlib.Format.FORWARDREF)
-        missing = [name for name in _ASSEMBLY_PERMISSION_PARAMETERS if name not in signature.parameters]
-        if missing:
-            raise TypeError(
-                f"@require_assembly_permission needs {func.__qualname__} to take parameters named "
-                f"{', '.join(_ASSEMBLY_PERMISSION_PARAMETERS)}; missing: {', '.join(missing)}"
-            )
+        read = _bind_by_name("require_assembly_permission", func)
 
         @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            bound = signature.bind(*args, **kwargs)
-            bound.apply_defaults()
-            uow = bound.arguments["uow"]
-            user_id = bound.arguments["user_id"]
-            assembly_id = bound.arguments["assembly_id"]
-
-            # Get user and assembly from repositories
-            user = uow.users.get(user_id)
-            if not user:
-                raise UserNotFoundError(f"User {user_id} not found")
-
-            assembly = uow.assemblies.get(assembly_id)
-            if not assembly:
-                raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+            uow, user_id, assembly_id = read(*args, **kwargs)
+            user, assembly = load_user_and_assembly(uow, user_id, assembly_id)
 
             # Check permission using the provided function
             if not permission_func(user, assembly):

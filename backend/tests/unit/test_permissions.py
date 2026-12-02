@@ -23,12 +23,15 @@ from opendlp.service_layer.permissions import (
     can_see_all_assemblies,
     can_view_assembly,
     capabilities_for,
+    check_global_permission,
     global_permissions_for,
     has_global_admin,
     has_global_permission,
     has_project_permission,
     project_permissions_for,
     require_assembly_permission,
+    require_project_permission,
+    require_project_permission_for,
 )
 
 
@@ -792,3 +795,103 @@ def test_assembly_role_does_not_reach_another_assembly(capability, global_role, 
         user.assembly_roles.append(UserAssemblyRole(user_id=user.id, assembly_id=uuid.uuid4(), role=assembly_role))
 
     assert _check(capability, user, other_assembly) is (global_role == GlobalRole.ADMIN)
+
+
+class TestRequireProjectPermissionFor:
+    """The inline check: load the user and project, and refuse unless the permission is held."""
+
+    def test_returns_the_user_and_assembly_when_permitted(self, uow):
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+        uow.users.add(user)
+        uow.assemblies.add(assembly)
+
+        loaded_user, loaded_assembly = require_project_permission_for(
+            uow, user.id, assembly.id, ProjectPermission.EDIT_RESPONDENTS
+        )
+
+        assert (loaded_user.id, loaded_assembly.id) == (user.id, assembly.id)
+
+    def test_refuses_with_a_generic_message_when_not_permitted(self, uow):
+        """The message names no role or function; the permission is logged instead."""
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+        uow.users.add(user)
+        uow.assemblies.add(assembly)
+
+        with pytest.raises(InsufficientPermissions) as exc_info:
+            require_project_permission_for(uow, user.id, assembly.id, ProjectPermission.DELETE_RESPONDENTS)
+
+        assert str(exc_info.value) == "Insufficient permissions"
+
+    def test_logs_the_refused_permission(self, uow, caplog):
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        uow.users.add(user)
+        uow.assemblies.add(assembly)
+
+        with pytest.raises(InsufficientPermissions):
+            require_project_permission_for(uow, user.id, assembly.id, ProjectPermission.RUN_SELECTION)
+
+        assert "run-selection" in caplog.text
+        assert str(user.id) in caplog.text
+
+    def test_raises_not_found_for_a_missing_user(self, uow):
+        assembly = _assembly()
+        uow.assemblies.add(assembly)
+
+        with pytest.raises(UserNotFoundError):
+            require_project_permission_for(uow, uuid.uuid4(), assembly.id, ProjectPermission.VIEW_PROJECT)
+
+    def test_raises_not_found_for_a_missing_assembly(self, uow):
+        user = _user(GlobalRole.ADMIN)
+        uow.users.add(user)
+
+        with pytest.raises(AssemblyNotFoundError):
+            require_project_permission_for(uow, user.id, uuid.uuid4(), ProjectPermission.VIEW_PROJECT)
+
+
+class TestCheckGlobalPermission:
+    """The inline check for permissions outside any one project."""
+
+    def test_passes_when_permitted(self):
+        check_global_permission(_user(GlobalRole.ORGANISER), GlobalPermission.CREATE_PROJECT)
+
+    def test_refuses_when_not_permitted(self):
+        with pytest.raises(InsufficientPermissions):
+            check_global_permission(_user(GlobalRole.ORGANISER), GlobalPermission.MANAGE_USERS)
+
+
+class TestRequireProjectPermissionDecorator:
+    """The service decorator, asking a named permission, with arguments bound by name."""
+
+    def test_permitted_call_runs(self, uow):
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.READ_ONLY)
+        uow.users.add(user)
+        uow.assemblies.add(assembly)
+
+        @require_project_permission(ProjectPermission.VIEW_RESPONDENT_STATISTICS)
+        def service(uow, user_id, assembly_id):
+            return "ran"
+
+        assert service(uow, user.id, assembly.id) == "ran"
+
+    def test_refused_keyword_call_does_not_run(self, uow):
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.READ_ONLY)
+        uow.users.add(user)
+        uow.assemblies.add(assembly)
+
+        @require_project_permission(ProjectPermission.EXPORT_REPORTS)
+        def service(uow, user_id, assembly_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(InsufficientPermissions):
+            service(uow=uow, user_id=user.id, assembly_id=assembly.id)
+
+    def test_decorating_a_function_without_assembly_id_fails_at_once(self):
+        def service(uow, user_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(TypeError, match="assembly_id"):
+            require_project_permission(ProjectPermission.VIEW_PROJECT)(service)
