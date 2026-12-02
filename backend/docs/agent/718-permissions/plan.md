@@ -483,23 +483,39 @@ archive, team; dashboard and exports; global (`user_service`, `invite_service`,
 
 ### Phase 3 — routes, templates, CLI
 
-- New route decorators; convert every `require_*` usage; delete the old ones,
+Status: **done**, on branch `718-permissions-phase-3`.
+
+- [x] New route decorators; convert every `require_*` usage; delete the old ones,
   `get_role_level` and `require_capability`.
-- Routes that compute respondent counts themselves (dashboard, targets,
-  registration tabs) ask `VIEW_RESPONDENT_STATISTICS` before they do.
-- Routes pass `project_perms`; templates switch from `can_manage_project` and
-  friends to membership tests.
-- `inject_capabilities` returns the global permission set.
-- CLI admin checks (`cli/users.py`, `cli/invites.py`, `cli/projects.py`) use
-  `has_global_permission`.
-- `dev` blueprint uses `require_global_permission(G.USE_DEV_TOOLS)`.
-- Delete the `can_*` wrappers, `has_global_admin`, `MANAGE_ROLE`, and the dead
+- [x] Routes that compute respondent counts themselves (targets, registration
+  tabs) ask `VIEW_RESPONDENT_STATISTICS` before they do, and compute none
+  otherwise. Every tab's nav context already asks it, through
+  `get_csv_upload_status`.
+- [x] Routes pass `project_perms`; templates switch from `can_manage_project` and
+  friends to membership tests. Macros keep their boolean parameters
+  (`can_unarchive`, a row's `editable`), and their callers pass a membership
+  test. `project_perms` defaults to an empty set, so a page that forgets it
+  shows no controls.
+- [x] The team card's sole-manager exemption reads `manages_every_team`
+  (`holds_everywhere(MANAGE_TEAM)`), the same rule the service applies.
+- [x] The respondents list no longer offers Export or Stop automatic export to
+  members who would be refused them.
+- [x] `inject_capabilities` became `inject_permissions`, returning the global
+  permission set.
+- [x] CLI admin checks (`cli/users.py`, `cli/invites.py`, `cli/projects.py`) use
+  `has_global_permission`. Cloning from the CLI reaches any project, so it asks
+  `SEE_ALL_PROJECTS`.
+- [x] `dev` blueprint asks `USE_DEV_TOOLS` — inline, as before, rather than with
+  the decorator: its pages redirect a refused user to the dashboard, which a
+  403 would change.
+- [x] Delete the `can_*` wrappers, `has_global_admin`, `MANAGE_ROLE`, and the dead
   `User.has_global_admin()` / `User.can_access_assembly()` (and their tests).
-- Update the `PERMISSION_MATRIX` test to ask permissions directly — the one
+- [x] Update the `PERMISSION_MATRIX` test to ask permissions directly — the one
   point at which it changes, after it has proved the equivalence in Phase 1.
-- BDD: existing role scenarios must pass untouched. Add one scenario: a
-  confirmation caller sees the respondents page with edit controls but no
-  delete or import controls.
+- [x] BDD: existing role scenarios pass untouched. Added: a confirmation caller
+  is offered Edit on a respondent but not Delete personal data, nor Export on
+  the respondents list. Import controls appear only on an empty respondents
+  list, so the scenario does not look for them; `ADD_RESPONDENTS` gates them.
 
 ### Phase 4 — the check, and the docs
 
