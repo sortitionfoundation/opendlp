@@ -108,7 +108,12 @@ existed have no recorded creator, and it is set to NULL if that user's row is
 ever deleted outright. It stores only a UUID, so a GDPR erasure — which blanks
 the user's details but keeps the row — needs no extra work here.
 
-**Open signup will make `can_create_assembly` a public boundary.** Once anyone
-can create an account from the internet, `user` is what they get, and
-`can_create_assembly` is what stands between the public and our compute. It is
-one named function for exactly that reason.
+**Open signup makes `can_create_assembly` a public boundary.** When open signup
+is on, anyone on the internet can create an account, and at present that
+account is an `organiser` — so it can create projects straight away. That is
+current policy, not a fixed rule: it may change, for example to give new
+accounts `user` until someone grants more. Either way, the one place that
+decides is the signup role default (`user_service.py`, and
+`_registration_role_args` in the auth blueprint), and the one check that guards
+our compute is `can_create_assembly`. It is one named function for exactly that
+reason.
