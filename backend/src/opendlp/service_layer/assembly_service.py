@@ -638,19 +638,7 @@ def get_or_create_selection_settings(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view selection settings",
-            required_role="assembly role or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     if assembly.selection_settings is None:
         assembly.selection_settings = SelectionSettings.for_assembly(assembly)
@@ -669,19 +657,7 @@ def update_selection_settings(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="update selection settings",
-            required_role="assembly-manager or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.RUN_SELECTION)
 
     if assembly.selection_settings is None:
         assembly.selection_settings = SelectionSettings.for_assembly(assembly)

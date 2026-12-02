@@ -12,6 +12,7 @@ from opendlp.service_layer import (
     registration_page_service,
     respondent_field_schema_service,
     respondent_service,
+    sortition,
     target_service,
 )
 from opendlp.service_layer.exceptions import InsufficientPermissions
@@ -155,3 +156,19 @@ class TestRegistration:
             email_template_service.create_email_template(
                 uow, read_only.id, assembly.id, name="Reply", subject="Thanks", body_html="<p>Hi</p>"
             )
+
+
+class TestSelection:
+    """Every project member sees the selection settings; only managers run a selection or change them."""
+
+    def test_read_only_may_see_the_selection_settings(self, uow, assembly, read_only):
+        assert assembly_service.get_or_create_selection_settings(uow, read_only.id, assembly.id) is not None
+
+    def test_caller_may_not_change_the_selection_settings(self, uow, assembly, caller):
+        with pytest.raises(InsufficientPermissions):
+            assembly_service.update_selection_settings(uow, caller.id, assembly.id, check_same_address=False)
+
+    def test_caller_may_not_check_the_selection_data(self, uow, assembly, caller):
+        """Called by keyword, as two routes do - the check must still run."""
+        with pytest.raises(InsufficientPermissions):
+            sortition.check_db_selection_data(uow=uow, user_id=caller.id, assembly_id=assembly.id)

@@ -18,6 +18,7 @@ from opendlp import config
 from opendlp.adapters.sortition_algorithms import GSheetSourceFactory
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.domain.targets import target_categories_to_snapshot
@@ -35,7 +36,9 @@ from opendlp.service_layer.exceptions import (
     InvalidSelection,
     SelectionRunRecordNotFoundError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly, require_assembly_permission
+from opendlp.service_layer.permissions import (
+    require_project_permission,
+)
 from opendlp.service_layer.report_translation import translate_run_report_to_html
 from opendlp.service_layer.respondent_export_service import respondent_export_table
 from opendlp.service_layer.task_runner import Dispatch, TaskDispatchError, TaskRunner, TaskStatus
@@ -127,7 +130,7 @@ def _commit_and_dispatch(uow: AbstractUnitOfWork, record: SelectionRunRecord, di
         raise TaskDispatchError() from exc
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_load_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -189,7 +192,7 @@ def start_gsheet_load_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_select_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -261,7 +264,7 @@ def start_gsheet_select_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_replace_load_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -323,7 +326,7 @@ def start_gsheet_replace_load_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_replace_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -397,7 +400,7 @@ def start_gsheet_replace_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_manage_tabs_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -476,7 +479,7 @@ class CheckDataResult:
     num_people: int
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def check_db_selection_data(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -537,7 +540,7 @@ def check_db_selection_data(
     )
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_db_select_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -601,7 +604,7 @@ def start_db_select_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_db_replace_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -836,7 +839,7 @@ def get_selection_run_status(uow: AbstractUnitOfWork, task_id: uuid.UUID, *, tas
     return result
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def cancel_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

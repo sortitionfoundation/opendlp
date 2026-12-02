@@ -16,13 +16,16 @@ from sortition_algorithms.features import (
 from sortition_algorithms.people import check_people_per_feature_value, exclude_matching_selected_addresses
 
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import matching_attribute_column
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.domain.targets import ReplacementMinMax, replacement_min_max
 from opendlp.domain.value_objects import SELECTED_RESPONDENT_STATUSES
 from opendlp.service_layer.error_translation import translate_sortition_error
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
-from opendlp.service_layer.permissions import can_manage_assembly, require_assembly_permission
+from opendlp.service_layer.permissions import (
+    require_project_permission,
+)
 from opendlp.translations import gettext as _
 from opendlp.translations import ngettext
 
@@ -227,7 +230,7 @@ def _build_category(
     )
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def build_replacement_plan(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> ReplacementPlan:
     """The replacement targets derived from the stored targets and who already holds a place.
 
