@@ -9,12 +9,12 @@ from io import BytesIO
 
 from flask.testing import FlaskClient
 
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.registration_content_block import form_item_ref
 from opendlp.domain.respondent_derivation import AgeBracket, AgeBracketRule
 from opendlp.domain.respondent_field_schema import FieldType
 from opendlp.domain.respondents import Respondent
-from opendlp.domain.value_objects import AssemblyRole, RespondentStatus
+from opendlp.domain.value_objects import AssemblyRole, RespondentStatus, SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.blueprints import respondents as respondents_blueprint
 from opendlp.service_layer import csv_upload_stash
 from opendlp.service_layer.assembly_service import create_assembly
@@ -772,6 +772,151 @@ class TestRespondentsStatusFilter:
 
         assert "R-001" in body
         assert "R-000" not in body
+
+
+def _seed_rounds(fake_store: FakeStore, assembly_id: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:
+    """An initial selection of two and a replacement round of one, plus one person still in the pool.
+
+    Returns the ids of the initial and the replacement runs.
+    """
+    initial = SelectionRunRecord(
+        assembly_id=assembly_id,
+        task_id=uuid.uuid4(),
+        status=SelectionRunStatus.COMPLETED,
+        task_type=SelectionTaskType.SELECT_FROM_DB,
+        created_at=datetime(2026, 3, 1, tzinfo=UTC),
+    )
+    replacement = SelectionRunRecord(
+        assembly_id=assembly_id,
+        task_id=uuid.uuid4(),
+        status=SelectionRunStatus.COMPLETED,
+        task_type=SelectionTaskType.SELECT_REPLACEMENT_FROM_DB,
+        created_at=datetime(2026, 3, 8, tzinfo=UTC),
+    )
+    with FakeUnitOfWork(store=fake_store) as uow:
+        uow.selection_run_records.add(initial)
+        uow.selection_run_records.add(replacement)
+        people = [
+            ("R-INIT-1", RespondentStatus.CONFIRMED, initial.task_id),
+            ("R-INIT-2", RespondentStatus.WITHDRAWN, initial.task_id),
+            ("R-REPL-1", RespondentStatus.SELECTED, replacement.task_id),
+            ("R-POOL-1", RespondentStatus.POOL, None),
+        ]
+        for external_id, status, run_id in people:
+            uow.respondents.add(
+                Respondent(
+                    assembly_id=assembly_id,
+                    external_id=external_id,
+                    selection_status=status,
+                    selection_run_id=run_id,
+                )
+            )
+        uow.commit()
+    return initial.task_id, replacement.task_id
+
+
+def _round_options(body: str) -> dict[str, str]:
+    """Each "Selected in" filter option's text, keyed by its value ("" for All respondents)."""
+    select = re.search(r'<select id="round-filter".*?</select>', body, re.DOTALL)
+    assert select is not None
+    return dict(re.findall(r'<option value="([0-9a-f-]*)"[^>]*>(.*?)</option>', select.group(0)))
+
+
+def _row_of(body: str, external_id: str) -> str:
+    row = re.search(rf"<tr[^>]*>(?:(?!</tr>).)*{external_id}(?:(?!</tr>).)*</tr>", body, re.DOTALL)
+    assert row is not None
+    return row.group(0)
+
+
+class TestRespondentsSelectedInRound:
+    """Which selection picked each respondent: a column, a filter, and the export modal following it."""
+
+    def test_each_row_names_the_round_it_was_selected_in(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        initial_id, replacement_id = _seed_rounds(fake_store, existing_assembly.id)
+
+        body = _text(logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents"))
+
+        assert "Selected in" in body
+        assert "Initial selection" in _row_of(body, "R-INIT-1")
+        assert "Initial selection" in _row_of(body, "R-INIT-2")
+        replacement_row = _row_of(body, "R-REPL-1")
+        assert "Replacement selection (round 1)" in replacement_row
+        assert f"current_selection={replacement_id}" in replacement_row
+        pool_row = _row_of(body, "R-POOL-1")
+        assert "—" in pool_row
+        assert "current_selection=" not in pool_row
+        assert initial_id
+
+    def test_the_filter_lists_each_round_with_its_count(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        initial_id, replacement_id = _seed_rounds(fake_store, existing_assembly.id)
+
+        body = _text(logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents"))
+
+        assert _round_options(body) == {
+            "": "All respondents",
+            str(initial_id): "Initial selection (2)",
+            str(replacement_id): "Replacement selection (round 1) (1)",
+        }
+
+    def test_filtering_by_a_round_lists_only_those_it_selected(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _, replacement_id = _seed_rounds(fake_store, existing_assembly.id)
+
+        body = _text(
+            logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents?round={replacement_id}")
+        )
+
+        assert "R-REPL-1" in body
+        assert "R-INIT-1" not in body
+        assert "R-POOL-1" not in body
+        assert re.search(rf'<option value="{replacement_id}" selected>', body)
+
+    def test_the_round_and_status_filters_combine(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        initial_id, _ = _seed_rounds(fake_store, existing_assembly.id)
+
+        body = _text(
+            logged_in_admin.get(
+                f"/backoffice/project/{existing_assembly.id}/respondents?round={initial_id}&status=CONFIRMED"
+            )
+        )
+
+        assert "R-INIT-1" in body
+        assert "R-INIT-2" not in body
+        # Each filter carries the other's value, and so does the export.
+        assert (
+            f'data-navigate-base-url="/backoffice/project/{existing_assembly.id}/respondents?status=CONFIRMED"' in body
+        )
+        assert (
+            f'data-navigate-base-url="/backoffice/project/{existing_assembly.id}/respondents?round={initial_id}"'
+            in body
+        )
+        assert f"/respondents/export/modal?status=CONFIRMED&round={initial_id}" in body
+
+    def test_a_round_that_is_not_an_id_matches_no_one(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _seed_rounds(fake_store, existing_assembly.id)
+
+        body = _text(logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents?round=not-a-run"))
+
+        assert "R-INIT-1" not in body
+        assert "No respondents match the selected filters." in body
+
+    def test_there_is_no_round_filter_before_anyone_is_selected(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _seed_statuses(fake_store, existing_assembly.id, [RespondentStatus.POOL])
+
+        body = _text(logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents"))
+
+        assert 'id="round-filter"' not in body
 
 
 class TestBackofficeViewSingleRespondent:
