@@ -10,6 +10,7 @@ from opendlp.adapters.tabular_export import (
     TabularData,
 )
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet, default_worksheet_name
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import matching_attribute_column
 from opendlp.domain.targets import percentage_of
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator
@@ -23,9 +24,7 @@ from opendlp.domain.value_objects import (
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
 from opendlp.service_layer.permissions import (
-    can_manage_assembly,
-    can_view_assembly,
-    require_assembly_permission,
+    require_project_permission,
 )
 from opendlp.translations import gettext as _
 
@@ -157,7 +156,7 @@ def _load_dashboard_context(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> 
     )
 
 
-@require_assembly_permission(can_view_assembly)
+@require_project_permission(ProjectPermission.VIEW_RESPONDENT_STATISTICS)
 def get_assembly_dashboard_summary(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -248,7 +247,7 @@ def _build_category(
     return DashboardCategory(name=category.name, rows=rows, unmatched_count=unmatched_count)
 
 
-@require_assembly_permission(can_view_assembly)
+@require_project_permission(ProjectPermission.VIEW_RESPONDENT_STATISTICS)
 def get_assembly_dashboard_report(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -373,7 +372,7 @@ def build_dashboard_table(report: DashboardReport) -> TabularData:
     return TabularData(headers=headers, rows=rows)
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_REPORTS)
 def export_dashboard_report(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -398,7 +397,7 @@ def export_dashboard_report(
     target.write_sheet(sheet_title, build_dashboard_table(report))
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_REPORTS)
 def export_dashboard_report_to_gsheet(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -439,7 +438,7 @@ def export_dashboard_report_to_gsheet(
     )
 
 
-@require_assembly_permission(can_view_assembly)
+@require_project_permission(ProjectPermission.VIEW_PROJECT)
 def get_dashboard_gsheet_config(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

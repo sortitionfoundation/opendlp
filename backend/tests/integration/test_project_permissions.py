@@ -8,6 +8,7 @@ from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus
 from opendlp.service_layer import (
     assembly_service,
+    dashboard_stats,
     email_template_service,
     registration_page_service,
     respondent_field_schema_service,
@@ -207,3 +208,16 @@ class TestProjectDetailsAndTeam:
         role, _user = user_service.grant_user_assembly_role(uow, manager.id, assembly.id, AssemblyRole.READ_ONLY, admin)
 
         assert role.role is AssemblyRole.READ_ONLY
+
+
+class TestDashboardAndReports:
+    """Every project member sees the statistics; only managers export them."""
+
+    def test_read_only_may_see_the_dashboard_summary(self, uow, assembly, read_only, respondent):
+        summary = dashboard_stats.get_assembly_dashboard_summary(uow, read_only.id, assembly.id)
+
+        assert summary.total_respondents == 1
+
+    def test_read_only_may_not_export_the_report(self, uow, assembly, read_only):
+        with pytest.raises(InsufficientPermissions):
+            dashboard_stats.export_dashboard_report(uow, read_only.id, assembly.id, target=None)
