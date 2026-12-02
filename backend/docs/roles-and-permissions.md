@@ -60,7 +60,7 @@ Read-only (no personal data) holds the first two rows and nothing else.
 | `EDIT_RESPONDENT_FIELDS` | the respondent field schema | ✓ | | |
 | `EDIT_RESPONDENTS` | edit a respondent | ✓ | ✓ | |
 | `ADD_RESPONDENTS` | add or import respondents | ✓ | | |
-| `DELETE_RESPONDENTS` | delete respondents | ✓ | | |
+| `DELETE_RESPONDENTS` | delete respondents, including by importing with "replace existing" | ✓ | | |
 | `EXPORT_RESPONDENTS` | export respondents; download the selected and remaining | ✓ | | |
 | `COMMENT_ON_RESPONDENTS` | comment on a respondent | ✓ | ✓ | |
 | `RECORD_CONFIRMATIONS` | move a respondent among selected, confirmed and withdrawn | ✓ | ✓ | |

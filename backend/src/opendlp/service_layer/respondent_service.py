@@ -91,9 +91,17 @@ def create_respondent(
     return respondent.create_detached_copy()
 
 
-def _assembly_to_import_into(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> Assembly:
-    """The assembly respondents are being imported into, once the user may manage it."""
-    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
+def _assembly_to_import_into(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, replace_existing: bool
+) -> Assembly:
+    """The assembly respondents are being imported into, once the user may add them.
+
+    Replacing deletes every respondent already there first, so it also asks
+    DELETE_RESPONDENTS.
+    """
+    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
+    if replace_existing:
+        check_project_permission(user, assembly, ProjectPermission.DELETE_RESPONDENTS)
     return cast("Assembly", assembly)
 
 
@@ -118,7 +126,7 @@ def import_respondents_from_csv(
     """
     # Check who is asking before examining the file, so someone without access
     # learns nothing about it from the problems it has.
-    assembly = _assembly_to_import_into(uow, user_id, assembly_id)
+    assembly = _assembly_to_import_into(uow, user_id, assembly_id, replace_existing)
     previous_id_column = assembly.csv.csv_id_column if assembly.csv is not None else None
     table = clean_table(
         rows_from_csv(csv_content), header_checks=[respondent_header_check(id_column, previous_id_column)]
@@ -164,7 +172,7 @@ def import_respondents_from_rows(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    assembly = _assembly_to_import_into(uow, user_id, assembly_id)
+    assembly = _assembly_to_import_into(uow, user_id, assembly_id, replace_existing)
 
     if not headers:
         raise TabularDataError([TableProblem(kind=PROBLEM_EMPTY, message=_("The file is empty or has no header row."))])

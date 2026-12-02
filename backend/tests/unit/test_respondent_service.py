@@ -6,6 +6,7 @@ import uuid
 import pytest
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import PROJECT_ROLE_GRANTS, ProjectPermission
 from opendlp.domain.respondent_field_schema import (
     ChoiceOption,
     DerivationType,
@@ -518,6 +519,57 @@ class TestImportRespondentsFromRows:
             respondent_service.import_respondents_from_rows(
                 uow, user.id, assembly.id, ["external_id"], [{"external_id": "R1"}]
             )
+
+
+class TestImportReplacingExisting:
+    """Replacing deletes every respondent already there, so it needs DELETE_RESPONDENTS as well as ADD_RESPONDENTS."""
+
+    @pytest.fixture
+    def adder(self, uow, monkeypatch) -> tuple[User, Assembly]:
+        """A caller who may also add respondents, but not delete them - a role no one holds today."""
+        caller_grants = PROJECT_ROLE_GRANTS[AssemblyRole.CONFIRMATION_CALLER]
+        monkeypatch.setitem(
+            PROJECT_ROLE_GRANTS, AssemblyRole.CONFIRMATION_CALLER, caller_grants | {ProjectPermission.ADD_RESPONDENTS}
+        )
+        _, assembly, _ = _seed(uow)
+        return _make_confirmation_caller(uow, assembly), assembly
+
+    def test_adding_without_replacing_needs_only_add(self, uow, adder):
+        user, assembly = adder
+
+        respondents, _, _ = respondent_service.import_respondents_from_rows(
+            uow, user.id, assembly.id, ["external_id"], [{"external_id": "R2"}]
+        )
+
+        assert [r.external_id for r in respondents] == ["R2"]
+
+    def test_replacing_is_refused_without_delete(self, uow, adder):
+        user, assembly = adder
+
+        with pytest.raises(InsufficientPermissions):
+            respondent_service.import_respondents_from_rows(
+                uow, user.id, assembly.id, ["external_id"], [{"external_id": "R2"}], replace_existing=True
+            )
+
+        assert [r.external_id for r in uow.fake_respondents.get_by_assembly_id(assembly.id)] == ["R001"]
+
+    def test_replacing_from_csv_is_refused_without_delete(self, uow, adder):
+        user, assembly = adder
+
+        with pytest.raises(InsufficientPermissions):
+            respondent_service.import_respondents_from_csv(
+                uow, user.id, assembly.id, "external_id\nR2\n", replace_existing=True
+            )
+
+    def test_a_manager_may_replace(self, uow):
+        _, assembly, _ = _seed(uow)
+        manager = _make_assembly_manager(uow, assembly)
+
+        respondent_service.import_respondents_from_rows(
+            uow, manager.id, assembly.id, ["external_id"], [{"external_id": "R2"}], replace_existing=True
+        )
+
+        assert [r.external_id for r in uow.fake_respondents.get_by_assembly_id(assembly.id)] == ["R2"]
 
 
 class TestImportRespondentsFromCsv:
