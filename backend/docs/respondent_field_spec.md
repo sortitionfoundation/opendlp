@@ -17,7 +17,7 @@ not been decided.
 ## Access
 
 `login_required`, then the same view permission as the schema page itself
-(`can_view_assembly`: any role on the assembly, or admin).
+(`VIEW_PROJECT`: any role on the project, or admin).
 
 | Situation                          | Response                            |
 | ---------------------------------- | ----------------------------------- |

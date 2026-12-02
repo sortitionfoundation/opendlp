@@ -107,7 +107,7 @@ See [docs/configuration.md](docs/configuration.md) for complete configuration re
   hold a role on), **user** (sees only the assemblies they hold a role on)
 - Assembly roles: assembly-manager, confirmation-caller, read-only
 - Creating an assembly makes you its assembly manager
-- Ask a capability, not a role - see [Roles and permissions](docs/roles-and-permissions.md)
+- Ask a permission, not a role - see [Roles and permissions](docs/roles-and-permissions.md). `just check` fails on comparing `global_role` or an `AssemblyRole` outside the permission tables
 - OAuth and password authentication both supported
 - Only one task that writes to an assembly (a selection, deleting old tabs,
   reset to pool) may be unfinished at a time; reads never block. See
@@ -313,7 +313,7 @@ Before doing any of those, read [docs/personal-data.md](docs/personal-data.md) -
 
 ### General Documentation
 
-- [Roles and Permissions](docs/roles-and-permissions.md) - Who can do what, and how to ask a capability rather than a role
+- [Roles and Permissions](docs/roles-and-permissions.md) - Who can do what, and how to ask a permission rather than a role
 - [Personal Data](docs/personal-data.md) - Cookies, PII logging, and the right to erasure
 - [Account Lockout](docs/account-lockout.md) - What disabling a user account does, and what it does not
 - [Analytics](docs/analytics.md) - Why we have none, and the constraints if you add some
