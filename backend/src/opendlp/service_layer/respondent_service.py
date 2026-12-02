@@ -467,7 +467,7 @@ def update_respondent(
     stay_on_db: bool | None = _RESPONDENT_UNSET,
     attributes: dict[str, Any] | None = None,
 ) -> None:
-    """Apply a backoffice edit to a respondent. Requires `can_edit_respondent`.
+    """Apply a backoffice edit to a respondent. Requires `EDIT_RESPONDENTS`.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """

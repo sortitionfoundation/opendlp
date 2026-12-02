@@ -17,7 +17,7 @@ ABOUTME: Renders a grouped detail page driven by RespondentFieldDefinition schem
         title=respondent_name,
         back_href=url_for('respondents.view_assembly_respondents', assembly_id=assembly.id),
         back_label=_("Back to respondents"),
-        actions=(button(_("Edit"), href=url_for('respondents.edit_respondent', assembly_id=assembly.id, respondent_id=respondent.id), variant="primary") if (can_edit and respondent.selection_status.value != "DELETED") else "")
+        actions=(button(_("Edit"), href=url_for('respondents.edit_respondent', assembly_id=assembly.id, respondent_id=respondent.id), variant="primary") if (ProjectPermission.EDIT_RESPONDENTS in project_perms and respondent.selection_status.value != "DELETED") else "")
         ) }}
     </div>
 {% endblock %}
@@ -125,7 +125,7 @@ becomes a disabled input/textarea so the page reads as a read-only form.
         {{ respondent_status_form(
         assembly,
         respondent,
-        allowed_transitions if (can_edit and not is_deleted) else []
+        allowed_transitions if (ProjectPermission.EDIT_RESPONDENTS in project_perms and not is_deleted) else []
         ) }}
     {% endcall %}
     {# Schema-driven middle — one collapsible per populated group, rendered as a disabled form. #}
@@ -280,7 +280,7 @@ becomes a disabled input/textarea so the page reads as a read-only form.
         </div>
     </details>
 {% endcall %}
-{% if can_manage and not is_deleted %}
+{% if ProjectPermission.DELETE_RESPONDENTS in project_perms and not is_deleted %}
     {% call section(classes="mb-6") %}
         <div x-data="{ showing: false }">
             <h2 class="text-display-sm mb-4" style="color: var(--color-display-text);">{{ _("Delete personal data") }}</h2>
@@ -311,7 +311,7 @@ becomes a disabled input/textarea so the page reads as a read-only form.
     {% endcall %}
 {% endif %}
 <section class="flex gap-4">
-    {% if can_edit and not is_deleted %}
+    {% if ProjectPermission.EDIT_RESPONDENTS in project_perms and not is_deleted %}
         {{ button(_("Edit") , href=url_for('respondents.edit_respondent', assembly_id=assembly.id, respondent_id=respondent.id), variant="primary") }}
     {% endif %}
     {{ button(_("Back to Respondents") , href=url_for('respondents.view_assembly_respondents', assembly_id=assembly.id), variant="outline") }}

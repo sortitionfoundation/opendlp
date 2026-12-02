@@ -34,7 +34,7 @@ ABOUTME: Indicators + per-category results, shown as pie charts (view=chart) or 
 {% endblock %}
 
 {% block page_content %}
-    {{ archived_banner(assembly, can_unarchive=can_manage_project|default(false)) }}
+    {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
     {# Content header: title + indicators on the left, the Chart/Table view toggle on the right #}
     <div class="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>

@@ -14,6 +14,7 @@ from flask_login import current_user, login_required
 from opendlp import bootstrap
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExportTarget
 from opendlp.config import get_max_csv_upload_mb
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondent_field_schema import CHOICE_TYPES, FieldType
 from opendlp.domain.respondents import _UNSET as _RESPONDENT_UNSET
 from opendlp.domain.respondents import Respondent
@@ -56,7 +57,7 @@ from opendlp.service_layer.exceptions import (
     RespondentNotFoundError,
     ServiceLayerError,
 )
-from opendlp.service_layer.permissions import can_edit_respondent, can_manage_assembly
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.respondent_export_service import (
     EXPORT_KIND as RESPONDENT_EXPORT_KIND,
 )
@@ -81,6 +82,7 @@ from opendlp.service_layer.respondent_service import (
     transition_respondent_status,
     update_respondent,
 )
+from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import gettext as _
 
 respondents_bp = Blueprint("respondents", __name__)
@@ -165,6 +167,18 @@ def _run_csv_import(
             "success",
         )
     return redirect(url_for("backoffice.view_assembly", assembly_id=assembly_id, _anchor="data-source"))
+
+
+def _project_perms(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> frozenset[ProjectPermission]:
+    """What the signed-in user may do on this project; nothing if either is gone.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    viewer = uow.users.get(current_user.id)
+    assembly = uow.assemblies.get(assembly_id)
+    if viewer is None or assembly is None:
+        return frozenset()
+    return project_permissions_for(viewer, assembly)
 
 
 @respondents_bp.route("/project/<uuid:assembly_id>/data/upload-respondents/confirm-diff", methods=["GET"])
@@ -600,10 +614,7 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
                     status=status_filter,
                 )
             status_counts = uow.respondents.count_by_status(assembly_id)
-            viewer = uow.users.get(current_user.id)
-            assembly_obj = uow.assemblies.get(assembly_id)
-            can_edit = bool(viewer and assembly_obj and can_edit_respondent(viewer, assembly_obj))
-            can_manage_project = bool(viewer and assembly_obj and can_manage_assembly(viewer, assembly_obj))
+            project_perms = _project_perms(uow, assembly_id)
 
         # Calculate pagination info
         total_pages = (total_count + per_page - 1) // per_page if total_count > 0 else 1
@@ -656,8 +667,7 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
             status_filter=status_filter_str,
             status_options=_status_filter_options(status_counts, status_filter_str),
             has_respondents=bool(sum(status_counts.values())),
-            can_edit=can_edit,
-            can_manage_project=can_manage_project,
+            project_perms=project_perms,
             respondent_gsheet=respondent_gsheet,
         ), 200
     except NotFoundError as e:
@@ -753,10 +763,7 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             respondent, comment_authors = get_respondent_with_comment_authors(
                 uow, current_user.id, assembly_id, respondent_id
             )
-            viewer = uow.users.get(current_user.id)
-            assembly_obj = uow.assemblies.get(assembly_id)
-            can_manage = bool(viewer and assembly_obj and can_manage_assembly(viewer, assembly_obj))
-            can_edit = bool(viewer and assembly_obj and can_edit_respondent(viewer, assembly_obj))
+            project_perms = _project_perms(uow, assembly_id)
 
             # The fields in sections at each heading on the questions list.
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
@@ -768,8 +775,7 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             assembly=assembly,
             respondent=respondent,
             schema_sections=schema_sections,
-            can_manage=can_manage,
-            can_edit=can_edit,
+            project_perms=project_perms,
             comment_authors=comment_authors,
             allowed_transitions=allowed_transitions,
         ), 200
@@ -895,9 +901,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
         uow = bootstrap.get_flask_uow()
         with uow:
             assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
-            viewer = uow.users.get(current_user.id)
-            assembly_obj = uow.assemblies.get(assembly_id)
-            if not (viewer and assembly_obj and can_edit_respondent(viewer, assembly_obj)):
+            if ProjectPermission.EDIT_RESPONDENTS not in _project_perms(uow, assembly_id):
                 flash(_("You don't have permission to edit respondents"), "error")
                 return redirect(
                     url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id)

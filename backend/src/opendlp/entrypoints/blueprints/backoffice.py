@@ -11,6 +11,7 @@ from flask_login import current_user, login_required
 from opendlp import bootstrap
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExportTarget
 from opendlp.domain.assembly_export_gsheet import default_worksheet_name
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.value_objects import GSheetExportKind
 from opendlp.entrypoints.blueprints.data_source import project_dialog_context
 from opendlp.entrypoints.blueprints.project_details import team_card_context
@@ -47,10 +48,7 @@ from opendlp.service_layer.exceptions import (
     NotFoundError,
 )
 from opendlp.service_layer.gsheet_access_check import fetch_cached_result
-from opendlp.service_layer.permissions import (
-    can_manage_assembly,
-    can_see_all_assemblies,
-)
+from opendlp.service_layer.permissions import has_global_permission, project_permissions_for
 from opendlp.service_layer.registration_page_service import (
     list_registration_pages,
 )
@@ -135,13 +133,13 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             nav = get_assembly_nav_context(uow, current_user.id, assembly_id)
-            can_manage_project = can_manage_assembly(current_user, nav.assembly)
+            project_perms = project_permissions_for(current_user, nav.assembly)
             # One registration page's links, read-only. Every page, and editing
             # them, lives on the Registration tab.
             registration_pages = list_registration_pages(uow, current_user.id, assembly_id)
             created_by_name = get_assembly_creator_name(uow, nav.assembly)
             project_dialog = None
-            if request.args.get("data_source") == "1" and can_manage_project:
+            if request.args.get("data_source") == "1" and ProjectPermission.EDIT_PROJECT_DETAILS in project_perms:
                 project_dialog = project_dialog_context(uow, assembly_id, upload=request.args.get("upload", ""))
             team_card = team_card_context(uow, nav.assembly)
             selection_settings_problem = (
@@ -154,7 +152,9 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
         gsheet_access_result = None
         gsheet_access_auto_check = False
         if nav.gsheet:
-            gsheet_access_auto_check = can_manage_project and request.args.get("check", "") == "1"
+            gsheet_access_auto_check = (
+                ProjectPermission.EDIT_PROJECT_DETAILS in project_perms and request.args.get("check", "") == "1"
+            )
             if not gsheet_access_auto_check:
                 gsheet_access_result = fetch_cached_result(assembly_id, nav.gsheet.url)
         featured_page = featured_registration_page(registration_pages)
@@ -186,7 +186,7 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
             registration_tab_link_text=registration_tab_link_text(len(registration_pages)),
             created_by_name=created_by_name,
             project_dialog=project_dialog,
-            can_manage_project=can_manage_project,
+            project_perms=project_perms,
             # A published page refuses archiving unless archiving closes it as
             # well, so the Archive dialog names the published pages in a box
             # to tick.
@@ -197,7 +197,6 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
             respondents_row=respondents_row(nav.assembly, nav.csv_status.respondents_count),
             gsheet_access_result=gsheet_access_result,
             gsheet_access_auto_check=gsheet_access_auto_check,
-            can_check_gsheet_access=can_manage_project,
             **team_card,
         ), 200
     except InsufficientPermissions as e:
@@ -382,7 +381,7 @@ def view_assembly_dashboard(assembly_id: uuid.UUID) -> ResponseReturnValue:
             dashboard_view=view,
             dashboard_sections=dashboard_sections,
             dashboard_tables=dashboard_tables,
-            can_manage_project=can_manage_assembly(current_user, nav.assembly),
+            project_perms=project_permissions_for(current_user, nav.assembly),
         ), 200
     except NotFoundError as e:
         logger.warning(
@@ -597,7 +596,7 @@ def remove_user_from_assembly(assembly_id: uuid.UUID, user_id: uuid.UUID) -> Res
 
         # Someone who removed themselves can no longer open the project, unless
         # they see every project anyway.
-        if user_id == current_user.id and not can_see_all_assemblies(current_user):
+        if user_id == current_user.id and not has_global_permission(current_user, GlobalPermission.SEE_ALL_PROJECTS):
             return redirect(url_for("backoffice.dashboard"))
         return redirect(team_url)
 

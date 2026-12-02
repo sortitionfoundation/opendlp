@@ -10,11 +10,12 @@ from flask_login import current_user, login_required
 from sortition_algorithms.features import maximum_selection, minimum_selection
 
 from opendlp import bootstrap
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.entrypoints.blueprints.selection import (
     load_features_pending,
     redirect_to_running_task,
 )
-from opendlp.entrypoints.decorators import require_assembly_management
+from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.service_layer.assembly_service import (
     get_assembly_gsheet,
     get_assembly_with_permissions,
@@ -157,7 +158,7 @@ def replacement_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Res
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/selection/load", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_selection_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start a load/validation task for selection data."""
     try:
@@ -197,7 +198,7 @@ def start_selection_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/selection/run", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_selection_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start a selection task."""
     try:
@@ -243,7 +244,7 @@ def start_selection_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/selection/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def cancel_selection_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running selection task."""
     try:
@@ -282,7 +283,7 @@ def cancel_selection_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/start-list", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_manage_tabs_list(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start listing old tabs task."""
     try:
@@ -319,7 +320,7 @@ def start_manage_tabs_list(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/start-delete", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_manage_tabs_delete(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start deleting old tabs task."""
     try:
@@ -358,7 +359,7 @@ def start_manage_tabs_delete(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/<uuid:run_id>/progress")
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def manage_tabs_progress(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """HTMX endpoint for manage tabs progress modal."""
     try:
@@ -410,7 +411,7 @@ def manage_tabs_progress(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def cancel_manage_tabs(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running manage tabs task."""
     try:
@@ -449,7 +450,7 @@ def cancel_manage_tabs(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseRet
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/replacement/load", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_replacement_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start a replacement data validation task."""
     try:
@@ -498,7 +499,7 @@ def start_replacement_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/replacement/run", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_replacement_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start a replacement selection task."""
     try:
@@ -571,7 +572,7 @@ def start_replacement_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/replacement/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def cancel_replacement_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running replacement task."""
     try:

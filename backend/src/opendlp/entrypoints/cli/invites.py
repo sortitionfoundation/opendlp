@@ -4,8 +4,10 @@ ABOUTME: Provides commands to generate, list, and revoke user invites"""
 import click
 
 from opendlp import bootstrap
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.value_objects import GlobalRole
 from opendlp.service_layer import invite_service
+from opendlp.service_layer.permissions import has_global_permission
 
 
 @click.group()
@@ -34,7 +36,7 @@ def generate_invites(ctx: click.Context, inviter_email: str, role: str, count: i
         uow = bootstrap.bootstrap(session_factory=session_factory)
         with uow:
             inviter_user = uow.users.get_by_email(inviter_email)
-            if inviter_user is None or inviter_user.global_role != GlobalRole.ADMIN:
+            if inviter_user is None or not has_global_permission(inviter_user, GlobalPermission.MANAGE_INVITES):
                 click.echo(f"Could not find admin user with email {inviter_email}")
                 raise click.Abort()
             inviter_user_id = inviter_user.id
@@ -148,7 +150,7 @@ def revoke_invite_cmd(ctx: click.Context, code: str, admin_email: str, confirm: 
                 click.echo(click.style(f"✗ Admin user with email '{admin_email}' not found.", "red"))
                 raise click.Abort()
 
-            if admin_user.global_role != GlobalRole.ADMIN:
+            if not has_global_permission(admin_user, GlobalPermission.MANAGE_INVITES):
                 click.echo(click.style(f"✗ User '{admin_email}' must have ADMIN role to revoke invites.", "red"))
                 raise click.Abort()
 

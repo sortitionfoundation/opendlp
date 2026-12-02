@@ -35,7 +35,7 @@ ABOUTME: Displays target categories and values, with respondent counts and check
 {% endblock %}
 
 {% block page_content %}
-    {{ archived_banner(assembly, can_unarchive=can_manage|default(false)) }}
+    {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
     {% if data_source == "gsheet" and gsheet %}
         {# Google Sheet source - show info about where targets are configured #}
         {% call info_card(title=_("Targets are configured in Google Sheets")) %}
@@ -133,7 +133,7 @@ ABOUTME: Displays target categories and values, with respondent counts and check
                                     {{ _("No targets defined yet.") }}
                                     {# A new tab: this page may hold unsaved edits, and
                                        the dialog belongs to another page of the project. #}
-                                    {% if can_manage %}
+                                    {% if ProjectPermission.EDIT_TARGETS in project_perms %}
                                         <a href="{{ url_for('backoffice.view_assembly', assembly_id=assembly.id, data_source=1, upload='targets') }}"
                                            id="import-targets-link"
                                            target="_blank"
@@ -151,7 +151,7 @@ ABOUTME: Displays target categories and values, with respondent counts and check
                    targets" button: saving runs the detailed check and lands
                    back here with its annotations, so there is nothing left for
                    a separate button to do. #}
-                        {% if can_manage %}
+                        {% if ProjectPermission.EDIT_TARGETS in project_perms %}
                     {# On the read-only view, "Add target" and "Edit targets" are
                        links into the edit form's URL, keeping the scroll
                        position across the reload. In the form, "Add target"
@@ -197,11 +197,11 @@ ABOUTME: Displays target categories and values, with respondent counts and check
                         {% endif %}
                     </section>
                 </div>
-                {% if can_manage and respondent_attribute_columns | default([]) %}
+                {% if ProjectPermission.EDIT_TARGETS in project_perms and respondent_attribute_columns | default([]) %}
                     {% include "backoffice/targets/create_from_columns_modal.html" %}
                 {% endif %}
             </div>
-            {% if can_manage %}
+            {% if ProjectPermission.EDIT_TARGETS in project_perms %}
                 <div id="export-modal-container" data-fragment-dialog-host></div>
             {% endif %}
 
@@ -245,7 +245,7 @@ ABOUTME: Displays target categories and values, with respondent counts and check
                fills the rows in - the save bar keeps them, or saves and re-runs.
                Re-running is offered only to an organiser who arrived from a
                failed selection run. #}
-            {% if can_manage and check_result is defined and check_result and check_result.has_suggestions %}
+            {% if ProjectPermission.EDIT_TARGETS in project_perms and check_result is defined and check_result and check_result.has_suggestions %}
                 <section class="mb-6">
                     <div class="rounded-lg p-4 flex flex-wrap items-center gap-3"
                          style="background-color: var(--color-info-background);
@@ -285,7 +285,7 @@ ABOUTME: Displays target categories and values, with respondent counts and check
             {# ── Category Blocks ─────────────────────────────── #}
             {# Rendered even with nothing to edit yet: "Add target" clones into
                this form, so it has to be here before the first target is. #}
-            {% if can_manage %}
+            {% if ProjectPermission.EDIT_TARGETS in project_perms %}
                 <div x-show="editingAll" x-cloak>
                     {% include "backoffice/targets/bulk_edit_form.html" %}
                 </div>
@@ -314,7 +314,7 @@ ABOUTME: Displays target categories and values, with respondent counts and check
                away. In flow it is an ordinary card - see .wizard-footer.
 
                "Save" is outside #save-all-form, so `form` is what submits it. #}
-            {% if can_manage %}
+            {% if ProjectPermission.EDIT_TARGETS in project_perms %}
                 <div class="wizard-footer" x-show="editingAll" x-cloak>
                     <div class="wizard-footer-box">
                         {{ button(_("Discard changes"), variant="tertiary", attrs='@click="discardEdits()"') }}

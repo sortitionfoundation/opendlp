@@ -39,16 +39,6 @@ global_role_descriptions = {
 }
 
 
-def get_role_level(role: GlobalRole) -> int:
-    """Get numeric level for role comparison."""
-    role_levels = {
-        GlobalRole.USER: 1,
-        GlobalRole.ORGANISER: 2,
-        GlobalRole.ADMIN: 3,
-    }
-    return role_levels.get(role, 0)
-
-
 class AssemblyRole(Enum):
     ASSEMBLY_MANAGER = "assembly-manager"
     CONFIRMATION_CALLER = "confirmation-caller"

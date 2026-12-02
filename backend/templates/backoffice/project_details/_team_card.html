@@ -12,15 +12,16 @@ ABOUTME: Managers get a button to add someone, and a bin and a pencil beside eac
     Context:
         assembly
         team_members: (User, UserAssemblyRole) pairs
-        can_manage_team: whether to show the button, the bins and the pencils
+        project_perms: MANAGE_TEAM shows the button, the bins and the pencils
         sole_manager_id: the only project manager, when there is exactly one
+        manages_every_team: whether the viewer may remove or demote the sole manager
         oob: render for an htmx response, to replace the card on the page
 #}
 <div id="team" {% if oob | default(false) %}hx-swap-oob="true"{% endif %}>
     {% call section() %}
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Team") }}</h2>
-            {% if can_manage_team %}
+            {% if ProjectPermission.MANAGE_TEAM in project_perms %}
                 {# Opens the dialog in place, into the page's host; focus comes back here when it closes. #}
                 {{ button(_("Add a team member"),
                 variant="secondary",
@@ -44,7 +45,7 @@ ABOUTME: Managers get a button to add someone, and a bin and a pencil beside eac
                             <th scope="col"
                                 class="px-3 py-2 text-left text-label-md"
                                 style="color: var(--color-headings)">{{ _("Role") }}</th>
-                            {% if can_manage_team %}
+                            {% if ProjectPermission.MANAGE_TEAM in project_perms %}
                                 <th scope="col" class="px-3 py-2">
                                     <span class="sr-only">{{ _("Actions") }}</span>
                                 </th>
@@ -61,14 +62,14 @@ ABOUTME: Managers get a button to add someone, and a bin and a pencil beside eac
                                 <td class="px-3 py-2 text-body-sm" style="color: var(--color-body-text);">
                                     {{ assembly_role_labels[role.role] }}
                                 </td>
-                                {% if can_manage_team %}
+                                {% if ProjectPermission.MANAGE_TEAM in project_perms %}
                                     {# A project must keep a manager, and only an admin can restore
                                        one, so a non-admin is not offered the bin or the pencil that
                                        would be refused. The cell itself stays, or the row loses a
                                        column. #}
                                     {% set is_sole_manager = user.id == sole_manager_id %}
                                     <td class="px-3 py-2 text-right whitespace-nowrap">
-                                        {% if perms.administer_site or not is_sole_manager %}
+                                        {% if manages_every_team or not is_sole_manager %}
                                             <form method="post"
                                                   action="{{ url_for('backoffice.remove_user_from_assembly', assembly_id=assembly.id, user_id=user.id) }}"
                                                   class="inline"

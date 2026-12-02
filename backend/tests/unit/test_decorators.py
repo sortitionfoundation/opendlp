@@ -1,5 +1,5 @@
 """ABOUTME: Unit tests for the route decorators in entrypoints/decorators.py
-ABOUTME: Exercises require_capability directly, including the branch login_required usually shadows"""
+ABOUTME: Exercises require_global_permission directly, including the branch login_required usually shadows"""
 
 from dataclasses import dataclass
 
@@ -8,10 +8,10 @@ from flask import Flask
 from flask.testing import FlaskClient
 from flask_login import LoginManager
 
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import GlobalRole
-from opendlp.entrypoints.decorators import require_capability
-from opendlp.service_layer.permissions import can_create_assembly
+from opendlp.entrypoints.decorators import require_global_permission
 
 
 def _user(global_role: GlobalRole) -> User:
@@ -24,7 +24,7 @@ def _user(global_role: GlobalRole) -> User:
 
 @dataclass
 class GatedApp:
-    """A minimal app with one capability-gated route, plus a way to sign someone in.
+    """A minimal app with one permission-gated route, plus a way to sign someone in.
 
     The route deliberately has no @login_required, which is what the real routes
     stack on top: the decorator has to be safe on its own, so this is what
@@ -55,15 +55,15 @@ def gated() -> GatedApp:
         return "sign in"
 
     @app.route("/gated")
-    @require_capability(can_create_assembly)
+    @require_global_permission(GlobalPermission.CREATE_PROJECT)
     def gated_view() -> str:
         return "allowed"
 
     return GatedApp(client=app.test_client(), signed_in=signed_in)
 
 
-class TestRequireCapability:
-    def test_a_user_with_the_capability_is_let_through(self, gated: GatedApp) -> None:
+class TestRequireGlobalPermission:
+    def test_a_user_with_the_permission_is_let_through(self, gated: GatedApp) -> None:
         gated.sign_in(_user(GlobalRole.ORGANISER))
 
         response = gated.client.get("/gated")
@@ -75,7 +75,7 @@ class TestRequireCapability:
 
         assert gated.client.get("/gated").status_code == 200
 
-    def test_a_user_without_the_capability_is_refused(self, gated: GatedApp) -> None:
+    def test_a_user_without_the_permission_is_refused(self, gated: GatedApp) -> None:
         gated.sign_in(_user(GlobalRole.USER))
 
         assert gated.client.get("/gated").status_code == 403

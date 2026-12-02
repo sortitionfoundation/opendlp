@@ -23,6 +23,6 @@ ABOUTME: One row per page with status, registration count and a per-row actions 
     </div>
 {% endblock %}
 {% block page_content %}
-    {{ archived_banner(assembly, can_unarchive=can_manage_project|default(false)) }}
+    {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
     {% include "backoffice/registration/_hub.html" %}
 {% endblock %}

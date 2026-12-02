@@ -46,7 +46,7 @@ ABOUTME: Allows assembly managers to configure RSVP/registration forms with cust
     </div>
 {% endblock %}
 {% block page_content %}
-    {{ archived_banner(assembly, can_unarchive=can_manage|default(false)) }}
+    {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
     {# The editor renders as a takeover modal (see the page_overlay block); this block
        only paints the registration pages list behind it. The view passes page_takeover,
        so base_page marks this content inert — a dimmed, non-interactive backdrop. #}

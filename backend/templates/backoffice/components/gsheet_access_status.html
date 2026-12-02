@@ -7,13 +7,13 @@ Variables:
     gsheet_access_assembly_id: the assembly whose spreadsheet is checked
     gsheet_access_result: a GSheetAccessResult, or undefined when nothing is known
     gsheet_access_auto_check: true to fire the check as soon as the panel loads
-    can_check_gsheet_access: true to offer the Check access / Check again button
+    project_perms: EDIT_PROJECT_DETAILS offers the Check access / Check again button
     gsheet_access_unavailable_reason: shown instead of a result when no check can run
 #}
 {% from "backoffice/components/button.html" import button %}
 {% set result = gsheet_access_result if gsheet_access_result is defined else none %}
 {% set auto_check = gsheet_access_auto_check if gsheet_access_auto_check is defined else false %}
-{% set can_check = can_check_gsheet_access if can_check_gsheet_access is defined else false %}
+{% set can_check = ProjectPermission.EDIT_PROJECT_DETAILS in project_perms %}
 {% set check_url = url_for('data_source.check_gsheet_access_route', assembly_id=gsheet_access_assembly_id) %}
 {% set variant_styles = {
 "success": {"bg": "var(--color-success-100)", "border": "var(--color-success-400)", "text": "var(--color-success-600)"},

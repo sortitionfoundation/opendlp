@@ -38,6 +38,7 @@ from flask_login import current_user, login_required
 
 from opendlp import bootstrap
 from opendlp.adapters.tabular_export import CsvExportTarget
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.registration_document import PDF_FILE_EXTENSION, DocumentValidationError, RegistrationDocument
 from opendlp.domain.registration_image import IMAGE_FILE_EXTENSION, ImageValidationError, RegistrationImage
 from opendlp.domain.registration_page import RegistrationPageNotReady
@@ -82,7 +83,7 @@ from opendlp.service_layer.exceptions import (
     RegistrationImageNotFoundError,
     RegistrationPageNotFoundError,
 )
-from opendlp.service_layer.permissions import has_global_admin
+from opendlp.service_layer.permissions import has_global_permission
 from opendlp.service_layer.registration_document_service import (
     add_registration_document,
     delete_registration_document,
@@ -180,7 +181,7 @@ def dev_dashboard() -> ResponseReturnValue:
     Admin-only page that links to all developer tools.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -200,7 +201,7 @@ def service_docs() -> ResponseReturnValue:
     Admin-only page that provides interactive testing of service layer functions.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -245,7 +246,7 @@ def service_docs_execute() -> ResponseReturnValue:
     Accepts JSON with service name and parameters, returns JSON result.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         return jsonify({"status": "error", "error": "Unauthorized", "error_type": "InsufficientPermissions"}), 403
 
     try:
@@ -1648,7 +1649,7 @@ def patterns() -> ResponseReturnValue:
     and other frontend patterns used in the backoffice.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -1687,7 +1688,7 @@ def public_layout_preview() -> ResponseReturnValue:
     exercise the floating flash alerts.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -1706,7 +1707,7 @@ def flash_test() -> ResponseReturnValue:
     Admin-only endpoint that creates flash messages of different types.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 

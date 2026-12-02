@@ -55,7 +55,7 @@ from opendlp.service_layer.exceptions import (
     NotFoundError,
     ServiceLayerError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.target_source_service import (
     AgeBracketSpec,
     ExactCopySpec,
@@ -229,6 +229,7 @@ def _page_context(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, with_hub: boo
     csv_status = None
     hub_context: dict[str, Any] = {}
     assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
+    project_perms = project_permissions_for(current_user, assembly)
     statuses = target_source_status(uow, current_user.id, assembly_id)
     with contextlib.suppress(ServiceLayerError):
         gsheet = get_assembly_gsheet(uow, assembly_id, current_user.id)
@@ -236,7 +237,10 @@ def _page_context(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, with_hub: boo
         csv_status = get_csv_upload_status(uow, current_user.id, assembly_id)
     data_source, _locked = determine_data_source(gsheet, csv_status, stored_data_source(uow, assembly_id))
     if with_hub:
-        hub_context = {**registration_hub_context(uow, assembly_id, data_source, gsheet), "page_takeover": True}
+        hub_context = {
+            **registration_hub_context(uow, assembly_id, data_source, gsheet, project_perms),
+            "page_takeover": True,
+        }
 
     targets_enabled, respondents_enabled, selection_enabled = get_tab_enabled_states(data_source, gsheet, csv_status)
     return {
@@ -250,7 +254,7 @@ def _page_context(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, with_hub: boo
         "targets_enabled": targets_enabled,
         "respondents_enabled": respondents_enabled,
         "selection_enabled": selection_enabled,
-        "can_manage_project": can_manage_assembly(current_user, assembly),
+        "project_perms": project_perms,
     }
 
 

@@ -4,7 +4,6 @@ ABOUTME: Provides functions and decorators for role-based access control through
 import annotationlib
 import inspect
 from collections.abc import Callable
-from dataclasses import dataclass
 from functools import wraps
 from typing import TYPE_CHECKING, Any
 
@@ -63,83 +62,6 @@ def global_permissions_for(user: User) -> frozenset[GlobalPermission]:
 def has_global_permission(user: User, permission: GlobalPermission) -> bool:
     """Whether the user may do this outside any one project."""
     return permission in global_permissions_for(user)
-
-
-# Capability functions. Ask one of these rather than comparing global roles, so
-# a future permissions refactor has one file to replace. Every capability has
-# one of two shapes: (user) -> bool, or (user, assembly) -> bool. Each is
-# answered by the permission that matches it today.
-
-
-def can_manage_assembly(user: User, assembly: Assembly) -> bool:
-    """Whether the user may manage (edit/delete) an assembly."""
-    return has_project_permission(user, assembly, ProjectPermission.EDIT_PROJECT_DETAILS)
-
-
-def can_view_assembly(user: User, assembly: Assembly) -> bool:
-    """Whether the user may view an assembly."""
-    return has_project_permission(user, assembly, ProjectPermission.VIEW_PROJECT)
-
-
-def can_edit_respondent(user: User, assembly: Assembly) -> bool:
-    """Who can edit respondent attributes via the backoffice edit page."""
-    return has_project_permission(user, assembly, ProjectPermission.EDIT_RESPONDENTS)
-
-
-def can_call_confirmations(user: User, assembly: Assembly) -> bool:
-    """Whether the user may call confirmations for an assembly."""
-    return has_project_permission(user, assembly, ProjectPermission.RECORD_CONFIRMATIONS)
-
-
-def has_global_admin(user: User) -> bool:
-    """Check if user has global admin privileges."""
-    return has_global_permission(user, GlobalPermission.MANAGE_USERS)
-
-
-def can_create_assembly(user: User) -> bool:
-    """Whether the user may create a new assembly."""
-    return has_global_permission(user, GlobalPermission.CREATE_PROJECT)
-
-
-def can_see_all_assemblies(user: User) -> bool:
-    """Whether the user sees every assembly, rather than only those they hold a role on."""
-    return has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS)
-
-
-def can_administer_site(user: User) -> bool:
-    """Whether the user may manage users, invites and the site admin UI."""
-    return has_global_admin(user)
-
-
-def can_manage_assembly_members(user: User, assembly: Assembly) -> bool:
-    """Whether the user may add and remove members of this assembly."""
-    return has_project_permission(user, assembly, ProjectPermission.MANAGE_TEAM)
-
-
-@dataclass(frozen=True)
-class UserCapabilities:
-    """The global capabilities of one user, in the form templates ask for them.
-
-    Injected into every template context as `perms`, including for anonymous
-    visitors, so a template never has to check `current_user.is_authenticated`
-    before asking what is permitted.
-    """
-
-    create_assembly: bool = False
-    see_all_assemblies: bool = False
-    administer_site: bool = False
-
-
-NO_CAPABILITIES = UserCapabilities()
-
-
-def capabilities_for(user: User) -> UserCapabilities:
-    """Gather one user's global capabilities for template use."""
-    return UserCapabilities(
-        create_assembly=can_create_assembly(user),
-        see_all_assemblies=can_see_all_assemblies(user),
-        administer_site=can_administer_site(user),
-    )
 
 
 # The parameters the service decorators read from the decorated function, by

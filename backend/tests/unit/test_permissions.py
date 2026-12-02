@@ -12,20 +12,8 @@ from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole
 from opendlp.service_layer.exceptions import AssemblyNotFoundError, InsufficientPermissions, UserNotFoundError
 from opendlp.service_layer.permissions import (
-    NO_CAPABILITIES,
-    UserCapabilities,
-    can_administer_site,
-    can_call_confirmations,
-    can_create_assembly,
-    can_edit_respondent,
-    can_manage_assembly,
-    can_manage_assembly_members,
-    can_see_all_assemblies,
-    can_view_assembly,
-    capabilities_for,
     check_global_permission,
     global_permissions_for,
-    has_global_admin,
     has_global_permission,
     has_project_permission,
     holds_everywhere,
@@ -135,370 +123,6 @@ class TestGlobalPermissionsFor:
 
         assert has_global_permission(organiser, GlobalPermission.CREATE_PROJECT) is True
         assert has_global_permission(organiser, GlobalPermission.MANAGE_USERS) is False
-
-
-class TestCanManageAssembly:
-    """Test assembly management permission checks."""
-
-    def test_admin_can_manage_any_assembly(self):
-        """Test admin can manage any assembly."""
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_manage_assembly(admin_user, assembly) is True
-
-    def test_organiser_cannot_manage_an_assembly_they_have_no_role_on(self):
-        """An organiser holds no privilege over assemblies they were not added to."""
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_manage_assembly(_user(GlobalRole.ORGANISER), assembly) is False
-
-    def test_assembly_manager_can_manage_specific_assembly(self):
-        """Test assembly manager can manage their assigned assembly."""
-        manager_user = User(email="manager@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        # Add assembly role
-        assembly_role = UserAssemblyRole(
-            user_id=manager_user.id,
-            assembly_id=assembly.id,
-            role=AssemblyRole.ASSEMBLY_MANAGER,
-        )
-        manager_user.assembly_roles.append(assembly_role)
-
-        assert can_manage_assembly(manager_user, assembly) is True
-
-    def test_confirmation_caller_cannot_manage_assembly(self):
-        """Test confirmation caller cannot manage assembly."""
-        caller_user = User(email="caller@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        # Add confirmation caller role
-        assembly_role = UserAssemblyRole(
-            user_id=caller_user.id,
-            assembly_id=assembly.id,
-            role=AssemblyRole.CONFIRMATION_CALLER,
-        )
-        caller_user.assembly_roles.append(assembly_role)
-
-        assert can_manage_assembly(caller_user, assembly) is False
-
-    def test_regular_user_cannot_manage_assembly(self):
-        """Test regular user cannot manage assembly."""
-        regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_manage_assembly(regular_user, assembly) is False
-
-
-class TestCanViewAssembly:
-    """Test assembly viewing permission checks."""
-
-    def test_admin_can_view_any_assembly(self):
-        """Test admin can view any assembly."""
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_view_assembly(admin_user, assembly) is True
-
-    def test_organiser_cannot_view_an_assembly_they_have_no_role_on(self):
-        """The point of the organiser role: creating assemblies does not mean reading everyone's."""
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_view_assembly(_user(GlobalRole.ORGANISER), assembly) is False
-
-    def test_assembly_role_can_view_assembly(self):
-        """Test user with assembly role can view assembly."""
-        user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        # Add any assembly role
-        assembly_role = UserAssemblyRole(
-            user_id=user.id,
-            assembly_id=assembly.id,
-            role=AssemblyRole.CONFIRMATION_CALLER,
-        )
-        user.assembly_roles.append(assembly_role)
-
-        assert can_view_assembly(user, assembly) is True
-
-    def test_regular_user_cannot_view_assembly(self):
-        """Test regular user cannot view assembly without role."""
-        regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_view_assembly(regular_user, assembly) is False
-
-
-class TestCanCallConfirmations:
-    """Test confirmation calling permission checks."""
-
-    def test_admin_can_call_confirmations(self):
-        """Test admin can call confirmations for any assembly."""
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_call_confirmations(admin_user, assembly) is True
-
-    def test_assembly_manager_can_call_confirmations(self):
-        """Test assembly manager can call confirmations."""
-        manager_user = User(email="manager@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        # Add assembly manager role
-        assembly_role = UserAssemblyRole(
-            user_id=manager_user.id,
-            assembly_id=assembly.id,
-            role=AssemblyRole.ASSEMBLY_MANAGER,
-        )
-        manager_user.assembly_roles.append(assembly_role)
-
-        assert can_call_confirmations(manager_user, assembly) is True
-
-    def test_confirmation_caller_can_call_confirmations(self):
-        """Test confirmation caller can call confirmations."""
-        caller_user = User(email="caller@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        # Add confirmation caller role
-        assembly_role = UserAssemblyRole(
-            user_id=caller_user.id,
-            assembly_id=assembly.id,
-            role=AssemblyRole.CONFIRMATION_CALLER,
-        )
-        caller_user.assembly_roles.append(assembly_role)
-
-        assert can_call_confirmations(caller_user, assembly) is True
-
-    def test_regular_user_cannot_call_confirmations(self):
-        """Test regular user cannot call confirmations."""
-        regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-
-        assert can_call_confirmations(regular_user, assembly) is False
-
-
-class TestCanEditRespondent:
-    def _assembly(self) -> Assembly:
-        return Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=date.today() + timedelta(days=30),
-        )
-
-    def test_admin_can_edit(self) -> None:
-        user = User(email="a@example.com", global_role=GlobalRole.ADMIN, password_hash="h")
-        assert can_edit_respondent(user, self._assembly()) is True
-
-    def test_organiser_without_a_role_cannot_edit(self) -> None:
-        assert can_edit_respondent(_user(GlobalRole.ORGANISER), self._assembly()) is False
-
-    def test_assembly_manager_can_edit(self) -> None:
-        user = User(email="m@example.com", global_role=GlobalRole.USER, password_hash="h")
-        assembly = self._assembly()
-        user.assembly_roles.append(
-            UserAssemblyRole(
-                user_id=user.id,
-                assembly_id=assembly.id,
-                role=AssemblyRole.ASSEMBLY_MANAGER,
-            )
-        )
-        assert can_edit_respondent(user, assembly) is True
-
-    def test_confirmation_caller_can_edit(self) -> None:
-        user = User(email="c@example.com", global_role=GlobalRole.USER, password_hash="h")
-        assembly = self._assembly()
-        user.assembly_roles.append(
-            UserAssemblyRole(
-                user_id=user.id,
-                assembly_id=assembly.id,
-                role=AssemblyRole.CONFIRMATION_CALLER,
-            )
-        )
-        assert can_edit_respondent(user, assembly) is True
-
-    def test_user_without_role_cannot_edit(self) -> None:
-        user = User(email="u@example.com", global_role=GlobalRole.USER, password_hash="h")
-        assert can_edit_respondent(user, self._assembly()) is False
-
-    def test_read_only_cannot_edit(self) -> None:
-        user = User(email="r@example.com", global_role=GlobalRole.USER, password_hash="h")
-        assembly = self._assembly()
-        user.assembly_roles.append(
-            UserAssemblyRole(
-                user_id=user.id,
-                assembly_id=assembly.id,
-                role=AssemblyRole.READ_ONLY,
-            )
-        )
-        assert can_edit_respondent(user, assembly) is False
-
-
-class TestReadOnlyPermissions:
-    def _assembly(self) -> Assembly:
-        return Assembly(
-            title="A",
-            question="?",
-            first_assembly_date=date.today() + timedelta(days=30),
-        )
-
-    def _read_only_user(self, assembly_id):
-        user = User(email="ro@example.com", global_role=GlobalRole.USER, password_hash="h")
-        user.assembly_roles.append(
-            UserAssemblyRole(user_id=user.id, assembly_id=assembly_id, role=AssemblyRole.READ_ONLY)
-        )
-        return user
-
-    def test_read_only_can_view(self) -> None:
-        assembly = self._assembly()
-        user = self._read_only_user(assembly.id)
-        assert can_view_assembly(user, assembly) is True
-
-    def test_read_only_cannot_manage(self) -> None:
-        assembly = self._assembly()
-        user = self._read_only_user(assembly.id)
-        assert can_manage_assembly(user, assembly) is False
-
-    def test_read_only_cannot_call_confirmations(self) -> None:
-        assembly = self._assembly()
-        user = self._read_only_user(assembly.id)
-        assert can_call_confirmations(user, assembly) is False
-
-
-class TestGlobalRoleChecks:
-    """Test global role checking functions."""
-
-    def test_has_global_admin(self):
-        """Test global admin detection."""
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-        organiser_user = User(
-            email="organiser@example.com",
-            global_role=GlobalRole.ORGANISER,
-            password_hash="hash",  # pragma: allowlist secret
-        )
-        regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        assert has_global_admin(admin_user) is True
-        assert has_global_admin(organiser_user) is False
-        assert has_global_admin(regular_user) is False
-
-    def test_can_create_assembly(self):
-        """Admins and organisers can create assemblies; plain users cannot."""
-        assert can_create_assembly(_user(GlobalRole.ADMIN)) is True
-        assert can_create_assembly(_user(GlobalRole.ORGANISER)) is True
-        assert can_create_assembly(_user(GlobalRole.USER)) is False
-
-    def test_can_see_all_assemblies(self):
-        """Only admins see every assembly."""
-        assert can_see_all_assemblies(_user(GlobalRole.ADMIN)) is True
-        assert can_see_all_assemblies(_user(GlobalRole.ORGANISER)) is False
-        assert can_see_all_assemblies(_user(GlobalRole.USER)) is False
-
-    def test_can_administer_site(self):
-        """Only admins manage users, invites and the admin UI."""
-        assert can_administer_site(_user(GlobalRole.ADMIN)) is True
-        assert can_administer_site(_user(GlobalRole.ORGANISER)) is False
-        assert can_administer_site(_user(GlobalRole.USER)) is False
-
-
-class TestUserCapabilities:
-    """Test the capability bundle handed to templates."""
-
-    def test_capabilities_for_admin(self):
-        """An admin may do everything the bundle covers."""
-        perms = capabilities_for(_user(GlobalRole.ADMIN))
-        assert perms == UserCapabilities(create_assembly=True, see_all_assemblies=True, administer_site=True)
-
-    def test_capabilities_for_organiser(self):
-        """An organiser may create assemblies and nothing else global."""
-        perms = capabilities_for(_user(GlobalRole.ORGANISER))
-        assert perms == UserCapabilities(create_assembly=True, see_all_assemblies=False, administer_site=False)
-
-    def test_capabilities_for_user(self):
-        """A plain user has no global capabilities."""
-        assert capabilities_for(_user(GlobalRole.USER)) == NO_CAPABILITIES
-
-    def test_no_capabilities_permits_nothing(self):
-        """The anonymous bundle permits nothing, so templates can ask it safely."""
-        assert NO_CAPABILITIES.create_assembly is False
-        assert NO_CAPABILITIES.see_all_assemblies is False
-        assert NO_CAPABILITIES.administer_site is False
 
 
 class TestRequireProjectPermissionLoading:
@@ -712,23 +336,26 @@ class TestRequireProjectPermissionArgumentBinding:
 
 # The permission matrix, written as a table because the table *is* the
 # specification. Every global role crossed with every assembly role (and with
-# holding no role at all), for every capability. The coming permissions refactor
-# should be able to re-run this unchanged against its new implementation.
+# holding no role at all), for the permissions the app asked as capabilities
+# before there were permissions. It ran unchanged against both implementations.
 #
-# Each row is (global role, assembly role or None, the capabilities that are True).
-# Anything not listed for a row must be False.
+# Each row is (global role, assembly role or None, the permissions held).
+# Anything not listed for a row must not be held.
+P = ProjectPermission
+G = GlobalPermission
+
 ALL_CAPABILITIES = (
-    "view",
-    "manage",
-    "edit_respondent",
-    "call_confirmations",
-    "manage_members",
-    "create_assembly",
-    "see_all_assemblies",
-    "administer_site",
+    P.VIEW_PROJECT,
+    P.EDIT_PROJECT_DETAILS,
+    P.EDIT_RESPONDENTS,
+    P.RECORD_CONFIRMATIONS,
+    P.MANAGE_TEAM,
+    G.CREATE_PROJECT,
+    G.SEE_ALL_PROJECTS,
+    G.MANAGE_USERS,
 )
 
-GLOBAL_CAPABILITIES = ("create_assembly", "see_all_assemblies", "administer_site")
+PROJECT_CAPABILITIES = [c for c in ALL_CAPABILITIES if isinstance(c, ProjectPermission)]
 
 PERMISSION_MATRIX = [
     # An admin may do everything, whatever assembly role they also hold.
@@ -738,51 +365,48 @@ PERMISSION_MATRIX = [
     (GlobalRole.ADMIN, AssemblyRole.READ_ONLY, ALL_CAPABILITIES),
     # An organiser may create assemblies, and holds nothing over an assembly
     # until they are given a role on it.
-    (GlobalRole.ORGANISER, None, ("create_assembly",)),
+    (GlobalRole.ORGANISER, None, (G.CREATE_PROJECT,)),
     (
         GlobalRole.ORGANISER,
         AssemblyRole.ASSEMBLY_MANAGER,
-        ("view", "manage", "edit_respondent", "call_confirmations", "manage_members", "create_assembly"),
+        (
+            P.VIEW_PROJECT,
+            P.EDIT_PROJECT_DETAILS,
+            P.EDIT_RESPONDENTS,
+            P.RECORD_CONFIRMATIONS,
+            P.MANAGE_TEAM,
+            G.CREATE_PROJECT,
+        ),
     ),
     (
         GlobalRole.ORGANISER,
         AssemblyRole.CONFIRMATION_CALLER,
-        ("view", "edit_respondent", "call_confirmations", "create_assembly"),
+        (P.VIEW_PROJECT, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS, G.CREATE_PROJECT),
     ),
-    (GlobalRole.ORGANISER, AssemblyRole.READ_ONLY, ("view", "create_assembly")),
+    (GlobalRole.ORGANISER, AssemblyRole.READ_ONLY, (P.VIEW_PROJECT, G.CREATE_PROJECT)),
     # A plain user has exactly the rights their assembly role gives them.
     (GlobalRole.USER, None, ()),
     (
         GlobalRole.USER,
         AssemblyRole.ASSEMBLY_MANAGER,
-        ("view", "manage", "edit_respondent", "call_confirmations", "manage_members"),
+        (P.VIEW_PROJECT, P.EDIT_PROJECT_DETAILS, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS, P.MANAGE_TEAM),
     ),
-    (GlobalRole.USER, AssemblyRole.CONFIRMATION_CALLER, ("view", "edit_respondent", "call_confirmations")),
-    (GlobalRole.USER, AssemblyRole.READ_ONLY, ("view",)),
+    (GlobalRole.USER, AssemblyRole.CONFIRMATION_CALLER, (P.VIEW_PROJECT, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS)),
+    (GlobalRole.USER, AssemblyRole.READ_ONLY, (P.VIEW_PROJECT,)),
 ]
 
 
-def _check(capability: str, user: User, assembly: Assembly) -> bool:
-    """Ask one named capability, hiding the difference between the two shapes."""
-    if capability in GLOBAL_CAPABILITIES:
-        return {
-            "create_assembly": can_create_assembly,
-            "see_all_assemblies": can_see_all_assemblies,
-            "administer_site": can_administer_site,
-        }[capability](user)
-    return {
-        "view": can_view_assembly,
-        "manage": can_manage_assembly,
-        "edit_respondent": can_edit_respondent,
-        "call_confirmations": can_call_confirmations,
-        "manage_members": can_manage_assembly_members,
-    }[capability](user, assembly)
+def _check(permission: ProjectPermission | GlobalPermission, user: User, assembly: Assembly) -> bool:
+    """Ask one permission, hiding the difference between project and global ones."""
+    if isinstance(permission, GlobalPermission):
+        return has_global_permission(user, permission)
+    return has_project_permission(user, assembly, permission)
 
 
 @pytest.mark.parametrize(("global_role", "assembly_role", "permitted"), PERMISSION_MATRIX)
 @pytest.mark.parametrize("capability", list(ALL_CAPABILITIES))
 def test_permission_matrix(capability, global_role, assembly_role, permitted):
-    """Every capability, for every combination of global role and assembly role."""
+    """Every permission in the table, for every combination of global role and assembly role."""
     assembly = Assembly(
         title="Matrix",
         question="?",
@@ -796,7 +420,7 @@ def test_permission_matrix(capability, global_role, assembly_role, permitted):
 
 
 @pytest.mark.parametrize(("global_role", "assembly_role", "permitted"), PERMISSION_MATRIX)
-@pytest.mark.parametrize("capability", ["view", "manage", "edit_respondent", "call_confirmations", "manage_members"])
+@pytest.mark.parametrize("capability", PROJECT_CAPABILITIES)
 def test_assembly_role_does_not_reach_another_assembly(capability, global_role, assembly_role, permitted):
     """A role on one assembly grants nothing on a different one - only admins see across."""
     other_assembly = Assembly(

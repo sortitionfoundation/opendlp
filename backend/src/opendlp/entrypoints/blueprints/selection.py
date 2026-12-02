@@ -14,6 +14,7 @@ from sortition_algorithms.features import maximum_selection, minimum_selection
 
 from opendlp import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import SelectionTaskType
@@ -29,7 +30,7 @@ from opendlp.service_layer.assembly_service import (
     get_tab_enabled_states,
 )
 from opendlp.service_layer.exceptions import InsufficientPermissions, NotFoundError, ServiceLayerError
-from opendlp.service_layer.permissions import can_manage_assembly
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.replacement_targets import (
     ReplacementPlan,
     ReplacementValidation,
@@ -375,7 +376,7 @@ def render_selection_page(
     selection_waiting: list[str] = []
     selection_settings_columns: list[str] = []
     selection_settings_open = False
-    can_manage_project = can_manage_assembly(current_user, assembly)
+    project_perms = project_permissions_for(current_user, assembly)
     replacement_plan = None
     if data_source == "csv" and csv_status:
         csv_settings_confirmed = csv_status.csv_config.settings_confirmed if csv_status.csv_config else False
@@ -384,7 +385,7 @@ def render_selection_page(
         selection_waiting = selection_waiting_for(csv_status, selection_settings_problem)
         # The settings dialog is drawn with the page when a save was refused
         # without htmx, or the address asks for it (?settings=1).
-        selection_settings_open = can_manage_project and (
+        selection_settings_open = ProjectPermission.RUN_SELECTION in project_perms and (
             selection_settings_form is not None or request.args.get("settings") == "1"
         )
         if selection_settings_open:
@@ -459,7 +460,7 @@ def render_selection_page(
         csv_settings_confirmed=csv_settings_confirmed,
         selection_settings_problem=selection_settings_problem,
         selection_waiting=selection_waiting,
-        can_manage_project=can_manage_project,
+        project_perms=project_perms,
         selection_settings_open=selection_settings_open,
         selection_settings_form=selection_settings_form if selection_settings_open else None,
         selection_settings_columns=selection_settings_columns,

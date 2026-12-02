@@ -41,7 +41,12 @@ from opendlp.entrypoints.blueprints.registration import (
     short_url_prefix,
 )
 from opendlp.entrypoints.extensions import get_locale
-from opendlp.entrypoints.registration_hub import editor_url, registration_hub_context, registration_page_rows
+from opendlp.entrypoints.registration_hub import (
+    editor_url,
+    registration_counts_by_page,
+    registration_hub_context,
+    registration_page_rows,
+)
 from opendlp.entrypoints.scroll_utils import redirect_preserving_scroll
 from opendlp.service_layer.assembly_service import get_assembly_nav_context
 from opendlp.service_layer.email_send_service import deliver_test_auto_reply, prepare_test_auto_reply
@@ -64,7 +69,7 @@ from opendlp.service_layer.exceptions import (
     RegistrationImageNotFoundError,
     RegistrationPageNotFoundError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.qr_codes import generate_qr_code_base64, generate_qr_code_png
 from opendlp.service_layer.registration_document_service import (
     add_registration_document,
@@ -203,7 +208,8 @@ def view_assembly_registration(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             nav = get_assembly_nav_context(uow, current_user.id, assembly_id)
-            hub_context = registration_hub_context(uow, assembly_id, nav.data_source, nav.gsheet)
+            project_perms = project_permissions_for(current_user, nav.assembly)
+            hub_context = registration_hub_context(uow, assembly_id, nav.data_source, nav.gsheet, project_perms)
 
         return render_template(
             "backoffice/assembly_registration_list.html",
@@ -213,7 +219,7 @@ def view_assembly_registration(assembly_id: uuid.UUID) -> ResponseReturnValue:
             targets_enabled=nav.targets_enabled,
             respondents_enabled=nav.respondents_enabled,
             selection_enabled=nav.selection_enabled,
-            can_manage_project=can_manage_assembly(current_user, nav.assembly),
+            project_perms=project_perms,
             **hub_context,
         ), 200
     except InsufficientPermissions as e:
@@ -281,15 +287,15 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             email_template, email_readiness_problems = _load_auto_reply_context(uow, registration_page, assembly_id)
 
             # The test-send card is a manage-only action; the page itself renders for
-            # anyone who can view, so gate the card on the manage capability.
+            # anyone who can view, so gate the card on EDIT_REGISTRATION.
             viewer = uow.users.get(current_user.id)
-            can_manage = bool(viewer and nav.assembly and can_manage_assembly(viewer, nav.assembly))
+            project_perms = project_permissions_for(viewer, nav.assembly) if viewer and nav.assembly else frozenset()
 
             # The editor renders as a modal over the pages list, so the list rows are
             # needed here too — they form the (inert) backdrop behind the dialog.
             all_pages = list_registration_pages(uow, current_user.id, assembly_id)
             deletable_ids = deletable_registration_page_ids(uow, current_user.id, assembly_id)
-            counts_by_page = uow.respondents.count_by_registration_page_and_status(assembly_id)
+            counts_by_page = registration_counts_by_page(uow, assembly_id, project_perms)
 
             # The authored HTML doesn't follow the questions automatically, so warn
             # when they, or the headings and text among them, changed after this
@@ -337,7 +343,7 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             active_section=active_section,
             email_template=email_template,
             email_readiness_problems=email_readiness_problems,
-            can_manage=can_manage,
+            project_perms=project_perms,
             registration_url_prefix=registration_url_prefix(),
             short_url_prefix=short_url_prefix(),
             page_rows=page_rows,
