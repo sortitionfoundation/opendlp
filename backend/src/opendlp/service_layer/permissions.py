@@ -55,6 +55,11 @@ def has_project_permission(user: User, assembly: Assembly, permission: ProjectPe
     return permission in project_permissions_for(user, assembly)
 
 
+def holds_everywhere(user: User, permission: ProjectPermission) -> bool:
+    """Whether the user's global role grants this permission on every project, member or not."""
+    return permission in GLOBAL_ROLE_GRANTS[user.global_role].project_permissions_everywhere
+
+
 def global_permissions_for(user: User) -> frozenset[GlobalPermission]:
     """Everything this user may do outside any one project."""
     return GLOBAL_ROLE_GRANTS[user.global_role].global_permissions

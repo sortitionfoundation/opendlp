@@ -14,6 +14,7 @@ from opendlp.service_layer import (
     respondent_service,
     sortition,
     target_service,
+    user_service,
 )
 from opendlp.service_layer.exceptions import InsufficientPermissions
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
@@ -172,3 +173,37 @@ class TestSelection:
         """Called by keyword, as two routes do - the check must still run."""
         with pytest.raises(InsufficientPermissions):
             sortition.check_db_selection_data(uow=uow, user_id=caller.id, assembly_id=assembly.id)
+
+
+class TestProjectDetailsAndTeam:
+    """Every project member sees the project and its team; only managers change, archive or staff it."""
+
+    def test_read_only_may_view_the_project(self, uow, assembly, read_only):
+        assert assembly_service.get_assembly_with_permissions(uow, assembly.id, read_only.id).id == assembly.id
+
+    def test_caller_may_not_edit_the_project(self, uow, assembly, caller):
+        with pytest.raises(InsufficientPermissions):
+            assembly_service.update_assembly(uow, assembly.id, caller.id, title="Renamed")
+
+    def test_caller_may_not_archive_the_project(self, uow, assembly, caller):
+        with pytest.raises(InsufficientPermissions):
+            assembly_service.archive_assembly(uow, assembly.id, caller.id)
+
+    def test_caller_may_see_the_team(self, uow, assembly, caller):
+        members = user_service.get_assembly_members(uow, assembly.id, caller)
+
+        assert caller.id in {user.id for user, _role in members}
+
+    def test_caller_may_not_add_to_the_team(self, uow, assembly, caller, read_only):
+        with pytest.raises(InsufficientPermissions):
+            user_service.grant_user_assembly_role(
+                uow, read_only.id, assembly.id, AssemblyRole.CONFIRMATION_CALLER, caller
+            )
+
+    def test_admin_may_change_the_only_manager_to_another_role(self, uow, assembly, admin):
+        """An admin can manage every team, so can always put a manager back."""
+        manager = _member(uow, assembly, AssemblyRole.ASSEMBLY_MANAGER)
+
+        role, _user = user_service.grant_user_assembly_role(uow, manager.id, assembly.id, AssemblyRole.READ_ONLY, admin)
+
+        assert role.role is AssemblyRole.READ_ONLY

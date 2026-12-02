@@ -28,6 +28,7 @@ from opendlp.service_layer.permissions import (
     has_global_admin,
     has_global_permission,
     has_project_permission,
+    holds_everywhere,
     project_permissions_for,
     require_assembly_permission,
     require_project_permission,
@@ -96,6 +97,20 @@ class TestProjectPermissionsFor:
 
         assert has_project_permission(user, assembly, ProjectPermission.EDIT_RESPONDENTS) is True
         assert has_project_permission(user, assembly, ProjectPermission.DELETE_RESPONDENTS) is False
+
+
+class TestHoldsEverywhere:
+    """Whether a permission comes with the global role, on every project, rather than from membership."""
+
+    def test_admin_holds_project_permissions_everywhere(self):
+        assert holds_everywhere(_user(GlobalRole.ADMIN), ProjectPermission.MANAGE_TEAM) is True
+
+    def test_a_project_manager_does_not_hold_them_everywhere(self):
+        """Managing one project's team is not the same as being able to manage every team."""
+        user, assembly = _user(GlobalRole.ORGANISER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.ASSEMBLY_MANAGER)
+
+        assert holds_everywhere(user, ProjectPermission.MANAGE_TEAM) is False
 
 
 class TestGlobalPermissionsFor:
