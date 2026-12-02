@@ -23,6 +23,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
             {{ assembly_tabs(assembly=assembly,
             active_tab="selection",
             data_source=data_source|default(""),
+            show_respondents=ProjectPermission.VIEW_RESPONDENTS in project_perms,
             targets_enabled=targets_enabled|default(false),
             respondents_enabled=respondents_enabled|default(false),
             selection_enabled=selection_enabled|default(false)
@@ -31,7 +32,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
     </div>
 {% endblock %}
 {% block page_content %}
-    {{ archived_banner(assembly, can_unarchive=can_manage_project|default(false)) }}
+    {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
     {# Selection Progress Modal - shown when current_selection parameter is present #}
     {# Pure HTMX approach: server controls close button state, HTMX swaps entire modal content #}
     {% if current_selection and run_record %}
@@ -72,14 +73,16 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                     {% if "respondents" in selection_waiting %}
                         <li>
                             {{ _("Add respondents.") }}
-                            <a href="{{ url_for('respondents.view_assembly_respondents', assembly_id=assembly.id) }}"
-                               class="underline">{{ _("Go to Respondents") }}</a>
+                            {% if ProjectPermission.VIEW_RESPONDENTS in project_perms %}
+                                <a href="{{ url_for('respondents.view_assembly_respondents', assembly_id=assembly.id) }}"
+                                   class="underline">{{ _("Go to Respondents") }}</a>
+                            {% endif %}
                         </li>
                     {% endif %}
                     {% if "settings" in selection_waiting %}
                         <li>
                             {{ selection_settings_problem }}
-                            {% if can_manage_project %}
+                            {% if ProjectPermission.RUN_SELECTION in project_perms %}
                                 {# A link, so it works without script; with it, the dialog opens in place. #}
                                 <a href="{{ settings_url }}"
                                    class="underline"
@@ -95,7 +98,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
             {% endcall %}
         {% endif %}
         {# The cog that opens the selection settings, above the steps they govern. #}
-        {% if can_manage_project %}
+        {% if ProjectPermission.RUN_SELECTION in project_perms %}
             <div class="flex justify-end mb-2">
                 {% set settings_cog_attrs %}
                     title="{{ _('Selection settings') }}" data-focus-id="selection-settings-cog" hx-get="{{ settings_url }}" hx-target="#project-dialog-host" hx-swap="innerHTML"
@@ -116,7 +119,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                 {% else %}
                     {{ _("Selection uses the default settings: no check for respondents with the same address.") }}
                 {% endif %}
-                {% if can_manage_project %}
+                {% if ProjectPermission.RUN_SELECTION in project_perms %}
                     {# A link, so it works without script; with it, the dialog opens in place. #}
                     <a href="{{ settings_url }}"
                        class="underline"
@@ -210,7 +213,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                                                            style="color: var(--color-links)">{{ _("View") }}</a>
                                                     {% endif %}
                                                     {# Download button for completed DB selections with results #}
-                                                    {% if run_record.task_type.value in ('select_from_db', 'test_select_from_db', 'select_replacement_from_db') and run_record.is_completed and run_record.selected_ids %}
+                                                    {% if ProjectPermission.EXPORT_RESPONDENTS in project_perms and run_record.task_type.value in ('select_from_db', 'test_select_from_db', 'select_replacement_from_db') and run_record.is_completed and run_record.selected_ids %}
                                                         {% set download_attrs %}
                                                             title="{{ _('Download selected CSV') }}"
                                                         {% endset %}

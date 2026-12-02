@@ -21,3 +21,12 @@ Feature: Edit a respondent
     Then I see that there is a problem with "Attending"
     When I follow the link to the problem with "Attending"
     Then the first option for "Attending" has keyboard focus
+
+  Scenario: A confirmation caller is offered editing, but not deleting or exporting
+    Given there is an assembly with a respondent who answered yes to "Attending"
+    And I am signed in as a confirmation caller on that assembly
+    When I open the page for that respondent
+    Then I am offered "Edit"
+    And I am not offered "Delete personal data"
+    When I open the respondents list of that assembly
+    Then I am not offered "Export"

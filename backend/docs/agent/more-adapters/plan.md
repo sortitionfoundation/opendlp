@@ -1,7 +1,7 @@
 # More adapters: email and background tasks
 
-Status: steps 0–5 are **built** (2026-11-30). Step 6 is a **draft for review**
-(2026-11-30): see [section 3](#3-selection-logic-out-of-the-celery-tasks). Doctor
+Status: steps 0–6 are **built** (2026-11-30), step 6 as five stacked branches;
+see [section 3](#3-selection-logic-out-of-the-celery-tasks). Doctor
 Chewie's answers from the first review round are folded in and recorded under
 [Decisions](#decisions). The message bus was considered and parked; see D7.
 
@@ -368,10 +368,10 @@ a real `self.request`. The fake keeps the returned `EagerResult` and answers
 - **Countdown and time limits are ignored.** The auto-export's 30 s countdown
   runs at once, and monitoring's `time_limit` is not enforced. Say so in the
   docstring.
-- **As built: the Google Sheets tasks also need Redis.** They report progress
-  with `update_state`, which writes to the result backend, so a blocking run
-  of one belongs in the e2e tier. The database selection does not, and runs in
-  an integration test. The integration tests of one task's own behaviour keep
+- **As built: the Google Sheets tasks also needed Redis** until step 6a. They
+  reported progress with `update_state`, which writes to the result backend,
+  so a blocking run of one belonged in the e2e tier. 6a removed those writes,
+  and every task now runs blocking in an integration test. The integration tests of one task's own behaviour keep
   calling the task function directly: they choose the data source and the
   failure, which a flow through a service would not let them do. The blocking
   runner is for flows, route or service to result.
@@ -405,9 +405,10 @@ The script's name and ABOUTME then undersell it. Rename it to
 `scripts/check_architecture.py` and update the two `justfile` lines that call
 it.
 
-`domain/assembly.py` imports `opendlp.bootstrap` today, so the check needs that
-fixed first or an allowlist entry for it. See
-[future_work/domain_imports_bootstrap.md](../future_work/domain_imports_bootstrap.md).
+`domain/assembly.py` imported `opendlp.bootstrap` to choose the CSV test data
+source, so the check started with an allowlist entry for it. That has since
+gone: the Google Sheets services take an injected `GSheetSourceFactory`, which
+bootstrap chooses (see [Layering](../../architecture.md#layering)).
 The other edge found on the way, `tasks.py` importing a Flask context processor
 module, is an entrypoint importing an entrypoint, so the check allows it. It is
 filed as
@@ -548,18 +549,19 @@ file's source (`_DISGUISED_ROUTE_TEST`). Do the same here (D9).
   out of the "mock at the boundary" list. Replace them with "these
   boundaries have fakes; use them", and add a short table:
 
-  | Boundary      | Fake                                           | Fixture        |
-  | ------------- | ---------------------------------------------- | -------------- |
-  | Email         | `FakeEmailAdapter`                             | `email_outbox` |
-  | Celery        | `RecordingTaskRunner` / `BlockingTaskRunner`   | `task_runner`  |
-  | UnitOfWork    | `FakeUnitOfWork` over a `FakeStore`            | `fake_store`   |
-  | Google Sheets | `FakeGSheetExportTarget`, `FakeGSpreadClient`  | (per test)     |
+  | Boundary      | Fake                                          | Fixture        |
+  | ------------- | --------------------------------------------- | -------------- |
+  | Email         | `FakeEmailAdapter`                            | `email_outbox` |
+  | Celery        | `RecordingTaskRunner` / `BlockingTaskRunner`  | `task_runner`  |
+  | UnitOfWork    | `FakeUnitOfWork` over a `FakeStore`           | `fake_store`   |
+  | Google Sheets | `FakeGSheetExportTarget`, `FakeGSpreadClient` | (per test)     |
 
   Then a sentence on what to do when a new adapter is added: write a fake in
   `tests/fakes/`, register it as a fixture, and add a row here.
+
 - **`docs/testing.md`, Component Tests, "When NOT to use":** drop "anything
   dispatching Celery". With `RecordingTaskRunner` a component test can assert
-  that a route dispatched a task. What it still can't do is *run* the task,
+  that a route dispatched a task. What it still can't do is _run_ the task,
   so "anything that needs a task to run" moves to integration and e2e, with
   `BlockingTaskRunner`.
 - **`AGENTS.md`:** one line under Development Patterns, because agents are the
@@ -578,12 +580,12 @@ each unit test file's source for the disguised-route check. Widen that read to
 all test files and add these patterns, each with a message that names the fixture to
 use instead:
 
-| Pattern (regex over the test file source)                              | Message points to                    |
-| ---------------------------------------------------------------------- | ------------------------------------ |
-| `(patch\|setattr)\([^)]*get_email_adapter`                             | `email_outbox`                       |
-| `email_adapter\s*=\s*(Magic)?Mock\(`                                   | `FakeEmailAdapter` / `email_outbox`  |
-| `opendlp\.[\w.]*\.(delay\|apply_async)\b` inside a `patch(` string     | `task_runner`                        |
-| `(patch\|setattr)\([^)]*(AsyncResult\|control\.revoke)`                | `task_runner` (outcome methods)      |
+| Pattern (regex over the test file source)                          | Message points to                   |
+| ------------------------------------------------------------------ | ----------------------------------- |
+| `(patch\|setattr)\([^)]*get_email_adapter`                         | `email_outbox`                      |
+| `email_adapter\s*=\s*(Magic)?Mock\(`                               | `FakeEmailAdapter` / `email_outbox` |
+| `opendlp\.[\w.]*\.(delay\|apply_async)\b` inside a `patch(` string | `task_runner`                       |
+| `(patch\|setattr)\([^)]*(AsyncResult\|control\.revoke)`            | `task_runner` (outcome methods)     |
 
 - **Allowlist:** the adapters' own tests have to reach the real boundary.
   `tests/unit/test_email_adapters.py` patches `smtplib`, which no pattern
@@ -601,7 +603,7 @@ use instead:
 
 ## 3. Selection logic out of the Celery tasks
 
-Step 6 below. Not started; this section is the plan for review.
+Step 6 below. Built; each sub-step notes what was done differently.
 
 ### What exists
 
@@ -643,7 +645,7 @@ so the UPDATE sends the whole list as that session last read it.
 
 1. **The logic is in an entrypoint.** By the rules in
    [architecture.md](../../architecture.md), a task should claim the record,
-   open contexts and call services. Here the task bodies *are* the service.
+   open contexts and call services. Here the task bodies _are_ the service.
 2. **The tests reach into it.** `test_sortition_db_task.py`,
    `test_celery_tasks.py` and `test_celery_tasks_progress.py` call the
    `_internal_*` functions with a real `session_factory`. None of them can use
@@ -843,47 +845,97 @@ the deploy still runs after it. There is no schema change.
   These tests set the engine to READ COMMITTED themselves, because the
   integration engine is SERIALIZABLE and would raise rather than show the lost
   write.
+
 - **The run log cannot move a finished run.** A unit test fails a run, adds a
   log line and checks it is still FAILED.
 
 ### Order within step 6
 
-Each is a PR or a commit pair (code, then docs), green on its own.
+Five branches, each its own PR, each stacked on the one before and green on its
+own:
 
-- **6a. Delete the dead Celery writes.** Remove the three `update_state` calls
+| Branch | Steps |
+| --- | --- |
+| 1 | 6a |
+| 2 | 6b |
+| 3 | 6c and 6d |
+| 4 | 6e and 6g |
+| 5 | 6f |
+
+Each PR carries the doc changes for what it does, in a separate commit. 6g's
+pass over `architecture.md` and `background_tasks.md` lands with the Google
+Sheets path, the last move. The UnitOfWork factory (6f), which comes after it,
+updates those docs for its own change.
+
+- **6a. Delete the dead Celery writes.** *Built* on
+  `chore/drop-unread-celery-state`. Remove the three `update_state` calls
   and `CeleryContextHandler`, and the `patch.object(..., "update_state")` in
   `test_writing_claim.py`. The `BlockingTaskRunner` then runs Google Sheets
   tasks without Redis; update its docstring and `testing.md`. Small, and worth
-  doing even if the rest waits.
-- **6b. Writes that cannot be lost.** `append_log`, `set_progress` and
+  doing even if the rest waits. As built: the patches were in four
+  integration test files, not one, and the collection-time guard now rejects a
+  patch of `update_state`. A new test runs `load_gsheet` through the
+  `BlockingTaskRunner`. Run against a dead Redis port, it failed before the
+  change and passes after.
+- **6b. Writes that cannot be lost.** *Built* on `fix/run-record-writes`. As
+  built: `_update_selection_record` still appends its messages to a finished
+  run, but writes nothing else to it. The SQL `append_log` and `set_progress`
+  expire the attribute on a record the session already holds, so it reads the
+  new value as the fake's does. `append_log`, `set_progress` and
   `get_for_update` on the repository and its fake. Every writer of the record
   switches to them, the run log stops setting RUNNING, and the guard is added
   to `check_architecture.py`. This fixes problems 5 and 6 with the code still
   where it is, so it is worth landing before the move.
-- **6c. The `RunLog` port**, `DatabaseRunLog` (over `append_log`) and
+- **6c. The `RunLog` port**, *built* on `refactor/db-selection-service`, `DatabaseRunLog` (over `append_log`) and
   `RecordingRunLog`. `_append_run_log` and `SelectionRunRecordHandler` write
   through it. Nothing moves yet.
-- **6d. The database path.** `load_db_selection_data`, `run_selection`,
+- **6d. The database path.** *Built* on `refactor/db-selection-service`. As
+  built: the steps return a `LoadedData`, a list of panels or a `RunFailure`
+  (a log line and the user's message) and add to a `RunReport` the task passes
+  in. `finish_run` is `fail_run`, since `record_db_selection` writes the only
+  success. `_claim_assembly_for_writing` and `_start_unclaimed_run` stay in
+  `tasks.py` as wrappers that open the UnitOfWork, because the Google Sheets
+  tasks call them too. `_internal_run_select` stays, over `run_selection`,
+  until 6e moves the Google Sheets path. The record's `run_report` for a
+  database run is written once, with the outcome. Nothing shows it before the
+  run finishes. As planned: `load_db_selection_data`, `run_selection`,
   `record_db_selection` and the claim move to `selection_run.py`, and
   `run_db_select` becomes a thin task. The respondents and the record commit
   together. Its tests move.
-- **6e. The Google Sheets path.** `load_gsheet`, `run_gsheet_select` and
+- **6e. The Google Sheets path.** *Built* on
+  `refactor/gsheet-selection-service`. As built: `complete_run` writes every
+  successful finish except a database selection's, and `manage_old_tabs`
+  moved as `manage_gsheet_old_tabs`. The tasks pass in the service account
+  email, because `get_service_account_email` lives in the entrypoints (see
+  [service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md)).
+  `_update_selection_record` and every `_internal_*` helper are gone, and
+  `tasks.py` went from about 1,080 lines to about 540. A Google Sheets
+  selection now writes `selected_ids` when it completes, not when the
+  algorithm finishes, so a run whose tab write fails has none. `load_gsheet`, `run_gsheet_select` and
   `manage_old_tabs` do the same. The tabs are written to Google before the
   record commits, so there are still two writes. One of them is outside our
   database, so that cannot be helped.
-- **6f. A UnitOfWork factory in place of `session_factory`** (D11). The tasks
+- **6f. A UnitOfWork factory in place of `session_factory`** (D11). *Built*
+  on `refactor/task-uow-factory`. As built: it reuses `bootstrap.UowFactory`
+  and `default_uow_factory`, which the Flask app already had. Every task takes
+  `uow_factory`, as do `DatabaseRunLog` and `DatabaseProgressReporter`. Tests
+  build one with `uow_factory_over(session_factory)` or the
+  `postgres_uow_factory` fixture. `tests/unit/test_blocking_task_runner_fake_uow.py`
+  runs a database selection from the service to the respondents being marked,
+  on a `FakeStore`. The tasks
   and `DatabaseRunLog` take a callable that returns a UnitOfWork, and the
   `BlockingTaskRunner` passes one that returns a `FakeUnitOfWork`, so a test of
   a whole flow no longer needs the database. Easier once 6d and 6e have made
   the services take a `uow`.
-- **6g. Docs.** `architecture.md` (the service summary, the out-of-band
+- **6g. Docs.** *Built* with 6e. As built: the task entries in
+  `background_tasks.md` listed parameters the tasks never had, and are
+  rewritten from the code. `architecture.md` (the service summary, the out-of-band
   judgement call, and the three ways to write a run record),
   `background_tasks.md`, and the `AGENTS.md` line on background tasks.
 
 ### Open questions for step 6
 
-- **One PR or several.** 6a and 6b stand alone. 6c–6f could be one PR, but it
-  would be a large one.
+None.
 
 ---
 
@@ -908,9 +960,9 @@ Each step is its own PR and leaves the suite green.
    dry-run `manage_old_tabs`). Small and independent of the port: it fixes
    today's "cancelled load still runs" case too, so it can go first if
    convenient.
-4. **Layering check** in the renamed `scripts/check_architecture.py`, after
-   [domain_imports_bootstrap](../future_work/domain_imports_bootstrap.md) or
-   with an allowlist entry for it.
+4. **Layering check** in the renamed `scripts/check_architecture.py`, with an
+   allowlist entry for `domain/assembly.py` importing bootstrap, since removed
+   by injecting a `GSheetSourceFactory`.
 5. **`BlockingTaskRunner`**, and move the integration and e2e tests that run
    tasks by hand onto it. Update the Component Tests "When NOT to use" text to
    point at it.
@@ -922,9 +974,9 @@ Each step is its own PR and leaves the suite green.
 
 Future work, not scheduled:
 [bdd_email_file_adapter](../future_work/bdd_email_file_adapter.md),
-[domain_imports_bootstrap](../future_work/domain_imports_bootstrap.md),
 [service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md),
-[test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md).
+[test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md),
+[bdd_rate_limit_counters_survive_runs](../future_work/bdd_rate_limit_counters_survive_runs.md).
 
 ---
 
@@ -993,6 +1045,7 @@ Future work, not scheduled:
     only new lines.
   - giving `RunLog` a `fail(message)`. It would put part of the outcome on the
     out-of-band channel.
+- **D13. Step 6 is five PRs:** 6a; 6b; 6c with 6d; 6e with 6g; then 6f.
 
 ## Open questions
 

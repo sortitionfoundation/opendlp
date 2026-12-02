@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sortition_algorithms import GSheetDataSource, RunReport
 
+from opendlp.adapters.sortition_algorithms import GoogleSheetSourceFactory, GSheetSourceFactory
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN
 from opendlp.domain.assembly import Assembly, AssemblyGSheet, SelectionRunRecord
 from opendlp.domain.assembly_csv import AssemblyCSV
@@ -33,6 +34,8 @@ from opendlp.service_layer.task_runner import TaskDispatchError, TaskStatus
 from tests.data import VALID_GSHEET_URL
 from tests.fakes import FakeUnitOfWork
 from tests.fakes.tasks import RecordingTaskRunner
+
+GSHEETS = GoogleSheetSourceFactory()
 
 
 class _StatusRecordingTaskRunner(RecordingTaskRunner):
@@ -90,7 +93,9 @@ class TestStartGsheetLoadTask:
         )
         assembly.selection_settings = sel_settings
 
-        task_id = sortition.start_gsheet_load_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+        task_id = sortition.start_gsheet_load_task(
+            uow, admin_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+        )
 
         # Verify task creation
         assert isinstance(task_id, uuid.UUID)
@@ -126,7 +131,9 @@ class TestStartGsheetLoadTask:
         non_existent_id = uuid.uuid4()
 
         with pytest.raises(AssemblyNotFoundError, match=f"Assembly {non_existent_id} not found"):
-            sortition.start_gsheet_load_task(uow, admin_user.id, non_existent_id, task_runner=task_runner)
+            sortition.start_gsheet_load_task(
+                uow, admin_user.id, non_existent_id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+            )
 
     def test_start_gsheet_load_task_no_gsheet_config(self, uow, task_runner):
         """Test error when assembly has no Google Sheets configuration."""
@@ -140,7 +147,9 @@ class TestStartGsheetLoadTask:
         with pytest.raises(
             GoogleSheetConfigNotFoundError, match=f"No Google Sheets configuration found for assembly {assembly.id}"
         ):
-            sortition.start_gsheet_load_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+            sortition.start_gsheet_load_task(
+                uow, admin_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+            )
 
     def test_start_gsheet_load_task_insufficient_permissions(self, uow, task_runner):
         """Test error when user doesn't have management permissions."""
@@ -164,7 +173,9 @@ class TestStartGsheetLoadTask:
         assembly.selection_settings = sel_settings
 
         with pytest.raises(InsufficientPermissions):
-            sortition.start_gsheet_load_task(uow, regular_user.id, assembly.id, task_runner=task_runner)
+            sortition.start_gsheet_load_task(
+                uow, regular_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+            )
 
 
 class TestGetSelectionRunStatus:
@@ -1063,7 +1074,9 @@ class TestStartGsheetSelectTaskTimeLimits:
     def test_default_call_sends_no_time_limits(self, uow, task_runner):
         uow, admin, assembly = self._make_uow_with_select_setup(uow)
 
-        task_id = sortition.start_gsheet_select_task(uow, admin.id, assembly.id, task_runner=task_runner)
+        task_id = sortition.start_gsheet_select_task(
+            uow, admin.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+        )
 
         assert [t.name for t in task_runner.submitted] == ["run_gsheet_select"]
         submitted = task_runner.submitted[0]
@@ -1088,6 +1101,7 @@ class TestStartGsheetSelectTaskTimeLimits:
             admin.id,
             assembly.id,
             task_runner=task_runner,
+            gsheet_source_factory=GSHEETS,
             time_limit=5,
             soft_time_limit=4,
         )
@@ -1132,7 +1146,9 @@ class TestSortitionErrorHandling:
 
         # Should raise InvalidSelection, not ConfigurationError
         with pytest.raises(InvalidSelection, match="check_same_address is TRUE but there are no columns"):
-            sortition.start_gsheet_load_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+            sortition.start_gsheet_load_task(
+                uow, admin_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+            )
 
     def test_start_gsheet_select_task_invalid_settings_raises_invalid_selection(self, uow, task_runner):
         """Test that ConfigurationError from to_settings() is converted to InvalidSelection in select task."""
@@ -1163,7 +1179,9 @@ class TestSortitionErrorHandling:
 
         # Should raise InvalidSelection, not ConfigurationError
         with pytest.raises(InvalidSelection, match="check_same_address is TRUE but there are no columns"):
-            sortition.start_gsheet_select_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+            sortition.start_gsheet_select_task(
+                uow, admin_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+            )
 
     def test_start_gsheet_replace_load_task_invalid_settings_raises_invalid_selection(self, uow, task_runner):
         """Test that ConfigurationError from to_settings() is converted to InvalidSelection in replace load."""
@@ -1194,7 +1212,9 @@ class TestSortitionErrorHandling:
 
         # Should raise InvalidSelection, not ConfigurationError
         with pytest.raises(InvalidSelection, match="check_same_address is TRUE but there are no columns"):
-            sortition.start_gsheet_replace_load_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+            sortition.start_gsheet_replace_load_task(
+                uow, admin_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+            )
 
     def test_start_gsheet_replace_task_invalid_settings_raises_invalid_selection(self, uow, task_runner):
         """Test that ConfigurationError from to_settings() is converted to InvalidSelection in replace task."""
@@ -1226,7 +1246,12 @@ class TestSortitionErrorHandling:
         # Should raise InvalidSelection, not ConfigurationError
         with pytest.raises(InvalidSelection, match="check_same_address is TRUE but there are no columns"):
             sortition.start_gsheet_replace_task(
-                uow, admin_user.id, assembly.id, number_to_select=5, task_runner=task_runner
+                uow,
+                admin_user.id,
+                assembly.id,
+                number_to_select=5,
+                task_runner=task_runner,
+                gsheet_source_factory=GSHEETS,
             )
 
 
@@ -1632,7 +1657,9 @@ class TestStartGsheetReplaceLoadTask:
         gsheet = AssemblyGSheet(assembly_id=assembly.id, url=VALID_GSHEET_URL)
         uow.assembly_gsheets.add(gsheet)
 
-        task_id = sortition.start_gsheet_replace_load_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+        task_id = sortition.start_gsheet_replace_load_task(
+            uow, admin_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+        )
 
         record = uow.selection_run_records.get_by_task_id(task_id)
         assert record is not None
@@ -1653,7 +1680,9 @@ class TestStartGsheetReplaceLoadTask:
         admin_user, assembly = self._admin_and_assembly(uow)
 
         with pytest.raises(GoogleSheetConfigNotFoundError, match="No Google Sheets configuration found"):
-            sortition.start_gsheet_replace_load_task(uow, admin_user.id, assembly.id, task_runner=task_runner)
+            sortition.start_gsheet_replace_load_task(
+                uow, admin_user.id, assembly.id, task_runner=task_runner, gsheet_source_factory=GSHEETS
+            )
 
         assert list(uow.selection_run_records.get_by_assembly_id(assembly.id)) == []
 
@@ -1674,31 +1703,31 @@ REPLACE_INFO = {"number_to_select_overall": 10, "held_total": 6, "calculated_num
 ALL_STARTS = [
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_load_task(
-            uow, admin.id, assembly.id, task_runner=runner
+            uow, admin.id, assembly.id, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         id="gsheet_load",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_select_task(
-            uow, admin.id, assembly.id, task_runner=runner
+            uow, admin.id, assembly.id, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         id="gsheet_select",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_replace_load_task(
-            uow, admin.id, assembly.id, task_runner=runner
+            uow, admin.id, assembly.id, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         id="gsheet_replace_load",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_replace_task(
-            uow, admin.id, assembly.id, 3, task_runner=runner
+            uow, admin.id, assembly.id, 3, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         id="gsheet_replace",
     ),
     pytest.param(
         lambda uow, admin, assembly, runner: sortition.start_gsheet_manage_tabs_task(
-            uow, admin.id, assembly.id, False, task_runner=runner
+            uow, admin.id, assembly.id, False, task_runner=runner, gsheet_source_factory=GSHEETS
         ),
         id="gsheet_manage_tabs",
     ),
@@ -1737,6 +1766,11 @@ class _Unpicklable:
         self.callback = lambda: None
 
 
+class _UnpicklableSourceFactory(GSheetSourceFactory):
+    def for_gsheet(self, gsheet, *, for_replacements=False, id_column=""):
+        return _Unpicklable()
+
+
 class TestStartFailsFastWhenTheTaskCannotBeSent:
     @pytest.mark.parametrize("start", ALL_STARTS)
     def test_broker_failure_marks_the_record_failed_and_raises(self, uow, task_runner, start):
@@ -1757,15 +1791,14 @@ class TestStartFailsFastWhenTheTaskCannotBeSent:
         assert uow.committed
         assert task_runner.submitted == []
 
-    def test_an_argument_that_cannot_be_pickled_raises_before_any_record_is_written(
-        self, uow, task_runner, monkeypatch
-    ):
+    def test_an_argument_that_cannot_be_pickled_raises_before_any_record_is_written(self, uow, task_runner):
         """The runner checks the arguments when the task is prepared, so a serialisation bug leaves no record."""
-        admin, assembly, gsheet = _dispatch_setup(uow)
-        monkeypatch.setattr(gsheet, "to_data_source", lambda **_kwargs: _Unpicklable())
+        admin, assembly, _ = _dispatch_setup(uow)
 
         with pytest.raises((AttributeError, TypeError, pickle.PicklingError)):
-            sortition.start_gsheet_load_task(uow, admin.id, assembly.id, task_runner=task_runner)
+            sortition.start_gsheet_load_task(
+                uow, admin.id, assembly.id, task_runner=task_runner, gsheet_source_factory=_UnpicklableSourceFactory()
+            )
 
         assert list(uow.selection_run_records.get_by_assembly_id(assembly.id)) == []
         assert task_runner.submitted == []

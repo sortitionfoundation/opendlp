@@ -14,10 +14,11 @@ from opendlp import bootstrap
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExportTarget
 from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import default_worksheet_name
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.value_objects import SelectionTaskType
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.data_source_urls import data_source_return_url
-from opendlp.entrypoints.decorators import require_assembly_management
+from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.entrypoints.gsheet_export_flow import run_gsheet_export_flow
 from opendlp.entrypoints.save_all_parser import errors_by_field, parse_save_all_targets, pending_categories
 from opendlp.entrypoints.scroll_utils import redirect_preserving_scroll
@@ -38,7 +39,7 @@ from opendlp.service_layer.exceptions import (
     NotFoundError,
     ServiceLayerError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.respondent_service import get_respondent_attribute_value_counts
 from opendlp.service_layer.sortition import get_selection_to_rerun, start_db_select_task
 from opendlp.service_layer.target_checking import check_targets_detailed
@@ -88,14 +89,19 @@ def _is_htmx() -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-def _can_manage(assembly_id: uuid.UUID) -> bool:
-    uow = bootstrap.get_flask_uow()
-    with uow:
-        user = uow.users.get(current_user.id)
-        assembly = uow.assemblies.get(assembly_id)
-        if user and assembly:
-            return can_manage_assembly(user, assembly)
-    return False
+def _target_counts(
+    project_perms: frozenset[ProjectPermission],
+    assembly_id: uuid.UUID,
+    target_categories: list,
+    attribute_columns: list[str],
+) -> tuple[dict, dict]:
+    """Respondent and selected counts for each target value, or none for whoever may not see statistics."""
+    if ProjectPermission.VIEW_RESPONDENT_STATISTICS not in project_perms:
+        return {}, {}
+    return (
+        build_respondent_counts(assembly_id, target_categories, attribute_columns),
+        build_selected_counts(assembly_id, target_categories, attribute_columns),
+    )
 
 
 def _page_mode(can_manage: bool) -> dict[str, bool]:
@@ -155,7 +161,8 @@ def view_assembly_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
             csv_id_column = assembly.csv.csv_id_column if assembly.csv else ""
 
         value_form = TargetValueForm()
-        can_manage = _can_manage(assembly_id)
+        project_perms = project_permissions_for(current_user, assembly)
+        can_manage = ProjectPermission.EDIT_TARGETS in project_perms
 
         attribute_columns = get_assembly_respondent_attribute_columns(assembly_id)
         # What the "Create from respondent data" dialog needs: the columns it
@@ -164,8 +171,9 @@ def view_assembly_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
         column_distinct_counts = (
             get_column_distinct_counts(assembly_id, creatable_columns) if can_manage and creatable_columns else {}
         )
-        respondent_counts = build_respondent_counts(assembly_id, target_categories, attribute_columns)
-        selected_counts = build_selected_counts(assembly_id, target_categories, attribute_columns)
+        respondent_counts, selected_counts = _target_counts(
+            project_perms, assembly_id, target_categories, attribute_columns
+        )
         has_selected = any(selected_counts.values())
 
         context = _get_assembly_context(assembly_id)
@@ -176,7 +184,7 @@ def view_assembly_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
             assembly_id=assembly_id,
             target_categories=target_categories,
             value_form=value_form,
-            can_manage=can_manage,
+            project_perms=project_perms,
             all_respondent_counts=respondent_counts,
             all_selected_counts=selected_counts,
             has_selected=has_selected,
@@ -347,11 +355,13 @@ def check_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
             rerun = _selection_to_rerun(uow, assembly_id, request.args)
 
         value_form = TargetValueForm()
-        can_manage = _can_manage(assembly_id)
+        project_perms = project_permissions_for(current_user, assembly)
+        can_manage = ProjectPermission.EDIT_TARGETS in project_perms
 
         attribute_columns = get_assembly_respondent_attribute_columns(assembly_id)
-        respondent_counts = build_respondent_counts(assembly_id, target_categories, attribute_columns)
-        selected_counts = build_selected_counts(assembly_id, target_categories, attribute_columns)
+        respondent_counts, selected_counts = _target_counts(
+            project_perms, assembly_id, target_categories, attribute_columns
+        )
         has_selected = any(selected_counts.values())
 
         context = _get_assembly_context(assembly_id)
@@ -362,7 +372,7 @@ def check_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
             assembly_id=assembly_id,
             target_categories=target_categories,
             value_form=value_form,
-            can_manage=can_manage,
+            project_perms=project_perms,
             all_respondent_counts=respondent_counts,
             all_selected_counts=selected_counts,
             has_selected=has_selected,
@@ -485,7 +495,7 @@ def _is_test_run(run: SelectionRunRecord | None) -> bool:
 
 @targets_bp.route("/project/<uuid:assembly_id>/targets/accept-suggestions", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EDIT_TARGETS)
 def accept_suggestions(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Apply one or all of the algorithm's recommended target changes.
 
@@ -545,7 +555,10 @@ def _render_targets_edit_errors(
         rerun = _selection_to_rerun(uow, assembly_id, form_data)
 
     attribute_columns = get_assembly_respondent_attribute_columns(assembly_id)
-    selected_counts = build_selected_counts(assembly_id, target_categories, attribute_columns)
+    project_perms = project_permissions_for(current_user, assembly)
+    respondent_counts, selected_counts = _target_counts(
+        project_perms, assembly_id, target_categories, attribute_columns
+    )
     context = _get_assembly_context(assembly_id)
 
     flash(_("Your targets were not saved. Please correct the errors below."), "error")
@@ -560,8 +573,8 @@ def _render_targets_edit_errors(
         selection_provenance=_provenance_params(rerun),
         rerun_is_test=_is_test_run(rerun),
         value_form=TargetValueForm(),
-        can_manage=_can_manage(assembly_id),
-        all_respondent_counts=build_respondent_counts(assembly_id, target_categories, attribute_columns),
+        project_perms=project_perms,
+        all_respondent_counts=respondent_counts,
         all_selected_counts=selected_counts,
         has_selected=any(selected_counts.values()),
         has_respondents=bool(attribute_columns),

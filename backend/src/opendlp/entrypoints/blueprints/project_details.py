@@ -22,9 +22,10 @@ from flask_login import current_user, login_required
 from opendlp import bootstrap
 from opendlp.bootstrap import get_email_adapter, get_template_renderer, get_url_generator
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import AssemblyRole, assembly_role_labels
-from opendlp.entrypoints.decorators import require_assembly_management
+from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.entrypoints.forms import AddUserToAssemblyForm, ChangeAssemblyRoleForm, EditAssemblyForm
 from opendlp.service_layer.assembly_service import get_assembly_with_permissions, update_assembly_reporting_changes
 from opendlp.service_layer.exceptions import (
@@ -33,7 +34,7 @@ from opendlp.service_layer.exceptions import (
     InsufficientPermissions,
     NotFoundError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly_members
+from opendlp.service_layer.permissions import holds_everywhere, project_permissions_for
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.service_layer.user_service import (
     change_user_assembly_role,
@@ -74,7 +75,7 @@ def _saved_message(field: str, targets_moved: bool) -> str:
 
 @project_details_bp.route("/project/<uuid:assembly_id>/edit-field", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
 def edit_field(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Save one value of a project, edited in place on its details page.
 
@@ -146,7 +147,8 @@ def team_card_context(uow: AbstractUnitOfWork, assembly: Assembly) -> dict[str, 
         # Named so the card can hide a bin and a pencil that would be refused:
         # a non-admin may not leave the project with no manager.
         "sole_manager_id": sole_assembly_manager_id(uow, assembly.id),
-        "can_manage_team": can_manage_assembly_members(current_user, assembly),
+        # Whoever can manage every team may leave this one without a manager.
+        "manages_every_team": holds_everywhere(current_user, ProjectPermission.MANAGE_TEAM),
     }
 
 
@@ -156,7 +158,14 @@ def _team_changed(assembly_id: uuid.UUID, **dialog: Any) -> ResponseReturnValue:
     with uow:
         assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
         context = team_card_context(uow, assembly)
-    return render_template("backoffice/project_details/_team_changed.html", assembly=assembly, **context, **dialog), 200
+        project_perms = project_permissions_for(current_user, assembly)
+    return render_template(
+        "backoffice/project_details/_team_changed.html",
+        assembly=assembly,
+        project_perms=project_perms,
+        **context,
+        **dialog,
+    ), 200
 
 
 def _details_url(assembly_id: uuid.UUID) -> str:
@@ -172,7 +181,7 @@ def _dialog_response(template: str, assembly_id: uuid.UUID, status: int = 200, *
 
 @project_details_bp.route("/project/<uuid:assembly_id>/team/add", methods=["GET", "POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.MANAGE_TEAM)
 def add_team_member(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Add someone to the project's team, in a dialog over the details page.
 
@@ -268,7 +277,7 @@ def _added_message(name: str, role: AssemblyRole) -> str:
 
 @project_details_bp.route("/project/<uuid:assembly_id>/team/<uuid:user_id>/role", methods=["GET", "POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.MANAGE_TEAM)
 def change_team_role(assembly_id: uuid.UUID, user_id: uuid.UUID) -> ResponseReturnValue:
     """Change the role one person has on the project, in a dialog over the details page.
 

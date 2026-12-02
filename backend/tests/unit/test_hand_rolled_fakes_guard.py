@@ -73,6 +73,19 @@ def test_patching_a_celery_result_or_revoke_points_to_the_task_runner(source: st
 @pytest.mark.parametrize(
     "source",
     [
+        'with patch.object(load_gsheet, "update_' + 'state"):',
+        'patch.object(run_db_select, "update_' + 'state"),',
+    ],
+)
+def test_patching_update_state_says_no_task_calls_it(source: str) -> None:
+    assert _messages_for(source) == [
+        "patches update_state - no task calls it: a task reports progress through its SelectionRunRecord"
+    ]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
         "adapter = FakeEmailAdapter(succeed=False)",
         'assert email_outbox.sent[0]["to"] == ["ada@example.com"]',
         "from opendlp.bootstrap import get_email" + "_adapter",
@@ -80,7 +93,6 @@ def test_patching_a_celery_result_or_revoke_points_to_the_task_runner(source: st
         'with patch("smtplib.SMTP") as smtp:',
         'assert task_runner.submitted[0].kwargs["number_people_wanted"] == 6',
         "task_runner.finish(task_id, value=(True, [], report))",
-        'with patch.object(load_gsheet, "update_state"):',
     ],
 )
 def test_using_the_fake_or_the_real_adapter_passes(source: str) -> None:

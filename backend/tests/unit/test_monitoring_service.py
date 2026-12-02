@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from opendlp.adapters.sortition_algorithms import GoogleSheetSourceFactory
 from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.service_layer.exceptions import (
@@ -25,6 +26,8 @@ from opendlp.service_layer.monitoring import (
 )
 from opendlp.service_layer.task_runner import TaskDispatchError, TaskStatus
 from tests.fakes import FakeUnitOfWork, RecordingTaskRunner
+
+GSHEETS = GoogleSheetSourceFactory()
 
 
 class _FakeClock:
@@ -67,6 +70,7 @@ class TestNotConfigured:
         result = run_monitoring_selection(
             FakeUnitOfWork(),
             task_runner,
+            GSHEETS,
             start_select_fn=spy_select,
             start_cleanup_fn=spy_cleanup,
         )
@@ -82,7 +86,7 @@ class TestNotConfigured:
         temp_env_vars(MONITOR_ASSEMBLY_ID=str(uuid.uuid4()))
         clear_env_vars("MONITOR_USER_ID")
 
-        result = run_monitoring_selection(FakeUnitOfWork(), task_runner)
+        result = run_monitoring_selection(FakeUnitOfWork(), task_runner, GSHEETS)
 
         assert result.success is False
         assert result.not_configured is True
@@ -130,6 +134,7 @@ class TestHappyPath:
         result = run_monitoring_selection(
             uow,
             task_runner,
+            GSHEETS,
             start_select_fn=spy_select,
             start_cleanup_fn=spy_cleanup,
             health_check_fn=spy_health,
@@ -142,6 +147,7 @@ class TestHappyPath:
         assert select_calls[0]["time_limit"] == 300
         assert select_calls[0]["soft_time_limit"] == 270
         assert select_calls[0]["task_runner"] is task_runner
+        assert select_calls[0]["gsheet_source_factory"] is GSHEETS
 
         assert result.success is True
         assert result.task_id is not None
@@ -151,6 +157,7 @@ class TestHappyPath:
         assert cleanup_calls[0]["dry_run"] is False
         assert cleanup_calls[0]["assembly_id"] == assembly_id
         assert cleanup_calls[0]["task_runner"] is task_runner
+        assert cleanup_calls[0]["gsheet_source_factory"] is GSHEETS
 
 
 class TestWrapperTimeout:
@@ -179,6 +186,7 @@ class TestWrapperTimeout:
         result = run_monitoring_selection(
             uow,
             task_runner,
+            GSHEETS,
             start_select_fn=spy_select,
             start_cleanup_fn=spy_cleanup,
             health_check_fn=spy_health,
@@ -213,6 +221,7 @@ class TestServiceFunctionExceptions:
         result = run_monitoring_selection(
             FakeUnitOfWork(),
             task_runner,
+            GSHEETS,
             start_select_fn=bad_select,
             start_cleanup_fn=spy_cleanup,
         )
@@ -229,6 +238,7 @@ class TestServiceFunctionExceptions:
         result = run_monitoring_selection(
             FakeUnitOfWork(),
             task_runner,
+            GSHEETS,
             start_select_fn=undispatchable_select,
             start_cleanup_fn=lambda *args, **kwargs: uuid.uuid4(),
         )
@@ -282,6 +292,7 @@ class TestPollLoopAvoidsCeleryResultBackend:
             result = run_monitoring_selection(
                 uow,
                 _NoStatusTaskRunner(),
+                GSHEETS,
                 start_select_fn=spy_select,
                 start_cleanup_fn=spy_cleanup,
                 health_check_fn=spy_health,

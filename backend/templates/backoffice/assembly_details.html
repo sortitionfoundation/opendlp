@@ -26,6 +26,7 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
             assembly=assembly,
             active_tab="details",
             data_source=data_source|default(""),
+            show_respondents=ProjectPermission.VIEW_RESPONDENTS in project_perms,
             targets_enabled=targets_enabled|default(false),
             respondents_enabled=respondents_enabled|default(false),
             selection_enabled=selection_enabled|default(false)
@@ -35,26 +36,26 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
 {% endblock %}
 
 {% block page_content %}
-    {{ archived_banner(assembly, can_unarchive=can_manage_project|default(false)) }}
+    {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
     {# One column of cards, the width the design gives them. #}
     <div class="flex flex-col gap-6 max-w-2xl">
         {# Basic details: four values edited in place, three only read. #}
         {% call section() %}
             <h2 class="text-heading-lg mb-4" style="color: var(--color-headings);">{{ _("Basic details") }}</h2>
             <dl>
-                {{ project_field_row(assembly, "title", can_manage_project) }}
-                {{ project_field_row(assembly, "question", can_manage_project) }}
+                {{ project_field_row(assembly, "title", ProjectPermission.EDIT_PROJECT_DETAILS in project_perms) }}
+                {{ project_field_row(assembly, "question", ProjectPermission.EDIT_PROJECT_DETAILS in project_perms) }}
                 {% call plain_row(_("Status")) %}
                     <dd class="flex-1 flex flex-wrap items-center gap-x-4 gap-y-2">
                         {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}
                         {# An archived project is unarchived from the banner above the cards. #}
-                        {% if can_manage_project and assembly.is_active() %}
+                        {% if ProjectPermission.ARCHIVE_PROJECT in project_perms and assembly.is_active() %}
                             {% include "backoffice/project_details/_archive_control.html" %}
                         {% endif %}
                     </dd>
                 {% endcall %}
-                {{ project_field_row(assembly, "number_to_select", can_manage_project) }}
-                {{ project_field_row(assembly, "first_assembly_date", can_manage_project) }}
+                {{ project_field_row(assembly, "number_to_select", ProjectPermission.EDIT_PROJECT_DETAILS in project_perms) }}
+                {{ project_field_row(assembly, "first_assembly_date", ProjectPermission.EDIT_PROJECT_DETAILS in project_perms) }}
                 {% call plain_row(_("Created")) %}
                     <dd class="text-body-md flex-1" style="color: var(--color-body-text);">
                         {% if created_by_name %}

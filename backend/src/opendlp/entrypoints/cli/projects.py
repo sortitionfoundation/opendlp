@@ -7,7 +7,7 @@ from typing import NoReturn
 import click
 
 from opendlp import bootstrap
-from opendlp.domain.value_objects import GlobalRole
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.service_layer.assembly_clone_service import (
     CloneOptions,
     CloneResult,
@@ -17,6 +17,7 @@ from opendlp.service_layer.assembly_clone_service import (
 )
 from opendlp.service_layer.assembly_service import list_assemblies
 from opendlp.service_layer.exceptions import AssemblyTitleTaken, OpenDLPError
+from opendlp.service_layer.permissions import has_global_permission
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 
 
@@ -131,7 +132,7 @@ def _admin_id(uow: AbstractUnitOfWork, email: str) -> uuid.UUID:
     user = uow.users.get_by_email(email)
     if not user:
         _fail(f"User with email '{email}' not found.")
-    if not user.is_active or user.global_role != GlobalRole.ADMIN:
+    if not user.is_active or not has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS):
         _fail(f"User '{email}' must be an active user with the ADMIN role to clone projects.")
     return user.id
 

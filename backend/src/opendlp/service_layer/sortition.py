@@ -1,7 +1,6 @@
 """ABOUTME: Sortition service for managing selection tasks and background job coordination
 ABOUTME: Provides high-level functions for starting and monitoring Celery-based selection workflows"""
 
-import contextlib
 import csv
 import uuid
 from dataclasses import dataclass, field
@@ -14,11 +13,12 @@ from sortition_algorithms import RunReport, adapters
 from sortition_algorithms.errors import SortitionBaseError
 from sortition_algorithms.features import FeatureCollection
 from sortition_algorithms.people import People
-from sqlalchemy.orm.attributes import flag_modified
 
 from opendlp import config
+from opendlp.adapters.sortition_algorithms import GSheetSourceFactory
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.domain.targets import target_categories_to_snapshot
@@ -36,7 +36,9 @@ from opendlp.service_layer.exceptions import (
     InvalidSelection,
     SelectionRunRecordNotFoundError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly, require_assembly_permission
+from opendlp.service_layer.permissions import (
+    require_project_permission,
+)
 from opendlp.service_layer.report_translation import translate_run_report_to_html
 from opendlp.service_layer.respondent_export_service import respondent_export_table
 from opendlp.service_layer.task_runner import Dispatch, TaskDispatchError, TaskRunner, TaskStatus
@@ -128,9 +130,14 @@ def _commit_and_dispatch(uow: AbstractUnitOfWork, record: SelectionRunRecord, di
         raise TaskDispatchError() from exc
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_load_task(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, *, task_runner: TaskRunner
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    *,
+    task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets load task for an assembly.
@@ -140,6 +147,7 @@ def start_gsheet_load_task(
         user_id: ID of user requesting the task (checked for permissions)
         assembly_id: ID of assembly to load data for
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -162,7 +170,7 @@ def start_gsheet_load_task(
 
     sel_settings = _get_selection_settings(assembly)
     try:
-        data_source = gsheet.to_data_source(for_replacements=False, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=False, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -184,7 +192,7 @@ def start_gsheet_load_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_select_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -192,6 +200,7 @@ def start_gsheet_select_task(
     test_selection: bool = False,
     *,
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
     time_limit: int | None = None,
     soft_time_limit: int | None = None,
 ) -> uuid.UUID:
@@ -218,7 +227,7 @@ def start_gsheet_select_task(
     refuse_if_writing_run_unfinished(uow, assembly_id)
 
     try:
-        data_source = gsheet.to_data_source(for_replacements=False, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=False, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -255,9 +264,14 @@ def start_gsheet_select_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_replace_load_task(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, *, task_runner: TaskRunner
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    *,
+    task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets load task for an assembly's replacement data.
@@ -267,6 +281,7 @@ def start_gsheet_replace_load_task(
         user_id: ID of user requesting the task (checked for permissions)
         assembly_id: ID of assembly to load replacement data for
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -289,7 +304,7 @@ def start_gsheet_replace_load_task(
 
     sel_settings = _get_selection_settings(assembly)
     try:
-        data_source = gsheet.to_data_source(for_replacements=True, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=True, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -311,7 +326,7 @@ def start_gsheet_replace_load_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_replace_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -319,6 +334,7 @@ def start_gsheet_replace_task(
     number_to_select: int,
     *,
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets replacement selection task for an assembly.
@@ -329,6 +345,7 @@ def start_gsheet_replace_task(
         assembly_id: ID of assembly to run replacement selection for
         number_to_select: Number of people to select in the replacement selection
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -353,7 +370,7 @@ def start_gsheet_replace_task(
     refuse_if_writing_run_unfinished(uow, assembly_id)
 
     try:
-        data_source = gsheet.to_data_source(for_replacements=True, id_column=sel_settings.id_column)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=True, id_column=sel_settings.id_column)
         settings_obj = sel_settings.to_settings()
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
@@ -383,7 +400,7 @@ def start_gsheet_replace_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_gsheet_manage_tabs_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -391,6 +408,7 @@ def start_gsheet_manage_tabs_task(
     dry_run: bool = True,
     *,
     task_runner: TaskRunner,
+    gsheet_source_factory: GSheetSourceFactory,
 ) -> uuid.UUID:
     """
     Start a Google Sheets tab management task for an assembly.
@@ -401,6 +419,7 @@ def start_gsheet_manage_tabs_task(
         assembly_id: ID of assembly to manage tabs for
         dry_run: If True, list tabs without deleting. If False, delete them.
         task_runner: Sends the task to a worker
+        gsheet_source_factory: Builds the data source the task reads the spreadsheet through
 
     Returns:
         task_id: UUID of the created task for tracking
@@ -425,7 +444,7 @@ def start_gsheet_manage_tabs_task(
         refuse_if_writing_run_unfinished(uow, assembly_id)
 
     try:
-        data_source = gsheet.to_data_source(for_replacements=False)
+        data_source = gsheet_source_factory.for_gsheet(gsheet, for_replacements=False)
     except SortitionBaseError as e:
         raise InvalidSelection(str(e)) from e
 
@@ -460,7 +479,7 @@ class CheckDataResult:
     num_people: int
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def check_db_selection_data(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -521,7 +540,7 @@ def check_db_selection_data(
     )
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_db_select_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -585,7 +604,7 @@ def start_db_select_task(
     return task_id
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_db_replace_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -796,7 +815,7 @@ def get_selection_run_status(uow: AbstractUnitOfWork, task_id: uuid.UUID, *, tas
     result = RunResult(run_record=run_record)
     if run_record:
         # The DB record is the authoritative source for log messages — every
-        # _append_run_log call commits an update — so always read from there
+        # message a running task logs is committed as it is written — so always read from there
         # first. The task runner is only consulted to detect a successful
         # task whose final return value still lives in the result backend.
         result.log_messages = list(run_record.log_messages)
@@ -820,7 +839,7 @@ def get_selection_run_status(uow: AbstractUnitOfWork, task_id: uuid.UUID, *, tas
     return result
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def cancel_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -848,8 +867,8 @@ def cancel_task(
     """
     logger.info(f"User {user_id} attempting to cancel task {task_id}")
 
-    # Get the task record
-    run_record = uow.selection_run_records.get_by_task_id(task_id)
+    # Get the task record, locked so a worker finishing it at the same moment waits
+    run_record = uow.selection_run_records.get_for_update(task_id)
     if not run_record:
         raise InvalidSelection(_("Task not found"))
 
@@ -873,11 +892,7 @@ def cancel_task(
     run_record.status = SelectionRunStatus.CANCELLED
     run_record.completed_at = datetime.now(UTC)
     run_record.error_message = _("Task cancelled by %(user_name)s", user_name=user_name)
-    run_record.log_messages.append(f"Task cancelled by {user_name} at {datetime.now(UTC).isoformat()}")
-
-    # Only flag_modified if object is attached to SQLAlchemy session (not needed for fake UoW in tests)
-    if hasattr(run_record, "_sa_instance_state"):
-        flag_modified(run_record, "log_messages")
+    uow.selection_run_records.append_log(task_id, f"Task cancelled by {user_name} at {datetime.now(UTC).isoformat()}")
 
     uow.selection_run_records.add(run_record)
     uow.commit()
@@ -1005,18 +1020,18 @@ def _mark_task_as_failed(
         details=technical_msg,
     )
 
+    # Read it again under a lock: the worker may have finished it since it was read
+    locked = uow.selection_run_records.get_for_update(run_record.task_id)
+    if locked is None or locked.has_finished:
+        return
+
     # Update record with user-friendly message
-    run_record.status = SelectionRunStatus.FAILED
-    run_record.error_message = error_msg + " " + _("Please contact the administrators if this problem persists.")
-    run_record.log_messages.append(f"ERROR: {error_msg}")
-    run_record.completed_at = datetime.now(UTC)
+    locked.status = SelectionRunStatus.FAILED
+    locked.error_message = error_msg + " " + _("Please contact the administrators if this problem persists.")
+    locked.completed_at = datetime.now(UTC)
+    uow.selection_run_records.append_log(locked.task_id, f"ERROR: {error_msg}")
 
-    # flag_modified only works for SQLAlchemy-managed instances
-    # In unit tests with plain Python objects, this will fail, so we catch it
-    with contextlib.suppress(AttributeError):
-        flag_modified(run_record, "log_messages")
-
-    uow.selection_run_records.add(run_record)
+    uow.selection_run_records.add(locked)
     uow.commit()
 
 

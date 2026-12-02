@@ -5,12 +5,13 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.registration_page import RegistrationPageStatus, RegistrationSummary, summarise_registration
 from opendlp.domain.value_objects import AssemblyStatus
 
 from .assembly_service import CSVUploadStatus, determine_data_source
-from .exceptions import InsufficientPermissions, UserNotFoundError
-from .permissions import can_see_all_assemblies
+from .exceptions import UserNotFoundError
+from .permissions import check_global_permission
 from .repositories import AssemblyListQuery
 from .unit_of_work import AbstractUnitOfWork
 
@@ -76,8 +77,7 @@ def list_all_projects(
     user = uow.users.get(user_id)
     if not user:
         raise UserNotFoundError(f"User {user_id} not found")
-    if not can_see_all_assemblies(user):
-        raise InsufficientPermissions(action="list all projects", required_role="admin")
+    check_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS)
 
     page = max(page, 1)
     if per_page < 1 or per_page > MAX_PER_PAGE:

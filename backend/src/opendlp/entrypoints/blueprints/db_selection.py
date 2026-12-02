@@ -10,12 +10,13 @@ from flask_login import current_user, login_required
 
 from opendlp import bootstrap
 from opendlp.bootstrap import get_url_generator
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.entrypoints.blueprints.selection import (
     redirect_to_running_task,
     render_selection_page,
     unbound_selection_settings_form,
 )
-from opendlp.entrypoints.decorators import require_assembly_management
+from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.entrypoints.forms import DbSelectionSettingsForm
 from opendlp.service_layer.assembly_service import (
     get_assembly_with_permissions,
@@ -25,6 +26,7 @@ from opendlp.service_layer.assembly_service import (
     update_selection_settings,
 )
 from opendlp.service_layer.exceptions import InsufficientPermissions, InvalidSelection, NotFoundError
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.replacement_targets import (
     build_replacement_plan,
     run_feasibility_check,
@@ -58,7 +60,7 @@ logger = structlog.get_logger(__name__)
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/run", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_db_selection(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start a database selection task."""
     try:
@@ -100,7 +102,7 @@ def start_db_selection(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/replacement/run", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_db_replacement(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Start a database replacement selection from the reviewed targets.
 
@@ -189,8 +191,11 @@ def db_selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Re
                 )
                 return "", 404
 
+            project_perms = project_permissions_for(current_user, assembly)
             selected_respondents = (
-                get_selected_respondents(uow, result.run_record) if result.run_record.is_completed else []
+                get_selected_respondents(uow, result.run_record)
+                if result.run_record.is_completed and ProjectPermission.VIEW_RESPONDENTS in project_perms
+                else []
             )
             run_names = name_history(uow.selection_run_records.get_history_summaries(assembly_id)).names
 
@@ -205,6 +210,7 @@ def db_selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Re
             translated_report_html=translate_run_report_to_html(result.run_report) if result.run_report else "",
             current_selection=run_id,
             selected_respondents=selected_respondents,
+            project_perms=project_perms,
         ), 200
     except NotFoundError:
         return "", 404
@@ -217,7 +223,7 @@ def db_selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Re
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def cancel_db_selection(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running DB selection task."""
     try:
@@ -253,7 +259,7 @@ def cancel_db_selection(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseRe
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/<uuid:run_id>/download/selected", methods=["GET"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
 def download_db_selected(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Download the selected participants as CSV."""
     try:
@@ -284,7 +290,7 @@ def download_db_selected(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/<uuid:run_id>/download/remaining", methods=["GET"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
 def download_db_remaining(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Download the remaining participants as CSV."""
     try:
@@ -318,7 +324,7 @@ def download_db_remaining(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Response
     methods=["GET"],
 )
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EXPORT_REPORTS)
 def download_db_selection_report(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Download the selection summary report as CSV."""
     try:
@@ -399,7 +405,7 @@ def _render_settings_dialog(
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/data/csv/settings")
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def db_settings_dialog(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """The selection settings dialog of a project held in OpenDLP.
 
@@ -420,7 +426,7 @@ def db_settings_dialog(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/data/csv/settings", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def save_db_settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Save the selection settings of a project held in OpenDLP, from their dialog.
 
@@ -496,7 +502,7 @@ def save_db_settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/reset", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.RUN_SELECTION)
 def reset_db_selection(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Reset all respondents to the pool, allowing a fresh selection."""
     try:

@@ -14,9 +14,10 @@ from werkzeug.datastructures import MultiDict
 
 from opendlp import bootstrap
 from opendlp.config import get_max_csv_upload_bytes, get_max_csv_upload_mb
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.value_objects import DataSource, RespondentsSource, TargetsSource
 from opendlp.entrypoints.context_processors import get_service_account_email
-from opendlp.entrypoints.decorators import require_assembly_management, require_create_assembly
+from opendlp.entrypoints.decorators import require_global_permission, require_project_permission
 from opendlp.entrypoints.forms import (
     CreateAssemblyGSheetForm,
     EditAssemblyGSheetForm,
@@ -30,6 +31,7 @@ from opendlp.service_layer.assembly_service import (
     add_assembly_gsheet,
     get_assembly_gsheet,
     get_assembly_nav_context,
+    get_assembly_with_permissions,
     is_title_available,
     set_data_sources,
     update_assembly_gsheet,
@@ -39,6 +41,7 @@ from opendlp.service_layer.csv_upload_stash import StashedUpload
 from opendlp.service_layer.csv_upload_stash import stash as stash_pending_upload
 from opendlp.service_layer.exceptions import AssemblyTitleTaken, InvalidSelection
 from opendlp.service_layer.gsheet_access_check import check_gsheet_access, forget_cached_result, store_cached_result
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.project_creation_service import (
     ProjectDetails,
     create_project,
@@ -386,7 +389,7 @@ def _flash_created(title: str) -> None:
 
 @data_source_bp.route("/project/new")
 @login_required
-@require_create_assembly
+@require_global_permission(GlobalPermission.CREATE_PROJECT)
 def new_project() -> ResponseReturnValue:
     """The create dialog at its first step.
 
@@ -404,7 +407,7 @@ def new_project() -> ResponseReturnValue:
 
 @data_source_bp.route("/project/new/step", methods=["POST"])
 @login_required
-@require_create_assembly
+@require_global_permission(GlobalPermission.CREATE_PROJECT)
 def new_project_step() -> ResponseReturnValue:
     """Move between the steps. Nothing is written: what was typed rides along in the form.
 
@@ -423,7 +426,7 @@ def new_project_step() -> ResponseReturnValue:
 
 @data_source_bp.route("/project/new/save", methods=["POST"])
 @login_required
-@require_create_assembly
+@require_global_permission(GlobalPermission.CREATE_PROJECT)
 def new_project_save() -> ResponseReturnValue:
     """Create the project from the last step, with a Google Sheet's settings if that is where its data lives."""
     details_form = ProjectDetailsStepForm()
@@ -477,7 +480,7 @@ def new_project_save() -> ResponseReturnValue:
 
 @data_source_bp.route("/project/new/upload-targets", methods=["POST"])
 @login_required
-@require_create_assembly
+@require_global_permission(GlobalPermission.CREATE_PROJECT)
 def new_project_upload_targets() -> ResponseReturnValue:
     """Create the project and import its targets, or neither: a refused file leaves nothing behind."""
     details_form = ProjectDetailsStepForm()
@@ -525,7 +528,7 @@ def new_project_upload_targets() -> ResponseReturnValue:
 
 @data_source_bp.route("/project/new/upload-respondents", methods=["POST"])
 @login_required
-@require_create_assembly
+@require_global_permission(GlobalPermission.CREATE_PROJECT)
 def new_project_upload_respondents() -> ResponseReturnValue:
     """Create the project and import its respondents, or neither: a refused file leaves nothing behind."""
     details_form = ProjectDetailsStepForm()
@@ -586,7 +589,7 @@ def new_project_upload_respondents() -> ResponseReturnValue:
 
 @data_source_bp.route("/project/<uuid:assembly_id>/data-source")
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
 def settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """The data source settings dialog, for the project details page's dialog host."""
     if not _is_htmx():
@@ -599,7 +602,7 @@ def settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @data_source_bp.route("/project/<uuid:assembly_id>/data-source/refresh", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
 def refresh(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Redraw the dialog for the location just chosen. Nothing is written."""
     return _render_project_dialog(assembly_id)
@@ -621,7 +624,7 @@ def _refuse_unless_in_opendlp(assembly_id: uuid.UUID) -> ResponseReturnValue | N
 
 @data_source_bp.route("/project/<uuid:assembly_id>/data-source/upload-targets", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EDIT_TARGETS)
 def upload_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Import targets from a CSV, replacing any the project has."""
     refusal = _refuse_unless_in_opendlp(assembly_id)
@@ -661,7 +664,7 @@ def upload_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @data_source_bp.route("/project/<uuid:assembly_id>/data-source/upload-respondents", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.ADD_RESPONDENTS)
 def upload_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Import respondents from a CSV, asking first when the file's columns differ from the project's questions."""
     refusal = _refuse_unless_in_opendlp(assembly_id)
@@ -734,7 +737,7 @@ def upload_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @data_source_bp.route("/project/<uuid:assembly_id>/data-source/save", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
 def save(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Save the dialog: a Google Sheet's settings, or how the targets and respondents will arrive."""
     uow = bootstrap.get_flask_uow()
@@ -792,7 +795,7 @@ def save(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @data_source_bp.route("/project/<uuid:assembly_id>/gsheet/check", methods=["POST"])
 @login_required
-@require_assembly_management
+@require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
 def check_gsheet_access_route(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Check what the service account can do with the configured spreadsheet.
 
@@ -803,6 +806,9 @@ def check_gsheet_access_route(assembly_id: uuid.UUID) -> ResponseReturnValue:
     uow = bootstrap.get_flask_uow()
     with uow:
         gsheet = get_assembly_gsheet(uow, assembly_id, current_user.id)
+        project_perms = project_permissions_for(
+            current_user, get_assembly_with_permissions(uow, assembly_id, current_user.id)
+        )
     if gsheet is None:
         return render_template(
             "backoffice/components/gsheet_access_status.html",
@@ -844,5 +850,5 @@ def check_gsheet_access_route(assembly_id: uuid.UUID) -> ResponseReturnValue:
         "backoffice/components/gsheet_access_status.html",
         gsheet_access_assembly_id=assembly_id,
         gsheet_access_result=result,
-        can_check_gsheet_access=True,
+        project_perms=project_perms,
     )

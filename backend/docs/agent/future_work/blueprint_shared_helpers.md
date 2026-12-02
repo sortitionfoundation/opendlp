@@ -66,17 +66,17 @@ This is how an HTMX response that is not a full page carries a flash. A
 knowing the macro's path. Low risk, small win; worth doing alongside 1 and 2
 because the next HTMX dialog will need it too.
 
-### 4. `_can_manage(assembly_id)` - one copy, and better not shared
+### 4. `_project_perms(assembly_id)` - one copy, and better not shared
 
-`targets.py:91` loads the user and the assembly in its own UnitOfWork and calls
-`can_manage_assembly`. There was a second copy in the legacy targets blueprint,
+`targets.py:92` loads the user and the assembly in its own UnitOfWork and calls
+`project_permissions_for`. There was a second copy in the legacy targets blueprint,
 which had drifted (it swallowed every exception as "cannot manage"); it went
 with the legacy pages.
 
-Do not share what is left. Other routes (`backoffice.py:113`, `selection.py:371`,
-`respondents.py:606`) call `can_manage_assembly` on an assembly they already
+Do not share what is left. Other routes (`backoffice.py`, `selection.py`,
+`respondents.py`) call `project_permissions_for` on an assembly they already
 loaded in the request's one UnitOfWork, which is the better pattern. A shared
-`_can_manage` would encourage the second-UnitOfWork version.
+`_project_perms` would encourage the second-UnitOfWork version.
 
 ### 5. Refusals that go to the dashboard - covered elsewhere
 

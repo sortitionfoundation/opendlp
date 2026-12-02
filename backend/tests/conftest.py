@@ -29,7 +29,7 @@ from opendlp.feature_flags import reload_flags
 from opendlp.logging import pre_chain
 from opendlp.service_layer import security, totp_service
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
-from tests.fakes import BlockingTaskRunner, FakeEmailAdapter, FakeUnitOfWork, RecordingTaskRunner
+from tests.fakes import BlockingTaskRunner, FakeEmailAdapter, FakeUnitOfWork, RecordingTaskRunner, uow_factory_over
 
 # the plugins have to be defined at the top level, even though they only apply to the BDD tests.
 # https://daobook.github.io/pytest/how-to/writing_plugins.html#requiring-loading-plugins-in-a-test-module-or-conftest-file
@@ -71,6 +71,10 @@ _HAND_ROLLED_FAKES = (
     (
         re.compile(r"(patch|setattr)(\.object)?\([^)]*\b(AsyncResult|revoke)\b"),
         "patches a Celery result or revoke - use task_runner.finish/fail/set_state and task_runner.revoked",
+    ),
+    (
+        re.compile(r"(patch|setattr)(\.object)?\([^)]*\bupdate_state\b"),
+        "patches update_state - no task calls it: a task reports progress through its SelectionRunRecord",
     ),
 )
 # Test files that must reach the real boundary, so may do what the patterns
@@ -515,17 +519,23 @@ def task_runner() -> Iterator[RecordingTaskRunner]:
 
 
 @pytest.fixture
-def blocking_task_runner(task_runner, postgres_session_factory) -> Iterator[BlockingTaskRunner]:
+def postgres_uow_factory(postgres_session_factory) -> bootstrap.UowFactory:
+    """A UnitOfWork factory over the test database, for code that takes one: the Celery tasks, DatabaseRunLog."""
+    return uow_factory_over(postgres_session_factory)
+
+
+@pytest.fixture
+def blocking_task_runner(task_runner, postgres_uow_factory) -> Iterator[BlockingTaskRunner]:
     """A BlockingTaskRunner over the test database, installed in place of the recording one.
 
     For a test of a whole flow: a task the code under test sends runs at once,
-    in this process, and the test can look at what it did. Needs the real
-    database; the Google Sheets tasks need Redis too (see BlockingTaskRunner).
-    Depends on task_runner so that it is installed after the recording runner,
-    and puts the recording runner back afterwards: a task sent while later
-    fixtures tear down is recorded, not run.
+    in this process, and the test can look at what it did. A test that wants
+    no database builds a BlockingTaskRunner over a FakeUnitOfWork factory
+    itself. Depends on task_runner so that it is installed after the recording
+    runner, and puts the recording runner back afterwards: a task sent while
+    later fixtures tear down is recorded, not run.
     """
-    runner = BlockingTaskRunner(postgres_session_factory)
+    runner = BlockingTaskRunner(postgres_uow_factory)
     bootstrap.set_task_runner(runner)
     yield runner
     bootstrap.set_task_runner(task_runner)

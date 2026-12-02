@@ -200,7 +200,7 @@ ABOUTME: Read-only view of one category - every change is made through "Edit tar
                         </tr>
                     {% endif %}
                     {{ value_suggestion_rows(category, val, val_annotations, col_count,
-                    can_manage=can_manage,
+                    can_manage=ProjectPermission.EDIT_TARGETS in project_perms,
                     assembly_id=assembly_id,
                     selection_provenance=selection_provenance|default({})) }}
                 </tbody>
@@ -237,7 +237,7 @@ ABOUTME: Read-only view of one category - every change is made through "Edit tar
             {{ no_respondent_column_note(category.name) }}
         {% endif %}
         {# ── Missing Respondent Values ─────────────────────── #}
-        {% if has_counts and can_manage %}
+        {% if has_counts and ProjectPermission.EDIT_TARGETS in project_perms %}
             {% set target_value_names = category.values | map(attribute='value') | list %}
             {% set missing_values = [] %}
             {% for rv in respondent_counts.keys() %}

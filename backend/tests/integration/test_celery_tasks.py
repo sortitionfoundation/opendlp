@@ -24,9 +24,7 @@ from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery.tasks import (
-    _gsheet_api_error_message,
     _on_task_failure,
-    _update_selection_record,
     cleanup_orphaned_tasks,
     load_gsheet,
     manage_old_tabs,
@@ -34,8 +32,10 @@ from opendlp.entrypoints.celery.tasks import (
     prune_monitor_run_records,
     run_gsheet_select,
 )
+from opendlp.service_layer import selection_run
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
 from opendlp.service_layer.monitoring import MonitorResult
+from tests.fakes import uow_factory_over
 
 
 @pytest.fixture
@@ -49,105 +49,84 @@ def test_settings():
     )
 
 
-class TestUpdateSelectionRecord:
-    """Test the _update_selection_record helper function."""
-
-    def test_update_record_with_log_message(self, postgres_session_factory):
-        """Test updating a record with a single log message."""
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-
-        # Create initial record using bootstrap
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
-            uow.assemblies.add(assembly)
-
-            record = SelectionRunRecord(
+def _running_record(session_factory, status: SelectionRunStatus = SelectionRunStatus.RUNNING) -> uuid.UUID:
+    task_id, assembly_id = uuid.uuid4(), uuid.uuid4()
+    with bootstrap(session_factory=session_factory) as uow:
+        uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
+        uow.selection_run_records.add(
+            SelectionRunRecord(
                 assembly_id=assembly_id,
                 task_id=task_id,
-                task_type=SelectionTaskType.LOAD_GSHEET,
-                status=SelectionRunStatus.PENDING,
-                log_messages=["Initial message"],
-            )
-            uow.selection_run_records.add(record)
-            uow.commit()
-
-        # Update the record
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.RUNNING,
-            log_message="Running now",
-            session_factory=postgres_session_factory,
-        )
-
-        # Verify update
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            updated_record = uow.selection_run_records.get_by_task_id(task_id)
-            assert updated_record is not None
-            assert updated_record.status == SelectionRunStatus.RUNNING
-            assert len(updated_record.log_messages) == 2
-            assert updated_record.log_messages[0] == "Initial message"
-            assert updated_record.log_messages[1] == "Running now"
-
-    def test_update_record_with_error(self, postgres_session_factory):
-        """Test updating a record with error message."""
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-
-        # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
-            uow.assemblies.add(assembly)
-
-            record = SelectionRunRecord(
-                assembly_id=assembly_id,
-                task_id=task_id,
-                task_type=SelectionTaskType.LOAD_GSHEET,
-                status=SelectionRunStatus.RUNNING,
+                task_type=SelectionTaskType.SELECT_GSHEET,
+                status=status,
                 log_messages=["Started"],
+                progress={"phase": "multiplicative_weights", "current": 45, "total": 200},
             )
-            uow.selection_run_records.add(record)
-            uow.commit()
-
-        # Update with error
-        completed_time = datetime.now(UTC)
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            error_message="Something went wrong",
-            completed_at=completed_time,
-            session_factory=postgres_session_factory,
         )
+        uow.commit()
+    return task_id
 
-        # Verify update
+
+class TestFinishingARun:
+    """complete_run and fail_run write a run's final state, against the real database."""
+
+    def test_complete_run_stores_the_outcome_and_clears_the_progress(self, postgres_session_factory):
+        task_id = _running_record(postgres_session_factory)
+        report = RunReport()
+        report.add_line("Panel found")
+
         with bootstrap(session_factory=postgres_session_factory) as uow:
-            updated_record = uow.selection_run_records.get_by_task_id(task_id)
-            assert updated_record is not None
-            assert updated_record.status == SelectionRunStatus.FAILED
-            assert updated_record.error_message == "Something went wrong"
-            assert updated_record.completed_at is not None
-
-    def test_update_record_with_infeasible_quotas_error(self, postgres_session_factory):
-        """Test updating a record with InfeasibleQuotasError - this has caused particular issues."""
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-
-        # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
-            uow.assemblies.add(assembly)
-
-            record = SelectionRunRecord(
-                assembly_id=assembly_id,
-                task_id=task_id,
-                task_type=SelectionTaskType.LOAD_GSHEET,
-                status=SelectionRunStatus.RUNNING,
-                log_messages=["Started"],
+            completed = selection_run.complete_run(
+                uow, task_id, report, log_message="Written to the spreadsheet", selected_ids=[["a", "b"]]
             )
-            uow.selection_run_records.add(record)
-            uow.commit()
 
-        # Update with error in RunReport
+        assert completed is True
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.status == SelectionRunStatus.COMPLETED
+            assert record.completed_at is not None
+            assert record.selected_ids == [["a", "b"]]
+            assert record.progress is None
+            assert record.log_messages == ["Started", "Written to the spreadsheet"]
+            assert "Panel found" in record.run_report.as_text()
+
+    def test_completing_a_cancelled_run_only_adds_to_its_log(self, postgres_session_factory):
+        task_id = _running_record(postgres_session_factory, status=SelectionRunStatus.CANCELLED)
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            completed = selection_run.complete_run(
+                uow, task_id, RunReport(), log_message="Written to the spreadsheet", selected_ids=[["a"]]
+            )
+
+        assert completed is False
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.status == SelectionRunStatus.CANCELLED
+            assert record.selected_ids is None
+            assert record.log_messages == ["Started", "Written to the spreadsheet"]
+
+    def test_fail_run_stores_the_error_and_clears_the_progress(self, postgres_session_factory):
+        task_id = _running_record(postgres_session_factory)
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            selection_run.fail_run(
+                uow,
+                task_id,
+                selection_run.RunFailure("Something went wrong", "<p>Something went wrong</p>"),
+                RunReport(),
+            )
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.status == SelectionRunStatus.FAILED
+            assert record.error_message == "<p>Something went wrong</p>"
+            assert record.completed_at is not None
+            assert record.progress is None
+            assert record.log_messages == ["Started", "Something went wrong"]
+
+    def test_a_report_holding_an_infeasible_quotas_error_round_trips(self, postgres_session_factory):
+        """InfeasibleQuotasError has caused particular issues when stored."""
+        task_id = _running_record(postgres_session_factory)
         run_report = RunReport()
         features = CaseInsensitiveDict()
         features["feat1"] = CaseInsensitiveDict()
@@ -157,163 +136,22 @@ class TestUpdateSelectionRecord:
         iq_error.args = (features, ["something", *quota_msgs])
         run_report.add_error(iq_error)
         run_report.add_error(SelectionMultilineError(["problemo 1", "problemo 2"]))
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            error_message="Something went wrong",
-            run_report=run_report,
-            session_factory=postgres_session_factory,
-        )
 
-        # Verify update
         with bootstrap(session_factory=postgres_session_factory) as uow:
-            updated_record = uow.selection_run_records.get_by_task_id(task_id)
-            assert updated_record is not None
-            assert updated_record.status == SelectionRunStatus.FAILED
-            assert "quota 1 problem" in updated_record.run_report.as_text()
-            assert "problemo 2" in updated_record.run_report.as_text()
+            selection_run.fail_run(uow, task_id, selection_run.RunFailure("Infeasible", "Infeasible"), run_report)
 
-    def test_update_record_not_found_raises_error(self, postgres_session_factory):
-        """Test that updating non-existent record raises SelectionRunRecordNotFoundError."""
-        non_existent_task_id = uuid.uuid4()
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.status == SelectionRunStatus.FAILED
+            assert "quota 1 problem" in record.run_report.as_text()
+            assert "problemo 2" in record.run_report.as_text()
 
-        with pytest.raises(
-            SelectionRunRecordNotFoundError, match=f"SelectionRunRecord with task_id {non_existent_task_id} not found"
+    def test_an_unknown_run_raises(self, postgres_session_factory):
+        with (
+            bootstrap(session_factory=postgres_session_factory) as uow,
+            pytest.raises(SelectionRunRecordNotFoundError),
         ):
-            _update_selection_record(
-                task_id=non_existent_task_id,
-                status=SelectionRunStatus.RUNNING,
-                session_factory=postgres_session_factory,
-            )
-
-    def test_update_record_with_selected_ids(self, postgres_session_factory):
-        """Test updating a record with selected_ids."""
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-
-        # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
-            uow.assemblies.add(assembly)
-
-            record = SelectionRunRecord(
-                assembly_id=assembly_id,
-                task_id=task_id,
-                task_type=SelectionTaskType.SELECT_GSHEET,
-                status=SelectionRunStatus.PENDING,
-                log_messages=[],
-            )
-            uow.selection_run_records.add(record)
-            uow.commit()
-
-        # Update with selected_ids
-        selected_ids = [["id1", "id2", "id3"], ["id4", "id5", "id6"]]
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.COMPLETED,
-            selected_ids=selected_ids,
-            session_factory=postgres_session_factory,
-        )
-
-        # Verify update
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            updated_record = uow.selection_run_records.get_by_task_id(task_id)
-            assert updated_record is not None
-            assert updated_record.status == SelectionRunStatus.COMPLETED
-            assert updated_record.selected_ids == selected_ids
-            assert len(updated_record.selected_ids) == 2
-            assert updated_record.selected_ids[0] == ["id1", "id2", "id3"]
-            assert updated_record.selected_ids[1] == ["id4", "id5", "id6"]
-
-
-class TestUpdateSelectionRecordClearsProgress:
-    """Terminal-status transitions should clear the live progress payload."""
-
-    def _seed_running_record_with_progress(self, session_factory, task_id, assembly_id):
-        with bootstrap(session_factory=session_factory) as uow:
-            uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
-            record = SelectionRunRecord(
-                assembly_id=assembly_id,
-                task_id=task_id,
-                task_type=SelectionTaskType.SELECT_GSHEET,
-                status=SelectionRunStatus.RUNNING,
-                progress={
-                    "phase": "multiplicative_weights",
-                    "current": 45,
-                    "total": 200,
-                    "updated_at": "2026-04-09T16:00:00+00:00",
-                },
-            )
-            uow.selection_run_records.add(record)
-            uow.commit()
-
-    def test_update_to_completed_clears_progress(self, postgres_session_factory):
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-        self._seed_running_record_with_progress(postgres_session_factory, task_id, assembly_id)
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.COMPLETED,
-            session_factory=postgres_session_factory,
-        )
-
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(task_id)
-            assert record is not None
-            assert record.progress is None
-
-    def test_update_to_failed_clears_progress(self, postgres_session_factory):
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-        self._seed_running_record_with_progress(postgres_session_factory, task_id, assembly_id)
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.FAILED,
-            error_message="boom",
-            session_factory=postgres_session_factory,
-        )
-
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(task_id)
-            assert record is not None
-            assert record.progress is None
-
-    def test_update_to_cancelled_clears_progress(self, postgres_session_factory):
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-        self._seed_running_record_with_progress(postgres_session_factory, task_id, assembly_id)
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.CANCELLED,
-            session_factory=postgres_session_factory,
-        )
-
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(task_id)
-            assert record is not None
-            assert record.progress is None
-
-    def test_update_to_running_preserves_progress(self, postgres_session_factory):
-        task_id = uuid.uuid4()
-        assembly_id = uuid.uuid4()
-        self._seed_running_record_with_progress(postgres_session_factory, task_id, assembly_id)
-
-        _update_selection_record(
-            task_id=task_id,
-            status=SelectionRunStatus.RUNNING,
-            log_message="still going",
-            session_factory=postgres_session_factory,
-        )
-
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(task_id)
-            assert record is not None
-            assert record.progress is not None
-            assert record.progress["phase"] == "multiplicative_weights"
-            assert record.progress["current"] == 45
+            selection_run.complete_run(uow, uuid.uuid4(), RunReport())
 
 
 class TestLoadGSheetTask:
@@ -340,14 +178,12 @@ class TestLoadGSheetTask:
             uow.commit()
 
         # Call the actual Celery task (bind=True automatically injects self)
-        # Mock update_state since we're not going through Celery's async infrastructure
-        with patch.object(load_gsheet, "update_state"):
-            success, features, people, already_selected, _ = load_gsheet(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                settings=test_settings,
-                session_factory=postgres_session_factory,
-            )
+        success, features, people, already_selected, _ = load_gsheet(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            settings=test_settings,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         # Verify success
         assert success is True
@@ -414,12 +250,12 @@ class TestLoadGSheetTask:
         )
 
         # Attempt to load data
-        with patch.object(load_gsheet, "update_state"), caplog.at_level("ERROR"):
+        with caplog.at_level("ERROR"):
             success, features, people, already_selected, report = load_gsheet(
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 settings=test_settings,
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
             )
 
         # Verify failure
@@ -494,14 +330,13 @@ class TestLoadGsheetOpenFailures:
         task_id = uuid.uuid4()
         self._create_record(session_factory, task_id)
         with (
-            patch.object(load_gsheet, "update_state"),
             patch.object(csv_gsheet_data_source, "get_title", side_effect=error),
         ):
             success, features, people, already_selected, _ = load_gsheet(
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 settings=test_settings,
-                session_factory=session_factory,
+                uow_factory=uow_factory_over(session_factory),
             )
         assert success is False
         assert features is None and people is None and already_selected is None
@@ -542,13 +377,12 @@ class TestLoadGsheetOpenFailures:
         task_id = uuid.uuid4()
         self._create_record(postgres_session_factory, task_id)
         csv_gsheet_data_source.simulate_read_only()
-        with patch.object(load_gsheet, "update_state"):
-            success, features, _people, _already, _ = load_gsheet(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                settings=test_settings,
-                session_factory=postgres_session_factory,
-            )
+        success, features, _people, _already, _ = load_gsheet(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            settings=test_settings,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
         assert success is False
         assert features is None
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -608,7 +442,10 @@ class TestLoadGsheetOpenFailures:
 
 class TestGsheetApiErrorMessage:
     def test_includes_google_code_and_message(self):
-        message = _gsheet_api_error_message(_api_error(429, {"error": {"code": 429, "message": "Quota exceeded"}}))
+        message = selection_run.gsheet_api_error_message(
+            _api_error(429, {"error": {"code": 429, "message": "Quota exceeded"}}),
+            "selection@example.iam.gserviceaccount.com",
+        )
         assert "429" in message
         assert "Quota exceeded" in message
 
@@ -639,16 +476,15 @@ class TestRunGsheetSelectTask:
             uow.commit()
 
         # Run the full selection task
-        with patch.object(run_gsheet_select, "update_state"):
-            success, selected_panels, _report = run_gsheet_select(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                number_people_wanted=22,
-                settings=test_settings,
-                test_selection=False,
-                gen_rem_tab=True,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _report = run_gsheet_select(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            number_people_wanted=22,
+            settings=test_settings,
+            test_selection=False,
+            gen_rem_tab=True,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         # Verify success
         assert success is True
@@ -710,14 +546,13 @@ class TestRunGsheetSelectTask:
             gsheet_data_source=mock_gsheet,
         )
 
-        with patch.object(run_gsheet_select, "update_state"):
-            success, _selected_panels, _report = run_gsheet_select(
-                task_id=task_id,
-                data_source=data_source,
-                number_people_wanted=8,
-                settings=test_settings,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _report = run_gsheet_select(
+            task_id=task_id,
+            data_source=data_source,
+            number_people_wanted=8,
+            settings=test_settings,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         assert success is False
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -751,16 +586,15 @@ class TestRunGsheetSelectTask:
             uow.commit()
 
         # Run selection in test mode
-        with patch.object(run_gsheet_select, "update_state"):
-            success, selected_panels, _report = run_gsheet_select(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                number_people_wanted=22,
-                settings=test_settings,
-                test_selection=True,
-                gen_rem_tab=True,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _report = run_gsheet_select(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            number_people_wanted=22,
+            settings=test_settings,
+            test_selection=True,
+            gen_rem_tab=True,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         # Verify success
         assert success is True
@@ -795,16 +629,15 @@ class TestRunGsheetSelectTask:
             uow.commit()
 
         # Run the full selection task
-        with patch.object(run_gsheet_select, "update_state"):
-            success, selected_panels, _ = run_gsheet_select(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                number_people_wanted=22,
-                settings=test_settings,
-                test_selection=False,
-                gen_rem_tab=True,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _ = run_gsheet_select(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            number_people_wanted=22,
+            settings=test_settings,
+            test_selection=False,
+            gen_rem_tab=True,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         # Verify success
         assert success is True
@@ -853,13 +686,12 @@ class TestManageOldTabsTask:
             uow.commit()
 
         # Call the task with dry_run=True
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=True,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=True,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         # Verify success
         assert success is True
@@ -903,13 +735,12 @@ class TestManageOldTabsTask:
             uow.commit()
 
         # Call the task with dry_run=False
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=False,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         # Verify success
         assert success is True
@@ -945,7 +776,6 @@ class TestManageOldTabsTask:
             uow.commit()
 
         with (
-            patch.object(manage_old_tabs, "update_state"),
             patch.object(
                 csv_gsheet_data_source, "delete_old_output_tabs", side_effect=_api_error(404, DRIVE_NOT_FOUND_BODY)
             ),
@@ -954,7 +784,7 @@ class TestManageOldTabsTask:
                 task_id=task_id,
                 data_source=csv_gsheet_data_source,
                 dry_run=True,
-                session_factory=postgres_session_factory,
+                uow_factory=uow_factory_over(postgres_session_factory),
             )
 
         assert success is False
@@ -988,13 +818,12 @@ class TestManageOldTabsTask:
         csv_gsheet_data_source.add_simulated_old_tab("Remaining - output - 2024-01-01")
         csv_gsheet_data_source.simulate_read_only()
 
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=False,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         assert success is False
         assert tab_names == []
@@ -1012,13 +841,12 @@ class TestManageOldTabsTask:
         csv_gsheet_data_source.add_simulated_old_tab("Remaining - output - 2024-01-01")
         csv_gsheet_data_source.simulate_read_only()
 
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=True,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=True,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         assert success is True
         assert tab_names == ["Remaining - output - 2024-01-01"]
@@ -1046,13 +874,12 @@ class TestManageOldTabsTask:
             uow.commit()
 
         # Call the task
-        with patch.object(manage_old_tabs, "update_state"):
-            success, tab_names, _ = manage_old_tabs(
-                task_id=task_id,
-                data_source=csv_gsheet_data_source,
-                dry_run=False,
-                session_factory=postgres_session_factory,
-            )
+        success, tab_names, _ = manage_old_tabs(
+            task_id=task_id,
+            data_source=csv_gsheet_data_source,
+            dry_run=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         # Verify success with empty list
         assert success is True
@@ -1098,7 +925,7 @@ class TestOnTaskFailure:
             exc=test_exception,
             task_id=celery_task_id,
             args=(),
-            kwargs={"task_id": task_id, "session_factory": postgres_session_factory},
+            kwargs={"task_id": task_id, "uow_factory": uow_factory_over(postgres_session_factory)},
             einfo=None,
         )
 
@@ -1141,7 +968,7 @@ class TestOnTaskFailure:
             exc=test_exception,
             task_id=celery_task_id,
             args=(),
-            kwargs={"task_id": task_id, "session_factory": postgres_session_factory},
+            kwargs={"task_id": task_id, "uow_factory": uow_factory_over(postgres_session_factory)},
             einfo=None,
         )
 
@@ -1165,7 +992,7 @@ class TestOnTaskFailure:
             exc=test_exception,
             task_id=celery_task_id,
             args=(),
-            kwargs={"session_factory": postgres_session_factory},  # No task_id!
+            kwargs={"uow_factory": uow_factory_over(postgres_session_factory)},  # No task_id!
             einfo=None,
         )
 
@@ -1227,7 +1054,7 @@ class TestCleanupOrphanedTasks:
         task_runner.set_state("active-task-789", "STARTED")
 
         # Run the cleanup task
-        result = cleanup_orphaned_tasks(session_factory=postgres_session_factory)
+        result = cleanup_orphaned_tasks(uow_factory=uow_factory_over(postgres_session_factory))
 
         # Verify results
         assert result["checked"] == 2  # Two unfinished tasks checked
@@ -1278,7 +1105,7 @@ class TestCleanupOrphanedTasks:
             uow.commit()
 
         # The task runner reports PENDING for both, as Celery does for a message no worker has taken
-        result = cleanup_orphaned_tasks(session_factory=postgres_session_factory)
+        result = cleanup_orphaned_tasks(uow_factory=uow_factory_over(postgres_session_factory))
 
         assert result == {"checked": 2, "marked_failed": 1, "errors": 0}
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -1292,7 +1119,7 @@ class TestCleanupOrphanedTasks:
         # No tasks created
 
         # Run the cleanup task
-        result = cleanup_orphaned_tasks(session_factory=postgres_session_factory)
+        result = cleanup_orphaned_tasks(uow_factory=uow_factory_over(postgres_session_factory))
 
         # Verify results
         assert result["checked"] == 0
@@ -1319,7 +1146,7 @@ class TestMonitorBeatTasks:
                 message="ok",
             ),
         ) as mock_service:
-            result = monitor_selection_periodic(session_factory=postgres_session_factory)
+            result = monitor_selection_periodic(uow_factory=uow_factory_over(postgres_session_factory))
 
         mock_service.assert_called_once()
         assert result == {
@@ -1363,7 +1190,9 @@ class TestMonitorBeatTasks:
                 )
             uow.commit()
 
-        deleted = prune_monitor_run_records(session_factory=postgres_session_factory, keep_successful=2, keep_failed=2)
+        deleted = prune_monitor_run_records(
+            uow_factory=uow_factory_over(postgres_session_factory), keep_successful=2, keep_failed=2
+        )
 
         # 3 completed + 1 failed pruned, newest 2 of each kept
         assert deleted == 4
@@ -1377,6 +1206,6 @@ class TestMonitorBeatTasks:
     def test_prune_monitor_run_records_no_op_when_unconfigured(self, postgres_session_factory, clear_env_vars):
         clear_env_vars("MONITOR_ASSEMBLY_ID")
 
-        deleted = prune_monitor_run_records(session_factory=postgres_session_factory)
+        deleted = prune_monitor_run_records(uow_factory=uow_factory_over(postgres_session_factory))
 
         assert deleted == 0

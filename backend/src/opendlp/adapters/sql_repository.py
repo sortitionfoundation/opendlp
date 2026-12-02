@@ -4,7 +4,9 @@ ABOUTME: Provides concrete database operations using SQLAlchemy sessions"""
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import and_, delete, distinct, func, insert, or_, select, text
+from sqlalchemy import JSON, and_, cast, delete, distinct, func, insert, literal, or_, select, text, update
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm.util import identity_key
 
 from opendlp.adapters import orm
 from opendlp.domain.assembly import Assembly, AssemblyGSheet, RunSummary, SelectionRunRecord
@@ -783,6 +785,43 @@ class SqlAlchemySelectionRunRecordRepository(SqlAlchemyRepository, SelectionRunR
     def get_by_task_id(self, task_id: uuid.UUID) -> SelectionRunRecord | None:
         """Get a SelectionRunRecord by its task ID."""
         return self.session.query(SelectionRunRecord).filter_by(task_id=task_id).first()
+
+    def get_for_update(self, task_id: uuid.UUID) -> SelectionRunRecord | None:
+        # populate_existing reads the row again even when this session already
+        # holds the record, so a stale copy cannot hide a concurrent writer's
+        # commit; under READ COMMITTED, FOR UPDATE waits for that writer first.
+        return (
+            self.session
+            .query(SelectionRunRecord)
+            .filter_by(task_id=task_id)
+            .populate_existing()
+            .with_for_update()
+            .first()
+        )
+
+    def append_log(self, task_id: uuid.UUID, *messages: str) -> None:
+        # Concatenated in the database, so concurrent appends queue on the row
+        # lock and each adds to what the last committed. The column is JSON,
+        # which has no `||`, hence the casts through JSONB.
+        table = orm.selection_run_records
+        appended = cast(cast(table.c.log_messages, JSONB).op("||")(literal(list(messages), JSONB)), JSON)
+        self.session.execute(update(table).where(table.c.task_id == task_id).values(log_messages=appended))
+        self._expire_held(task_id, "log_messages")
+
+    def set_progress(self, task_id: uuid.UUID, progress: dict[str, Any]) -> None:
+        table = orm.selection_run_records
+        self.session.execute(
+            update(table)
+            .where(table.c.task_id == task_id, table.c.status == SelectionRunStatus.RUNNING)
+            .values(progress=progress)
+        )
+        self._expire_held(task_id, "progress")
+
+    def _expire_held(self, task_id: uuid.UUID, attribute: str) -> None:
+        """Make a record this session already holds read the attribute again, as the UPDATE bypassed it."""
+        held = self.session.identity_map.get(identity_key(SelectionRunRecord, task_id))
+        if held is not None:
+            self.session.expire(held, [attribute])
 
     def get_by_assembly_id(self, assembly_id: uuid.UUID) -> Iterable[SelectionRunRecord]:
         """Get all SelectionRunRecords for a specific assembly."""

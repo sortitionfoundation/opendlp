@@ -14,11 +14,11 @@ from flask_login import current_user, login_required
 from opendlp import bootstrap
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExportTarget
 from opendlp.config import get_max_csv_upload_mb
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondent_field_schema import CHOICE_TYPES, FieldType
 from opendlp.domain.respondents import _UNSET as _RESPONDENT_UNSET
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import (
-    ALLOWED_SELECTION_STATUS_TRANSITIONS,
     DataSource,
     RespondentsSource,
     RespondentStatus,
@@ -26,6 +26,7 @@ from opendlp.domain.value_objects import (
 )
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.data_source_urls import data_source_return_url
+from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.entrypoints.edit_respondent_form import (
     ATTR_FIELD_PREFIX,
     build_edit_respondent_form,
@@ -56,7 +57,7 @@ from opendlp.service_layer.exceptions import (
     RespondentNotFoundError,
     ServiceLayerError,
 )
-from opendlp.service_layer.permissions import can_edit_respondent, can_manage_assembly
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.respondent_export_service import (
     EXPORT_KIND as RESPONDENT_EXPORT_KIND,
 )
@@ -78,6 +79,7 @@ from opendlp.service_layer.respondent_service import (
     get_respondent_with_comment_authors,
     get_respondents_for_assembly_paginated,
     import_respondents_from_csv,
+    status_transitions_open_to,
     transition_respondent_status,
     update_respondent,
 )
@@ -570,6 +572,7 @@ def _status_filter_options(status_counts: dict[RespondentStatus, int], status_fi
 
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents")
 @login_required
+@require_project_permission(ProjectPermission.VIEW_RESPONDENTS)
 def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Backoffice assembly respondents page."""
     try:
@@ -600,10 +603,7 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
                     status=status_filter,
                 )
             status_counts = uow.respondents.count_by_status(assembly_id)
-            viewer = uow.users.get(current_user.id)
-            assembly_obj = uow.assemblies.get(assembly_id)
-            can_edit = bool(viewer and assembly_obj and can_edit_respondent(viewer, assembly_obj))
-            can_manage_project = bool(viewer and assembly_obj and can_manage_assembly(viewer, assembly_obj))
+            project_perms = project_permissions_for(current_user, assembly)
 
         # Calculate pagination info
         total_pages = (total_count + per_page - 1) // per_page if total_count > 0 else 1
@@ -656,8 +656,7 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
             status_filter=status_filter_str,
             status_options=_status_filter_options(status_counts, status_filter_str),
             has_respondents=bool(sum(status_counts.values())),
-            can_edit=can_edit,
-            can_manage_project=can_manage_project,
+            project_perms=project_perms,
             respondent_gsheet=respondent_gsheet,
         ), 200
     except NotFoundError as e:
@@ -743,6 +742,7 @@ def delete_respondent_route(assembly_id: uuid.UUID, respondent_id: uuid.UUID) ->
 
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents/<uuid:respondent_id>")
 @login_required
+@require_project_permission(ProjectPermission.VIEW_RESPONDENTS)
 def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> ResponseReturnValue:
     """View one respondent"""
     try:
@@ -753,23 +753,19 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             respondent, comment_authors = get_respondent_with_comment_authors(
                 uow, current_user.id, assembly_id, respondent_id
             )
-            viewer = uow.users.get(current_user.id)
-            assembly_obj = uow.assemblies.get(assembly_id)
-            can_manage = bool(viewer and assembly_obj and can_manage_assembly(viewer, assembly_obj))
-            can_edit = bool(viewer and assembly_obj and can_edit_respondent(viewer, assembly_obj))
+            project_perms = project_permissions_for(current_user, assembly)
 
             # The fields in sections at each heading on the questions list.
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
 
-        allowed_transitions = ALLOWED_SELECTION_STATUS_TRANSITIONS.get(respondent.selection_status, [])
+        allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
         return render_template(
             "backoffice/assembly_view_respondent.html",
             assembly=assembly,
             respondent=respondent,
             schema_sections=schema_sections,
-            can_manage=can_manage,
-            can_edit=can_edit,
+            project_perms=project_perms,
             comment_authors=comment_authors,
             allowed_transitions=allowed_transitions,
         ), 200
@@ -895,9 +891,8 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
         uow = bootstrap.get_flask_uow()
         with uow:
             assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
-            viewer = uow.users.get(current_user.id)
-            assembly_obj = uow.assemblies.get(assembly_id)
-            if not (viewer and assembly_obj and can_edit_respondent(viewer, assembly_obj)):
+            project_perms = project_permissions_for(current_user, assembly)
+            if ProjectPermission.EDIT_RESPONDENTS not in project_perms:
                 flash(_("You don't have permission to edit respondents"), "error")
                 return redirect(
                     url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id)
@@ -932,7 +927,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
         fields_in_display_order = [field for section in ordered_sections for field in section.fields]
         error_summary = build_error_summary(form, fields_in_display_order)
 
-        allowed_transitions = ALLOWED_SELECTION_STATUS_TRANSITIONS.get(respondent.selection_status, [])
+        allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
         return render_template(
             "backoffice/assembly_edit_respondent.html",

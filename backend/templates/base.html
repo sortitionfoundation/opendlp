@@ -57,7 +57,7 @@
                                     <a class="govuk-header__link"
                                        href="{{ url_for('backoffice.dashboard') }}">{{ _("Your projects") }}</a>
                                 </li>
-                                {% if perms.administer_site %}
+                                {% if GlobalPermission.MANAGE_USERS in perms or GlobalPermission.MANAGE_INVITES in perms %}
                                     <li class="govuk-header__navigation-item">
                                         <a class="govuk-header__link"
                                            href="{{ url_for('admin.index') }}">{{ _("Site Admin") }}</a>

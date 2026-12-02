@@ -6,14 +6,16 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from sortition_algorithms.errors import SortitionBaseError
 from sortition_algorithms.features import ALL_FEATURE_FIELD_NAMES, read_in_features
 
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.translations import gettext as _
 
 from .constants import SORT_ORDER_STEP
 from .error_translation import translate_sortition_error
 from .exceptions import CuratedMessage, InvalidSelection
+from .permissions import require_project_permission_for
 from .tabular_data import rows_from_csv, select_columns
-from .target_service import _load_user_and_assembly, release_links_before_deleting_all, relink_fields
+from .target_service import release_links_before_deleting_all, relink_fields
 
 if TYPE_CHECKING:
     import uuid
@@ -181,7 +183,7 @@ def import_targets_from_csv(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    assembly = _load_user_and_assembly(uow, user_id, assembly_id, "import targets")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
 
     # Parse and validate CSV using sortition-algorithms
     # Note: read_in_features() already calls set_default_max_flex() and check_min_max()

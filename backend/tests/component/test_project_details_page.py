@@ -710,7 +710,7 @@ class TestAddingATeamMember:
         html = logged_in_admin.get(f"{_details(existing_assembly)}/team/add", headers=HTMX).data.decode()
 
         assert "<select" in html
-        assert "Can view the project but cannot make changes" in html
+        assert "Can view the project and its respondents but cannot make changes" in html
 
     def test_without_htmx_its_address_goes_to_the_details_page(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly

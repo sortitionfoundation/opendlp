@@ -181,6 +181,15 @@ which is what the pattern is for.
 - `commit_and_reset()` exists for a block that genuinely contains more than one
   logical unit of work. It commits everything pending, including the caller's,
   so reach for it deliberately rather than to make a test pass.
+- **A running task's log and progress are written out of band.** A selection
+  runs for minutes and the progress dialog polls its `SelectionRunRecord`, so
+  each message must commit as it is written, not with the task's own work.
+  `DatabaseRunLog` and `DatabaseProgressReporter` (`adapters/sortition_progress.py`)
+  open a UnitOfWork of their own for each write. They are the one exception
+  to "only entrypoints open one", and they keep it narrow: they only append
+  to the log (`append_log`) or set progress (`set_progress`), never the
+  status or the result. A run's outcome goes through the task's own
+  UnitOfWork. See [Writing to a run record](background_tasks.md#writing-to-a-run-record).
 
 ### Domain events and after-commit side effects
 
@@ -266,10 +275,15 @@ entrypoint provides - Celery, Flask, the email transport - takes a port as a
 parameter instead, and the entrypoint passes the adapter
 (`task_runner=bootstrap.get_task_runner()`).
 
-The checker has one known exception, listed in `LAYERING_ALLOWED`:
-`domain/assembly.py` imports bootstrap to choose the CSV test data source. See
-[future_work/domain_imports_bootstrap.md](agent/future_work/domain_imports_bootstrap.md).
-An exception added there needs a note like it, saying how it goes away.
+Choosing between production and test adapters is bootstrap's job, so the domain
+does not do it either. `AssemblyGSheet.to_data_source()` builds the Google
+Sheet's data source and nothing else; the Google Sheets services take a
+`GSheetSourceFactory` as `gsheet_source_factory=`, and
+`bootstrap.get_gsheet_source_factory()` hands the entrypoints one that reads
+CSV files instead when `USE_CSV_DATA_SOURCE` is set, as the BDD tests do.
+
+The checker has no known exceptions. One added to `LAYERING_ALLOWED` needs a
+note in `docs/agent/future_work/` saying how it goes away.
 
 ---
 
@@ -287,10 +301,12 @@ All services live in `src/opendlp/service_layer/`. Services depend on repositori
 | `respondent_export_service`  | Build tabular respondent data and export it to CSV or Google Sheets, with status filtering         | `tabular_export`, `gsheet_export`, permissions                              |
 | `target_export_service`      | Export targets to CSV or Google Sheets in the columns the targets CSV import reads                 | `tabular_export`, `gsheet_export`, permissions                              |
 | `sortition`                  | Background task dispatch for GSheet + DB selection workflows; run status/cancellation/health       | `task_runner`, `sortition-algorithms`, `error_translation`, `report_translation` |
+| `selection_run`              | The steps a selection task runs: claim the record, load from the database or a Google Sheet, run the algorithm, write the result, complete or fail the run | `run_log`, `sortition-algorithms`, `sortition_data_adapter`, `error_translation` |
+| `run_log`                    | The `RunLog` port: messages a running task shows the user, each visible at once                    | —                                                                           |
 | `replacement_targets`        | Replacement selection over the database: the places still to fill, validation, feasibility check  | `sortition-algorithms`, `sortition_data_adapter`, `error_translation`       |
 | `user_service`               | User lifecycle, authentication, OAuth linking, assembly role management, profile updates           | email adapter, template renderer, URL generator, `security`                 |
 | `invite_service`             | Invite generation (single/batch), validation, revocation, cleanup                                  | user domain, permissions                                                    |
-| `permissions`                | Role checks (`can_manage_assembly`, `has_global_admin`, …) and decorators                          | domain value objects                                                        |
+| `permissions`                | Permission checks (`has_project_permission`, `require_project_permission`, …) and decorators       | domain value objects                                                        |
 | `two_factor_service`         | 2FA setup/enable/disable/verify, backup code lifecycle                                             | `totp_service`                                                              |
 | `totp_service`               | TOTP secret generation, Fernet encryption, QR codes, verification                                  | `pyotp`, `cryptography`, `qrcode`                                           |
 | `email_confirmation_service` | Email verification tokens with rate limiting + anti-enumeration                                    | email adapter, template renderer, URL generator                             |
@@ -334,7 +350,7 @@ Target management used to live here too. It now has its own module.
 
 ### sortition
 
-`sortition.py` orchestrates background tasks for two workflows. It reaches them through the `TaskRunner` port (`service_layer/task_runner.py`), which each function takes as `task_runner=`, and never imports Celery.
+`sortition.py` orchestrates background tasks for two workflows. It reaches them through the `TaskRunner` port (`service_layer/task_runner.py`), which each function takes as `task_runner=`, and never imports Celery. The Google Sheets functions also take `gsheet_source_factory=`, which builds the data source the task reads the spreadsheet through.
 
 - **Google Sheets:** `start_gsheet_load_task`, `start_gsheet_select_task`, `start_gsheet_replace_load_task`, `start_gsheet_replace_task`, `start_gsheet_manage_tabs_task`
 - **Database selection:** `start_db_select_task`, `start_db_replace_task`, `check_db_selection_data`, `generate_selection_csvs`
@@ -342,6 +358,8 @@ Target management used to live here too. It now has its own module.
 - **Status / control:** `get_selection_run_status`, `get_manage_old_tabs_status`, `cancel_task`, `check_and_update_task_health`, `get_latest_run_for_assembly`
 
 Each start function creates a `SelectionRunRecord` and dispatches a task; see [Background Tasks](#background-tasks) and [Dispatching a task](background_tasks.md#dispatching-a-task).
+
+What the task then does is in `selection_run.py`: `claim_assembly_for_writing` / `start_unclaimed_run`, `load_db_selection_data` / `load_gsheet_selection_data`, `run_selection`, `record_db_selection` / `write_gsheet_selection`, `manage_gsheet_old_tabs`, and `complete_run` / `fail_run`. A step that touches the database takes a `uow`; the others take none, and the task holds no UnitOfWork open while the algorithm runs. Each step logs through the `RunLog` it is given and returns its result or a `RunFailure`.
 
 ### user_service
 
@@ -369,15 +387,17 @@ Roughly grouped:
 | `url_generator.py`          | `URLGenerator` interface + `FlaskURLGenerator`; lets services build absolute URLs for emails                         |
 | `sortition_algorithms.py`   | `CSVGSheetDataSource` and related adapters wrapping the `sortition-algorithms` library                               |
 | `sortition_data_adapter.py` | `OpenDLPDataAdapter` exposing respondent/target data to `sortition-algorithms` for DB-driven selection               |
-| `sortition_progress.py`     | `DatabaseProgressReporter` — writes `sortition-algorithms` progress into `SelectionRunRecord` rows                   |
+| `sortition_progress.py`     | `DatabaseProgressReporter` and `DatabaseRunLog` — write a running task's progress and log messages into its `SelectionRunRecord`, each in a transaction of its own |
 | `tabular_export.py`         | `TabularData`, `AbstractTabularExportTarget` and the in-memory `CsvExportTarget` for respondent exports              |
 | `gsheet_export.py`          | `GSheetExportTarget` — writes a table into a worksheet of an existing spreadsheet via `gspread`                      |
 
 `bootstrap.py` wires these together: it calls `start_mappers()`, builds a session factory, and returns a `SqlAlchemyUnitOfWork` along with an email adapter / template renderer / URL generator selected from config.
 
-It also provides the seam web entrypoints use to obtain a UnitOfWork. `default_uow_factory()` builds a `SqlAlchemyUnitOfWork` over the cached session factory; `create_app(uow_factory=…)` registers a factory on the app (`app.extensions["uow_factory"]`, defaulting to `default_uow_factory`); and routes/decorators/forms call `get_flask_uow()` (or `get_flask_uow_factory()`) to resolve that factory for the current request. Tests can inject a fake factory through `create_app`. CLI and Celery code run outside an app context and instead call `bootstrap()` with an explicit `session_factory`.
+It also provides the seam web entrypoints use to obtain a UnitOfWork. `default_uow_factory()` builds a `SqlAlchemyUnitOfWork` over the cached session factory; `create_app(uow_factory=…)` registers a factory on the app (`app.extensions["uow_factory"]`, defaulting to `default_uow_factory`); and routes/decorators/forms call `get_flask_uow()` (or `get_flask_uow_factory()`) to resolve that factory for the current request. Tests can inject a fake factory through `create_app`. CLI code runs outside an app context and calls `bootstrap()` instead. A Celery task takes an optional `uow_factory` and falls back to `default_uow_factory`, so a test can run one over the test database or a `FakeUnitOfWork`.
 
 `get_task_runner()` returns the process's `TaskRunner`: a `CeleryTaskRunner` (`entrypoints/celery/runner.py`, which only bootstrap imports), unless `set_task_runner()` installed another. Entrypoints pass it to the services; `default_event_handlers()` passes it to the event handlers. Tests install a `RecordingTaskRunner` there for every test.
+
+`get_gsheet_source_factory()` returns the `GSheetSourceFactory` (`adapters/sortition_algorithms.py`) the entrypoints pass to the Google Sheets services: a `GoogleSheetSourceFactory`, or a `CSVGSheetSourceFactory` over `CSV_TEST_DATA_DIR` when `USE_CSV_DATA_SOURCE` is set. Unit tests pass the one they want.
 
 ---
 
@@ -390,20 +410,25 @@ flowchart LR
     gsheet_sel_bp[gsheet_selection]
     db_sel_bp[db_selection]
     sortition_svc[service_layer/sortition.py]
+    runner[CeleryTaskRunner<br/>TaskRunner port]
     tasks[entrypoints/celery/tasks.py]
-    worker[Celery worker]
+    run_svc[service_layer/selection_run.py]
     pg[(PostgreSQL<br/>SelectionRunRecord)]
-    redis[(Redis<br/>broker + results)]
+    redis[(Redis<br/>broker)]
 
     gsheet_sel_bp --> sortition_svc
     db_sel_bp --> sortition_svc
-    sortition_svc -->|"delay()"| tasks
-    tasks --> worker
-    worker --> pg
-    tasks -.->|broker| redis
+    sortition_svc -->|task_runner| runner
+    runner -.->|broker| redis
+    redis -.-> tasks
+    tasks --> run_svc
+    run_svc --> pg
 ```
 
-Task functions registered on the Celery app:
+The task functions in `tasks.py` are thin entrypoints: each claims its run,
+opens a UnitOfWork around each step that touches the database, and calls the
+steps in `service_layer/selection_run.py`. Task functions registered on the
+Celery app:
 
 - `load_gsheet` — fetches respondent data from a Google Sheet into the run record.
 - `run_gsheet_select` — runs stratified selection against gsheet-sourced data (used for both selection and replacement).
@@ -412,7 +437,7 @@ Task functions registered on the Celery app:
 - `cleanup_old_password_reset_tokens` — periodic housekeeping.
 - `cleanup_orphaned_tasks` — periodic safety net that marks PENDING/RUNNING rows whose Celery task has died as FAILED.
 
-Progress is surfaced via `DatabaseProgressReporter` (adapter) writing into `SelectionRunRecord` rows, which the blueprints poll via `get_selection_run_status`.
+Progress is surfaced via `DatabaseProgressReporter` and `DatabaseRunLog` (adapters) writing into `SelectionRunRecord` rows, which the blueprints poll via `get_selection_run_status`. Celery's result backend holds only a finished task's return value.
 
 See [docs/background_tasks.md](background_tasks.md) for operational detail.
 

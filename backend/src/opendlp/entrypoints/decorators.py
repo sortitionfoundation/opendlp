@@ -1,5 +1,5 @@
 """ABOUTME: Authentication and authorization decorators for Flask routes
-ABOUTME: Provides role-based access control decorators for global and assembly-specific permissions"""
+ABOUTME: Provides decorators that refuse a request unless the user holds a global or project permission"""
 
 import uuid
 from collections.abc import Callable
@@ -11,12 +11,9 @@ from flask import abort, flash, redirect, request, url_for
 from flask_login import current_user
 
 from opendlp.bootstrap import get_flask_uow
-from opendlp.domain.value_objects import GlobalRole, get_role_level
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.feature_flags import has_feature
-from opendlp.service_layer.permissions import (
-    can_create_assembly,
-    can_manage_assembly,
-)
+from opendlp.service_layer.permissions import has_global_permission, has_project_permission
 from opendlp.translations import _
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -47,14 +44,14 @@ def require_feature(flag_name: str) -> Callable[[F], F]:
     return decorator
 
 
-def require_global_role(required_role: GlobalRole) -> Callable[[F], F]:
-    """Decorator that requires a minimum global role level.
+def require_global_permission(permission: GlobalPermission) -> Callable[[F], F]:
+    """Decorator that requires the signed-in user to hold a global permission.
 
     Args:
-        required_role: The minimum global role required
+        permission: The global permission required
 
     Returns:
-        Decorator function that enforces the role requirement
+        Decorator function that enforces the permission
     """
 
     def decorator(f: F) -> F:
@@ -64,51 +61,11 @@ def require_global_role(required_role: GlobalRole) -> Callable[[F], F]:
                 flash(_("Please sign in to access this page"), "error")
                 return redirect(url_for("auth.login", next=request.url))
 
-            # Check global role hierarchy: ADMIN > ORGANISER > USER
-            user_role_level = get_role_level(current_user.global_role)
-            required_role_level = get_role_level(required_role)
-
-            if user_role_level < required_role_level:
+            if not has_global_permission(current_user, permission):
                 logger.warning(
-                    f"User {current_user.id} attempted to access {request.endpoint} "
-                    f"with role {current_user.global_role} (required: {required_role})"
-                )
-                abort(403)
-
-            return f(*args, **kwargs)
-
-        return decorated_function  # type: ignore[return-value]
-
-    return decorator
-
-
-def require_admin[F: Callable[..., Any]](f: F) -> F:
-    """Decorator that requires admin role."""
-    return require_global_role(GlobalRole.ADMIN)(f)
-
-
-def require_capability(check: Callable[[Any], bool]) -> Callable[[F], F]:
-    """Decorator that requires a global capability, named rather than a role.
-
-    Args:
-        check: A capability function from service_layer.permissions taking a user
-
-    Returns:
-        Decorator function that enforces the capability
-    """
-
-    def decorator(f: F) -> F:
-        @wraps(f)
-        def decorated_function(*args: Any, **kwargs: Any) -> Any:
-            if not current_user.is_authenticated:
-                flash(_("Please sign in to access this page"), "error")
-                return redirect(url_for("auth.login", next=request.url))
-
-            if not check(current_user):
-                logger.warning(
-                    "User denied a capability",
+                    "Global permission refused",
                     user_id=str(current_user.id),
-                    capability=check.__name__,
+                    permission=permission.value,
                     endpoint=request.endpoint,
                 )
                 abort(403)
@@ -120,16 +77,11 @@ def require_capability(check: Callable[[Any], bool]) -> Callable[[F], F]:
     return decorator
 
 
-def require_create_assembly[F: Callable[..., Any]](f: F) -> F:
-    """Decorator that requires the capability to create an assembly."""
-    return require_capability(can_create_assembly)(f)
-
-
-def require_assembly_permission(permission_func: Callable) -> Callable[[F], F]:
-    """Decorator that requires specific assembly permission.
+def require_project_permission(permission: ProjectPermission) -> Callable[[F], F]:
+    """Decorator that requires a permission on the project named by the route's assembly_id.
 
     Args:
-        permission_func: Function that checks permission (user, assembly) -> bool
+        permission: The project permission required
 
     Returns:
         Decorator that enforces the permission for assembly_id parameter
@@ -161,9 +113,13 @@ def require_assembly_permission(permission_func: Callable) -> Callable[[F], F]:
                     if not assembly:
                         abort(404)
 
-                    if not permission_func(current_user, assembly):
+                    if not has_project_permission(current_user, assembly, permission):
                         logger.warning(
-                            f"User {current_user.id} denied access to assembly {assembly_id} at {request.endpoint}"
+                            "Project permission refused",
+                            user_id=str(current_user.id),
+                            assembly_id=str(assembly_id),
+                            permission=permission.value,
+                            endpoint=request.endpoint,
                         )
                         abort(403)
 
@@ -175,8 +131,3 @@ def require_assembly_permission(permission_func: Callable) -> Callable[[F], F]:
         return decorated_function  # type: ignore[return-value]
 
     return decorator
-
-
-def require_assembly_management[F: Callable[..., Any]](f: F) -> F:
-    """Decorator that requires assembly management permission."""
-    return require_assembly_permission(can_manage_assembly)(f)

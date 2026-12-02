@@ -562,8 +562,17 @@ msgid "Confirmation Caller — Can call confirmations for selected participants"
 msgstr "Visszaigazoló – Felhívhatja a kiválasztott résztvevőket visszaigazolásért"
 
 #: src/opendlp/domain/value_objects.py
-msgid "Read Only — Can view the project but cannot make changes"
-msgstr "Megtekintő – Megtekintheti a projektet, de nem módosíthat"
+msgid ""
+"Read Only (all data) — Can view the project and its respondents but "
+"cannot make changes"
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid ""
+"Read Only (no personal data) — Can see the project and counts of "
+"respondents, but not their records. Counts of small groups can still "
+"point to a particular person."
+msgstr ""
 
 #: src/opendlp/domain/value_objects.py
 msgid "Project Manager"
@@ -574,8 +583,57 @@ msgid "Confirmation Caller"
 msgstr "Visszaigazoló"
 
 #: src/opendlp/domain/value_objects.py
-msgid "Read Only"
-msgstr "Megtekintő"
+msgid "Read Only (all data)"
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid "Read Only (no personal data)"
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid "Project Manager permissions:"
+msgstr "Projektvezetői jogosultságok:"
+
+#: src/opendlp/domain/value_objects.py
+msgid "Confirmation Caller Permissions:"
+msgstr "Visszaigazolói jogosultságok:"
+
+#: src/opendlp/domain/value_objects.py
+msgid "Read Only (all data) permissions:"
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid "Read Only (no personal data) permissions:"
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid ""
+"As a Project Manager, you can change the project's settings, add other "
+"team members, and run every part of the project."
+msgstr ""
+"Projektvezetőként módosíthatja a projekt beállításait, további "
+"csapattagokat adhat hozzá, és a projekt minden műveletét elvégezheti."
+
+#: src/opendlp/domain/value_objects.py
+msgid ""
+"As a Confirmation Caller, you can call confirmations for selected "
+"participants."
+msgstr ""
+"Visszaigazolóként felhívhatja a kiválasztott résztvevőket "
+"visszaigazolásért."
+
+#: src/opendlp/domain/value_objects.py
+msgid ""
+"As a Read Only (all data) member, you can view the project and its "
+"respondents but cannot make changes."
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid ""
+"As a Read Only (no personal data) member, you can see the project and "
+"counts of its respondents, but not their records, and cannot make "
+"changes. Counts of small groups can still point to a particular person."
+msgstr ""
 
 #: src/opendlp/domain/value_objects.py templates/admin/_invite_status.html
 #: templates/admin/user_view.html templates/admin/users.html
@@ -3163,248 +3221,13 @@ msgstr ""
 "adminisztrátorokkal."
 
 #: src/opendlp/entrypoints/celery/tasks.py
-msgid "This task was cancelled or failed before it started"
-msgstr "Ez a feladat még az indulása előtt megszakadt vagy meghiúsult"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Another task was already writing to this project when this one started: "
-"%(task)s"
-msgstr ""
-"Amikor ez a feladat elindult, már egy másik feladat írt ebbe a projektbe:"
-" %(task)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Google returned an error reading the spreadsheet (%(code)s: %(detail)s). "
-"Check the URL is correct and that the spreadsheet is shared with "
-"%(email)s."
-msgstr ""
-"A Google hibát jelzett a Google Táblázat olvasásakor (%(code)s: "
-"%(detail)s). Ellenőrizd, hogy az URL helyes-e, és hogy a táblázat meg "
-"van-e osztva ezzel a címmel: %(email)s."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Starting Google Sheets load task"
-msgstr "A Google Táblázat betöltési feladatának indítása"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Failed to load the spreadsheet due to permissions issues. Check the "
-"spreadsheet is shared with %(email)s"
-msgstr ""
-"A Google Táblázat betöltése jogosultsági hiba miatt sikertelen. "
-"Ellenőrizd, hogy a táblázat meg van-e osztva a következővel: %(email)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loading spreadsheet with title: %(title)s"
-msgstr "Táblázat betöltése, cím: %(title)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loading targets from tab: %(tab_name)s"
-msgstr "Célszámok betöltése a következő munkalapról: %(tab_name)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Found %(num_features)s targets with a total of %(num_values)s values."
-msgstr ""
-"%(num_features)s kiválasztási szempont található, összesen %(num_values)s"
-" értékkel."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Minimum selection for targets is %(min_select)s, maximum is "
-"%(max_select)s."
-msgstr ""
-"A célszámok szerinti minimális kiválasztás %(min_select)s, a maximális "
-"%(max_select)s."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loading people from tab: %(tab_name)s"
-msgstr "Emberek betöltése a következő munkalapról: %(tab_name)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loaded %(count)s people."
-msgstr "%(count)s ember betöltve."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loading already selected from tab: %(tab_name)s"
-msgstr "A már kiválasztottak betöltése a következő munkalapról: %(tab_name)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loaded %(count)s already selected people."
-msgstr "%(count)s már kiválasztott ember betöltve."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Google Sheets load completed successfully."
-msgstr "A Google Táblázat betöltése sikeresen befejeződött."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Failed to load the spreadsheet: %(error)s"
-msgstr "A Google Táblázat betöltése sikertelen: %(error)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid ": TEST only, do not use for real selection"
-msgstr ": CSAK TESZT, ne használd valódi kiválasztáshoz"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Starting selection algorithm for %(number)s people%(suffix)s"
-msgstr "A kiválasztási algoritmus indítása %(number)s emberre%(suffix)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Running stratified selection with %(people_count)s people and "
-"%(features_count)s targets%(suffix)s"
-msgstr ""
-"Rétegzett kiválasztás futtatása %(people_count)s emberrel és "
-"%(features_count)s kiválasztási szemponttal%(suffix)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Selection completed successfully. Selected %(count)s panel(s).%(suffix)s"
-msgstr ""
-"A kiválasztás sikeresen befejeződött. %(count)s csoport-összeállítás "
-"kiválasztva.%(suffix)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Selection algorithm could not find panels meeting the specified criteria"
-msgstr ""
-"A kiválasztási algoritmus nem talált a megadott feltételeknek megfelelő "
-"csoport-összeállítást"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Selection algorithm failed to find suitable panels"
-msgstr "A kiválasztási algoritmus nem talált megfelelő csoport-összeállítást"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Selection task failed: %(error)s"
-msgstr "A kiválasztási feladat sikertelen: %(error)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "About to write selected and remaining tabs"
-msgstr "A kiválasztottak és a fennmaradók munkalapjának írása következik"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"In the remaining tab there are %(count)s people who share an address with"
-" someone else selected or remaining. They are highlighted in orange."
-msgstr ""
-"A fennmaradók munkalapján %(count)s olyan ember szerepel, aki egy címen "
-"lakik valaki mással a kiválasztottak vagy a fennmaradók közül. Ők "
-"narancssárgával vannak kiemelve."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid ""
-"Successfully written %(selected_count)s selected and %(remaining_count)s "
-"remaining to spreadsheet."
-msgstr ""
-"%(selected_count)s kiválasztott és %(remaining_count)s fennmaradó "
-"sikeresen kiírva a táblázatba."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Writing results failed: %(error)s"
-msgstr "Az eredmények kiírása sikertelen: %(error)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Starting database data load"
-msgstr "Az adatbázisból való adatbetöltés indítása"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Found %(num_features)s targets with %(num_values)s values."
-msgstr "%(num_features)s kiválasztási szempont található, %(num_values)s értékkel."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Loading respondents from database"
-msgstr "Jelentkezők betöltése az adatbázisból"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Loaded %(count)s respondents."
-msgstr "%(count)s jelentkező betöltve."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "%(num)s person already holds a place."
-msgid_plural "%(num)s people already hold a place."
-msgstr[0] "%(num)s személynek már van helye."
-msgstr[1] "%(num)s személynek már van helye."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "Database load completed successfully."
-msgstr "Az adatbázisból való betöltés sikeresen befejeződött."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Failed to load data from database: %(error)s"
-msgstr "Az adatok betöltése az adatbázisból sikertelen: %(error)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
 msgid "Writing selection results to database"
 msgstr "A kiválasztás eredményeinek írása az adatbázisba"
 
 #: src/opendlp/entrypoints/celery/tasks.py
 #, python-format
-msgid ""
-"Successfully selected %(selected_count)s people. %(remaining_count)s "
-"remain in pool."
-msgstr ""
-"%(selected_count)s fő kiválasztva. %(remaining_count)s fő marad a "
-"jelentkezők között."
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
 msgid "Writing results to database failed: %(error)s"
 msgstr "Az eredmények adatbázisba írása sikertelen: %(error)s"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "listing"
-msgstr "listázása"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "deleting"
-msgstr "törlése"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Starting task to %(action)s old output tabs"
-msgstr "A régi kimeneti munkalapok %(action)s – a feladat indítása"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-msgid "No old output tabs found"
-msgstr "Nem található régi kimeneti munkalap"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Found %(count)s old output tab(s) that can be deleted"
-msgstr "%(count)s törölhető régi kimeneti munkalap található"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Successfully deleted %(count)s old output tab(s)"
-msgstr "%(count)s régi kimeneti munkalap sikeresen törölve"
-
-#: src/opendlp/entrypoints/celery/tasks.py
-#, python-format
-msgid "Failed to %(action)s old tabs: %(error)s"
-msgstr "A régi munkalapok %(action)s sikertelen: %(error)s"
 
 #: src/opendlp/service_layer/assembly_clone_service.py
 msgid ""
@@ -4180,6 +4003,247 @@ msgstr "%"
 #: src/opendlp/service_layer/selection_report.py
 msgid "#"
 msgstr "#"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "This task was cancelled or failed before it started"
+msgstr "Ez a feladat még az indulása előtt megszakadt vagy meghiúsult"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Another task was already writing to this project when this one started: "
+"%(task)s"
+msgstr ""
+"Amikor ez a feladat elindult, már egy másik feladat írt ebbe a projektbe:"
+" %(task)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Starting database data load"
+msgstr "Az adatbázisból való adatbetöltés indítása"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Found %(num_features)s targets with %(num_values)s values."
+msgstr "%(num_features)s kiválasztási szempont található, %(num_values)s értékkel."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Minimum selection for targets is %(min_select)s, maximum is "
+"%(max_select)s."
+msgstr ""
+"A célszámok szerinti minimális kiválasztás %(min_select)s, a maximális "
+"%(max_select)s."
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Loading respondents from database"
+msgstr "Jelentkezők betöltése az adatbázisból"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loaded %(count)s respondents."
+msgstr "%(count)s jelentkező betöltve."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "%(num)s person already holds a place."
+msgid_plural "%(num)s people already hold a place."
+msgstr[0] "%(num)s személynek már van helye."
+msgstr[1] "%(num)s személynek már van helye."
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Database load completed successfully."
+msgstr "Az adatbázisból való betöltés sikeresen befejeződött."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Failed to load data from database: %(error)s"
+msgstr "Az adatok betöltése az adatbázisból sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid ": TEST only, do not use for real selection"
+msgstr ": CSAK TESZT, ne használd valódi kiválasztáshoz"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Starting selection algorithm for %(number)s people%(suffix)s"
+msgstr "A kiválasztási algoritmus indítása %(number)s emberre%(suffix)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Running stratified selection with %(people_count)s people and "
+"%(features_count)s targets%(suffix)s"
+msgstr ""
+"Rétegzett kiválasztás futtatása %(people_count)s emberrel és "
+"%(features_count)s kiválasztási szemponttal%(suffix)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Selection task failed: %(error)s"
+msgstr "A kiválasztási feladat sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Selection algorithm could not find panels meeting the specified criteria"
+msgstr ""
+"A kiválasztási algoritmus nem talált a megadott feltételeknek megfelelő "
+"csoport-összeállítást"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Selection algorithm failed to find suitable panels"
+msgstr "A kiválasztási algoritmus nem talált megfelelő csoport-összeállítást"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Selection completed successfully. Selected %(count)s panel(s).%(suffix)s"
+msgstr ""
+"A kiválasztás sikeresen befejeződött. %(count)s csoport-összeállítás "
+"kiválasztva.%(suffix)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid ""
+"The selection finished after this run was stopped, so its result was not "
+"saved."
+msgstr ""
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Successfully selected %(selected_count)s people. %(remaining_count)s "
+"remain in pool."
+msgstr ""
+"%(selected_count)s fő kiválasztva. %(remaining_count)s fő marad a "
+"jelentkezők között."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Google returned an error reading the spreadsheet (%(code)s: %(detail)s). "
+"Check the URL is correct and that the spreadsheet is shared with "
+"%(email)s."
+msgstr ""
+"A Google hibát jelzett a Google Táblázat olvasásakor (%(code)s: "
+"%(detail)s). Ellenőrizd, hogy az URL helyes-e, és hogy a táblázat meg "
+"van-e osztva ezzel a címmel: %(email)s."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Failed to load the spreadsheet due to permissions issues. Check the "
+"spreadsheet is shared with %(email)s"
+msgstr ""
+"A Google Táblázat betöltése jogosultsági hiba miatt sikertelen. "
+"Ellenőrizd, hogy a táblázat meg van-e osztva a következővel: %(email)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Starting Google Sheets load task"
+msgstr "A Google Táblázat betöltési feladatának indítása"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loading spreadsheet with title: %(title)s"
+msgstr "Táblázat betöltése, cím: %(title)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loading targets from tab: %(tab_name)s"
+msgstr "Célszámok betöltése a következő munkalapról: %(tab_name)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Found %(num_features)s targets with a total of %(num_values)s values."
+msgstr ""
+"%(num_features)s kiválasztási szempont található, összesen %(num_values)s"
+" értékkel."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loading people from tab: %(tab_name)s"
+msgstr "Emberek betöltése a következő munkalapról: %(tab_name)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loaded %(count)s people."
+msgstr "%(count)s ember betöltve."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loading already selected from tab: %(tab_name)s"
+msgstr "A már kiválasztottak betöltése a következő munkalapról: %(tab_name)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Loaded %(count)s already selected people."
+msgstr "%(count)s már kiválasztott ember betöltve."
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "Google Sheets load completed successfully."
+msgstr "A Google Táblázat betöltése sikeresen befejeződött."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Failed to load the spreadsheet: %(error)s"
+msgstr "A Google Táblázat betöltése sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "About to write selected and remaining tabs"
+msgstr "A kiválasztottak és a fennmaradók munkalapjának írása következik"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Writing results failed: %(error)s"
+msgstr "Az eredmények kiírása sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"In the remaining tab there are %(count)s people who share an address with"
+" someone else selected or remaining. They are highlighted in orange."
+msgstr ""
+"A fennmaradók munkalapján %(count)s olyan ember szerepel, aki egy címen "
+"lakik valaki mással a kiválasztottak vagy a fennmaradók közül. Ők "
+"narancssárgával vannak kiemelve."
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid ""
+"Successfully written %(selected_count)s selected and %(remaining_count)s "
+"remaining to spreadsheet."
+msgstr ""
+"%(selected_count)s kiválasztott és %(remaining_count)s fennmaradó "
+"sikeresen kiírva a táblázatba."
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "listing"
+msgstr "listázása"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "deleting"
+msgstr "törlése"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Starting task to %(action)s old output tabs"
+msgstr "A régi kimeneti munkalapok %(action)s – a feladat indítása"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Failed to %(action)s old tabs: %(error)s"
+msgstr "A régi munkalapok %(action)s sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/selection_run.py
+msgid "No old output tabs found"
+msgstr "Nem található régi kimeneti munkalap"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Found %(count)s old output tab(s) that can be deleted"
+msgstr "%(count)s törölhető régi kimeneti munkalap található"
+
+#: src/opendlp/service_layer/selection_run.py
+#, python-format
+msgid "Successfully deleted %(count)s old output tab(s)"
+msgstr "%(count)s régi kimeneti munkalap sikeresen törölve"
 
 #: src/opendlp/service_layer/signup_rate_limit_service.py
 msgid "signup"
@@ -10199,38 +10263,6 @@ msgstr "Mostantól hozzáfér ehhez a projekthez, és együtt dolgozhat a csapat
 #: templates/emails/assembly_role_assigned.html
 msgid "View project"
 msgstr "Projekt megtekintése"
-
-#: templates/emails/assembly_role_assigned.html
-msgid "Project Manager permissions:"
-msgstr "Projektvezetői jogosultságok:"
-
-#: templates/emails/assembly_role_assigned.html
-msgid ""
-"As a Project Manager, you can change the project's settings, add other "
-"team members, and run every part of the project."
-msgstr ""
-"Projektvezetőként módosíthatja a projekt beállításait, további "
-"csapattagokat adhat hozzá, és a projekt minden műveletét elvégezheti."
-
-#: templates/emails/assembly_role_assigned.html
-msgid "Confirmation Caller Permissions:"
-msgstr "Visszaigazolói jogosultságok:"
-
-#: templates/emails/assembly_role_assigned.html
-msgid ""
-"As a Confirmation Caller, you can call confirmations for selected "
-"participants."
-msgstr ""
-"Visszaigazolóként felhívhatja a kiválasztott résztvevőket "
-"visszaigazolásért."
-
-#: templates/emails/assembly_role_assigned.html
-msgid "Read Only Permissions:"
-msgstr "Megtekintői jogosultságok:"
-
-#: templates/emails/assembly_role_assigned.html
-msgid "As a Read Only member, you can view the project but cannot make changes."
-msgstr "Megtekintőként megtekintheti a projektet, de nem módosíthat."
 
 #: templates/emails/email_confirmation.html
 msgid "Confirm Your Email - OpenDLP"

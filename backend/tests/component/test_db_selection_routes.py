@@ -371,6 +371,74 @@ class TestCsvSelectionProgressModal:
         assert response.status_code == 404
 
 
+class TestSelectionModalForSomeoneWhoMayNotSeeRespondents:
+    """A finished run lists who it selected only to whoever may see respondents, and offers only the downloads allowed."""
+
+    def _completed_run(self, fake_store, assembly_id):
+        run_id = uuid.uuid4()
+        _add_run_record(
+            fake_store,
+            assembly_id=assembly_id,
+            task_id=run_id,
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_FROM_DB,
+            selected_ids=[["3", "1"]],
+            remaining_ids=["2"],
+            log_messages=["Successfully selected 2 people. 8 remain in pool."],
+            completed_at=datetime.now(UTC),
+        )
+        return run_id
+
+    def _member(self, fake_store, user, assembly_id, role):
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assign_assembly_role(uow, user.id, assembly_id, role)
+
+    def test_progress_modal_names_nobody_to_read_only_without_personal_data(
+        self, logged_in_user, regular_user, assembly_with_csv_config, fake_store
+    ):
+        assembly = assembly_with_csv_config
+        run_id = self._completed_run(fake_store, assembly.id)
+        self._member(fake_store, regular_user, assembly.id, AssemblyRole.READ_ONLY_NO_PERSONAL_DATA)
+
+        response = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection/db/modal-progress/{run_id}")
+
+        assert response.status_code == 200
+        html = response.data.decode()
+        assert "Successfully selected 2 people." in html
+        assert "Selected this round" not in html
+        assert "/respondents/" not in html
+        assert "Download selected" not in html
+        assert "Download summary report" not in html
+
+    def test_selection_page_names_nobody_to_read_only_without_personal_data(
+        self, logged_in_user, regular_user, assembly_with_csv_config, fake_store
+    ):
+        assembly = assembly_with_csv_config
+        run_id = self._completed_run(fake_store, assembly.id)
+        self._member(fake_store, regular_user, assembly.id, AssemblyRole.READ_ONLY_NO_PERSONAL_DATA)
+
+        response = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection?current_selection={run_id}")
+
+        assert response.status_code == 200
+        html = response.data.decode()
+        assert "Selected this round" not in html
+        assert f"/backoffice/project/{assembly.id}/respondents/" not in html
+
+    def test_caller_sees_who_was_selected_but_is_offered_no_download(
+        self, logged_in_user, regular_user, assembly_with_csv_config, fake_store
+    ):
+        assembly = assembly_with_csv_config
+        run_id = self._completed_run(fake_store, assembly.id)
+        self._member(fake_store, regular_user, assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+
+        response = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection/db/modal-progress/{run_id}")
+
+        html = response.data.decode()
+        assert "Selected this round" in html
+        assert "Download selected" not in html
+        assert "Download summary report" not in html
+
+
 class TestCsvSelectionCancel:
     """Tests for authentication on the CSV selection cancel endpoint."""
 
@@ -1457,6 +1525,44 @@ class TestCsvSelectionHistory:
         assert b"Selection History" in response.data
         assert b"Completed" in response.data
         assert b"View" in response.data
+
+    def _completed_run(self, fake_store, assembly_id, user_id):
+        task_id = uuid.uuid4()
+        _add_run_record(
+            fake_store,
+            assembly_id=assembly_id,
+            task_id=task_id,
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_FROM_DB,
+            user_id=user_id,
+            completed_at=datetime.now(UTC),
+            selected_ids=[["1"]],
+        )
+        return f"/backoffice/project/{assembly_id}/selection/db/{task_id}/download/selected"
+
+    def test_a_reader_is_not_offered_the_selected_download(
+        self, logged_in_user, regular_user, assembly_with_csv_config, fake_store, admin_user
+    ):
+        """The download asks EXPORT_RESPONDENTS, which a reader does not hold, so the icon would lead to a refusal."""
+        assembly = assembly_with_csv_config
+        download_url = self._completed_run(fake_store, assembly.id, admin_user.id)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assign_assembly_role(uow, regular_user.id, assembly.id, AssemblyRole.READ_ONLY)
+
+        page = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert "Completed" in page
+        assert download_url not in page
+
+    def test_a_manager_is_offered_the_selected_download(
+        self, logged_in_admin, assembly_with_csv_config, fake_store, admin_user
+    ):
+        assembly = assembly_with_csv_config
+        download_url = self._completed_run(fake_store, assembly.id, admin_user.id)
+
+        page = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert download_url in page
 
 
 class TestWritingRoutesLandInTheRunningTasksModal:

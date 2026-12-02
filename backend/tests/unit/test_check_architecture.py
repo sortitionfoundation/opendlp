@@ -1,11 +1,19 @@
-"""ABOUTME: Tests for the architecture checker: the UnitOfWork convention and the layering rules
-ABOUTME: It fails the build on a function that opens a context it was handed, or an import against the layers"""
+"""ABOUTME: Tests for the architecture checker: the UnitOfWork convention, layering, run logs and role comparisons
+ABOUTME: It fails the build on a context opened by the wrong code, an import against the layers, or a role compared"""
 
 import pathlib
 
 import pytest
 
-from scripts.check_architecture import DEFAULT_ROOT, find_layering_violations, find_self_managing, main
+from scripts import check_architecture
+from scripts.check_architecture import (
+    DEFAULT_ROOT,
+    find_layering_violations,
+    find_log_list_writes,
+    find_role_comparisons,
+    find_self_managing,
+    main,
+)
 
 SELF_MANAGING = '''
 def do_the_thing(uow, thing_id):
@@ -131,10 +139,110 @@ class TestFindLayeringViolations:
 
         assert find_layering_violations(tmp_path) == set()
 
-    def test_the_known_exception_is_allowed(self, tmp_path):
-        write_module(tmp_path, "domain/assembly.py", "from opendlp.bootstrap import update_data_source\n")
+    def test_a_listed_exception_is_allowed(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            check_architecture, "LAYERING_ALLOWED", frozenset({("domain/thing.py", "opendlp.bootstrap")})
+        )
+        write_module(tmp_path, "domain/thing.py", "from opendlp.bootstrap import x\n")
 
         assert find_layering_violations(tmp_path) == set()
+
+
+class TestFindLogListWrites:
+    @pytest.mark.parametrize(
+        "source",
+        [
+            'record.log_messages.append("done")\n',
+            "run_record.log_messages.extend(messages)\n",
+            'self.record.log_messages.append("done")\n',
+        ],
+    )
+    def test_reports_a_write_to_the_log_list(self, tmp_path, source):
+        write_module(tmp_path, "service_layer/thing_service.py", source)
+
+        assert find_log_list_writes(tmp_path) == {"service_layer/thing_service.py:1: writes to log_messages"}
+
+    def test_reading_the_log_is_fine(self, tmp_path):
+        write_module(tmp_path, "service_layer/thing_service.py", "messages = list(record.log_messages)\n")
+
+        assert find_log_list_writes(tmp_path) == set()
+
+    def test_appending_to_another_list_is_fine(self, tmp_path):
+        write_module(tmp_path, "service_layer/thing_service.py", "messages.append(record.log_messages[0])\n")
+
+        assert find_log_list_writes(tmp_path) == set()
+
+    def test_the_sql_repository_may(self, tmp_path):
+        write_module(tmp_path, "adapters/sql_repository.py", 'record.log_messages.append("done")\n')
+
+        assert find_log_list_writes(tmp_path) == set()
+
+
+class TestFindRoleComparisons:
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "def may_edit(user):\n    return user.global_role == GlobalRole.ADMIN\n",
+            "def may_edit(user):\n    return user.global_role != GlobalRole.USER\n",
+            "def may_edit(user):\n    return user.global_role in (GlobalRole.ADMIN, GlobalRole.ORGANISER)\n",
+            "def may_edit(role):\n    return role.role is AssemblyRole.ASSEMBLY_MANAGER\n",
+            "def may_edit(role):\n    return AssemblyRole.READ_ONLY != role.role\n",
+        ],
+    )
+    def test_reports_a_role_comparison(self, tmp_path, source):
+        write_module(tmp_path, "service_layer/thing_service.py", source)
+
+        assert find_role_comparisons(tmp_path) == {"service_layer/thing_service.py:2: compares a role in may_edit"}
+
+    def test_reports_one_at_module_level(self, tmp_path):
+        write_module(tmp_path, "entrypoints/thing.py", "IS_ADMIN = current_user.global_role == GlobalRole.ADMIN\n")
+
+        assert find_role_comparisons(tmp_path) == {"entrypoints/thing.py:1: compares a role in <module>"}
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "def may_edit(user, assembly):\n    return has_project_permission(user, assembly, P.EDIT_TARGETS)\n",
+            "def label(user):\n    return global_role_labels[user.global_role]\n",
+            "def make(role):\n    return User(global_role=GlobalRole.ADMIN)\n",
+            "def other(user):\n    return user.status == Status.ACTIVE\n",
+        ],
+    )
+    def test_ignores_what_is_not_a_role_comparison(self, tmp_path, source):
+        write_module(tmp_path, "service_layer/thing_service.py", source)
+
+        assert find_role_comparisons(tmp_path) == set()
+
+    def test_an_allowed_function_may(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            check_architecture, "ROLE_COMPARISONS_ALLOWED", {"service_layer/thing_service.py::count": "counts"}
+        )
+        write_module(
+            tmp_path,
+            "service_layer/thing_service.py",
+            "def count(users):\n    return len([u for u in users if u.global_role == GlobalRole.ADMIN])\n"
+            "def may_edit(user):\n    return user.global_role == GlobalRole.ADMIN\n",
+        )
+
+        assert find_role_comparisons(tmp_path) == {"service_layer/thing_service.py:4: compares a role in may_edit"}
+
+    def test_an_allowed_file_may(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(check_architecture, "ROLE_COMPARISONS_ALLOWED", {"domain/permissions.py": "grants"})
+        write_module(tmp_path, "domain/permissions.py", "ADMIN = role == GlobalRole.ADMIN\n")
+
+        assert find_role_comparisons(tmp_path) == set()
+
+    @pytest.mark.parametrize("path", ["domain/permissions.py", "service_layer/permissions.py"])
+    def test_the_permission_modules_are_checked(self, tmp_path, path):
+        """A role shortcut in the grants or the resolver would bypass the tables unseen."""
+        write_module(tmp_path, path, "def granted(user):\n    return user.global_role == GlobalRole.ADMIN\n")
+
+        assert find_role_comparisons(tmp_path) == {f"{path}:2: compares a role in granted"}
+
+    def test_every_allowed_entry_names_a_real_file(self):
+        """A stale allowance would quietly permit a new comparison in a file that came back."""
+        for entry in check_architecture.ROLE_COMPARISONS_ALLOWED:
+            assert (DEFAULT_ROOT / entry.split("::")[0]).is_file(), entry
 
 
 class TestMain:
@@ -148,6 +256,20 @@ class TestMain:
 
         assert main([str(tmp_path)]) == 1
         assert "service_layer/thing_service.py:1: imports opendlp.entrypoints" in capsys.readouterr().out
+
+    def test_fails_on_a_write_to_the_log_list(self, tmp_path, capsys):
+        write_module(tmp_path, "entrypoints/tasks.py", 'record.log_messages.append("done")\n')
+
+        assert main([str(tmp_path)]) == 1
+        assert "entrypoints/tasks.py:1: writes to log_messages" in capsys.readouterr().out
+
+    def test_fails_on_a_role_comparison(self, tmp_path, capsys):
+        write_module(
+            tmp_path, "entrypoints/thing.py", "def may(user):\n    return user.global_role == GlobalRole.ADMIN\n"
+        )
+
+        assert main([str(tmp_path)]) == 1
+        assert "entrypoints/thing.py:2: compares a role in may" in capsys.readouterr().out
 
     def test_fails_on_an_offender(self, tmp_path, capsys):
         write_module(tmp_path, "thing_service.py", SELF_MANAGING)

@@ -10,42 +10,23 @@ from opendlp.config import (
     get_max_images_per_assembly,
     get_registration_image_max_edge_px,
 )
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_image import (
     RegistrationImage,
     generate_image_html,
     sanitise_original_filename,
 )
 from opendlp.domain.registration_page import RegistrationPage
-from opendlp.domain.users import User
 
 from .exceptions import (
-    AssemblyNotFoundError,
     ImageQuotaExceeded,
-    InsufficientPermissions,
     RegistrationImageNotFoundError,
     RegistrationPageNotFoundError,
-    UserNotFoundError,
 )
 from .image_processing import process_image
-from .permissions import can_manage_assembly, can_view_assembly
+from .permissions import has_project_permission, require_project_permission_for
 from .registration_page_service import page_for_assembly
 from .unit_of_work import AbstractUnitOfWork
-
-_MANAGE_ROLE = "assembly-manager or admin"
-_VIEW_ROLE = "assembly role or admin"
-
-
-def _load_user_and_assembly(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID
-) -> tuple[User, Assembly]:
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    return user, assembly
 
 
 def _load_page(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> RegistrationPage:
@@ -63,9 +44,7 @@ def add_registration_image(
     alt: str = "",
     original_filename: str = "",
 ) -> RegistrationImage:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="add registration image", required_role=_MANAGE_ROLE)
+    user, _assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
 
     processed = process_image(
         raw,
@@ -99,18 +78,14 @@ def add_registration_image(
 def list_registration_images(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID
 ) -> list[RegistrationImage]:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(action="view registration images", required_role=_VIEW_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     return [image.create_detached_copy() for image in uow.registration_images.list_by_assembly_id(assembly_id)]
 
 
 def delete_registration_image(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, image_id: uuid.UUID
 ) -> None:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="delete registration image", required_role=_MANAGE_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
     image = uow.registration_images.get(image_id)
     if image is None or image.assembly_id != assembly_id:
         raise RegistrationImageNotFoundError(f"Image {image_id} not found for this registration page")
@@ -120,9 +95,7 @@ def delete_registration_image(
 def set_registration_image_alt(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, image_id: uuid.UUID, alt: str
 ) -> RegistrationImage:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="edit registration image", required_role=_MANAGE_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
     image: RegistrationImage | None = uow.registration_images.get(image_id)
     if image is None or image.assembly_id != assembly_id:
         raise RegistrationImageNotFoundError(f"Image {image_id} not found for this registration page")
@@ -178,6 +151,6 @@ def get_registration_image_for_serving_by_id(
         return None
     user = uow.users.get(user_id)
     assembly = uow.assemblies.get(image.assembly_id)
-    if user is None or assembly is None or not can_view_assembly(user, assembly):
+    if user is None or assembly is None or not has_project_permission(user, assembly, ProjectPermission.VIEW_PROJECT):
         return None
     return ServedRegistrationImage(image=image.create_detached_copy(), public=False)

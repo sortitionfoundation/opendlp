@@ -11,13 +11,14 @@ from opendlp.adapters.tabular_export import (
 )
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet, default_worksheet_name
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondent_field_schema import RespondentFieldDefinition
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator
 from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus
 from opendlp.service_layer.exceptions import AssemblyNotFoundError, InvalidSelection
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
-from opendlp.service_layer.permissions import can_manage_assembly, require_assembly_permission
+from opendlp.service_layer.permissions import require_project_permission
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import gettext as _
 
@@ -172,7 +173,7 @@ def _fetch_respondents(
 def _load_assembly(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> Assembly:
     """Load the assembly, assuming the caller has already checked permissions.
 
-    Manage permission is enforced by the ``require_assembly_permission``
+    Export permission is enforced by the ``require_project_permission``
     decorator on the public functions, so this only guards against a missing
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
@@ -243,7 +244,7 @@ def write_respondent_export(
     _write_export(uow, assembly_id, assembly, status_filter, target, sheet_title)
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
 def export_respondents(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -263,7 +264,7 @@ def export_respondents(
     write_respondent_export(uow, assembly_id, status_filter=status_filter, target=target, sheet_title=sheet_title)
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
 def get_respondent_gsheet_config(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -277,7 +278,7 @@ def get_respondent_gsheet_config(
     return config.create_detached_copy() if config else None
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
 def export_respondents_to_gsheet(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -330,7 +331,7 @@ def export_respondents_to_gsheet(
     )
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
 def disable_auto_export(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

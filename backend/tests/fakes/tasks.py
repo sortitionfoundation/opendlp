@@ -1,6 +1,7 @@
 """ABOUTME: Fake TaskRunners: RecordingTaskRunner records the tasks it is sent; BlockingTaskRunner also runs them
 ABOUTME: Tests set what a recorded task's status reports, or let a blocking one run against the real database"""
 
+import functools
 import pickle
 import uuid
 from collections.abc import Callable
@@ -11,8 +12,10 @@ from celery.result import EagerResult
 from sortition_algorithms.settings import Settings
 from sqlalchemy.orm import sessionmaker
 
+from opendlp.adapters.sortition_algorithms import GSheetSource
+from opendlp.bootstrap import UowFactory, bootstrap
 from opendlp.entrypoints.celery import tasks
-from opendlp.service_layer.task_runner import Dispatch, GSheetSource, TaskRunner, TaskStatus
+from opendlp.service_layer.task_runner import Dispatch, TaskRunner, TaskStatus
 
 
 @dataclass(frozen=True)
@@ -151,6 +154,11 @@ class RecordingTaskRunner(TaskRunner):
         return [task for task in self.submitted if task.name == name]
 
 
+def uow_factory_over(session_factory: sessionmaker) -> UowFactory:
+    """A UnitOfWork factory over a session factory, for code that takes one: the Celery tasks, DatabaseRunLog."""
+    return functools.partial(bootstrap, session_factory=session_factory)
+
+
 class BlockingTaskRunner(RecordingTaskRunner):
     """Runs each task in this process as it is sent, and waits for it to finish.
 
@@ -160,13 +168,15 @@ class BlockingTaskRunner(RecordingTaskRunner):
     answers from the result it returned. Tasks are still recorded in
     ``submitted``, after the same pickle round-trip as RecordingTaskRunner.
 
-    - **Real database only.** The tasks open their own sessions from a
-      ``session_factory``, not from a UnitOfWork, so they cannot see a
-      FakeStore. The runner passes its ``session_factory`` to every task.
-    - **The Google Sheets tasks need Redis**: they report progress with
-      ``update_state``, which writes to the result backend. The database
-      selection does not, so it runs in an integration test; the others need
-      the e2e tier.
+    - **Any UnitOfWork.** The runner passes its ``uow_factory`` to every task,
+      which makes each step's UnitOfWork with it. A factory over the test
+      database runs a task against it; one that returns a ``FakeUnitOfWork``
+      over a shared ``FakeStore`` runs a database selection with no database
+      at all.
+    - **No Redis.** A task reports its progress through its SelectionRunRecord,
+      never Celery's result backend, so every task runs in an integration
+      test. A Google Sheets task needs a data source that can be pickled: a
+      CSVGSheetDataSource over a real, unconnected GSheetDataSource, not a Mock.
     - **Countdown and time limits are ignored.** The auto-export's 30 second
       delay runs at once, and the monitor's time limit is not enforced.
     - ``task_kwargs`` adds keyword arguments for a task by name, for the ones
@@ -174,15 +184,15 @@ class BlockingTaskRunner(RecordingTaskRunner):
       and ``redis_client``, say.
     """
 
-    def __init__(self, session_factory: sessionmaker, task_kwargs: dict[str, dict[str, Any]] | None = None) -> None:
+    def __init__(self, uow_factory: UowFactory, task_kwargs: dict[str, dict[str, Any]] | None = None) -> None:
         super().__init__()
-        self.session_factory = session_factory
+        self.uow_factory = uow_factory
         self.task_kwargs = task_kwargs or {}
         self.results: dict[str, EagerResult] = {}
 
     def _run(self, task: SubmittedTask) -> None:
         celery_task = getattr(tasks, task.name)
-        kwargs = {**task.kwargs, "session_factory": self.session_factory, **self.task_kwargs.get(task.name, {})}
+        kwargs = {**task.kwargs, "uow_factory": self.uow_factory, **self.task_kwargs.get(task.name, {})}
         result = celery_task.apply(kwargs=kwargs, task_id=task.options.get("task_id"))
         self.results[result.id] = result
 

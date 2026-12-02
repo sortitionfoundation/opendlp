@@ -107,17 +107,6 @@ class User:
         """Get user's full name."""
         return f"{self.first_name} {self.last_name}".strip()
 
-    def can_access_assembly(self, assembly_id: uuid.UUID) -> bool:
-        """Check if user can access the given assembly."""
-        if self.global_role == GlobalRole.ADMIN:
-            return True
-
-        return any(role.assembly_id == assembly_id for role in self.assembly_roles)
-
-    def has_global_admin(self) -> bool:
-        """Check if user has global admin privileges."""
-        return self.global_role == GlobalRole.ADMIN
-
     def switch_to_oauth(self, provider: str, oauth_id: str) -> None:
         """Switch user authentication from password to OAuth."""
         if not provider or not oauth_id:

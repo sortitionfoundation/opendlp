@@ -112,7 +112,7 @@ classes="max-w-3xl"
     {% endcall %}
 {% endif %}
     {# The people this run selected (collapsed) #}
-{% if has_results %}
+{% if has_results and ProjectPermission.VIEW_RESPONDENTS in project_perms %}
     {% call collapsible_section(_("Selected this round"), id="db-selection-selected") %}
         {% if selected_respondents %}
             {% call table() %}
@@ -146,24 +146,28 @@ classes="max-w-3xl"
     {% endcall %}
 {% endif %}
     {# CSV downloads (collapsed) #}
-{% if has_results %}
+{% if has_results and (ProjectPermission.EXPORT_RESPONDENTS in project_perms or ProjectPermission.EXPORT_REPORTS in project_perms) %}
     {% call collapsible_section(_("CSV Downloads"), id="db-selection-downloads") %}
         <div class="flex flex-wrap gap-2">
-            {{ button(_("Download selected") ,
-            href=url_for('db_selection.download_db_selected', assembly_id=assembly.id, run_id=current_selection),
-            variant="primary",
-            classes="whitespace-nowrap"
-            ) }}
-            {{ button(_("Download remaining") ,
-            href=url_for('db_selection.download_db_remaining', assembly_id=assembly.id, run_id=current_selection),
-            variant="tertiary",
-            classes="whitespace-nowrap"
-            ) }}
-            {{ button(_("Download summary report") ,
-            href=url_for('db_selection.download_db_selection_report', assembly_id=assembly.id, run_id=current_selection),
-            variant="tertiary",
-            classes="whitespace-nowrap"
-            ) }}
+            {% if ProjectPermission.EXPORT_RESPONDENTS in project_perms %}
+                {{ button(_("Download selected") ,
+                href=url_for('db_selection.download_db_selected', assembly_id=assembly.id, run_id=current_selection),
+                variant="primary",
+                classes="whitespace-nowrap"
+                ) }}
+                {{ button(_("Download remaining") ,
+                href=url_for('db_selection.download_db_remaining', assembly_id=assembly.id, run_id=current_selection),
+                variant="tertiary",
+                classes="whitespace-nowrap"
+                ) }}
+            {% endif %}
+            {% if ProjectPermission.EXPORT_REPORTS in project_perms %}
+                {{ button(_("Download summary report") ,
+                href=url_for('db_selection.download_db_selection_report', assembly_id=assembly.id, run_id=current_selection),
+                variant="tertiary",
+                classes="whitespace-nowrap"
+                ) }}
+            {% endif %}
         </div>
     {% endcall %}
 {% endif %}

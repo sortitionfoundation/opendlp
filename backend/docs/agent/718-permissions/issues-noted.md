@@ -1,10 +1,15 @@
 # Ticket 718 — permission issues noted in passing
 
 A place to record permission problems found while working on something else, so
-they are not lost between now and the ticket that fixes them properly. Nothing
-here has been acted on.
+they are not lost between now and the ticket that fixes them properly.
 
 ## `require_assembly_permission` fails open on keyword calls
+
+**Fixed** in ticket 718 Phase 0 ([plan](plan.md#phase-0--fix-the-fail-open-decorator-and-the-signup-doc-own-pr-first)).
+The decorator now binds its arguments against the function's signature, so
+keyword and positional calls are checked alike, and decorating a function
+without `uow`, `user_id` and `assembly_id` parameters raises `TypeError` at
+import. The rest of this section is the original report.
 
 Found during the code review of branch `886-dashboard-service-layer`
 (see [../886-dashboard/service_layer_review.md](../886-dashboard/service_layer_review.md) §2).
@@ -45,10 +50,10 @@ call sites that pass fewer than three positional arguments — both of them
 `check_db_selection_data` (`service_layer/sortition.py:426`, guarded by
 `can_manage_assembly`):
 
-| Call site | Route's own gate |
-| --- | --- |
+| Call site                                              | Route's own gate               |
+| ------------------------------------------------------ | ------------------------------ |
 | `entrypoints/blueprints/db_selection_backoffice.py:62` | `@require_assembly_management` |
-| `entrypoints/blueprints/db_selection_legacy.py:150` | `@require_assembly_management` |
+| `entrypoints/blueprints/db_selection_legacy.py:150`    | `@require_assembly_management` |
 
 Both routes carry an independent `@require_assembly_management` decorator, so the
 skipped service-layer check changes nothing today. **There is no live privilege
@@ -86,15 +91,17 @@ bypass into a loud failure at the first call.
 ## Related, worth folding into the same ticket
 
 **Two patterns for the same job.** `assembly_service.update_assembly`
-(`assembly_service.py:82`) is *not* decorated — it repeats the
+(`assembly_service.py:82`) is _not_ decorated — it repeats the
 `uow.users.get` / `uow.assemblies.get` / `can_manage_assembly` sequence inline in
 its body (lines 104-116). It is correct, but it means there are two ways a service
 enforces assembly permissions, and a reader cannot tell which applies without
 opening the function.
 
-**An argument-order landmine.** That same function's signature is
+**An argument-order landmine.** _(Defused in Phase 0: the decorator reads the
+arguments by name, so their order no longer matters to it. The signatures were
+left as they are — see [service_actor_argument.md](../future_work/service_actor_argument.md).)_ That same function's signature is
 `update_assembly(uow, assembly_id, user_id, **updates)` — `assembly_id` and
-`user_id` in the *opposite* order to the `(uow, user_id, assembly_id)` convention
+`user_id` in the _opposite_ order to the `(uow, user_id, assembly_id)` convention
 the decorator assumes. If anyone ever "tidies" it by adding the decorator, the
 check will silently run with the two UUIDs swapped, looking up an assembly by a
 user id. Either reorder the parameters or make the decorator bind by name (which

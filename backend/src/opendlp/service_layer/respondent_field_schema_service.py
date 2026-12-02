@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from opendlp.config import to_bool
 from opendlp.domain import events
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_content_block import (
     FieldSection,
     FormItem,
@@ -40,8 +41,6 @@ from opendlp.service_layer.exceptions import (
     ContentBlockNotFoundError,
     FieldDefinitionConflictError,
     FieldDefinitionNotFoundError,
-    InsufficientPermissions,
-    UserNotFoundError,
 )
 from opendlp.service_layer.form_order import (
     current_form_items,
@@ -49,7 +48,7 @@ from opendlp.service_layer.form_order import (
     record_questions_changed,
     renumber,
 )
-from opendlp.service_layer.permissions import can_manage_assembly, can_view_assembly
+from opendlp.service_layer.permissions import require_project_permission_for
 from opendlp.service_layer.tabular_data import (
     Column,
     HeaderCheck,
@@ -84,34 +83,6 @@ PROBLEM_SAME_FIELD = "same_field"
 PROBLEM_HEADER_TOO_LONG = "header_too_long"
 
 
-def _ensure_view_permission(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> None:
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view respondent field schema",
-            required_role="assembly role or admin",
-        )
-
-
-def _ensure_manage_permission(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> None:
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="edit respondent field schema",
-            required_role="assembly-manager or admin",
-        )
-
-
 def get_schema(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -121,7 +92,7 @@ def get_schema(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_view_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     fields = uow.respondent_field_definitions.list_by_assembly(assembly_id)
     return [f.create_detached_copy() for f in fields]
 
@@ -234,7 +205,7 @@ def initialise_empty_schema(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     if uow.respondent_field_definitions.count_by_assembly_id(assembly_id) > 0:
         return 0
     rows = _build_fixed_rows(assembly_id)
@@ -284,7 +255,7 @@ def add_field(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
 
     field_key = field_key.strip()
     if not field_key:
@@ -385,7 +356,7 @@ def update_field(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     field = uow.respondent_field_definitions.get(field_id)
     if field is None or field.assembly_id != assembly_id:
         raise FieldDefinitionNotFoundError(f"Field {field_id} not found in assembly {assembly_id}")
@@ -472,7 +443,7 @@ def guess_field_types(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     for rows that were changed."""
     changed: dict[str, FieldType] = {}
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     fields = uow.respondent_field_definitions.list_by_assembly(assembly_id)
     target_categories = uow.target_categories.get_by_assembly_id(assembly_id)
     target_by_name = {cat.name.lower(): cat for cat in target_categories}
@@ -535,7 +506,7 @@ def add_choice_option(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     field = uow.respondent_field_definitions.get(field_id)
     if field is None or field.assembly_id != assembly_id:
         raise FieldDefinitionNotFoundError(f"Field {field_id} not found in assembly {assembly_id}")
@@ -570,7 +541,7 @@ def update_choice_option(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     field = uow.respondent_field_definitions.get(field_id)
     if field is None or field.assembly_id != assembly_id:
         raise FieldDefinitionNotFoundError(f"Field {field_id} not found in assembly {assembly_id}")
@@ -674,7 +645,7 @@ def remove_choice_option(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     field = uow.respondent_field_definitions.get(field_id)
     if field is None or field.assembly_id != assembly_id:
         raise FieldDefinitionNotFoundError(f"Field {field_id} not found in assembly {assembly_id}")
@@ -709,7 +680,7 @@ def get_form_items(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_view_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     return [item.create_detached_copy() for item in current_form_items(uow, assembly_id)]
 
 
@@ -732,7 +703,7 @@ def reorder_form_items(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     items = current_form_items(uow, assembly_id)
     by_ref = {form_item_ref(item): item for item in items}
     if len(ordered) != len(set(ordered)) or set(ordered) != set(by_ref):
@@ -758,7 +729,7 @@ def move_form_item(
     """
     if direction not in _MOVE_DIRECTIONS:
         raise ValueError(f"Unknown direction {direction!r}")
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     items = current_form_items(uow, assembly_id)
     refs = [form_item_ref(item) for item in items]
     if ref not in refs:
@@ -803,7 +774,7 @@ def add_content_block(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     try:
         block = RegistrationContentBlock(
             assembly_id=assembly_id,
@@ -831,7 +802,7 @@ def update_content_block(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     block = _load_block(uow, assembly_id, block_id)
     try:
         block.update(heading=heading, body_html=body_html)
@@ -851,7 +822,7 @@ def delete_content_block(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     block = _load_block(uow, assembly_id, block_id)
     uow.registration_content_blocks.delete(block)
     record_questions_changed(uow, assembly_id)
@@ -926,7 +897,7 @@ def delete_field(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     field = uow.respondent_field_definitions.get(field_id)
     if field is None or field.assembly_id != assembly_id:
         raise FieldDefinitionNotFoundError(f"Field {field_id} not found in assembly {assembly_id}")
@@ -1296,7 +1267,7 @@ def compute_diff_for_pending_csv(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_view_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     # Pull the previous id column from the assembly's CSV config so we can
     # flag column renames. ``assembly.csv`` is the ORM relationship, so we

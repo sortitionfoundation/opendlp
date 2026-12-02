@@ -13,6 +13,7 @@ from opendlp.domain.targets import TargetCategory
 from opendlp.domain.value_objects import (
     AssemblyStatus,
     GSheetExportKind,
+    SelectionRunStatus,
     SelectionTaskType,
 )
 from opendlp.service_layer.repositories import (
@@ -181,6 +182,20 @@ class FakeSelectionRunRecordRepository(FakeRepository, SelectionRunRecordReposit
             if item.task_id == task_id:
                 return item
         return None
+
+    def get_for_update(self, task_id: uuid.UUID) -> SelectionRunRecord | None:
+        """The record itself: there is no other writer to lock out."""
+        return self.get_by_task_id(task_id)
+
+    def append_log(self, task_id: uuid.UUID, *messages: str) -> None:
+        record = self.get_by_task_id(task_id)
+        if record is not None:
+            record.log_messages.extend(messages)
+
+    def set_progress(self, task_id: uuid.UUID, progress: dict[str, Any]) -> None:
+        record = self.get_by_task_id(task_id)
+        if record is not None and record.status == SelectionRunStatus.RUNNING:
+            record.progress = progress
 
     def get_by_assembly_id(self, assembly_id: uuid.UUID) -> Iterable[SelectionRunRecord]:
         """Get all SelectionRunRecords for a specific assembly."""

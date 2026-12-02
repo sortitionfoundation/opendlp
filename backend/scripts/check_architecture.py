@@ -1,5 +1,5 @@
-"""ABOUTME: Fails the build when the code breaks the architecture's rules: UnitOfWork contexts and layering
-ABOUTME: Only entrypoints open `with uow:`, and the domain and service layer never import the entrypoints"""
+"""ABOUTME: Fails the build when the code breaks the architecture's rules: UoW contexts, layering, run logs, roles
+ABOUTME: Only entrypoints open `with uow:`, layers import downwards, logs append in SQL, and code asks permissions"""
 
 import argparse
 import ast
@@ -57,11 +57,7 @@ FORBIDDEN_IMPORTS: dict[str, tuple[str, ...]] = {
 
 #: Known exceptions, as (path under the root, forbidden module). Each needs a
 #: note in docs/agent/future_work/ saying how it should go away.
-LAYERING_ALLOWED: frozenset[tuple[str, str]] = frozenset({
-    # AssemblyGSheet.to_data_source() picks the CSV test data source through
-    # bootstrap. See docs/agent/future_work/domain_imports_bootstrap.md.
-    ("domain/assembly.py", "opendlp.bootstrap"),
-})
+LAYERING_ALLOWED: frozenset[tuple[str, str]] = frozenset()
 
 
 def _import_statements(tree: ast.Module) -> list[tuple[int, list[str]]]:
@@ -108,6 +104,110 @@ def find_layering_violations(root: pathlib.Path) -> set[str]:
     return violations
 
 
+#: A run's log is appended in SQL by the repository's append_log, never by
+#: changing the list on a record: written back, the list overwrites whatever
+#: another writer appended since it was read. See docs/background_tasks.md.
+LOG_LIST_WRITERS_ALLOWED: frozenset[str] = frozenset({"adapters/sql_repository.py"})
+
+
+def _writes_log_list(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in ("append", "extend")
+        and isinstance(node.func.value, ast.Attribute)
+        and node.func.value.attr == "log_messages"
+    )
+
+
+def find_log_list_writes(root: pathlib.Path) -> set[str]:
+    """Return `<path>:<line>: writes to log_messages` for every append or extend of a record's log list."""
+    writes = set()
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if relative in LOG_LIST_WRITERS_ALLOWED:
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if _writes_log_list(node):
+                writes.add(f"{relative}:{node.lineno}: writes to log_messages")
+    return writes
+
+
+#: Code asks a permission, never a role: comparing a user's global role, or an
+#: assembly role, decides who may do what somewhere the permission tables
+#: cannot see. See docs/roles-and-permissions.md. A comparison that is about
+#: the role as data - a filter, a count, a change - is listed here with why,
+#: as `<path>::<function>`, or `<path>` for the whole file.
+#:
+#: The permission modules themselves are not listed: the grant tables and the
+#: resolver look roles up, they never compare them, so a shortcut such as
+#: `if user.global_role == GlobalRole.ADMIN: return True` in the resolver is
+#: reported like anywhere else.
+#:
+#: The check reads the syntax of a comparison, so it is a guard against the
+#: usual spelling, not a proof. It does not see a comparison against a role's
+#: string value (`user.global_role.value == "admin"`), a `match` on a role, a
+#: tuple of roles held in a variable (`role.role in MANAGERS`), a dict keyed on
+#: roles, an enum imported under another name, or a template. A function entry
+#: is matched by name alone, so it excuses a function of that name anywhere in
+#: the file.
+ROLE_COMPARISONS_ALLOWED: dict[str, str] = {
+    "adapters/sql_repository.py::filter": "lists users with a given role",
+    "adapters/sql_repository.py::filter_paginated": "lists users with a given role",
+    "entrypoints/cli/invites.py::list_invites_cmd": "lists invites for a given role",
+    "service_layer/user_service.py::update_user": "notices a change of role",
+    "service_layer/user_service.py::get_user_stats": "counts users by role",
+    "service_layer/user_service.py::grant_user_assembly_role": "the last-manager rule: a project keeps a manager",
+    "service_layer/user_service.py::sole_assembly_manager_id": "the last-manager rule: a project keeps a manager",
+}
+
+_COMPARISON_OPS = (ast.Eq, ast.NotEq, ast.In, ast.NotIn, ast.Is, ast.IsNot)
+_ROLE_ENUMS = ("GlobalRole", "AssemblyRole")
+
+
+def _names_a_role(node: ast.expr) -> bool:
+    if isinstance(node, ast.Attribute):
+        if node.attr == "global_role":
+            return True
+        if isinstance(node.value, ast.Name) and node.value.id in _ROLE_ENUMS:
+            return True
+    if isinstance(node, ast.Tuple | ast.List | ast.Set):
+        return any(_names_a_role(element) for element in node.elts)
+    return False
+
+
+def _compares_a_role(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Compare)
+        and any(isinstance(op, _COMPARISON_OPS) for op in node.ops)
+        and any(_names_a_role(operand) for operand in (node.left, *node.comparators))
+    )
+
+
+def _role_comparisons_in(tree: ast.AST, function: str) -> list[tuple[str, int]]:
+    """Each role comparison under tree, with the innermost function it sits in."""
+    found = []
+    for child in ast.iter_child_nodes(tree):
+        inner = child.name if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) else function
+        if _compares_a_role(child):
+            found.append((inner, child.lineno))
+        found.extend(_role_comparisons_in(child, inner))
+    return found
+
+
+def find_role_comparisons(root: pathlib.Path) -> set[str]:
+    """Return `<path>:<line>: compares a role in <function>` for every role comparison not allowed."""
+    comparisons = set()
+    for path in sorted(root.rglob("*.py")):
+        relative = path.relative_to(root).as_posix()
+        if relative in ROLE_COMPARISONS_ALLOWED:
+            continue
+        for function, lineno in _role_comparisons_in(ast.parse(path.read_text()), "<module>"):
+            if f"{relative}::{function}" not in ROLE_COMPARISONS_ALLOWED:
+                comparisons.add(f"{relative}:{lineno}: compares a role in {function}")
+    return comparisons
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", default=str(DEFAULT_ROOT), help="directory to scan")
@@ -122,11 +222,23 @@ def main(argv: list[str] | None = None) -> int:
     for violation in violations:
         print(f"{violation}: the domain and service layer must not depend on the layers above them.")
 
+    log_writes = sorted(find_log_list_writes(root))
+    for write in log_writes:
+        print(f"{write}: use uow.selection_run_records.append_log(task_id, ...) instead.")
+
+    role_comparisons = sorted(find_role_comparisons(root))
+    for comparison in role_comparisons:
+        print(f"{comparison}: ask a permission (has_project_permission, has_global_permission) instead.")
+
     if offenders:
         print(f"\n{len(offenders)} function(s) open a context they were handed.")
     if violations:
         print(f"\n{len(violations)} import(s) break the layering. See docs/architecture.md.")
-    return 1 if offenders or violations else 0
+    if log_writes:
+        print(f"\n{len(log_writes)} write(s) to a run's log list. See docs/background_tasks.md.")
+    if role_comparisons:
+        print(f"\n{len(role_comparisons)} role comparison(s). See docs/roles-and-permissions.md.")
+    return 1 if offenders or violations or log_writes or role_comparisons else 0
 
 
 if __name__ == "__main__":

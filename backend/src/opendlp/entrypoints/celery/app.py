@@ -1,7 +1,6 @@
-import logging
 from typing import Any
 
-from celery import Celery, Task
+from celery import Celery
 from celery.signals import worker_process_init
 
 from opendlp import bootstrap, config
@@ -89,24 +88,3 @@ def reset_db_connections_after_fork(**_: Any) -> None:
     different workers would corrupt each other's TCP traffic.
     """
     bootstrap.dispose_cached_engines()
-
-
-class CeleryContextHandler(logging.Handler):
-    """
-    A logger that sends the log messages through Celery to the AsyncResult
-    object.
-    """
-
-    def __init__(self, context: Task) -> None:
-        super().__init__()
-        self.context = context
-        self.messages: list[str] = []
-        self.setFormatter(logging.Formatter(fmt="'%(asctime)s - %(levelname)s - %(message)s'"))
-
-    def emit(self, record: logging.LogRecord) -> None:
-        msg = self.format(record)
-        self.messages.append(msg)
-        self.context.update_state(
-            state="PROGRESS",
-            meta={"new_status_message": msg, "all_messages": self.messages},
-        )
