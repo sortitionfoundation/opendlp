@@ -1526,6 +1526,44 @@ class TestCsvSelectionHistory:
         assert b"Completed" in response.data
         assert b"View" in response.data
 
+    def _completed_run(self, fake_store, assembly_id, user_id):
+        task_id = uuid.uuid4()
+        _add_run_record(
+            fake_store,
+            assembly_id=assembly_id,
+            task_id=task_id,
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_FROM_DB,
+            user_id=user_id,
+            completed_at=datetime.now(UTC),
+            selected_ids=[["1"]],
+        )
+        return f"/backoffice/project/{assembly_id}/selection/db/{task_id}/download/selected"
+
+    def test_a_reader_is_not_offered_the_selected_download(
+        self, logged_in_user, regular_user, assembly_with_csv_config, fake_store, admin_user
+    ):
+        """The download asks EXPORT_RESPONDENTS, which a reader does not hold, so the icon would lead to a refusal."""
+        assembly = assembly_with_csv_config
+        download_url = self._completed_run(fake_store, assembly.id, admin_user.id)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assign_assembly_role(uow, regular_user.id, assembly.id, AssemblyRole.READ_ONLY)
+
+        page = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert "Completed" in page
+        assert download_url not in page
+
+    def test_a_manager_is_offered_the_selected_download(
+        self, logged_in_admin, assembly_with_csv_config, fake_store, admin_user
+    ):
+        assembly = assembly_with_csv_config
+        download_url = self._completed_run(fake_store, assembly.id, admin_user.id)
+
+        page = logged_in_admin.get(f"/backoffice/project/{assembly.id}/selection").data.decode()
+
+        assert download_url in page
+
 
 class TestWritingRoutesLandInTheRunningTasksModal:
     """A run or reset submitted while a writing task is unfinished opens that task's modal instead."""
