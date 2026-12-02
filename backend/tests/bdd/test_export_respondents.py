@@ -1,14 +1,18 @@
 """ABOUTME: BDD tests for exporting respondents to CSV via the export modal
 ABOUTME: Drives the full UI stack with Playwright, capturing the CSV download"""
 
+import csv
+import io
 import pathlib
 import uuid
+from datetime import UTC, datetime
 
 from playwright.sync_api import Page, expect
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
-from opendlp.domain.value_objects import GSheetExportKind
+from opendlp.domain.value_objects import GSheetExportKind, SelectionRunStatus, SelectionTaskType
 from opendlp.service_layer.assembly_service import update_csv_config
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
@@ -152,3 +156,74 @@ def stop_button_gone(admin_logged_in_page: Page) -> None:
     expect(admin_logged_in_page.get_by_role("button", name="Stop automatic export")).to_have_count(0)
     expect(admin_logged_in_page.get_by_text("Automatically exported")).to_have_count(0)
     expect(admin_logged_in_page.get_by_text("Exported to Google Sheets")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@given(
+    parsers.parse('there is an assembly with an initial selection and a replacement round called "{title}"'),
+    target_fixture="export_assembly_id",
+)
+def assembly_with_rounds(title: str, assembly_creator, admin_user, test_database) -> str:
+    """R001 and R002 picked by the initial selection, R003 by the first replacement round, R004 in the pool."""
+    assembly = assembly_creator(title, number_to_select=2)
+    csv_content = (
+        "external_id,first_name,consent,eligible\n"
+        "R001,Alice,true,true\nR002,Bob,true,true\nR003,Carol,true,true\nR004,Dan,true,true\n"
+    )
+    uow = SqlAlchemyUnitOfWork(test_database)
+    with uow:
+        import_respondents_from_csv(uow, admin_user.id, assembly.id, csv_content, replace_existing=True)
+        update_csv_config(uow, admin_user.id, assembly.id, csv_id_column="external_id")
+    for task_type, created_at, external_ids in [
+        (SelectionTaskType.SELECT_FROM_DB, datetime(2026, 3, 1, tzinfo=UTC), ["R001", "R002"]),
+        (SelectionTaskType.SELECT_REPLACEMENT_FROM_DB, datetime(2026, 3, 8, tzinfo=UTC), ["R003"]),
+    ]:
+        with SqlAlchemyUnitOfWork(test_database) as uow:
+            run = SelectionRunRecord(
+                assembly_id=assembly.id,
+                task_id=uuid.uuid4(),
+                status=SelectionRunStatus.COMPLETED,
+                task_type=task_type,
+                user_id=admin_user.id,
+                created_at=created_at,
+            )
+            uow.selection_run_records.add(run)
+            uow.flush()
+            uow.respondents.bulk_mark_as_selected(assembly.id, external_ids, run.task_id, admin_user.id)
+            uow.commit()
+    return str(assembly.id)
+
+
+def _row_text(page: Page, external_id: str) -> str:
+    return page.locator("tr", has_text=external_id).inner_text()
+
+
+@then("each row says which selection picked the respondent")
+def rows_name_their_round(admin_logged_in_page: Page) -> None:
+    expect(admin_logged_in_page.get_by_role("columnheader", name="Selected in")).to_be_visible()
+    assert "Initial selection" in _row_text(admin_logged_in_page, "R001")
+    assert "Replacement selection (round 1)" in _row_text(admin_logged_in_page, "R003")
+    assert "—" in _row_text(admin_logged_in_page, "R004")
+
+
+@when(parsers.parse('I choose "{label}" in the Selected in filter'))
+def choose_round(admin_logged_in_page: Page, label: str) -> None:
+    select = admin_logged_in_page.locator("select#round-filter")
+    value = select.locator("option", has_text=label).get_attribute("value")
+    assert value
+    with admin_logged_in_page.expect_navigation():
+        select.select_option(value)
+    admin_logged_in_page.wait_for_load_state("networkidle")
+
+
+@then("only the respondents of the replacement round are listed")
+def only_replacements_listed(admin_logged_in_page: Page) -> None:
+    rows = admin_logged_in_page.locator("tbody tr")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("R003")
+
+
+@then("the downloaded CSV holds only the replacement round, with its name")
+def csv_holds_replacements(downloaded_csv: str) -> None:
+    rows = list(csv.DictReader(io.StringIO(downloaded_csv.lstrip("\ufeff"))))
+    assert [row["external_id"] for row in rows] == ["R003"]
+    assert rows[0]["selection_round"] == "Replacement selection (round 1)"
