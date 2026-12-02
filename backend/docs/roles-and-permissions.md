@@ -34,9 +34,7 @@ database stores; the interface shows the labels in
 - **read-only** — "Read Only (all data)": view the project and its respondents,
   change nothing
 - **read-only-no-personal-data** — "Read Only (no personal data)": view the
-  project and counts of its respondents, never a respondent. No form offers it
-  yet: the release that writes it must follow one that can read it back (718
-  Phase 5b)
+  project and counts of its respondents, never a respondent
 
 ## The permissions
 
