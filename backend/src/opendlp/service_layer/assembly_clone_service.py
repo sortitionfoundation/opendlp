@@ -97,8 +97,9 @@ def _load_source(uow: AbstractUnitOfWork, user_id: uuid.UUID, source_assembly_id
     if not source:
         raise AssemblyNotFoundError(f"Assembly {source_assembly_id} not found")
     check_global_permission(user, GlobalPermission.CREATE_PROJECT)
-    # TODO: revisit once the permissions refactor lands - cloning the team hands
-    # out roles on the new project, which may want a manage capability.
+    # Cloning the team hands out roles, but only on the new project, and whoever
+    # creates a project is its manager - so they hold MANAGE_TEAM there already.
+    # Copying the team needs no more on the source than seeing who is on it.
     check_project_permission(user, source, ProjectPermission.VIEW_PROJECT)
     if source.gsheet is not None:
         raise CannotCloneGSheetAssembly()
