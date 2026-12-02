@@ -712,6 +712,24 @@ class TestAddingATeamMember:
         assert "<select" in html
         assert "Can view the project and its respondents but cannot make changes" in html
 
+    def test_read_only_without_personal_data_is_offered_with_its_warning(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        html = logged_in_admin.get(f"{_details(existing_assembly)}/team/add", headers=HTMX).data.decode()
+
+        assert 'value="READ_ONLY_NO_PERSONAL_DATA"' in html
+        assert "Counts of small groups can still point to a particular person." in html
+
+    def test_add_with_read_only_without_personal_data(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly, regular_user
+    ) -> None:
+        response = self._add(logged_in_admin, existing_assembly, regular_user.id, role="READ_ONLY_NO_PERSONAL_DATA")
+
+        assert "added to project with role Read Only (no personal data)" in response.data.decode()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            role = uow.users.get(regular_user.id).get_assembly_role(existing_assembly.id)
+        assert role == AssemblyRole.READ_ONLY_NO_PERSONAL_DATA
+
     def test_without_htmx_its_address_goes_to_the_details_page(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:

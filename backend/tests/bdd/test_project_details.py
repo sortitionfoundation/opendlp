@@ -517,7 +517,8 @@ def open_change_role(page: Page, email: str) -> None:
 def change_role_to(page: Page, label: str) -> None:
     dialog = page.get_by_role("dialog", name="Change role")
     expect(dialog.locator("#team-member-role")).to_be_focused()
-    dialog.locator("#team-member-role").select_option(value=label.upper().replace(" ", "_"))
+    option = dialog.locator("#team-member-role option").filter(has_text=f"{label} —")
+    dialog.locator("#team-member-role").select_option(value=option.get_attribute("value"))
     with page.expect_response(lambda response: response.url.endswith("/role")):
         dialog.get_by_role("button", name="Save", exact=True).click()
 

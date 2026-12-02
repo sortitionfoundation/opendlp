@@ -59,12 +59,8 @@ assembly_role_descriptions = {
     ),
 }
 
-# The roles the forms offer. READ_ONLY_NO_PERSONAL_DATA is left out until every
-# running release can read it back from the database - see docs/deploy.md.
-assembly_role_options = {
-    role.name: assembly_role_descriptions[role]
-    for role in (AssemblyRole.ASSEMBLY_MANAGER, AssemblyRole.CONFIRMATION_CALLER, AssemblyRole.READ_ONLY)
-}
+# The roles the forms offer, in the order they offer them.
+assembly_role_options = {role.name: assembly_role_descriptions[role] for role in AssemblyRole}
 
 
 # Short labels, for a table cell or a sentence. Kept next to the role

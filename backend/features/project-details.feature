@@ -202,6 +202,14 @@ Feature: Project details
     Then the team lists "normal@opendlp.example" as "Confirmation Caller"
     And I am told "is now Confirmation Caller"
 
+  Scenario: Giving a team member a role without personal data
+    Given "normal@opendlp.example" is a read-only member of the project
+    And I am on the details page of the project
+    When I open the change role dialog for "normal@opendlp.example"
+    And I change the role to "Read Only (no personal data)"
+    Then the team lists "normal@opendlp.example" as "Read Only (no personal data)"
+    And I am told "is now Read Only (no personal data)"
+
   Scenario: Removing a team member
     Given "normal@opendlp.example" is a read-only member of the project
     And I am on the details page of the project
