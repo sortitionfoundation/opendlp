@@ -6,7 +6,12 @@ import pytest
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus
-from opendlp.service_layer import assembly_service, respondent_service
+from opendlp.service_layer import (
+    assembly_service,
+    respondent_field_schema_service,
+    respondent_service,
+    target_service,
+)
 from opendlp.service_layer.exceptions import InsufficientPermissions
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 
@@ -99,3 +104,28 @@ class TestRespondents:
     def test_read_only_may_not_edit_a_respondent(self, uow, assembly, read_only, respondent):
         with pytest.raises(InsufficientPermissions):
             respondent_service.update_respondent(uow, read_only.id, assembly.id, respondent.id, "no", email="x@y.test")
+
+
+class TestTargets:
+    """Every project member sees the targets; only managers change them or the respondent fields."""
+
+    def test_caller_may_see_the_targets(self, uow, assembly, caller):
+        assert target_service.get_targets_for_assembly(uow, caller.id, assembly.id) == []
+
+    def test_caller_may_not_add_a_target_category(self, uow, assembly, caller):
+        with pytest.raises(InsufficientPermissions):
+            target_service.create_target_category(uow, caller.id, assembly.id, "Gender")
+
+    def test_manager_may_add_a_target_category(self, uow, assembly):
+        manager = _member(uow, assembly, AssemblyRole.ASSEMBLY_MANAGER)
+
+        category = target_service.create_target_category(uow, manager.id, assembly.id, "Gender")
+
+        assert category.name == "Gender"
+
+    def test_read_only_may_see_the_respondent_fields(self, uow, assembly, read_only):
+        respondent_field_schema_service.get_schema(uow, read_only.id, assembly.id)
+
+    def test_read_only_may_not_add_a_respondent_field(self, uow, assembly, read_only):
+        with pytest.raises(InsufficientPermissions):
+            respondent_field_schema_service.add_field(uow, read_only.id, assembly.id, "postcode")

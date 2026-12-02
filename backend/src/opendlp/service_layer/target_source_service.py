@@ -12,6 +12,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from opendlp.domain import events
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondent_derivation import (
     AgeBracketRule,
     DerivationRule,
@@ -36,15 +37,12 @@ from opendlp.service_layer.derivation_service import (
     update_derivation,
 )
 from opendlp.service_layer.exceptions import (
-    AssemblyNotFoundError,
     FieldDefinitionConflictError,
     FieldDefinitionNotFoundError,
-    InsufficientPermissions,
     NotFoundError,
-    UserNotFoundError,
 )
 from opendlp.service_layer.form_order import next_form_sort_order, record_questions_changed
-from opendlp.service_layer.permissions import can_manage_assembly, can_view_assembly
+from opendlp.service_layer.permissions import require_project_permission_for
 from opendlp.service_layer.respondent_field_schema_service import delete_derived_field
 from opendlp.service_layer.respondent_service import get_respondent_attribute_columns
 from opendlp.translations import lazy_gettext as _l
@@ -149,34 +147,6 @@ class TargetSourceStatus:
     source_field: RespondentFieldDefinition | None = None
     mapping_row_count: int | None = None
     stale: bool = False
-
-
-def _ensure_manage_permission(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> None:
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="configure target data sources",
-            required_role="assembly-manager or admin",
-        )
-
-
-def _ensure_view_permission(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> None:
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view target data sources",
-            required_role="assembly role or admin",
-        )
 
 
 def _get_category(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, category_id: uuid.UUID) -> TargetCategory:
@@ -419,7 +389,7 @@ def configure_target_source(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     category = _get_category(uow, assembly_id, target_category_id)
 
     if isinstance(spec, ExactCopySpec):
@@ -520,7 +490,7 @@ def target_setup_data(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_view_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     assembly = uow.assemblies.get(assembly_id)
     category: TargetCategory | None = uow.target_categories.get(target_category_id)
     if category is None or category.assembly_id != assembly_id:
@@ -580,7 +550,7 @@ def target_source_status(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_view_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     categories = list(uow.target_categories.get_by_assembly_id(assembly_id))
     fields = uow.respondent_field_definitions.list_by_assembly(assembly_id)
     field_keys = {f.field_key.casefold() for f in fields}
@@ -607,7 +577,7 @@ def adopt_field(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     category = _get_category(uow, assembly_id, target_category_id)
     field: RespondentFieldDefinition | None = uow.respondent_field_definitions.get(field_id)
     if field is None or field.assembly_id != assembly_id:
@@ -641,7 +611,7 @@ def resync_from_target(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     category = _get_category(uow, assembly_id, target_category_id)
     linked = next(iter(_fields_linked_to(uow, category)), None)
     if linked is None:
@@ -684,7 +654,7 @@ def unlink(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     category: TargetCategory | None = uow.target_categories.get(target_category_id)
     if category is None or category.assembly_id != assembly_id:
         raise NotFoundError(f"Target category {target_category_id} not found")
