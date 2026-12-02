@@ -9,8 +9,8 @@ from functools import wraps
 from typing import TYPE_CHECKING, Any
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import GLOBAL_ROLE_GRANTS, PROJECT_ROLE_GRANTS, GlobalPermission, ProjectPermission
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole
 
 from .exceptions import AssemblyNotFoundError, InsufficientPermissions, UserNotFoundError
 
@@ -37,105 +37,69 @@ def load_user_and_assembly(uow: AbstractUnitOfWork, user_id: Any, assembly_id: A
     return user, assembly
 
 
-def can_manage_assembly(user: User, assembly: Assembly) -> bool:
-    """
-    Check if user can manage (edit/delete) an assembly.
-
-    Args:
-        user: User to check permissions for
-        assembly: Assembly to check permissions on
-
-    Returns:
-        True if user can manage the assembly
-    """
-    # Global admins can manage all assemblies
-    if user.global_role == GlobalRole.ADMIN:
-        return True
-
-    # Check assembly-specific roles
+def project_permissions_for(user: User, assembly: Assembly) -> frozenset[ProjectPermission]:
+    """Everything this user may do on this project, from every source of grants."""
+    granted = set(GLOBAL_ROLE_GRANTS[user.global_role].project_permissions_everywhere)
     for role in user.assembly_roles:
-        if role.assembly_id == assembly.id and role.role == AssemblyRole.ASSEMBLY_MANAGER:
-            return True
-
-    return False
-
-
-def can_view_assembly(user: User, assembly: Assembly) -> bool:
-    """
-    Check if user can view an assembly.
-
-    Args:
-        user: User to check permissions for
-        assembly: Assembly to check permissions on
-
-    Returns:
-        True if user can view the assembly
-    """
-    # Global admins can view all assemblies
-    if user.global_role == GlobalRole.ADMIN:
-        return True
-
-    # Check assembly-specific roles
-    return any(role.assembly_id == assembly.id for role in user.assembly_roles)
+        if role.assembly_id == assembly.id:
+            granted |= PROJECT_ROLE_GRANTS[role.role]
+    return frozenset(granted)
 
 
-def can_edit_respondent(user: User, assembly: Assembly) -> bool:
-    """Who can edit respondent attributes via the backoffice edit page."""
-    if user.global_role == GlobalRole.ADMIN:
-        return True
-    for role in user.assembly_roles:
-        if role.assembly_id == assembly.id and role.role in (
-            AssemblyRole.ASSEMBLY_MANAGER,
-            AssemblyRole.CONFIRMATION_CALLER,
-        ):
-            return True
-    return False
+def has_project_permission(user: User, assembly: Assembly, permission: ProjectPermission) -> bool:
+    """Whether the user may do this on this project."""
+    return permission in project_permissions_for(user, assembly)
 
 
-def can_call_confirmations(user: User, assembly: Assembly) -> bool:
-    """
-    Check if user can call confirmations for an assembly.
-
-    Args:
-        user: User to check permissions for
-        assembly: Assembly to check permissions on
-
-    Returns:
-        True if user can call confirmations
-    """
-    # Global admins can call confirmations for all assemblies
-    if user.global_role == GlobalRole.ADMIN:
-        return True
-
-    # Check for confirmation caller role
-    for role in user.assembly_roles:
-        if role.assembly_id == assembly.id and role.role in (
-            AssemblyRole.ASSEMBLY_MANAGER,
-            AssemblyRole.CONFIRMATION_CALLER,
-        ):
-            return True
-
-    return False
+def global_permissions_for(user: User) -> frozenset[GlobalPermission]:
+    """Everything this user may do outside any one project."""
+    return GLOBAL_ROLE_GRANTS[user.global_role].global_permissions
 
 
-def has_global_admin(user: User) -> bool:
-    """Check if user has global admin privileges."""
-    return user.global_role == GlobalRole.ADMIN
+def has_global_permission(user: User, permission: GlobalPermission) -> bool:
+    """Whether the user may do this outside any one project."""
+    return permission in global_permissions_for(user)
 
 
 # Capability functions. Ask one of these rather than comparing global roles, so
 # a future permissions refactor has one file to replace. Every capability has
-# one of two shapes: (user) -> bool, or (user, assembly) -> bool.
+# one of two shapes: (user) -> bool, or (user, assembly) -> bool. Each is
+# answered by the permission that matches it today.
+
+
+def can_manage_assembly(user: User, assembly: Assembly) -> bool:
+    """Whether the user may manage (edit/delete) an assembly."""
+    return has_project_permission(user, assembly, ProjectPermission.EDIT_PROJECT_DETAILS)
+
+
+def can_view_assembly(user: User, assembly: Assembly) -> bool:
+    """Whether the user may view an assembly."""
+    return has_project_permission(user, assembly, ProjectPermission.VIEW_PROJECT)
+
+
+def can_edit_respondent(user: User, assembly: Assembly) -> bool:
+    """Who can edit respondent attributes via the backoffice edit page."""
+    return has_project_permission(user, assembly, ProjectPermission.EDIT_RESPONDENTS)
+
+
+def can_call_confirmations(user: User, assembly: Assembly) -> bool:
+    """Whether the user may call confirmations for an assembly."""
+    return has_project_permission(user, assembly, ProjectPermission.RECORD_CONFIRMATIONS)
+
+
+def has_global_admin(user: User) -> bool:
+    """Check if user has global admin privileges."""
+    return has_global_permission(user, GlobalPermission.MANAGE_USERS)
 
 
 def can_create_assembly(user: User) -> bool:
     """Whether the user may create a new assembly."""
-    return user.global_role in (GlobalRole.ADMIN, GlobalRole.ORGANISER)
+    return has_global_permission(user, GlobalPermission.CREATE_PROJECT)
 
 
 def can_see_all_assemblies(user: User) -> bool:
     """Whether the user sees every assembly, rather than only those they hold a role on."""
-    return user.global_role == GlobalRole.ADMIN
+    return has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS)
 
 
 def can_administer_site(user: User) -> bool:
@@ -145,7 +109,7 @@ def can_administer_site(user: User) -> bool:
 
 def can_manage_assembly_members(user: User, assembly: Assembly) -> bool:
     """Whether the user may add and remove members of this assembly."""
-    return can_manage_assembly(user, assembly)
+    return has_project_permission(user, assembly, ProjectPermission.MANAGE_TEAM)
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole
 from opendlp.service_layer.exceptions import AssemblyNotFoundError, InsufficientPermissions, UserNotFoundError
@@ -22,7 +23,11 @@ from opendlp.service_layer.permissions import (
     can_see_all_assemblies,
     can_view_assembly,
     capabilities_for,
+    global_permissions_for,
     has_global_admin,
+    has_global_permission,
+    has_project_permission,
+    project_permissions_for,
     require_assembly_permission,
 )
 
@@ -34,6 +39,85 @@ def _user(global_role: GlobalRole) -> User:
         global_role=global_role,
         password_hash="hash",  # pragma: allowlist secret
     )
+
+
+def _assembly() -> Assembly:
+    return Assembly(title="Resolver", question="?", first_assembly_date=date.today() + timedelta(days=30))
+
+
+def _give_role(user: User, assembly_id: uuid.UUID, role: AssemblyRole) -> None:
+    user.assembly_roles.append(UserAssemblyRole(user_id=user.id, assembly_id=assembly_id, role=role))
+
+
+class TestProjectPermissionsFor:
+    """The resolver combines what the global role grants everywhere with the user's roles on this project."""
+
+    @pytest.mark.parametrize("global_role", [GlobalRole.ORGANISER, GlobalRole.USER])
+    def test_no_role_on_the_project_grants_nothing(self, global_role):
+        assert project_permissions_for(_user(global_role), _assembly()) == frozenset()
+
+    def test_an_admin_holds_everything_without_a_role(self):
+        assert project_permissions_for(_user(GlobalRole.ADMIN), _assembly()) == frozenset(ProjectPermission)
+
+    def test_a_role_grants_its_permissions_on_its_own_project(self):
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.READ_ONLY)
+
+        assert project_permissions_for(user, assembly) == frozenset({
+            ProjectPermission.VIEW_PROJECT,
+            ProjectPermission.VIEW_RESPONDENT_STATISTICS,
+            ProjectPermission.VIEW_RESPONDENTS,
+        })
+
+    def test_a_role_on_another_project_grants_nothing_here(self):
+        user = _user(GlobalRole.USER)
+        _give_role(user, uuid.uuid4(), AssemblyRole.ASSEMBLY_MANAGER)
+
+        assert project_permissions_for(user, _assembly()) == frozenset()
+
+    def test_two_roles_on_one_project_combine(self):
+        """The (user, assembly) index is not unique, so two roles are possible; both count."""
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.READ_ONLY)
+        _give_role(user, assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+
+        granted = project_permissions_for(user, assembly)
+
+        assert ProjectPermission.RECORD_CONFIRMATIONS in granted
+        assert ProjectPermission.VIEW_RESPONDENTS in granted
+        assert ProjectPermission.EDIT_PROJECT_DETAILS not in granted
+
+    def test_has_project_permission_asks_the_resolver(self):
+        user, assembly = _user(GlobalRole.USER), _assembly()
+        _give_role(user, assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+
+        assert has_project_permission(user, assembly, ProjectPermission.EDIT_RESPONDENTS) is True
+        assert has_project_permission(user, assembly, ProjectPermission.DELETE_RESPONDENTS) is False
+
+
+class TestGlobalPermissionsFor:
+    """A user's global permissions come from their global role alone."""
+
+    def test_admin_holds_every_global_permission(self):
+        assert global_permissions_for(_user(GlobalRole.ADMIN)) == frozenset(GlobalPermission)
+
+    def test_organiser_may_only_create_projects(self):
+        assert global_permissions_for(_user(GlobalRole.ORGANISER)) == frozenset({GlobalPermission.CREATE_PROJECT})
+
+    def test_user_holds_no_global_permission(self):
+        assert global_permissions_for(_user(GlobalRole.USER)) == frozenset()
+
+    def test_a_project_role_grants_no_global_permission(self):
+        user = _user(GlobalRole.USER)
+        _give_role(user, uuid.uuid4(), AssemblyRole.ASSEMBLY_MANAGER)
+
+        assert global_permissions_for(user) == frozenset()
+
+    def test_has_global_permission_asks_the_role(self):
+        organiser = _user(GlobalRole.ORGANISER)
+
+        assert has_global_permission(organiser, GlobalPermission.CREATE_PROJECT) is True
+        assert has_global_permission(organiser, GlobalPermission.MANAGE_USERS) is False
 
 
 class TestCanManageAssembly:
