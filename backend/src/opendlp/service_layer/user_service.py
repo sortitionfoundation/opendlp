@@ -13,7 +13,7 @@ from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_confirmation import EmailConfirmationToken
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GlobalRole, assembly_role_options
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GlobalRole, assembly_role_descriptions
 
 from . import two_factor_service
 from .email_confirmation_service import create_confirmation_token
@@ -1340,7 +1340,7 @@ def send_assembly_role_assigned_email(
         )
 
         # Get human-readable role name
-        role_name = assembly_role_options.get(role.name, role.value)
+        role_name = assembly_role_descriptions[role]
 
         # Prepare template context
         context = {

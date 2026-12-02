@@ -26,6 +26,7 @@ ABOUTME: Displays target categories and values, with respondent counts and check
             assembly=assembly,
             active_tab="targets",
             data_source=data_source|default(""),
+            show_respondents=ProjectPermission.VIEW_RESPONDENTS in project_perms,
             targets_enabled=targets_enabled,
             respondents_enabled=respondents_enabled,
             selection_enabled=selection_enabled|default(false)

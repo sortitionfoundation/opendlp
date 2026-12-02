@@ -11,6 +11,7 @@ from flask_babel import Babel
 
 from opendlp import config
 from opendlp.domain.assembly import SelectionRunRecord
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory, TargetValue, target_categories_to_snapshot
 from opendlp.domain.value_objects import RespondentStatus, SelectionRunStatus, SelectionTaskType
@@ -26,6 +27,9 @@ def _make_app() -> Flask:
     app.jinja_env.globals["_"] = gettext
     app.jinja_env.globals["gettext"] = gettext
     app.jinja_env.globals["csrf_token"] = lambda: "fake-csrf-token"
+    app.jinja_env.globals["ProjectPermission"] = ProjectPermission
+    # The modals render as for someone holding every permission, unless a test passes project_perms.
+    app.jinja_env.globals["project_perms"] = frozenset(ProjectPermission)
 
     @app.route("/assembly/<uuid:assembly_id>/selection")
     def _view_assembly_selection(assembly_id):

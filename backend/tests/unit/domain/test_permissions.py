@@ -21,11 +21,13 @@ PROJECT_GRANTS_TABLE = {
         AssemblyRole.ASSEMBLY_MANAGER,
         AssemblyRole.CONFIRMATION_CALLER,
         AssemblyRole.READ_ONLY,
+        AssemblyRole.READ_ONLY_NO_PERSONAL_DATA,
     },
     P.VIEW_RESPONDENT_STATISTICS: {
         AssemblyRole.ASSEMBLY_MANAGER,
         AssemblyRole.CONFIRMATION_CALLER,
         AssemblyRole.READ_ONLY,
+        AssemblyRole.READ_ONLY_NO_PERSONAL_DATA,
     },
     P.EDIT_PROJECT_DETAILS: {AssemblyRole.ASSEMBLY_MANAGER},
     P.ARCHIVE_PROJECT: {AssemblyRole.ASSEMBLY_MANAGER},
@@ -115,6 +117,14 @@ def test_whoever_can_see_respondents_can_see_their_statistics(role):
     """Seeing individual respondents implies seeing the counts of them."""
     if P.VIEW_RESPONDENTS in PROJECT_ROLE_GRANTS[role]:
         assert P.VIEW_RESPONDENT_STATISTICS in PROJECT_ROLE_GRANTS[role]
+
+
+def test_read_only_without_personal_data_sees_no_respondent():
+    """The point of the role: the project and its counts, never an individual respondent."""
+    grants = PROJECT_ROLE_GRANTS[AssemblyRole.READ_ONLY_NO_PERSONAL_DATA]
+
+    assert grants == {P.VIEW_PROJECT, P.VIEW_RESPONDENT_STATISTICS}
+    assert P.VIEW_RESPONDENTS not in grants
 
 
 def test_admin_project_grants_also_satisfy_the_statistics_rule():

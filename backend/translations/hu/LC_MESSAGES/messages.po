@@ -539,8 +539,17 @@ msgid "Confirmation Caller — Can call confirmations for selected participants"
 msgstr "Visszaigazoló – Felhívhatja a kiválasztott résztvevőket visszaigazolásért"
 
 #: src/opendlp/domain/value_objects.py
-msgid "Read Only — Can view the project but cannot make changes"
-msgstr "Megtekintő – Megtekintheti a projektet, de nem módosíthat"
+msgid ""
+"Read Only (all data) — Can view the project and its respondents but "
+"cannot make changes"
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid ""
+"Read Only (no personal data) — Can see the project and counts of "
+"respondents, but not their records. Counts of small groups can still "
+"point to a particular person."
+msgstr ""
 
 #: src/opendlp/domain/value_objects.py
 msgid "Project Manager"
@@ -551,8 +560,12 @@ msgid "Confirmation Caller"
 msgstr "Visszaigazoló"
 
 #: src/opendlp/domain/value_objects.py
-msgid "Read Only"
-msgstr "Megtekintő"
+msgid "Read Only (all data)"
+msgstr ""
+
+#: src/opendlp/domain/value_objects.py
+msgid "Read Only (no personal data)"
+msgstr ""
 
 #: src/opendlp/domain/value_objects.py templates/admin/_invite_status.html
 #: templates/admin/user_view.html templates/admin/users.html
@@ -10099,6 +10112,12 @@ msgstr "Megtekintői jogosultságok:"
 #: templates/emails/assembly_role_assigned.html
 msgid "As a Read Only member, you can view the project but cannot make changes."
 msgstr "Megtekintőként megtekintheti a projektet, de nem módosíthat."
+
+#: templates/emails/assembly_role_assigned.html
+msgid ""
+"You can see the project and counts of its respondents, but not their "
+"records, and cannot make changes."
+msgstr ""
 
 #: templates/emails/email_confirmation.html
 msgid "Confirm Your Email - OpenDLP"

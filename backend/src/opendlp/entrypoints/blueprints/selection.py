@@ -84,13 +84,13 @@ def _get_manage_tabs_context(
 
 
 def _get_selection_modal_context(
-    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, selection_param: str | None
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, selection_param: str | None, may_see_respondents: bool
 ) -> tuple[uuid.UUID | None, object | None, list, str, list[Respondent]]:
     """Get context for displaying the initial selection progress modal.
 
     Returns (current_selection, run_record, log_messages, translated_report_html,
-    selected_respondents). The respondents are only loaded for a completed run;
-    the modal lists them.
+    selected_respondents). The respondents are only loaded for a completed run,
+    and only for someone who may see them; the modal lists them.
     """
     if not selection_param:
         return None, None, [], "", []
@@ -102,7 +102,9 @@ def _get_selection_modal_context(
 
         if result.run_record and result.run_record.assembly_id == assembly_id:
             selected_respondents = (
-                get_selected_respondents(uow, result.run_record) if result.run_record.is_completed else []
+                get_selected_respondents(uow, result.run_record)
+                if result.run_record.is_completed and may_see_respondents
+                else []
             )
             return (
                 current_selection,
@@ -303,10 +305,16 @@ def render_selection_page(
     uow = bootstrap.get_flask_uow()
     with uow:
         assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
+        project_perms = project_permissions_for(current_user, assembly)
 
         # Get selection modal context
         current_selection, run_record, log_messages, translated_report_html, selected_respondents = (
-            _get_selection_modal_context(uow, assembly_id, request.args.get("current_selection"))
+            _get_selection_modal_context(
+                uow,
+                assembly_id,
+                request.args.get("current_selection"),
+                ProjectPermission.VIEW_RESPONDENTS in project_perms,
+            )
         )
 
         # Get replacement modal context
@@ -376,7 +384,6 @@ def render_selection_page(
     selection_waiting: list[str] = []
     selection_settings_columns: list[str] = []
     selection_settings_open = False
-    project_perms = project_permissions_for(current_user, assembly)
     replacement_plan = None
     if data_source == "csv" and csv_status:
         csv_settings_confirmed = csv_status.csv_config.settings_confirmed if csv_status.csv_config else False

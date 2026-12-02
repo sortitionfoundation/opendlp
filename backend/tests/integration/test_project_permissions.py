@@ -224,6 +224,47 @@ class TestDashboardAndReports:
             dashboard_stats.export_dashboard_report(uow, read_only.id, assembly.id, target=None)
 
 
+class TestReadOnlyWithoutPersonalData:
+    """Sees the project and counts of its respondents, never an individual respondent."""
+
+    @pytest.fixture
+    def observer(self, uow, assembly):
+        return _member(uow, assembly, AssemblyRole.READ_ONLY_NO_PERSONAL_DATA)
+
+    def test_may_view_the_project(self, uow, assembly, observer):
+        assert assembly_service.get_assembly_with_permissions(uow, assembly.id, observer.id).id == assembly.id
+
+    def test_may_see_the_targets(self, uow, assembly, observer):
+        assert target_service.get_targets_for_assembly(uow, observer.id, assembly.id) == []
+
+    def test_may_see_the_dashboard_summary(self, uow, assembly, observer, respondent):
+        summary = dashboard_stats.get_assembly_dashboard_summary(uow, observer.id, assembly.id)
+
+        assert summary.total_respondents == 1
+
+    def test_may_see_the_dashboard_report(self, uow, assembly, observer, respondent):
+        dashboard_stats.get_assembly_dashboard_report(uow, observer.id, assembly.id)
+
+    def test_may_count_the_respondents(self, uow, assembly, observer, respondent):
+        assert assembly_service.get_csv_upload_status(uow, observer.id, assembly.id).respondents_count == 1
+
+    def test_may_not_view_a_respondent(self, uow, assembly, observer, respondent):
+        with pytest.raises(InsufficientPermissions):
+            respondent_service.get_respondent(uow, observer.id, assembly.id, respondent.id)
+
+    def test_may_not_list_the_respondents(self, uow, assembly, observer, respondent):
+        with pytest.raises(InsufficientPermissions):
+            respondent_service.get_respondents_for_assembly(uow, observer.id, assembly.id)
+
+    def test_may_not_page_through_the_respondents(self, uow, assembly, observer, respondent):
+        with pytest.raises(InsufficientPermissions):
+            respondent_service.get_respondents_for_assembly_paginated(uow, observer.id, assembly.id)
+
+    def test_may_not_export_the_report(self, uow, assembly, observer):
+        with pytest.raises(InsufficientPermissions):
+            dashboard_stats.export_dashboard_report(uow, observer.id, assembly.id, target=None)
+
+
 def _global_user(uow, role: GlobalRole) -> User:
     user = User(
         email=f"global-{role.value}@perm.test",

@@ -43,13 +43,27 @@ class AssemblyRole(Enum):
     ASSEMBLY_MANAGER = "assembly-manager"
     CONFIRMATION_CALLER = "confirmation-caller"
     READ_ONLY = "read-only"
+    READ_ONLY_NO_PERSONAL_DATA = "read-only-no-personal-data"
 
 
-# for forms etc
+# Each role as a form offers it: its label, then what it may do.
+assembly_role_descriptions = {
+    AssemblyRole.ASSEMBLY_MANAGER: _l("Project Manager — Can manage the project and add other users"),
+    AssemblyRole.CONFIRMATION_CALLER: _l("Confirmation Caller — Can call confirmations for selected participants"),
+    AssemblyRole.READ_ONLY: _l(
+        "Read Only (all data) — Can view the project and its respondents but cannot make changes"
+    ),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l(
+        "Read Only (no personal data) — Can see the project and counts of respondents, but not their records. "
+        "Counts of small groups can still point to a particular person."
+    ),
+}
+
+# The roles the forms offer. READ_ONLY_NO_PERSONAL_DATA is left out until every
+# running release can read it back from the database - see docs/deploy.md.
 assembly_role_options = {
-    AssemblyRole.ASSEMBLY_MANAGER.name: _l("Project Manager — Can manage the project and add other users"),
-    AssemblyRole.CONFIRMATION_CALLER.name: _l("Confirmation Caller — Can call confirmations for selected participants"),
-    AssemblyRole.READ_ONLY.name: _l("Read Only — Can view the project but cannot make changes"),
+    role.name: assembly_role_descriptions[role]
+    for role in (AssemblyRole.ASSEMBLY_MANAGER, AssemblyRole.CONFIRMATION_CALLER, AssemblyRole.READ_ONLY)
 }
 
 
@@ -58,7 +72,8 @@ assembly_role_options = {
 assembly_role_labels = {
     AssemblyRole.ASSEMBLY_MANAGER: _l("Project Manager"),
     AssemblyRole.CONFIRMATION_CALLER: _l("Confirmation Caller"),
-    AssemblyRole.READ_ONLY: _l("Read Only"),
+    AssemblyRole.READ_ONLY: _l("Read Only (all data)"),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l("Read Only (no personal data)"),
 }
 
 

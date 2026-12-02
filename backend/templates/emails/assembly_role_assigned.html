@@ -122,6 +122,15 @@
                     <br>
                     {{ _("As a Read Only member, you can view the project but cannot make changes.") }}
                 </p>
+            {% elif role == "READ_ONLY_NO_PERSONAL_DATA" %}
+                <p style="background-color: #e9ecef;
+                          border-left: 4px solid #6c757d;
+                          padding: 15px;
+                          border-radius: 4px">
+                    <strong>{{ _("Read Only Permissions:") }}</strong>
+                    <br>
+                    {{ _("You can see the project and counts of its respondents, but not their records, and cannot make changes.") }}
+                </p>
             {% endif %}
             <div class="footer">
                 <p>

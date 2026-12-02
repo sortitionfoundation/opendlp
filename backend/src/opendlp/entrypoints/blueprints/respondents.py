@@ -27,6 +27,7 @@ from opendlp.domain.value_objects import (
 )
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.data_source_urls import data_source_return_url
+from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.entrypoints.edit_respondent_form import (
     ATTR_FIELD_PREFIX,
     build_edit_respondent_form,
@@ -584,6 +585,7 @@ def _status_filter_options(status_counts: dict[RespondentStatus, int], status_fi
 
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents")
 @login_required
+@require_project_permission(ProjectPermission.VIEW_RESPONDENTS)
 def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Backoffice assembly respondents page."""
     try:
@@ -753,6 +755,7 @@ def delete_respondent_route(assembly_id: uuid.UUID, respondent_id: uuid.UUID) ->
 
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents/<uuid:respondent_id>")
 @login_required
+@require_project_permission(ProjectPermission.VIEW_RESPONDENTS)
 def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> ResponseReturnValue:
     """View one respondent"""
     try:

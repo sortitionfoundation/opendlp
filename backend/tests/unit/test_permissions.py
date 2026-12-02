@@ -337,7 +337,8 @@ class TestRequireProjectPermissionArgumentBinding:
 # The permission matrix, written as a table because the table *is* the
 # specification. Every global role crossed with every assembly role (and with
 # holding no role at all), for the permissions the app asked as capabilities
-# before there were permissions. It ran unchanged against both implementations.
+# before there were permissions - it ran unchanged against both implementations -
+# and VIEW_RESPONDENTS, which tells the two read-only roles apart.
 #
 # Each row is (global role, assembly role or None, the permissions held).
 # Anything not listed for a row must not be held.
@@ -346,6 +347,7 @@ G = GlobalPermission
 
 ALL_CAPABILITIES = (
     P.VIEW_PROJECT,
+    P.VIEW_RESPONDENTS,
     P.EDIT_PROJECT_DETAILS,
     P.EDIT_RESPONDENTS,
     P.RECORD_CONFIRMATIONS,
@@ -363,6 +365,7 @@ PERMISSION_MATRIX = [
     (GlobalRole.ADMIN, AssemblyRole.ASSEMBLY_MANAGER, ALL_CAPABILITIES),
     (GlobalRole.ADMIN, AssemblyRole.CONFIRMATION_CALLER, ALL_CAPABILITIES),
     (GlobalRole.ADMIN, AssemblyRole.READ_ONLY, ALL_CAPABILITIES),
+    (GlobalRole.ADMIN, AssemblyRole.READ_ONLY_NO_PERSONAL_DATA, ALL_CAPABILITIES),
     # An organiser may create assemblies, and holds nothing over an assembly
     # until they are given a role on it.
     (GlobalRole.ORGANISER, None, (G.CREATE_PROJECT,)),
@@ -371,6 +374,7 @@ PERMISSION_MATRIX = [
         AssemblyRole.ASSEMBLY_MANAGER,
         (
             P.VIEW_PROJECT,
+            P.VIEW_RESPONDENTS,
             P.EDIT_PROJECT_DETAILS,
             P.EDIT_RESPONDENTS,
             P.RECORD_CONFIRMATIONS,
@@ -381,18 +385,31 @@ PERMISSION_MATRIX = [
     (
         GlobalRole.ORGANISER,
         AssemblyRole.CONFIRMATION_CALLER,
-        (P.VIEW_PROJECT, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS, G.CREATE_PROJECT),
+        (P.VIEW_PROJECT, P.VIEW_RESPONDENTS, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS, G.CREATE_PROJECT),
     ),
-    (GlobalRole.ORGANISER, AssemblyRole.READ_ONLY, (P.VIEW_PROJECT, G.CREATE_PROJECT)),
+    (GlobalRole.ORGANISER, AssemblyRole.READ_ONLY, (P.VIEW_PROJECT, P.VIEW_RESPONDENTS, G.CREATE_PROJECT)),
+    (GlobalRole.ORGANISER, AssemblyRole.READ_ONLY_NO_PERSONAL_DATA, (P.VIEW_PROJECT, G.CREATE_PROJECT)),
     # A plain user has exactly the rights their assembly role gives them.
     (GlobalRole.USER, None, ()),
     (
         GlobalRole.USER,
         AssemblyRole.ASSEMBLY_MANAGER,
-        (P.VIEW_PROJECT, P.EDIT_PROJECT_DETAILS, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS, P.MANAGE_TEAM),
+        (
+            P.VIEW_PROJECT,
+            P.VIEW_RESPONDENTS,
+            P.EDIT_PROJECT_DETAILS,
+            P.EDIT_RESPONDENTS,
+            P.RECORD_CONFIRMATIONS,
+            P.MANAGE_TEAM,
+        ),
     ),
-    (GlobalRole.USER, AssemblyRole.CONFIRMATION_CALLER, (P.VIEW_PROJECT, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS)),
-    (GlobalRole.USER, AssemblyRole.READ_ONLY, (P.VIEW_PROJECT,)),
+    (
+        GlobalRole.USER,
+        AssemblyRole.CONFIRMATION_CALLER,
+        (P.VIEW_PROJECT, P.VIEW_RESPONDENTS, P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS),
+    ),
+    (GlobalRole.USER, AssemblyRole.READ_ONLY, (P.VIEW_PROJECT, P.VIEW_RESPONDENTS)),
+    (GlobalRole.USER, AssemblyRole.READ_ONLY_NO_PERSONAL_DATA, (P.VIEW_PROJECT,)),
 ]
 
 

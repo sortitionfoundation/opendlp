@@ -26,6 +26,7 @@ from opendlp.service_layer.assembly_service import (
     update_selection_settings,
 )
 from opendlp.service_layer.exceptions import InsufficientPermissions, InvalidSelection, NotFoundError
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.replacement_targets import (
     build_replacement_plan,
     run_feasibility_check,
@@ -190,8 +191,11 @@ def db_selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Re
                 )
                 return "", 404
 
+            project_perms = project_permissions_for(current_user, assembly)
             selected_respondents = (
-                get_selected_respondents(uow, result.run_record) if result.run_record.is_completed else []
+                get_selected_respondents(uow, result.run_record)
+                if result.run_record.is_completed and ProjectPermission.VIEW_RESPONDENTS in project_perms
+                else []
             )
             run_names = name_history(uow.selection_run_records.get_history_summaries(assembly_id)).names
 
@@ -206,6 +210,7 @@ def db_selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Re
             translated_report_html=translate_run_report_to_html(result.run_report) if result.run_report else "",
             current_selection=run_id,
             selected_respondents=selected_respondents,
+            project_perms=project_perms,
         ), 200
     except NotFoundError:
         return "", 404

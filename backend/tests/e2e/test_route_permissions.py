@@ -1,5 +1,5 @@
 """ABOUTME: End-to-end tests that routes and pages ask the right permission
-ABOUTME: Signs in as a confirmation caller and checks what is refused, and which controls are shown"""
+ABOUTME: Signs in as a project member without some permission and checks what is refused, and which controls are shown"""
 
 import pytest
 
@@ -14,6 +14,15 @@ def caller_client(logged_in_user, regular_user, existing_assembly, postgres_sess
     """The regular user, signed in, as a confirmation caller on the existing project."""
     with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
         assign_assembly_role(uow, regular_user.id, existing_assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+        uow.commit()
+    return logged_in_user
+
+
+@pytest.fixture
+def observer_client(logged_in_user, regular_user, existing_assembly, postgres_session_factory):
+    """The regular user, signed in, as Read Only (no personal data) on the existing project."""
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        assign_assembly_role(uow, regular_user.id, existing_assembly.id, AssemblyRole.READ_ONLY_NO_PERSONAL_DATA)
         uow.commit()
     return logged_in_user
 
@@ -80,3 +89,25 @@ class TestCallerSeesOnlyWhatTheyMayDo:
         assert b"Delete personal data" in respondent_page.data
         assert b'data-focus-id="respondents-export"' in respondents_list.data
         assert f'/backoffice/project/{existing_assembly.id}/archive"'.encode() in details_page.data
+
+
+class TestReadOnlyWithoutPersonalData:
+    def test_details_page_has_no_respondents_tab(self, observer_client, existing_assembly):
+        response = observer_client.get(f"/backoffice/project/{existing_assembly.id}")
+
+        assert response.status_code == 200
+        assert f'/backoffice/project/{existing_assembly.id}/respondents"'.encode() not in response.data
+
+    def test_is_refused_the_respondents_list(self, observer_client, existing_assembly):
+        assert observer_client.get(f"/backoffice/project/{existing_assembly.id}/respondents").status_code == 403
+
+    def test_is_refused_a_respondent(self, observer_client, existing_assembly, respondent_id):
+        response = observer_client.get(f"/backoffice/project/{existing_assembly.id}/respondents/{respondent_id}")
+
+        assert response.status_code == 403
+
+    def test_caller_has_the_respondents_tab(self, caller_client, existing_assembly):
+        """The same marker, for someone who may see respondents - so its absence above means something."""
+        response = caller_client.get(f"/backoffice/project/{existing_assembly.id}")
+
+        assert f'/backoffice/project/{existing_assembly.id}/respondents"'.encode() in response.data
