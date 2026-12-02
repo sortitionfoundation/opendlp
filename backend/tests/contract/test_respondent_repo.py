@@ -1009,3 +1009,95 @@ class TestRegistrationPageAttribution:
         _attributed_respondent(respondent_backend, other.id, None)
 
         assert respondent_backend.repo.count_by_registration_page_and_status(assembly.id) == {}
+
+
+def _persist_run(backend: ContractBackend, assembly_id: uuid.UUID) -> uuid.UUID:
+    """A completed selection run record, so a respondent's selection_run_id has a row to point at."""
+    run_record = SelectionRunRecord(
+        assembly_id=assembly_id,
+        task_id=uuid.uuid4(),
+        status=SelectionRunStatus.COMPLETED,
+        task_type=SelectionTaskType.SELECT_FROM_DB,
+    )
+    backend.persist(run_record)
+    backend.commit()
+    return run_record.task_id
+
+
+def _selected_in(
+    backend: ContractBackend,
+    assembly_id: uuid.UUID,
+    external_id: str,
+    run_id: uuid.UUID | None,
+    status: RespondentStatus = RespondentStatus.SELECTED,
+) -> Respondent:
+    respondent = Respondent(
+        assembly_id=assembly_id,
+        external_id=external_id,
+        selection_status=status,
+        selection_run_id=run_id,
+    )
+    backend.repo.add(respondent)
+    backend.commit()
+    return respondent
+
+
+class TestSelectionRunFiltering:
+    def test_count_by_selection_run_groups_by_run(self, respondent_backend: ContractBackend):
+        assembly = respondent_backend.make_assembly()
+        first = _persist_run(respondent_backend, assembly.id)
+        second = _persist_run(respondent_backend, assembly.id)
+        _selected_in(respondent_backend, assembly.id, "R001", first)
+        _selected_in(respondent_backend, assembly.id, "R002", first, RespondentStatus.CONFIRMED)
+        _selected_in(respondent_backend, assembly.id, "R003", second)
+        _selected_in(respondent_backend, assembly.id, "R004", None, RespondentStatus.POOL)
+
+        assert respondent_backend.repo.count_by_selection_run(assembly.id) == {first: 2, second: 1}
+
+    def test_count_by_selection_run_is_scoped_to_the_assembly(self, respondent_backend: ContractBackend):
+        assembly = respondent_backend.make_assembly()
+        other = respondent_backend.make_assembly()
+        run = _persist_run(respondent_backend, other.id)
+        _selected_in(respondent_backend, other.id, "R001", run)
+
+        assert respondent_backend.repo.count_by_selection_run(assembly.id) == {}
+
+    def test_paginated_filters_by_selection_run(self, respondent_backend: ContractBackend):
+        assembly = respondent_backend.make_assembly()
+        first = _persist_run(respondent_backend, assembly.id)
+        second = _persist_run(respondent_backend, assembly.id)
+        _selected_in(respondent_backend, assembly.id, "R001", first)
+        _selected_in(respondent_backend, assembly.id, "R002", second)
+        _selected_in(respondent_backend, assembly.id, "R003", second, RespondentStatus.CONFIRMED)
+
+        results, total = respondent_backend.repo.get_by_assembly_id_paginated(
+            assembly.id, page=1, per_page=10, selection_run_id=second
+        )
+
+        assert total == 2
+        assert {r.external_id for r in results} == {"R002", "R003"}
+
+    def test_paginated_combines_selection_run_and_status(self, respondent_backend: ContractBackend):
+        assembly = respondent_backend.make_assembly()
+        run = _persist_run(respondent_backend, assembly.id)
+        _selected_in(respondent_backend, assembly.id, "R001", run)
+        _selected_in(respondent_backend, assembly.id, "R002", run, RespondentStatus.CONFIRMED)
+
+        results, total = respondent_backend.repo.get_by_assembly_id_paginated(
+            assembly.id, page=1, per_page=10, status=RespondentStatus.CONFIRMED, selection_run_id=run
+        )
+
+        assert total == 1
+        assert [r.external_id for r in results] == ["R002"]
+
+    def test_statuses_query_filters_by_selection_run(self, respondent_backend: ContractBackend):
+        assembly = respondent_backend.make_assembly()
+        first = _persist_run(respondent_backend, assembly.id)
+        second = _persist_run(respondent_backend, assembly.id)
+        _selected_in(respondent_backend, assembly.id, "R001", first)
+        _selected_in(respondent_backend, assembly.id, "R002", second)
+        _selected_in(respondent_backend, assembly.id, "R003", None, RespondentStatus.POOL)
+
+        result = respondent_backend.repo.get_by_assembly_id_statuses(assembly.id, None, selection_run_id=first)
+
+        assert [r.external_id for r in result] == ["R001"]
