@@ -10,6 +10,7 @@ from opendlp.domain.assembly import AssemblyGSheet, SelectionRunRecord
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
 from opendlp.domain.email_template import EmailTemplate
+from opendlp.domain.permissions import PROJECT_ROLE_GRANTS, ProjectPermission
 from opendlp.domain.registration_content_block import RegistrationContentBlock
 from opendlp.domain.registration_document import RegistrationDocument
 from opendlp.domain.registration_image import RegistrationImage
@@ -490,6 +491,28 @@ class TestCloneRefused:
 
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow, pytest.raises(InsufficientPermissions):
             clone_assembly(uow, outsider_id, source["id"], CloneOptions())
+
+    def test_respondents_refused_to_whoever_cannot_see_them(
+        self, postgres_session_factory, people, source, monkeypatch
+    ):
+        """Cloning respondents copies them into a project the cloner manages, so needs VIEW_RESPONDENTS.
+
+        No role lacks it yet, so read-only stands in for one that will.
+        """
+        monkeypatch.setitem(
+            PROJECT_ROLE_GRANTS,
+            AssemblyRole.READ_ONLY,
+            frozenset({ProjectPermission.VIEW_PROJECT, ProjectPermission.VIEW_RESPONDENT_STATISTICS}),
+        )
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assign_assembly_role(uow, people["organiser"], source["id"], AssemblyRole.READ_ONLY)
+            uow.commit()
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow, pytest.raises(InsufficientPermissions):
+            clone_assembly(uow, people["organiser"], source["id"], FULL)
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert count_respondents_to_clone(uow, people["organiser"], source["id"]) > 0
+        assert _clone(postgres_session_factory, people["organiser"], source["id"]).assembly.title
 
     def test_taken_title_refused_and_nothing_written(self, postgres_session_factory, people, source):
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow, pytest.raises(AssemblyTitleTaken):

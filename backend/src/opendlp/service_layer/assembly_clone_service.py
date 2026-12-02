@@ -110,7 +110,8 @@ def count_respondents_to_clone(uow: AbstractUnitOfWork, user_id: uuid.UUID, sour
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _load_source(uow, user_id, source_assembly_id)
+    user, source = _load_source(uow, user_id, source_assembly_id)
+    check_project_permission(user, source, ProjectPermission.VIEW_RESPONDENT_STATISTICS)
     return uow.respondents.count_by_assembly_id(source_assembly_id)
 
 
@@ -144,6 +145,8 @@ def clone_assembly(
     """
     validate_clone_options(options)
     user, source = _load_source(uow, user_id, source_assembly_id)
+    if options.respondents:
+        check_project_permission(user, source, ProjectPermission.VIEW_RESPONDENTS)
     title = choose_clone_title(uow, user_id, source.title, options.title)
 
     created = create_assembly(
