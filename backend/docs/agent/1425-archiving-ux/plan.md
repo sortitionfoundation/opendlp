@@ -50,7 +50,7 @@ separately, once the rules for what stays editable are settled.
   in `main.css`). The hover border and shadow are CSS rather than inline
   handlers, and the card shows the focus ring while the title is focused
   (`:has(:focus-visible)`). Tab reaches the title, then the ⋮ button.
-- **The menu**, for those who may manage the project (`can_manage_assembly`):
+- **The menu**, for those who may archive the project (`ARCHIVE_PROJECT`):
   a 24×24 `icon_more_vert` button with a grey hover ground (`.icon-button`),
   above the stretched link. One item: *Archive project* on an active card,
   *Unarchive project* on an archived one. It is the WAI-ARIA menu button
