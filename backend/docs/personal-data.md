@@ -203,6 +203,22 @@ impossible to debug.
 If you add another way to look up users, decide which of the two levels it belongs to, and say
 so here.
 
+## Who can see a respondent
+
+Every project role sees the project's respondents except **Read Only (no personal data)**
+(`read-only-no-personal-data`), which sees the project and **counts** of its respondents — the
+dashboard, the counts on the targets and registration tabs — and no individual respondent's record.
+The permission it lacks is `VIEW_RESPONDENTS`; see
+[roles-and-permissions.md](roles-and-permissions.md#three-tiers-of-reading).
+
+That withholds records, not every fact about a person. A count of one in a small group tells a
+viewer who knows someone in that group the person's values for the other targets — and targets
+can be special category data (ethnicity, disability). A live dashboard makes it worse: comparing
+it before and after one registration reads that person's values off the change. There is no
+minimum count or cell suppression, deliberately; the reasons are in
+[the permissions plan](agent/718-permissions/plan.md#small-counts). The role is for people
+trusted with the project who have no need for names and contact details, not for outsiders.
+
 ## Third-party embeds: the YouTube exception
 
 There is exactly **one** sanctioned third-party embed: YouTube videos in assembly

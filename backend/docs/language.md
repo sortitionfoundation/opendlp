@@ -212,14 +212,15 @@ algorithm". Neither is the everyday name of the operation.
 
 ### Roles
 
-| Label               | What it is                                                      |
-| ------------------- | --------------------------------------------------------------- |
-| Admin               | Global role: sees and manages every project, users and invites  |
-| Organiser           | Global role: can create projects                                |
-| User                | Global role: sees only the projects they have a role on         |
-| Project Manager     | Per-project role: manages that project and its team             |
-| Confirmation Caller | Per-project role: calls selected respondents to confirm         |
-| Read Only           | Per-project role: can look but not change                       |
+| Label                        | What it is                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| Admin                        | Global role: sees and manages every project, users and invites                   |
+| Organiser                    | Global role: can create projects                                                 |
+| User                         | Global role: sees only the projects they have a role on                          |
+| Project Manager              | Per-project role: manages that project and its team                              |
+| Confirmation Caller          | Per-project role: calls selected respondents to confirm                          |
+| Read Only (all data)         | Per-project role: can look but not change                                        |
+| Read Only (no personal data) | Per-project role: sees the project and counts of respondents, never a respondent |
 
 These are the role names as the interface shows them, capitalised as names — the
 one place Title Case is right, see [Case](#case). "Organiser" is always spelled
@@ -348,7 +349,7 @@ same as `{{ project.title }}`.
   "Create project", "Project title", "Save changes", "Your projects". It is what
   GOV.UK prescribes, and it is where the redesigned backoffice already was.
 - **Role names are capitalised as names**: Admin, Organiser, Project Manager,
-  Confirmation Caller, Read Only.
+  Confirmation Caller, Read Only (all data), Read Only (no personal data).
 - **Proper nouns keep their capitals**: Google Sheets, OpenDLP, Site Admin.
 - **Reuse an existing sentence-case msgid** rather than adding a Title Case
   twin. Where a Title Case string is reworded for another reason, it changes

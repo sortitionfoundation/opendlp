@@ -21,7 +21,7 @@ second. This is what distinguishes `organiser` from the `global-organiser` it
 replaced, which was "admin without user management" and could read the whole
 system.
 
-## The three project roles
+## The project roles
 
 Held per project, in `user_assembly_roles`. The code values below are what the
 database stores; the interface shows the labels in
@@ -31,7 +31,12 @@ database stores; the interface shows the labels in
 - **assembly-manager** — every project permission, including managing the team
 - **confirmation-caller** — view the project and its respondents, edit
   respondents, record confirmations, comment on respondents
-- **read-only** — view the project and its respondents, change nothing
+- **read-only** — "Read Only (all data)": view the project and its respondents,
+  change nothing
+- **read-only-no-personal-data** — "Read Only (no personal data)": view the
+  project and counts of its respondents, never a respondent. No form offers it
+  yet: the release that writes it must follow one that can read it back (718
+  Phase 5b)
 
 ## The permissions
 
@@ -39,6 +44,8 @@ Two enums in `domain/permissions.py`. Their values are kebab-case strings, so
 they could be stored later.
 
 ### `ProjectPermission` — held on one project
+
+Read-only (no personal data) holds the first two rows and nothing else.
 
 | Permission | Covers | Manager | Caller | Read-only |
 |---|---|:-:|:-:|:-:|
@@ -79,15 +86,17 @@ not they have a role there. That is data in `GLOBAL_ROLE_GRANTS`
 
 ### Three tiers of reading
 
-`VIEW_PROJECT`, `VIEW_RESPONDENT_STATISTICS` and `VIEW_RESPONDENTS` are held
-together by every role today, so asking the wrong one changes nothing that a
-test would notice. A role that sees a project's statistics but not its
-respondents would notice, so:
+Read Only (no personal data) holds `VIEW_PROJECT` and
+`VIEW_RESPONDENT_STATISTICS` but not `VIEW_RESPONDENTS`, so asking the wrong one
+shows someone a respondent they may not see:
 
 - **anything that returns an individual respondent asks `VIEW_RESPONDENTS`**;
 - **anything that returns counts asks `VIEW_RESPONDENT_STATISTICS`** — a page
   that shows both project data and counts asks `VIEW_PROJECT` for the page and
   computes the counts only if the statistics permission is held;
+- a page that shows respondents among other things — the selection modal's
+  list of who was selected, the Respondents tab — leaves them out without
+  `VIEW_RESPONDENTS`;
 - whoever holds `VIEW_RESPONDENTS` also holds `VIEW_RESPONDENT_STATISTICS`, and
   a test says so.
 
@@ -169,6 +178,21 @@ every global role with every project role through the resolver.
   come after the release that can read it.
 
 ## Things worth knowing
+
+**Read Only (no personal data) is not anonymisation.** It withholds
+respondents' records, not every fact about them. Counts of a small group can
+point to one person, and tell a viewer who knows them that person's values for
+the other targets — which may be special category data. Watching the live
+dashboard across a single registration does the same for any group size. There
+is no minimum count or cell suppression: a minimum before any statistics show
+protects only the first few registrations, and suppression protects a snapshot
+but not a live page, while the targets tab needs exact numbers to be any use.
+So the role is described honestly where it is chosen, and is for people trusted
+with the project who have no need for names and contact details. If it is ever
+wanted for people outside the organising team, that is when statistical
+disclosure control would earn its cost. See
+[the plan](agent/718-permissions/plan.md#small-counts) and
+[personal data](personal-data.md#who-can-see-a-respondent).
 
 **A project keeps a manager.** Someone who cannot manage every team can neither
 remove a project's only manager nor change them to another role
