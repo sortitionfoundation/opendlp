@@ -210,12 +210,27 @@ class TestAddRespondentComment:
         assert respondent.comments[0].action is RespondentAction.NONE
         assert respondent.comments[0].author_id == manager.id
 
-    def test_confirmation_caller_cannot_add_comment(self, uow):
+    def test_confirmation_caller_can_add_comment(self, uow):
+        """Callers talk to respondents, so may note what was said."""
         _, assembly, respondent = _seed(uow, global_role=GlobalRole.USER)
         caller = _make_confirmation_caller(uow, assembly)
 
+        respondent_service.add_respondent_comment(uow, caller.id, assembly.id, respondent.id, text="call back Tuesday")
+
+        assert [(c.text, c.author_id) for c in respondent.comments] == [("call back Tuesday", caller.id)]
+
+    def test_read_only_cannot_add_comment(self, uow):
+        _, assembly, respondent = _seed(uow, global_role=GlobalRole.USER)
+        viewer = User(email="viewer@example.com", global_role=GlobalRole.USER, password_hash="h")
+        viewer.assembly_roles.append(
+            UserAssemblyRole(user_id=viewer.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
+        )
+        uow.users.add(viewer)
+
         with pytest.raises(InsufficientPermissions):
-            respondent_service.add_respondent_comment(uow, caller.id, assembly.id, respondent.id, text="note")
+            respondent_service.add_respondent_comment(uow, viewer.id, assembly.id, respondent.id, text="note")
+
+        assert respondent.comments == []
 
     def test_empty_text_rejected(self, uow):
         user, assembly, respondent = _seed(uow)
