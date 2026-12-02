@@ -78,11 +78,13 @@ from opendlp.service_layer.respondent_service import (
     get_respondent,
     get_respondent_with_comment_authors,
     get_respondents_for_assembly_paginated,
+    get_selection_rounds,
     import_respondents_from_csv,
     status_transitions_open_to,
     transition_respondent_status,
     update_respondent,
 )
+from opendlp.service_layer.selection_history import SelectionRound, unknown_round_name
 from opendlp.translations import gettext as _
 
 respondents_bp = Blueprint("respondents", __name__)
@@ -570,6 +572,43 @@ def _status_filter_options(status_counts: dict[RespondentStatus, int], status_fi
     return options
 
 
+def _parse_round_filter(raw: str) -> tuple[uuid.UUID | None, bool]:
+    """The run id a ``round`` query value names, and whether the value was usable.
+
+    An empty value is no filter. A value that is not a UUID is a filter that
+    matches no one, as an unknown status is.
+    """
+    if not raw:
+        return None, True
+    try:
+        return uuid.UUID(raw), True
+    except ValueError:
+        return None, False
+
+
+def _round_filter_options(rounds: list[SelectionRound], round_filter: str) -> list[dict[str, Any]]:
+    """The options of the respondents list's "Selected in" filter, each round with its count.
+
+    "All respondents" comes first and narrows nothing, so it carries no count.
+    The rounds follow oldest first.
+    """
+    options: list[dict[str, Any]] = [
+        {"value": "", "label": _("All respondents"), "count": None, "selected": not round_filter}
+    ]
+    for selection_round in rounds:
+        value = str(selection_round.run_id)
+        options.append({
+            "value": value,
+            "label": selection_round.name,
+            "count": selection_round.count,
+            "selected": round_filter == value,
+        })
+    if round_filter and not any(option["selected"] for option in options):
+        # A round nobody is in any more, from an old link: keep it showing as chosen.
+        options.append({"value": round_filter, "label": unknown_round_name(), "count": 0, "selected": True})
+    return options
+
+
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents")
 @login_required
 @require_project_permission(ProjectPermission.VIEW_RESPONDENTS)
@@ -583,14 +622,16 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
         # Get status filter - keep raw value for template, parse for service
         status_filter_str = request.args.get("status", "")
         status_filter = RespondentStatus.from_str(status_filter_str)
+        round_filter_str = request.args.get("round", "")
+        round_filter, round_filter_valid = _parse_round_filter(round_filter_str)
 
         # Get assembly with permissions
         uow = bootstrap.get_flask_uow()
         with uow:
             assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
 
-            # If filter string provided but not a valid enum, return empty results
-            if status_filter_str and status_filter is None:
+            # If a filter string is provided but names nothing valid, return empty results
+            if (status_filter_str and status_filter is None) or not round_filter_valid:
                 respondents: list[Respondent] = []
                 total_count = 0
             else:
@@ -601,9 +642,11 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
                     page=page,
                     per_page=per_page,
                     status=status_filter,
+                    selection_run_id=round_filter,
                 )
             status_counts = uow.respondents.count_by_status(assembly_id)
             project_perms = project_permissions_for(current_user, assembly)
+            rounds = get_selection_rounds(uow, assembly_id)
 
         # Calculate pagination info
         total_pages = (total_count + per_page - 1) // per_page if total_count > 0 else 1
@@ -655,6 +698,9 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
             total_count=total_count,
             status_filter=status_filter_str,
             status_options=_status_filter_options(status_counts, status_filter_str),
+            round_filter=round_filter_str,
+            round_options=_round_filter_options(rounds, round_filter_str),
+            round_names={selection_round.run_id: selection_round.name for selection_round in rounds},
             has_respondents=bool(sum(status_counts.values())),
             project_perms=project_perms,
             respondent_gsheet=respondent_gsheet,
