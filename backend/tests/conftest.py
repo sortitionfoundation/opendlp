@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import time
 import urllib.request
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,13 +22,14 @@ from sqlalchemy.orm import sessionmaker
 from tenacity import Retrying, retry, stop_after_delay
 from werkzeug.security import generate_password_hash
 
+from opendlp import bootstrap
 from opendlp.adapters import database, orm
 from opendlp.config import PostgresCfg, RedisCfg, get_api_url
 from opendlp.feature_flags import reload_flags
 from opendlp.logging import pre_chain
 from opendlp.service_layer import security, totp_service
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
-from tests.fakes import FakeUnitOfWork
+from tests.fakes import BlockingTaskRunner, FakeEmailAdapter, FakeUnitOfWork, RecordingTaskRunner, uow_factory_over
 
 # the plugins have to be defined at the top level, even though they only apply to the BDD tests.
 # https://daobook.github.io/pytest/how-to/writing_plugins.html#requiring-loading-plugins-in-a-test-module-or-conftest-file
@@ -48,10 +50,45 @@ _REQUIRES_REDIS_DIRS = ("/tests/e2e/", "/tests/bdd/")
 # real fake-backed seam, not in tests/unit/.
 _DISGUISED_ROUTE_TEST = re.compile(r"blueprints\.[\w.]*get_flask_uow")
 
+# Boundaries that have a fake, and the ways of faking them by hand that the fake
+# replaces. Each pattern is a regex over the test file's source, paired with
+# what to use instead. Like the disguised-route check, a regex over source is
+# crude: it misses a patch built from a variable and catches a commented-out
+# line. It has still been worth having.
+_HAND_ROLLED_FAKES = (
+    (
+        re.compile(r"(patch|setattr)\([^)]*get_email_adapter"),
+        "patches get_email_adapter - use the email_outbox fixture (tests/conftest.py)",
+    ),
+    (
+        re.compile(r"\.send_email\.(return_value|side_effect|assert_\w+|call_args|called)\b|Mock\(spec=EmailAdapter"),
+        "mocks an email adapter - use FakeEmailAdapter, or the email_outbox fixture in a Flask test",
+    ),
+    (
+        re.compile(r"(patch|setattr)(\.object)?\([^)]*\b(delay|apply_async)\b"),
+        "patches a Celery dispatch - assert on task_runner.submitted (the task_runner fixture)",
+    ),
+    (
+        re.compile(r"(patch|setattr)(\.object)?\([^)]*\b(AsyncResult|revoke)\b"),
+        "patches a Celery result or revoke - use task_runner.finish/fail/set_state and task_runner.revoked",
+    ),
+    (
+        re.compile(r"(patch|setattr)(\.object)?\([^)]*\bupdate_state\b"),
+        "patches update_state - no task calls it: a task reports progress through its SelectionRunRecord",
+    ),
+)
+# Test files that must reach the real boundary, so may do what the patterns
+# forbid: the adapters' own tests.
+_HAND_ROLLED_FAKES_ALLOWED = frozenset({
+    # CeleryTaskRunner is the adapter over apply_async, AsyncResult and revoke.
+    "/tests/unit/test_celery_task_runner.py",
+})
+
 
 def pytest_collection_modifyitems(config, items):
     """Auto-apply infra markers by directory and enforce test placement."""
     placement_errors = []
+    fake_errors = []
     source_cache: dict[str, str] = {}
     for item in items:
         path = str(item.path)
@@ -60,16 +97,19 @@ def pytest_collection_modifyitems(config, items):
         if any(directory in path for directory in _REQUIRES_REDIS_DIRS):
             item.add_marker(pytest.mark.requires_redis)
 
-        if "/tests/unit/" in path:
-            source = source_cache.get(path)
-            if source is None:
-                source = item.path.read_text()
-                source_cache[path] = source
-            if _DISGUISED_ROUTE_TEST.search(source):
-                placement_errors.append(
-                    f"{path}: patches a blueprint's get_flask_uow — this is a disguised route "
-                    "test and belongs in tests/component/, not tests/unit/"
+        source = source_cache.get(path)
+        if source is None:
+            source = item.path.read_text()
+            source_cache[path] = source
+            if not path.endswith(tuple(_HAND_ROLLED_FAKES_ALLOWED)):
+                fake_errors.extend(
+                    f"{path}: {message}" for pattern, message in _HAND_ROLLED_FAKES if pattern.search(source)
                 )
+        if "/tests/unit/" in path and _DISGUISED_ROUTE_TEST.search(source):
+            placement_errors.append(
+                f"{path}: patches a blueprint's get_flask_uow — this is a disguised route "
+                "test and belongs in tests/component/, not tests/unit/"
+            )
         if "/tests/component/" in path and item.get_closest_marker("db_semantics"):
             placement_errors.append(
                 f"{path}: marked db_semantics but lives in tests/component/ — db_semantics tests "
@@ -78,6 +118,10 @@ def pytest_collection_modifyitems(config, items):
 
     if placement_errors:
         raise pytest.UsageError("Test placement errors:\n" + "\n".join(sorted(set(placement_errors))))
+    if fake_errors:
+        raise pytest.UsageError(
+            "Test double errors (see Mocking Policy in docs/testing.md):\n" + "\n".join(sorted(fake_errors))
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -171,12 +215,9 @@ ENV_KEYS_TESTS_MAY_INHERIT = (
 )
 
 # Flags the suite wants on whatever .env says. Applied after the scrub, and set
-# rather than defaulted, so a developer's .env cannot win.
-TEST_FEATURE_FLAGS = {
-    # Keep the legacy /dashboard available for tests that still target it.
-    "FF_OLD_DEFAULT_DASHBOARD": "true",
-    "FF_DASHBOARD_SWITCH_LINKS": "true",
-}
+# rather than defaulted, so a developer's .env cannot win. There are none at
+# present; a flag the whole suite needs goes here.
+TEST_FEATURE_FLAGS: dict[str, str] = {}
 
 
 def _leaky_env_keys() -> list[str]:
@@ -462,6 +503,60 @@ def restore_flask_app_state(app):
     app.config.update(saved_config)
     app.extensions.clear()
     app.extensions.update(saved_extensions)
+
+
+@pytest.fixture(autouse=True)
+def task_runner() -> Iterator[RecordingTaskRunner]:
+    """The RecordingTaskRunner that every service, route and event handler in the test sends tasks to.
+
+    Installed as the process's runner (bootstrap.set_task_runner), so a test
+    that never mentions it still sends nothing to Celery. Assert on
+    ``task_runner.submitted``; drive a task's outcome with ``finish``, ``fail``
+    and ``set_state``.
+    """
+    runner = RecordingTaskRunner()
+    bootstrap.set_task_runner(runner)
+    yield runner
+    bootstrap.set_task_runner(None)
+
+
+@pytest.fixture
+def postgres_uow_factory(postgres_session_factory) -> bootstrap.UowFactory:
+    """A UnitOfWork factory over the test database, for code that takes one: the Celery tasks, DatabaseRunLog."""
+    return uow_factory_over(postgres_session_factory)
+
+
+@pytest.fixture
+def blocking_task_runner(task_runner, postgres_uow_factory) -> Iterator[BlockingTaskRunner]:
+    """A BlockingTaskRunner over the test database, installed in place of the recording one.
+
+    For a test of a whole flow: a task the code under test sends runs at once,
+    in this process, and the test can look at what it did. A test that wants
+    no database builds a BlockingTaskRunner over a FakeUnitOfWork factory
+    itself. Depends on task_runner so that it is installed after the recording
+    runner, and puts the recording runner back afterwards: a task sent while
+    later fixtures tear down is recorded, not run.
+    """
+    runner = BlockingTaskRunner(postgres_uow_factory)
+    bootstrap.set_task_runner(runner)
+    yield runner
+    bootstrap.set_task_runner(task_runner)
+
+
+@pytest.fixture
+def email_outbox() -> FakeEmailAdapter:
+    """The FakeEmailAdapter that the shared component and e2e apps send through.
+
+    Assert on ``email_outbox.sent``; set ``email_outbox.succeed = False`` to
+    drive the "we could not email them" path. A test that builds its own app
+    installs it with install_email_outbox().
+    """
+    return FakeEmailAdapter()
+
+
+def install_email_outbox(app, outbox: FakeEmailAdapter) -> None:
+    """Make get_email_adapter() return ``outbox`` for requests to ``app``."""
+    app.extensions["email_adapter_factory"] = lambda: outbox
 
 
 @pytest.fixture

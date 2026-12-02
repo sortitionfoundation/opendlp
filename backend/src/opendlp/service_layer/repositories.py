@@ -1,8 +1,6 @@
 """ABOUTME: Abstract repository interfaces for domain objects
 ABOUTME: Defines repository contracts to abstract database operations from business logic"""
 
-from __future__ import annotations
-
 import abc
 from typing import TYPE_CHECKING, Any
 
@@ -292,6 +290,31 @@ class SelectionRunRecordRepository(AbstractRepository):
     @abc.abstractmethod
     def get_by_task_id(self, task_id: uuid.UUID) -> SelectionRunRecord | None:
         """Get a SelectionRunRecord by its task ID."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def get_for_update(self, task_id: uuid.UUID) -> SelectionRunRecord | None:
+        """Get a SelectionRunRecord as it is now committed, locked until the transaction ends.
+
+        Use it before writing a run's final state. A concurrent writer waits on
+        the lock, so a check such as ``record.has_finished`` stays true until
+        the commit.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def append_log(self, task_id: uuid.UUID, *messages: str) -> None:
+        """Add messages to the end of a run's log, without reading the record first.
+
+        Two writers appending at once both keep their messages. Never append to
+        ``record.log_messages`` directly: written back, that list overwrites
+        whatever was appended since it was read.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def set_progress(self, task_id: uuid.UUID, progress: dict[str, Any]) -> None:
+        """Set a run's progress, if it is still running; otherwise do nothing."""
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -610,11 +633,6 @@ class RespondentRepository(AbstractRepository):
         Each respondent not already in the pool gets a RESET comment carrying
         `selection_run_id`. Returns the number whose status changed.
         """
-        raise NotImplementedError
-
-    @abc.abstractmethod
-    def count_non_pool(self, assembly_id: uuid.UUID) -> int:
-        """Count respondents for an assembly that are not in POOL status."""
         raise NotImplementedError
 
     @abc.abstractmethod

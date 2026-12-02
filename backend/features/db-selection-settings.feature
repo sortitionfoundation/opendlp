@@ -7,7 +7,7 @@ Feature: Selection settings of a project held in OpenDLP
     Given a user is logged in as an admin
 
   Scenario: The address attributes appear only while the address check is ticked
-    Given a database assembly whose selection settings are still to confirm
+    Given a database assembly whose selection settings nobody has reviewed
     When the user visits the selection page
     And the user opens the selection settings
     Then the settings do not ask for attributes to keep
@@ -18,7 +18,7 @@ Feature: Selection settings of a project held in OpenDLP
     Then the address attributes are hidden
 
   Scenario: Settings saved with the address check ticked keep the address attributes on show
-    Given a database assembly whose selection settings are still to confirm
+    Given a database assembly whose selection settings nobody has reviewed
     When the user visits the selection page
     And the user opens the selection settings
     And the user ticks Check same address
@@ -28,16 +28,28 @@ Feature: Selection settings of a project held in OpenDLP
     Then the address attributes are shown
     And the address attributes are "Postcode"
 
-  Scenario: Selection waits for the settings, and says how to give them
-    Given a database assembly whose selection settings are still to confirm
+  Scenario: Selection runs on the default settings, with a reminder to review them
+    Given a database assembly whose selection settings nobody has reviewed
     When the user visits the selection page
-    Then the page says selection is waiting for the selection settings
-    And running a selection is not possible
-    When the user follows the page's way to review the selection settings
+    Then the page does not say selection is waiting
+    And running a selection is possible
+    And the page reminds the user that selection uses the default settings
+    When the user follows the reminder to review the selection settings
     Then the selection settings dialog is open
     When the user saves the selection settings
     Then the user is on the selection page
-    And the page does not say selection is waiting
+    And the page does not remind the user about the selection settings
+
+  Scenario: An address check on an attribute the respondents do not have stops selection, and says what to fix
+    Given a database assembly whose address check compares an attribute the respondents do not have
+    When the user visits the selection page
+    Then the page says selection is waiting for the address attributes, naming "Street"
+    And running a selection is not possible
+    When the user follows the page's way to change the selection settings
+    Then the address attributes are "Street"
+    When the user enters "Postcode" as the address attributes
+    And the user saves the selection settings
+    Then the page does not say selection is waiting
     And running a selection is possible
 
   Scenario: Cancelling the settings changes nothing and returns focus to the cog
@@ -49,7 +61,7 @@ Feature: Selection settings of a project held in OpenDLP
     And focus is on the selection settings cog
 
   Scenario: An address attribute the respondents do not have is refused in the dialog
-    Given a database assembly whose selection settings are still to confirm
+    Given a database assembly whose selection settings nobody has reviewed
     When the user visits the selection page
     And the user opens the selection settings
     And the user ticks Check same address
@@ -59,9 +71,9 @@ Feature: Selection settings of a project held in OpenDLP
     And the dialog says "Unrecognised attribute names: Nowhere"
 
   Scenario: The settings open from the project details page and come back to it
-    Given a database assembly whose selection settings are still to confirm
+    Given a database assembly whose selection settings nobody has reviewed
     When the user visits the project details page
-    Then the selection settings card says "To confirm"
+    Then the selection settings card says "Not reviewed"
     When the user opens the selection settings
     And the user saves the selection settings
     Then the user is on the project details page

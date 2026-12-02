@@ -11,6 +11,7 @@ from flask_login import current_user, login_required
 from opendlp import bootstrap
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExportTarget
 from opendlp.domain.assembly_export_gsheet import default_worksheet_name
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.value_objects import GSheetExportKind
 from opendlp.entrypoints.blueprints.data_source import project_dialog_context
 from opendlp.entrypoints.blueprints.project_details import team_card_context
@@ -47,13 +48,11 @@ from opendlp.service_layer.exceptions import (
     NotFoundError,
 )
 from opendlp.service_layer.gsheet_access_check import fetch_cached_result
-from opendlp.service_layer.permissions import (
-    can_manage_assembly,
-    can_see_all_assemblies,
-)
+from opendlp.service_layer.permissions import has_global_permission, project_permissions_for
 from opendlp.service_layer.registration_page_service import (
     list_registration_pages,
 )
+from opendlp.service_layer.sortition import db_selection_settings_problem
 from opendlp.service_layer.user_service import (
     get_user_archived_assemblies,
     get_user_assemblies,
@@ -61,6 +60,7 @@ from opendlp.service_layer.user_service import (
     search_assembly_candidate_users,
 )
 from opendlp.translations import gettext as _
+from opendlp.translations import ngettext
 
 backoffice_bp = Blueprint("backoffice", __name__)
 
@@ -133,15 +133,18 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             nav = get_assembly_nav_context(uow, current_user.id, assembly_id)
-            can_manage_project = can_manage_assembly(current_user, nav.assembly)
+            project_perms = project_permissions_for(current_user, nav.assembly)
             # One registration page's links, read-only. Every page, and editing
             # them, lives on the Registration tab.
             registration_pages = list_registration_pages(uow, current_user.id, assembly_id)
             created_by_name = get_assembly_creator_name(uow, nav.assembly)
             project_dialog = None
-            if request.args.get("data_source") == "1" and can_manage_project:
+            if request.args.get("data_source") == "1" and ProjectPermission.EDIT_PROJECT_DETAILS in project_perms:
                 project_dialog = project_dialog_context(uow, assembly_id, upload=request.args.get("upload", ""))
             team_card = team_card_context(uow, nav.assembly)
+            selection_settings_problem = (
+                db_selection_settings_problem(uow, nav.assembly) if nav.data_source == "csv" else ""
+            )
 
         # The access check panel under a Google Sheet's URL: checked afresh
         # after a save (?check=1), otherwise whatever the last check found.
@@ -149,7 +152,9 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
         gsheet_access_result = None
         gsheet_access_auto_check = False
         if nav.gsheet:
-            gsheet_access_auto_check = can_manage_project and request.args.get("check", "") == "1"
+            gsheet_access_auto_check = (
+                ProjectPermission.EDIT_PROJECT_DETAILS in project_perms and request.args.get("check", "") == "1"
+            )
             if not gsheet_access_auto_check:
                 gsheet_access_result = fetch_cached_result(assembly_id, nav.gsheet.url)
         featured_page = featured_registration_page(registration_pages)
@@ -181,16 +186,17 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
             registration_tab_link_text=registration_tab_link_text(len(registration_pages)),
             created_by_name=created_by_name,
             project_dialog=project_dialog,
-            can_manage_project=can_manage_project,
-            # The service refuses to archive while a page is published, so the
-            # button says so before anyone tries.
-            archive_blocked=bool(published_registration_pages(registration_pages)),
+            project_perms=project_perms,
+            # A published page refuses archiving unless archiving closes it as
+            # well, so the Archive dialog names the published pages in a box
+            # to tick.
+            published_pages=published_registration_pages(registration_pages),
             csv_settings_confirmed=bool(nav.csv_status.csv_config and nav.csv_status.csv_config.settings_confirmed),
+            selection_settings_problem=selection_settings_problem,
             targets_row=targets_row(nav.assembly, nav.csv_status.targets_count),
             respondents_row=respondents_row(nav.assembly, nav.csv_status.respondents_count),
             gsheet_access_result=gsheet_access_result,
             gsheet_access_auto_check=gsheet_access_auto_check,
-            can_check_gsheet_access=can_manage_project,
             **team_card,
         ), 200
     except InsufficientPermissions as e:
@@ -375,7 +381,7 @@ def view_assembly_dashboard(assembly_id: uuid.UUID) -> ResponseReturnValue:
             dashboard_view=view,
             dashboard_sections=dashboard_sections,
             dashboard_tables=dashboard_tables,
-            can_manage_project=can_manage_assembly(current_user, nav.assembly),
+            project_perms=project_permissions_for(current_user, nav.assembly),
         ), 200
     except NotFoundError as e:
         logger.warning(
@@ -523,7 +529,7 @@ def update_number_to_select(assembly_id: uuid.UUID) -> ResponseReturnValue:
         number_to_select = request.form.get("number_to_select", type=int)
         if number_to_select is None or number_to_select < 1:
             flash(_("Please enter a valid positive number"), "error")
-            return redirect(url_for("gsheets.view_assembly_selection", assembly_id=assembly_id, edit_number=1))
+            return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id, edit_number=1))
 
         uow = bootstrap.get_flask_uow()
         with uow:
@@ -535,7 +541,7 @@ def update_number_to_select(assembly_id: uuid.UUID) -> ResponseReturnValue:
             )
 
         flash(_("Panel size updated to %(number)s", number=updated_assembly.number_to_select), "success")
-        return redirect(url_for("gsheets.view_assembly_selection", assembly_id=assembly_id))
+        return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning(
             "Insufficient permissions to update number_to_select for assembly",
@@ -544,7 +550,7 @@ def update_number_to_select(assembly_id: uuid.UUID) -> ResponseReturnValue:
             error=str(e),
         )
         flash(_("You don't have permission to edit this project"), "error")
-        return redirect(url_for("gsheets.view_assembly_selection", assembly_id=assembly_id))
+        return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except NotFoundError as e:
         logger.warning(
             "Assembly not found for update", assembly_id=str(assembly_id), user_id=str(current_user.id), error=str(e)
@@ -590,7 +596,7 @@ def remove_user_from_assembly(assembly_id: uuid.UUID, user_id: uuid.UUID) -> Res
 
         # Someone who removed themselves can no longer open the project, unless
         # they see every project anyway.
-        if user_id == current_user.id and not can_see_all_assemblies(current_user):
+        if user_id == current_user.id and not has_global_permission(current_user, GlobalPermission.SEE_ALL_PROJECTS):
             return redirect(url_for("backoffice.dashboard"))
         return redirect(team_url)
 
@@ -631,15 +637,34 @@ def remove_user_from_assembly(assembly_id: uuid.UUID, user_id: uuid.UUID) -> Res
 def archive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Archive a project, from the Status row on its details page.
 
-    Nothing is deleted: the project only leaves the project lists. A refusal,
-    such as a registration page that is still published, comes back as a flash.
+    Nothing is deleted: the project only leaves the project lists. force=1,
+    posted by the dialog's checkbox, closes its published registration pages
+    as well, and the flash says whether it closed one or several. Without it,
+    a published page refuses archiving, and the refusal comes back as a flash.
     """
     project_url = url_for("backoffice.view_assembly", assembly_id=assembly_id)
+    force = request.form.get("force") == "1"
     try:
         uow = bootstrap.get_flask_uow()
         with uow:
-            archive_assembly(uow, assembly_id, current_user.id)
-        flash(_("Project archived"), "success")
+            # Counted before archiving closes them, for the flash.
+            closing = (
+                published_registration_pages(list_registration_pages(uow, current_user.id, assembly_id))
+                if force
+                else []
+            )
+            archive_assembly(uow, assembly_id, current_user.id, force=force)
+        if closing:
+            flash(
+                ngettext(
+                    "Project archived, and its published registration page closed",
+                    "Project archived, and its published registration pages closed",
+                    len(closing),
+                ),
+                "success",
+            )
+        else:
+            flash(_("Project archived"), "success")
     except CannotArchiveWithPublishedPages as e:
         logger.info("Refused to archive assembly with a published page", assembly_id=str(assembly_id))
         flash(e.user_msg(), "error")

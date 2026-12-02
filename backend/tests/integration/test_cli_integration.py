@@ -599,7 +599,7 @@ class TestCliCeleryIntegration:
             "celery@worker1": [
                 {
                     "id": "abc123-task-id-1234567890",
-                    "name": "opendlp.entrypoints.celery.tasks.run_select",
+                    "name": "opendlp.entrypoints.celery.tasks.run_gsheet_select",
                     "args": [],
                     "kwargs": {},
                 }
@@ -613,7 +613,7 @@ class TestCliCeleryIntegration:
         assert "✗ Tasks are running (deployment blocked)" in result.output
         assert "⚙  1 task(s) currently running:" in result.output
         assert "Worker: celery@worker1" in result.output
-        assert "run_select" in result.output
+        assert "run_gsheet_select" in result.output
         assert "abc123-t" in result.output  # First 8 chars of task ID
 
     @patch("opendlp.entrypoints.cli.celery.celery_app")
@@ -624,7 +624,7 @@ class TestCliCeleryIntegration:
             "celery@worker1": [
                 {
                     "id": "task1-aaaa-bbbb",
-                    "name": "opendlp.entrypoints.celery.tasks.run_select",
+                    "name": "opendlp.entrypoints.celery.tasks.run_gsheet_select",
                     "args": [],
                     "kwargs": {},
                 },
@@ -652,7 +652,7 @@ class TestCliCeleryIntegration:
         assert "⚙  3 task(s) currently running:" in result.output
         assert "Worker: celery@worker1" in result.output
         assert "Worker: celery@worker2" in result.output
-        assert "run_select" in result.output
+        assert "run_gsheet_select" in result.output
         assert "load_gsheet" in result.output
         assert "manage_old_tabs" in result.output
 
@@ -711,7 +711,7 @@ class TestCliCeleryIntegration:
             "celery@worker1": [
                 {
                     "id": "jkl012-task-id-2222222222",
-                    "name": "opendlp.entrypoints.celery.tasks.run_select",
+                    "name": "opendlp.entrypoints.celery.tasks.run_gsheet_select",
                     "args": [],
                     "kwargs": {},
                 }

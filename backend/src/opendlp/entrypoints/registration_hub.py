@@ -7,6 +7,7 @@ from typing import Any
 from flask import url_for
 from flask_login import current_user
 
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.domain.respondent_field_schema import FieldOnRegistrationPage
 from opendlp.domain.value_objects import RespondentStatus, headline_registration_count
@@ -106,8 +107,21 @@ def _setup_summary(
     }
 
 
+def registration_counts_by_page(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, project_perms: frozenset[ProjectPermission]
+) -> dict[uuid.UUID | None, dict[RespondentStatus, int]]:
+    """Respondents per registration page and status, or none for whoever may not see statistics."""
+    if ProjectPermission.VIEW_RESPONDENT_STATISTICS not in project_perms:
+        return {}
+    return uow.respondents.count_by_registration_page_and_status(assembly_id)
+
+
 def registration_hub_context(
-    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, data_source: str, gsheet: Any
+    uow: AbstractUnitOfWork,
+    assembly_id: uuid.UUID,
+    data_source: str,
+    gsheet: Any,
+    project_perms: frozenset[ProjectPermission],
 ) -> dict[str, Any]:
     """What the registration hub template needs: the set-up steps and the pages list.
 
@@ -115,7 +129,7 @@ def registration_hub_context(
     """
     pages = list_registration_pages(uow, current_user.id, assembly_id)
     deletable_ids = deletable_registration_page_ids(uow, current_user.id, assembly_id)
-    counts_by_page = uow.respondents.count_by_registration_page_and_status(assembly_id)
+    counts_by_page = registration_counts_by_page(uow, assembly_id, project_perms)
     page_rows = registration_page_rows(pages, assembly_id, deletable_ids, counts_by_page)
     return {
         "page_rows": page_rows,

@@ -6,6 +6,7 @@ import uuid
 import pytest
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import PROJECT_ROLE_GRANTS, ProjectPermission
 from opendlp.domain.respondent_field_schema import (
     ChoiceOption,
     DerivationType,
@@ -15,7 +16,13 @@ from opendlp.domain.respondent_field_schema import (
 )
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentAction, RespondentStatus
+from opendlp.domain.value_objects import (
+    ALLOWED_SELECTION_STATUS_TRANSITIONS,
+    AssemblyRole,
+    GlobalRole,
+    RespondentAction,
+    RespondentStatus,
+)
 from opendlp.service_layer import respondent_service
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
@@ -210,12 +217,27 @@ class TestAddRespondentComment:
         assert respondent.comments[0].action is RespondentAction.NONE
         assert respondent.comments[0].author_id == manager.id
 
-    def test_confirmation_caller_cannot_add_comment(self, uow):
+    def test_confirmation_caller_can_add_comment(self, uow):
+        """Callers talk to respondents, so may note what was said."""
         _, assembly, respondent = _seed(uow, global_role=GlobalRole.USER)
         caller = _make_confirmation_caller(uow, assembly)
 
+        respondent_service.add_respondent_comment(uow, caller.id, assembly.id, respondent.id, text="call back Tuesday")
+
+        assert [(c.text, c.author_id) for c in respondent.comments] == [("call back Tuesday", caller.id)]
+
+    def test_read_only_cannot_add_comment(self, uow):
+        _, assembly, respondent = _seed(uow, global_role=GlobalRole.USER)
+        viewer = User(email="viewer@example.com", global_role=GlobalRole.USER, password_hash="h")
+        viewer.assembly_roles.append(
+            UserAssemblyRole(user_id=viewer.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
+        )
+        uow.users.add(viewer)
+
         with pytest.raises(InsufficientPermissions):
-            respondent_service.add_respondent_comment(uow, caller.id, assembly.id, respondent.id, text="note")
+            respondent_service.add_respondent_comment(uow, viewer.id, assembly.id, respondent.id, text="note")
+
+        assert respondent.comments == []
 
     def test_empty_text_rejected(self, uow):
         user, assembly, respondent = _seed(uow)
@@ -442,6 +464,45 @@ class TestCreateRespondentEmitsCreateComment:
             assert create_comments[0].author_id == user.id
 
 
+class TestStatusTransitionsOpenTo:
+    """The moves a page offers are the moves transition_respondent_status would allow."""
+
+    def test_recording_confirmations_offers_no_move_into_or_out_of_the_pool(self):
+        perms = frozenset({ProjectPermission.RECORD_CONFIRMATIONS})
+
+        assert respondent_service.status_transitions_open_to(perms, RespondentStatus.SELECTED) == [
+            RespondentStatus.CONFIRMED,
+            RespondentStatus.WITHDRAWN,
+        ]
+        assert respondent_service.status_transitions_open_to(perms, RespondentStatus.POOL) == []
+
+    def test_running_selection_offers_the_pool_moves(self):
+        perms = frozenset({ProjectPermission.RUN_SELECTION})
+
+        assert respondent_service.status_transitions_open_to(perms, RespondentStatus.SELECTED) == [
+            RespondentStatus.POOL
+        ]
+
+    def test_holding_both_offers_every_allowed_move(self):
+        perms = frozenset({ProjectPermission.RUN_SELECTION, ProjectPermission.RECORD_CONFIRMATIONS})
+
+        for status, moves in ALLOWED_SELECTION_STATUS_TRANSITIONS.items():
+            assert respondent_service.status_transitions_open_to(perms, status) == moves
+
+    def test_a_caller_is_refused_none_of_the_moves_offered(self, uow):
+        """Each offered move goes through: the offer and the check agree."""
+        _, assembly, respondent = _seed(uow)
+        respondent.selection_status = RespondentStatus.SELECTED
+        caller = _make_confirmation_caller(uow, assembly)
+        perms = frozenset(PROJECT_ROLE_GRANTS[AssemblyRole.CONFIRMATION_CALLER])
+
+        for new_status in respondent_service.status_transitions_open_to(perms, RespondentStatus.SELECTED):
+            respondent.selection_status = RespondentStatus.SELECTED
+            respondent_service.transition_respondent_status(
+                uow, caller.id, assembly.id, respondent.id, new_status, comment="Called"
+            )
+
+
 class TestImportRespondentsFromRows:
     # Row-to-Respondent mapping (attributes, flags, internal columns, comment) is
     # covered directly in TestRespondentFromRow. These tests cover the
@@ -503,6 +564,57 @@ class TestImportRespondentsFromRows:
             respondent_service.import_respondents_from_rows(
                 uow, user.id, assembly.id, ["external_id"], [{"external_id": "R1"}]
             )
+
+
+class TestImportReplacingExisting:
+    """Replacing deletes every respondent already there, so it needs DELETE_RESPONDENTS as well as ADD_RESPONDENTS."""
+
+    @pytest.fixture
+    def adder(self, uow, monkeypatch) -> tuple[User, Assembly]:
+        """A caller who may also add respondents, but not delete them - a role no one holds today."""
+        caller_grants = PROJECT_ROLE_GRANTS[AssemblyRole.CONFIRMATION_CALLER]
+        monkeypatch.setitem(
+            PROJECT_ROLE_GRANTS, AssemblyRole.CONFIRMATION_CALLER, caller_grants | {ProjectPermission.ADD_RESPONDENTS}
+        )
+        _, assembly, _ = _seed(uow)
+        return _make_confirmation_caller(uow, assembly), assembly
+
+    def test_adding_without_replacing_needs_only_add(self, uow, adder):
+        user, assembly = adder
+
+        respondents, _, _ = respondent_service.import_respondents_from_rows(
+            uow, user.id, assembly.id, ["external_id"], [{"external_id": "R2"}]
+        )
+
+        assert [r.external_id for r in respondents] == ["R2"]
+
+    def test_replacing_is_refused_without_delete(self, uow, adder):
+        user, assembly = adder
+
+        with pytest.raises(InsufficientPermissions):
+            respondent_service.import_respondents_from_rows(
+                uow, user.id, assembly.id, ["external_id"], [{"external_id": "R2"}], replace_existing=True
+            )
+
+        assert [r.external_id for r in uow.fake_respondents.get_by_assembly_id(assembly.id)] == ["R001"]
+
+    def test_replacing_from_csv_is_refused_without_delete(self, uow, adder):
+        user, assembly = adder
+
+        with pytest.raises(InsufficientPermissions):
+            respondent_service.import_respondents_from_csv(
+                uow, user.id, assembly.id, "external_id\nR2\n", replace_existing=True
+            )
+
+    def test_a_manager_may_replace(self, uow):
+        _, assembly, _ = _seed(uow)
+        manager = _make_assembly_manager(uow, assembly)
+
+        respondent_service.import_respondents_from_rows(
+            uow, manager.id, assembly.id, ["external_id"], [{"external_id": "R2"}], replace_existing=True
+        )
+
+        assert [r.external_id for r in uow.fake_respondents.get_by_assembly_id(assembly.id)] == ["R2"]
 
 
 class TestImportRespondentsFromCsv:

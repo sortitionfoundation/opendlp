@@ -11,8 +11,8 @@ ABOUTME: A cog opens the data source settings dialog; a Google Sheet's access ch
     Context:
         assembly, data_source ("gsheet" or "csv"), gsheet
         targets_row, respondents_row: SourceRow, for a project held in OpenDLP
-        can_manage_project: whether to show the cog
-        gsheet_access_result, gsheet_access_auto_check, can_check_gsheet_access:
+        project_perms: EDIT_PROJECT_DETAILS shows the cog
+        gsheet_access_result, gsheet_access_auto_check:
             for the access check panel (components/gsheet_access_status.html)
 #}
 {# A source and, pushed to the end of the row, the tag counting what is there. #}
@@ -27,7 +27,7 @@ ABOUTME: A cog opens the data source settings dialog; a Google Sheet's access ch
     {% call section() %}
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Data source") }}</h2>
-            {% if can_manage_project %}
+            {% if ProjectPermission.EDIT_PROJECT_DETAILS in project_perms %}
                 {# Opens the dialog in place, into the page's host; focus comes back here when it closes. #}
                 {{ button(variant="icon",
                 icon=icon_settings(),

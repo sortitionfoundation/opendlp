@@ -4,8 +4,10 @@ ABOUTME: Provides commands to add, list, deactivate users and reset passwords"""
 import click
 
 from opendlp import bootstrap
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.value_objects import GlobalRole
 from opendlp.service_layer.exceptions import PasswordTooWeak, UserAlreadyExists
+from opendlp.service_layer.permissions import has_global_permission
 from opendlp.service_layer.security import hash_password
 from opendlp.service_layer.user_service import create_user, disable_user
 
@@ -133,7 +135,7 @@ def deactivate_user(ctx: click.Context, email: str, admin_email: str, confirm: b
                 click.echo(click.style(f"✗ Admin user with email '{admin_email}' not found.", "red"))
                 raise click.Abort()
 
-            if admin_user.global_role != GlobalRole.ADMIN:
+            if not has_global_permission(admin_user, GlobalPermission.MANAGE_USERS):
                 click.echo(click.style(f"✗ User '{admin_email}' must have ADMIN role to deactivate users.", "red"))
                 raise click.Abort()
 

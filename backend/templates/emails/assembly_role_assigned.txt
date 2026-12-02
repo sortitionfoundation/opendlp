@@ -11,7 +11,7 @@
 
 {{ assembly_url }}
 
-{% if role == "ASSEMBLY_MANAGER" %}{{ _("As a Project Manager, you can change the project's settings, add other team members, and run every part of the project.") }}{% elif role == "CONFIRMATION_CALLER" %}{{ _("As a Confirmation Caller, you can call confirmations for selected participants.") }}{% elif role == "READ_ONLY" %}{{ _("As a Read Only member, you can view the project but cannot make changes.") }}{% endif %}
+{{ role_summary }}
 
 ---
 {{ _("OpenDLP Team") }}

@@ -5,7 +5,7 @@
 {% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/input.html" import input %}
 {% from "backoffice/components/table.html" import table, table_head, table_body, table_row, table_cell, table_cell_custom %}
-{% set close_url = url_for('gsheets.view_assembly_selection', assembly_id=assembly.id) %}
+{% set close_url = url_for('selection.view_assembly_selection', assembly_id=assembly.id) %}
 {% set plan = replacement_plan %}
 {% set form = replacement_form|default({}) %}
 {% set validation = replacement_validation|default(none) %}
@@ -57,7 +57,7 @@
                     {{ alert(ngettext("%(num)s place is to be filled, but the replacement targets only allow between %(min)s and %(max)s. Edit the targets below so that %(num)s is within the range, or the assembly will not be the size it needs.", "%(num)s places are to be filled, but the replacement targets only allow between %(min)s and %(max)s. Edit the targets below so that %(num)s is within the range, or the assembly will not be the size it needs.", plan.calculated_number, min=plan.min_select, max=plan.max_select), variant="warning") }}
                 {% endif %}
                 <form method="post"
-                      action="{{ url_for('db_selection_backoffice.start_db_replacement', assembly_id=assembly.id) }}"
+                      action="{{ url_for('db_selection.start_db_replacement', assembly_id=assembly.id) }}"
                       id="db-replacement-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="mb-6" id="number_to_select-section" x-show="numberEditing" x-cloak>

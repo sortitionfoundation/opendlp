@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from opendlp.domain.selection_settings import DEFAULT_ADDRESS_COLS, DEFAULT_COLS_TO_KEEP, DEFAULT_ID_COLUMN
 from opendlp.service_layer.exceptions import InsufficientPermissions, NotFoundError
 from opendlp.service_layer.sortition import InvalidSelection
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
@@ -59,6 +60,30 @@ class TestBackofficeGSheetFormSubmission:
         assert response.status_code == 200
         assert b"Data source settings saved" in response.data
         assert b"docs.google.com/spreadsheets/d/1abc123" in response.data
+
+    @pytest.mark.db_semantics
+    def test_the_dialog_shows_the_selection_settings_that_are_saved(
+        self, logged_in_admin, assembly_with_gsheet, postgres_session_factory
+    ):
+        """The ID column, address columns and columns to keep live on SelectionSettings, not on the sheet.
+
+        A form filled from the sheet alone would show them as form defaults
+        rather than as what is saved.
+        """
+        assembly, _gsheet = assembly_with_gsheet
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            sel_settings = uow.assemblies.get(assembly.id).selection_settings
+            assert sel_settings.id_column == DEFAULT_ID_COLUMN["uk"]
+            assert sel_settings.check_same_address_cols == DEFAULT_ADDRESS_COLS["uk"]
+            assert sel_settings.columns_to_keep == DEFAULT_COLS_TO_KEEP["uk"]
+            address_cols_string = sel_settings.check_same_address_cols_string
+            columns_to_keep_string = sel_settings.columns_to_keep_string
+
+        response = logged_in_admin.get(f"/backoffice/project/{assembly.id}/data-source", headers=HTMX)
+
+        assert response.status_code == 200
+        assert f'value="{address_cols_string}"'.encode() in response.data
+        assert f'value="{columns_to_keep_string}"'.encode() in response.data
 
     def test_update_gsheet_config_success(self, logged_in_admin, assembly_with_gsheet):
         """Test successfully updating an existing gsheet configuration."""
@@ -181,7 +206,7 @@ class TestBackofficeSelectionTab:
         mock_task_id = "12345678-1234-1234-1234-123456789012"
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.start_gsheet_load_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_load_task",
             return_value=mock_task_id,
         ) as mock_start_load:
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
@@ -211,7 +236,7 @@ class TestBackofficeSelectionTab:
         mock_task_id = "12345678-1234-1234-1234-123456789012"
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.start_gsheet_select_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_select_task",
             return_value=mock_task_id,
         ) as mock_start_select:
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
@@ -241,7 +266,7 @@ class TestBackofficeSelectionTab:
         mock_task_id = "12345678-1234-1234-1234-123456789012"
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.start_gsheet_select_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_select_task",
             return_value=mock_task_id,
         ) as mock_start_select:
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
@@ -262,7 +287,7 @@ class TestBackofficeSelectionTab:
         assembly, _gsheet = assembly_with_gsheet
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.start_gsheet_select_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_select_task",
             side_effect=NotFoundError("Gsheet config not found"),
         ):
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
@@ -280,7 +305,7 @@ class TestBackofficeSelectionTab:
         assembly, _gsheet = assembly_with_gsheet
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.start_gsheet_select_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_select_task",
             side_effect=InvalidSelection("Cannot run selection"),
         ):
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
@@ -318,9 +343,9 @@ class TestBackofficeSelectionTab:
         mock_result.run_report = None
 
         with (
-            patch("opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.gsheet_selection.check_and_update_task_health"),
             patch(
-                "opendlp.entrypoints.blueprints.gsheets.get_selection_run_status",
+                "opendlp.entrypoints.blueprints.gsheet_selection.get_selection_run_status",
                 return_value=mock_result,
             ),
         ):
@@ -338,7 +363,7 @@ class TestBackofficeSelectionTab:
         assembly, _gsheet = assembly_with_gsheet
         run_id = uuid.uuid4()
 
-        with patch("opendlp.entrypoints.blueprints.gsheets.cancel_task") as mock_cancel:
+        with patch("opendlp.entrypoints.blueprints.gsheet_selection.cancel_task") as mock_cancel:
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
             response = logged_in_admin.post(
                 f"/backoffice/project/{assembly.id}/selection/{run_id}/cancel",
@@ -357,7 +382,7 @@ class TestBackofficeSelectionTab:
         assembly, _gsheet = assembly_with_gsheet
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.start_gsheet_load_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_load_task",
             side_effect=NotFoundError("Gsheet config not found"),
         ):
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
@@ -377,7 +402,7 @@ class TestBackofficeSelectionTab:
         assembly, _gsheet = assembly_with_gsheet
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.start_gsheet_load_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_load_task",
             side_effect=InsufficientPermissions(action="load_gsheet", required_role="admin"),
         ):
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
@@ -409,9 +434,9 @@ class TestBackofficeSelectionTab:
         mock_result.run_report = None
 
         with (
-            patch("opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.selection.check_and_update_task_health"),
             patch(
-                "opendlp.entrypoints.blueprints.gsheets.get_selection_run_status",
+                "opendlp.entrypoints.blueprints.selection.get_selection_run_status",
                 return_value=mock_result,
             ),
         ):
@@ -426,7 +451,7 @@ class TestBackofficeSelectionTab:
         run_id = uuid.uuid4()
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health",
+            "opendlp.entrypoints.blueprints.selection.check_and_update_task_health",
             side_effect=NotFoundError("Task not found"),
         ):
             response = logged_in_admin.get(
@@ -462,9 +487,9 @@ class TestBackofficeSelectionTab:
         mock_result.run_record = None
 
         with (
-            patch("opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.gsheet_selection.check_and_update_task_health"),
             patch(
-                "opendlp.entrypoints.blueprints.gsheets.get_selection_run_status",
+                "opendlp.entrypoints.blueprints.gsheet_selection.get_selection_run_status",
                 return_value=mock_result,
             ),
         ):
@@ -478,7 +503,7 @@ class TestBackofficeSelectionTab:
         run_id = uuid.uuid4()
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.get_assembly_with_permissions",
+            "opendlp.entrypoints.blueprints.gsheet_selection.get_assembly_with_permissions",
             side_effect=InsufficientPermissions("No access"),
         ):
             response = logged_in_admin.get(
@@ -513,9 +538,9 @@ class TestBackofficeSelectionTab:
         mock_result.run_report = None
 
         with (
-            patch("opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.gsheet_selection.check_and_update_task_health"),
             patch(
-                "opendlp.entrypoints.blueprints.gsheets.get_selection_run_status",
+                "opendlp.entrypoints.blueprints.gsheet_selection.get_selection_run_status",
                 return_value=mock_result,
             ),
         ):
@@ -551,9 +576,9 @@ class TestBackofficeSelectionTab:
         mock_result.run_report = None
 
         with (
-            patch("opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.gsheet_selection.check_and_update_task_health"),
             patch(
-                "opendlp.entrypoints.blueprints.gsheets.get_selection_run_status",
+                "opendlp.entrypoints.blueprints.gsheet_selection.get_selection_run_status",
                 return_value=mock_result,
             ),
         ):
@@ -580,9 +605,9 @@ class TestBackofficeSelectionTab:
         mock_result.run_report = None
 
         with (
-            patch("opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.gsheet_selection.check_and_update_task_health"),
             patch(
-                "opendlp.entrypoints.blueprints.gsheets.get_selection_run_status",
+                "opendlp.entrypoints.blueprints.gsheet_selection.get_selection_run_status",
                 return_value=mock_result,
             ),
         ):
@@ -614,9 +639,9 @@ class TestBackofficeSelectionTab:
         mock_result.run_report = None
 
         with (
-            patch("opendlp.entrypoints.blueprints.gsheets.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.selection.check_and_update_task_health"),
             patch(
-                "opendlp.entrypoints.blueprints.gsheets.get_selection_run_status",
+                "opendlp.entrypoints.blueprints.selection.get_selection_run_status",
                 return_value=mock_result,
             ),
         ):
@@ -634,7 +659,7 @@ class TestBackofficeSelectionTab:
         run_id = uuid.uuid4()
 
         with patch(
-            "opendlp.entrypoints.blueprints.gsheets.cancel_task",
+            "opendlp.entrypoints.blueprints.gsheet_selection.cancel_task",
             side_effect=InvalidSelection("Cannot cancel completed task"),
         ):
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")

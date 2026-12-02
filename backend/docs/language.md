@@ -25,12 +25,10 @@ English discards the translation in every language — see the i18n section of
 Write new strings to this guide; fix old drift in a deliberate pass of its own,
 one term at a time, as was done for Google Sheets.
 
-**The legacy screens are out of scope.** The templates under `main/` (apart from
-the home page), `targets/`, `respondents/`, `db_selection/` and `gsheets/`, served
-by the `*_legacy` blueprints, are due to be retired. Much of the drift below
-lives there — the Title Case headings, the old "category" vocabulary — and is not
-worth a retranslation to fix. This guide is for the backoffice, the public
-registration pages and the emails.
+**The legacy screens are gone.** The signed-in GOV.UK pages under
+`/assemblies/...` held much of the old drift — the Title Case headings, the old
+"category" vocabulary — and were deleted rather than reworded. This guide is for
+the backoffice, the public registration pages and the emails.
 
 The sections below are settled. Things the English has not yet made up its mind
 about are listed under [Still open](#still-open) at the foot, each with a
@@ -214,14 +212,15 @@ algorithm". Neither is the everyday name of the operation.
 
 ### Roles
 
-| Label               | What it is                                                      |
-| ------------------- | --------------------------------------------------------------- |
-| Admin               | Global role: sees and manages every project, users and invites  |
-| Organiser           | Global role: can create projects                                |
-| User                | Global role: sees only the projects they have a role on         |
-| Project Manager     | Per-project role: manages that project and its team             |
-| Confirmation Caller | Per-project role: calls selected respondents to confirm         |
-| Read Only           | Per-project role: can look but not change                       |
+| Label                        | What it is                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| Admin                        | Global role: sees and manages every project, users and invites                   |
+| Organiser                    | Global role: can create projects                                                 |
+| User                         | Global role: sees only the projects they have a role on                          |
+| Project Manager              | Per-project role: manages that project and its team                              |
+| Confirmation Caller          | Per-project role: calls selected respondents to confirm                          |
+| Read Only (all data)         | Per-project role: can look but not change                                        |
+| Read Only (no personal data) | Per-project role: sees the project and counts of respondents, never a respondent |
 
 These are the role names as the interface shows them, capitalised as names — the
 one place Title Case is right, see [Case](#case). "Organiser" is always spelled
@@ -350,7 +349,7 @@ same as `{{ project.title }}`.
   "Create project", "Project title", "Save changes", "Your projects". It is what
   GOV.UK prescribes, and it is where the redesigned backoffice already was.
 - **Role names are capitalised as names**: Admin, Organiser, Project Manager,
-  Confirmation Caller, Read Only.
+  Confirmation Caller, Read Only (all data), Read Only (no personal data).
 - **Proper nouns keep their capitals**: Google Sheets, OpenDLP, Site Admin.
 - **Reuse an existing sentence-case msgid** rather than adding a Title Case
   twin. Where a Title Case string is reworded for another reason, it changes

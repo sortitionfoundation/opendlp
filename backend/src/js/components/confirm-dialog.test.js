@@ -9,7 +9,7 @@ function buildDialog() {
   const state = confirmDialog();
   state.$refs = {
     opener: { focus: vi.fn() },
-    safeAction: { focus: vi.fn() },
+    initialFocus: { focus: vi.fn() },
   };
   state.$nextTick = (fn) => fn();
   return state;
@@ -20,13 +20,13 @@ describe("confirmDialog", () => {
     expect(buildDialog().isOpen).toBe(false);
   });
 
-  it("opens and focuses the safe action", () => {
+  it("opens and focuses the button chosen for it", () => {
     const state = buildDialog();
 
     state.open();
 
     expect(state.isOpen).toBe(true);
-    expect(state.$refs.safeAction.focus).toHaveBeenCalled();
+    expect(state.$refs.initialFocus.focus).toHaveBeenCalled();
     expect(state.$refs.opener.focus).not.toHaveBeenCalled();
   });
 
@@ -38,6 +38,22 @@ describe("confirmDialog", () => {
 
     expect(state.isOpen).toBe(false);
     expect(state.$refs.opener.focus).toHaveBeenCalled();
+  });
+
+  it("finds the opener while the dialog is still there", () => {
+    // Alpine resolves $refs from the element a call came from. cancel() comes
+    // from inside the dialog, and once the dialog is gone that element can no
+    // longer reach any ref - as this $refs, empty while closed, stands in for.
+    const state = buildDialog();
+    const refs = state.$refs;
+    Object.defineProperty(state, "$refs", {
+      get: () => (state.isOpen ? refs : {}),
+    });
+    state.open();
+
+    state.cancel();
+
+    expect(refs.opener.focus).toHaveBeenCalled();
   });
 
   it("survives a missing ref rather than throwing", () => {

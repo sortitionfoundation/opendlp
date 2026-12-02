@@ -1,5 +1,5 @@
-"""ABOUTME: Integration tests for database-based Celery selection tasks
-ABOUTME: Tests _internal_load_db, _internal_write_db_results, and generate_selection_csvs with a real database"""
+"""ABOUTME: Integration tests for database selections: the selection_run steps, run_db_select and the CSV downloads
+ABOUTME: Loads, selects and records against a real database, as the Celery task does"""
 
 import csv
 import uuid
@@ -7,9 +7,12 @@ from io import StringIO
 from unittest.mock import patch
 
 import pytest
+from sortition_algorithms import RunReport
+from sortition_algorithms.progress import NullProgressReporter
 from sortition_algorithms.settings import Settings
 
 from opendlp import config
+from opendlp.adapters.sql_repository import SqlAlchemySelectionRunRecordRepository
 from opendlp.adapters.tabular_export import CsvExportTarget
 from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
@@ -25,17 +28,18 @@ from opendlp.domain.value_objects import (
     SelectionRunStatus,
     SelectionTaskType,
 )
-from opendlp.entrypoints.celery.tasks import (
-    _internal_load_db,
-    _internal_run_select,
-    _internal_write_db_results,
-    run_select_from_db,
-)
-from opendlp.service_layer import respondent_auto_export
+from opendlp.entrypoints.celery.tasks import run_db_select
+from opendlp.service_layer import respondent_auto_export, selection_run
 from opendlp.service_layer.respondent_export_service import write_respondent_export
-from opendlp.service_layer.sortition import check_db_selection_data, generate_selection_csvs
+from opendlp.service_layer.sortition import (
+    SelectionRunResult,
+    check_db_selection_data,
+    generate_selection_csvs,
+    get_selection_run_status,
+    start_db_select_task,
+)
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
-from tests.fakes import FakeRedis
+from tests.fakes import FakeRedis, RecordingRunLog, uow_factory_over
 
 
 @pytest.fixture
@@ -123,34 +127,51 @@ def _make_run_record(assembly_id: uuid.UUID, postgres_session_factory) -> uuid.U
     return task_id
 
 
-class TestInternalLoadDb:
+def _load(
+    session_factory, assembly_id: uuid.UUID, settings: Settings, run_log: RecordingRunLog | None = None, **kwargs
+) -> selection_run.LoadedData:
+    with bootstrap(session_factory=session_factory) as uow:
+        loaded = selection_run.load_db_selection_data(
+            uow, assembly_id, settings, RunReport(), run_log=run_log or RecordingRunLog(), **kwargs
+        )
+    assert isinstance(loaded, selection_run.LoadedData), loaded
+    return loaded
+
+
+def _select_and_record(session_factory, assembly_id: uuid.UUID, task_id: uuid.UUID, settings: Settings) -> bool:
+    """Load, select two and record the result, as run_db_select does after its claim."""
+    loaded = _load(session_factory, assembly_id, settings)
+    report = RunReport()
+    panels = selection_run.run_selection(
+        loaded,
+        settings,
+        report,
+        number_people_wanted=2,
+        test_selection=False,
+        run_log=RecordingRunLog(),
+        progress=NullProgressReporter(),
+    )
+    assert not isinstance(panels, selection_run.RunFailure), panels
+    with bootstrap(session_factory=session_factory) as uow:
+        return selection_run.record_db_selection(uow, task_id, assembly_id, loaded.people, panels, report)
+
+
+class TestLoadDbSelectionData:
     def test_loads_features_and_people(self, postgres_session_factory, assembly_with_data, test_settings):
-        """Test that _internal_load_db loads features and 4 eligible people (ineligible excluded)."""
+        """The targets and the 4 eligible people load; the ineligible one is left out."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
+        run_log = RecordingRunLog()
 
-        success, features, loaded_people, _already_selected, _ = _internal_load_db(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            settings=test_settings,
-            final_task=True,
-            session_factory=postgres_session_factory,
-        )
+        loaded = _load(postgres_session_factory, assembly_id, test_settings, run_log)
 
-        assert success is True
-        assert features is not None
-        assert loaded_people is not None
-        assert "Gender" in features
-        assert loaded_people.count == 4
-
-        # Verify ineligible respondent was excluded
-        assert "NB005" not in set(loaded_people)
-
-        # Verify run record was updated to COMPLETED (final_task=True)
+        assert "Gender" in loaded.features
+        assert loaded.people.count == 4
+        assert "NB005" not in set(loaded.people)
+        assert run_log.messages[-1] == "Database load completed successfully."
+        # Loading only reads: the run's record is the task's to write
         with bootstrap(session_factory=postgres_session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(task_id)
-            assert record is not None
-            assert record.status == SelectionRunStatus.COMPLETED
+            assert uow.selection_run_records.get_by_task_id(task_id).status == SelectionRunStatus.PENDING
 
 
 class TestTargetsCheckedAgainstNumberToSelect:
@@ -169,15 +190,14 @@ class TestTargetsCheckedAgainstNumberToSelect:
             uow.commit()
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, _selected_panels, _ = run_select_from_db(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         assert success is False
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -188,45 +208,15 @@ class TestTargetsCheckedAgainstNumberToSelect:
             assert "Inconsistent numbers" not in record.error_message
 
 
-class TestInternalWriteDbResults:
+class TestRecordDbSelection:
     def test_updates_respondent_statuses_and_stores_remaining_ids(
         self, postgres_session_factory, assembly_with_data, test_settings
     ):
-        """Test that write results marks 2 respondents SELECTED and stores 2 remaining_ids."""
+        """Recording the result marks 2 respondents SELECTED and stores 2 remaining_ids."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        # Load data
-        success, features, loaded_people, _already_selected, _ = _internal_load_db(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            settings=test_settings,
-            final_task=False,
-            session_factory=postgres_session_factory,
-        )
-        assert success and features is not None and loaded_people is not None
-
-        # Run selection
-        success, selected_panels, _ = _internal_run_select(
-            task_id=task_id,
-            features=features,
-            people=loaded_people,
-            settings=test_settings,
-            number_people_wanted=2,
-            test_selection=False,
-            final_task=False,
-            session_factory=postgres_session_factory,
-        )
-        assert success
-
-        # Write results
-        _internal_write_db_results(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            full_people=loaded_people,
-            selected_panels=selected_panels,
-            session_factory=postgres_session_factory,
-        )
+        assert _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings) is True
 
         # Verify respondent statuses
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -244,7 +234,7 @@ class TestInternalWriteDbResults:
             assert record.remaining_ids is not None
             assert len(record.remaining_ids) == 2
 
-    def test_writing_results_requests_an_auto_export(self, postgres_session_factory, assembly_with_data):
+    def test_writing_results_requests_an_auto_export(self, postgres_session_factory, assembly_with_data, task_runner):
         """Marking respondents selected is a change the auto-export must pick up."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
@@ -261,18 +251,58 @@ class TestInternalWriteDbResults:
 
         with (
             patch.object(respondent_auto_export, "_get_redis", return_value=FakeRedis()),
-            patch("opendlp.service_layer.respondent_auto_export.tasks.auto_export_respondents.apply_async") as dispatch,
+            bootstrap(session_factory=postgres_session_factory) as uow,
         ):
-            _internal_write_db_results(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                full_people={"NB001": None, "NB002": None, "NB003": None, "NB004": None},  # type: ignore[arg-type]
-                selected_panels=[frozenset({"NB001", "NB003"})],
-                session_factory=postgres_session_factory,
+            selection_run.record_db_selection(
+                uow,
+                task_id,
+                assembly_id,
+                {"NB001": None, "NB002": None, "NB003": None, "NB004": None},  # type: ignore[arg-type]
+                [frozenset({"NB001", "NB003"})],
+                RunReport(),
             )
 
-        dispatch.assert_called_once()
-        assert dispatch.call_args.kwargs["kwargs"] == {"assembly_id": assembly_id}
+        assert [task.kwargs for task in task_runner.submitted_named("auto_export_respondents")] == [
+            {"assembly_id": assembly_id}
+        ]
+
+    def test_a_run_stopped_while_the_algorithm_ran_marks_nobody(
+        self, postgres_session_factory, assembly_with_data, test_settings
+    ):
+        """A cancel or timeout that lands first wins: the people are not selected for a run shown as stopped."""
+        assembly_id = assembly_with_data
+        task_id = _make_run_record(assembly_id, postgres_session_factory)
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            uow.selection_run_records.get_for_update(task_id).status = SelectionRunStatus.CANCELLED
+            uow.commit()
+
+        assert _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings) is False
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            statuses = {r.selection_status for r in uow.respondents.get_by_assembly_id(assembly_id)}
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert statuses == {RespondentStatus.POOL}
+            assert record.status == SelectionRunStatus.CANCELLED
+            assert record.selected_ids is None
+            assert "its result was not saved" in record.log_messages[-1]
+
+    def test_the_respondents_and_the_record_commit_together(
+        self, postgres_session_factory, assembly_with_data, test_settings
+    ):
+        """If completing the record fails, the respondents are not left marked as selected."""
+        assembly_id = assembly_with_data
+        task_id = _make_run_record(assembly_id, postgres_session_factory)
+
+        with (
+            patch.object(SqlAlchemySelectionRunRecordRepository, "append_log", side_effect=RuntimeError("lost")),
+            pytest.raises(RuntimeError),
+        ):
+            _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings)
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            statuses = {r.selection_status for r in uow.respondents.get_by_assembly_id(assembly_id)}
+            assert statuses == {RespondentStatus.POOL}
+            assert uow.selection_run_records.get_by_task_id(task_id).status == SelectionRunStatus.PENDING
 
 
 class TestGenerateSelectionCsvs:
@@ -281,35 +311,7 @@ class TestGenerateSelectionCsvs:
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        # Run full pipeline
-        success, features, loaded_people, _already_selected, _ = _internal_load_db(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            settings=test_settings,
-            final_task=False,
-            session_factory=postgres_session_factory,
-        )
-        assert success and features is not None and loaded_people is not None
-
-        success, selected_panels, _ = _internal_run_select(
-            task_id=task_id,
-            features=features,
-            people=loaded_people,
-            settings=test_settings,
-            number_people_wanted=2,
-            test_selection=False,
-            final_task=False,
-            session_factory=postgres_session_factory,
-        )
-        assert success
-
-        _internal_write_db_results(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            full_people=loaded_people,
-            selected_panels=selected_panels,
-            session_factory=postgres_session_factory,
-        )
+        assert _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings) is True
 
         # Now generate CSVs
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
@@ -339,15 +341,14 @@ class TestGenerateSelectionCsvs:
         """Whatever the selection settings hold, a download has the columns the export has."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with patch.object(run_select_from_db, "update_state"):
-            success, _selected_panels, _ = run_select_from_db(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
         assert success is True
 
         export = CsvExportTarget()
@@ -370,34 +371,7 @@ class TestGenerateSelectionCsvs:
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        success, features, loaded_people, _already_selected, _ = _internal_load_db(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            settings=test_settings,
-            final_task=False,
-            session_factory=postgres_session_factory,
-        )
-        assert success and features is not None and loaded_people is not None
-
-        success, selected_panels, _ = _internal_run_select(
-            task_id=task_id,
-            features=features,
-            people=loaded_people,
-            settings=test_settings,
-            number_people_wanted=2,
-            test_selection=False,
-            final_task=False,
-            session_factory=postgres_session_factory,
-        )
-        assert success
-
-        _internal_write_db_results(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            full_people=loaded_people,
-            selected_panels=selected_panels,
-            session_factory=postgres_session_factory,
-        )
+        assert _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings) is True
 
         # Delete one of the selected respondents after the fact
         with bootstrap(session_factory=postgres_session_factory) as uow:
@@ -467,15 +441,14 @@ class TestStoredIdColumnIgnored:
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, _selected_panels, _ = run_select_from_db(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, _selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
         assert success is True
 
         # Simulate a run recorded before the fix, when the stored gsheet column
@@ -495,21 +468,20 @@ class TestStoredIdColumnIgnored:
             assert "nationbuilder_id" not in lines[0]
 
 
-class TestRunSelectFromDb:
-    def test_run_select_from_db_end_to_end(self, postgres_session_factory, assembly_with_data, test_settings):
-        """Test that run_select_from_db orchestrates load, select, and write correctly."""
+class TestRunDbSelect:
+    def test_run_db_select_end_to_end(self, postgres_session_factory, assembly_with_data, test_settings):
+        """Test that run_db_select orchestrates load, select, and write correctly."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, selected_panels, _ = run_select_from_db(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=test_settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-            )
+        success, selected_panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+        )
 
         assert success is True
         assert len(selected_panels) == 1
@@ -531,7 +503,7 @@ class TestRunSelectFromDb:
 
 
 class TestRunReplacementFromDb:
-    """run_select_from_db with a targets snapshot fills the places withdrawn people left."""
+    """run_db_select with a targets snapshot fills the places withdrawn people left."""
 
     @pytest.fixture
     def assembly_after_withdrawal(self, postgres_session_factory):
@@ -590,16 +562,15 @@ class TestRunReplacementFromDb:
             solver_backend=config.get_solver_backend(),
         )
 
-        with patch.object(run_select_from_db, "update_state"):
-            success, panels, _ = run_select_from_db(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=1,
-                settings=settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-                targets_snapshot=self._replacement_snapshot(),
-            )
+        success, panels, _ = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=1,
+            settings=settings,
+            test_selection=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+            targets_snapshot=self._replacement_snapshot(),
+        )
 
         assert success is True
         assert len(panels[0]) == 1
@@ -649,16 +620,15 @@ class TestRunReplacementFromDb:
             }
         ]
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with patch.object(run_select_from_db, "update_state"):
-            success, panels, report = run_select_from_db(
-                task_id=task_id,
-                assembly_id=assembly_id,
-                number_people_wanted=2,
-                settings=settings,
-                test_selection=False,
-                session_factory=postgres_session_factory,
-                targets_snapshot=snapshot,
-            )
+        success, panels, report = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=settings,
+            test_selection=False,
+            uow_factory=uow_factory_over(postgres_session_factory),
+            targets_snapshot=snapshot,
+        )
 
         assert success is True, report.as_text()
         assert set(panels[0]) == {"M3", "F4"}
@@ -667,45 +637,61 @@ class TestRunReplacementFromDb:
         self, postgres_session_factory, assembly_after_withdrawal, test_settings
     ):
         assembly_id = assembly_after_withdrawal
-        task_id = _make_run_record(assembly_id, postgres_session_factory)
+        run_log = RecordingRunLog()
 
-        success, _features, _pool, already_selected, _ = _internal_load_db(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            settings=test_settings,
-            final_task=False,
-            session_factory=postgres_session_factory,
+        loaded = _load(
+            postgres_session_factory,
+            assembly_id,
+            test_settings,
+            run_log,
             targets_snapshot=self._replacement_snapshot(),
         )
 
-        assert success is True
-        assert already_selected is not None
-        assert set(already_selected) == {"M1", "F1", "M2"}
-        with bootstrap(session_factory=postgres_session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(task_id)
-            assert record is not None
-            assert any("3 people already hold a place" in msg for msg in record.log_messages)
+        assert loaded.already_selected is not None
+        assert set(loaded.already_selected) == {"M1", "F1", "M2"}
+        assert "3 people already hold a place." in run_log.messages
 
     def test_load_without_a_snapshot_passes_nobody_as_already_selected(
         self, postgres_session_factory, assembly_after_withdrawal, test_settings
     ):
         """An initial or test selection does not feed held people to the algorithm."""
         assembly_id = assembly_after_withdrawal
-        task_id = _make_run_record(assembly_id, postgres_session_factory)
+        run_log = RecordingRunLog()
 
-        success, _features, pool, already_selected, _ = _internal_load_db(
-            task_id=task_id,
-            assembly_id=assembly_id,
-            settings=test_settings,
-            final_task=False,
-            session_factory=postgres_session_factory,
-        )
+        loaded = _load(postgres_session_factory, assembly_id, test_settings, run_log)
 
-        assert success is True
-        assert already_selected is None
-        assert pool is not None
-        assert set(pool) == {"M3", "M4", "F3", "F4"}
+        assert loaded.already_selected is None
+        assert set(loaded.people) == {"M3", "M4", "F3", "F4"}
+        assert not any("already hold a place" in msg for msg in run_log.messages)
+
+
+class TestStartedSelectionRunsThroughTheTaskRunner:
+    """Service to task to result, in one process, with the BlockingTaskRunner standing in for the worker."""
+
+    def test_a_started_selection_runs_and_its_result_is_read_back(
+        self, postgres_session_factory, assembly_with_data, blocking_task_runner
+    ):
         with bootstrap(session_factory=postgres_session_factory) as uow:
-            record = uow.selection_run_records.get_by_task_id(task_id)
-            assert record is not None
-            assert not any("already hold a place" in msg for msg in record.log_messages)
+            admin = User(email="runner@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
+            uow.users.add(admin)
+            uow.commit()
+            admin_id = admin.id
+
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            task_id = start_db_select_task(uow, admin_id, assembly_with_data, task_runner=blocking_task_runner)
+
+        assert [task.name for task in blocking_task_runner.submitted] == ["run_db_select"]
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            result = get_selection_run_status(uow, task_id, task_runner=blocking_task_runner)
+            assert isinstance(result, SelectionRunResult)
+            assert result.success is True, result.run_report
+            assert result.run_record is not None
+            assert result.run_record.status == SelectionRunStatus.COMPLETED
+            (panel,) = result.selected_ids
+            assert len(panel) == 2
+            selected = [
+                r.external_id
+                for r in uow.respondents.get_by_assembly_id(assembly_with_data)
+                if r.selection_status == RespondentStatus.SELECTED
+            ]
+        assert sorted(selected) == sorted(panel)

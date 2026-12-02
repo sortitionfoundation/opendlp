@@ -13,7 +13,7 @@ from sortition_algorithms.features import FeatureCollection
 from sqlalchemy.orm.attributes import flag_modified
 
 from opendlp.adapters.sortition_data_adapter import OpenDLPDataAdapter
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.targets import (
     MAX_COMMENT_LENGTH,
     MAX_SOURCE_URL_LENGTH,
@@ -27,12 +27,10 @@ from opendlp.translations import gettext as _
 from .constants import MAX_DISTINCT_VALUES_FOR_AUTO_ADD, SORT_ORDER_STEP
 from .exceptions import (
     AssemblyNotFoundError,
-    InsufficientPermissions,
     NotFoundError,
     ServiceLayerError,
-    UserNotFoundError,
 )
-from .permissions import can_manage_assembly, can_view_assembly
+from .permissions import require_project_permission_for
 from .respondent_field_schema_service import delete_derived_field, rename_derived_field
 from .respondent_service import get_respondent_attribute_columns, get_respondent_attribute_value_counts
 from .unit_of_work import AbstractUnitOfWork
@@ -254,29 +252,6 @@ class TargetsNotSaved(ServiceLayerError):
         self.errors = errors
 
 
-def _load_user_and_assembly(
-    uow: AbstractUnitOfWork,
-    user_id: uuid.UUID,
-    assembly_id: uuid.UUID,
-    action: str,
-) -> Assembly:
-    """Load the assembly, checking the user may manage it."""
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action=action,
-            required_role="assembly-manager or admin",
-        )
-    return cast("Assembly", assembly)
-
-
 def _get_category(
     uow: AbstractUnitOfWork,
     assembly_id: uuid.UUID,
@@ -311,19 +286,7 @@ def create_target_category(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="create target category",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
 
     existing = uow.target_categories.get_by_assembly_id(assembly_id)
     if any(c.name.lower() == name.lower() for c in existing):
@@ -363,118 +326,10 @@ def get_targets_for_assembly(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view targets",
-            required_role="assembly role or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     categories = uow.target_categories.get_by_assembly_id(assembly_id)
     return [c.create_detached_copy() for c in categories]
-
-
-def update_target_category(
-    uow: AbstractUnitOfWork,
-    user_id: uuid.UUID,
-    assembly_id: uuid.UUID,
-    category_id: uuid.UUID,
-    name: str,
-    comment: str = "",
-    source_url: str = "",
-    force_unlink: bool = False,
-) -> TargetCategory:
-    """Update a target category's name, comment and source URL.
-
-    An invalid `source_url` raises ValueError from the domain; the route turns
-    that into a field error rather than a 500.
-
-    Renaming a category that fields feed raises :class:`TargetLinkedError`
-    unless ``force_unlink`` is passed, in which case the fields are unlinked
-    first and the rename proceeds.
-
-    The caller is expected to manage the `uow` context (`with uow: ...`).
-    """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="update target category",
-            required_role="assembly-manager or admin",
-        )
-
-    category = cast("TargetCategory | None", uow.target_categories.get(category_id))
-    if not category or category.assembly_id != assembly_id:
-        raise NotFoundError(f"Target category {category_id} not found")
-
-    if name.strip() != category.name:
-        linked = fields_linked_to_category(uow, category)
-        if _needs_confirmation(LinkAction.RENAME, linked) and not force_unlink:
-            raise TargetLinkedError([_linked_block(category, LinkAction.RENAME, linked)])
-        if linked:
-            _break_links(uow, category, new_name=name.strip())
-
-    category.name = name.strip()
-    category.comment = validate_comment(comment)
-    category.source_url = validate_source_url(source_url)
-    category.updated_at = datetime.now(UTC)
-
-    return category.create_detached_copy()
-
-
-def delete_target_category(
-    uow: AbstractUnitOfWork,
-    user_id: uuid.UUID,
-    assembly_id: uuid.UUID,
-    category_id: uuid.UUID,
-    force_unlink: bool = False,
-) -> None:
-    """Delete a target category.
-
-    Deleting a category that fields feed raises :class:`TargetLinkedError`
-    unless ``force_unlink`` is passed, in which case the fields are unlinked
-    first (they stay behind as free editable fields) and the delete proceeds.
-
-    The caller is expected to manage the `uow` context (`with uow: ...`).
-    """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="delete target category",
-            required_role="assembly-manager or admin",
-        )
-
-    category = cast("TargetCategory | None", uow.target_categories.get(category_id))
-    if not category or category.assembly_id != assembly_id:
-        raise NotFoundError(f"Target category {category_id} not found")
-
-    linked = fields_linked_to_category(uow, category)
-    if linked and not force_unlink:
-        raise TargetLinkedError([_linked_block(category, LinkAction.DELETE, linked)])
-    if linked:
-        _break_links(uow, category)
-
-    uow.target_categories.delete(category)
 
 
 def add_target_value(
@@ -495,19 +350,7 @@ def add_target_value(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="add target value",
-            required_role="assembly-manager or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
 
     category = cast("TargetCategory | None", uow.target_categories.get(category_id))
     if not category or category.assembly_id != assembly_id:
@@ -559,19 +402,7 @@ def update_target_value(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="update target value",
-            required_role="assembly-manager or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
 
     category = cast("TargetCategory | None", uow.target_categories.get(category_id))
     if not category or category.assembly_id != assembly_id:
@@ -629,42 +460,6 @@ def _apply_value_numbers(
         target_value.set_manual_min_max(new_min, new_max)
 
 
-def delete_target_value(
-    uow: AbstractUnitOfWork,
-    user_id: uuid.UUID,
-    assembly_id: uuid.UUID,
-    category_id: uuid.UUID,
-    value_id: uuid.UUID,
-) -> TargetCategory:
-    """Delete a value from a target category. Returns the updated category.
-
-    The caller is expected to manage the `uow` context (`with uow: ...`).
-    """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="delete target value",
-            required_role="assembly-manager or admin",
-        )
-
-    category = cast("TargetCategory | None", uow.target_categories.get(category_id))
-    if not category or category.assembly_id != assembly_id:
-        raise NotFoundError(f"Target category {category_id} not found")
-
-    if not category.remove_value(value_id):
-        raise NotFoundError(f"Target value {value_id} not found")
-    flag_modified(category, "values")
-
-    return category.create_detached_copy()
-
-
 def get_feature_collection_for_assembly(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -678,19 +473,7 @@ def get_feature_collection_for_assembly(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="get feature collection",
-            required_role="assembly role or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     # Use SelectionData with our custom adapter
     adapter = OpenDLPDataAdapter(uow, assembly_id)
@@ -716,19 +499,7 @@ def delete_targets_for_assembly(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="delete targets",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
 
     if not force_unlink:
         blocks = [
@@ -757,7 +528,7 @@ def relink_target_value_to_percentage(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    assembly = _load_user_and_assembly(uow, user_id, assembly_id, "relink target value")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     category = _get_category(uow, assembly_id, category_id)
     target_value = _get_value(category, value_id)
 
@@ -840,7 +611,7 @@ def save_all_targets(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    assembly = _load_user_and_assembly(uow, user_id, assembly_id, "save targets")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     number_to_select = assembly.number_to_select
     naming = _CategoryNaming(uow, assembly_id, edits)
     _guard_linked_categories(uow, assembly_id, edits, force_unlink)
@@ -903,7 +674,7 @@ def _save_one_category(
     uow: AbstractUnitOfWork,
     assembly_id: uuid.UUID,
     category_edit: TargetCategoryEdit,
-    naming: "_CategoryNaming",
+    naming: _CategoryNaming,
     number_to_select: int,
     now: datetime,
     errors: list[TargetEditError],

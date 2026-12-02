@@ -7,7 +7,8 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 import structlog
-from flask import Config, Flask, Response, g, render_template, request
+from django.utils.http import url_has_allowed_host_and_scheme
+from flask import Config, Flask, Response, g, render_template, request, url_for
 from flask_login import current_user
 from flask_wtf.csrf import CSRFError
 from secure import Secure, headers
@@ -16,6 +17,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import opendlp.logging
 from opendlp import bootstrap, config
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.respondent_field_schema import DERIVATION_TYPE_LABELS, ON_REGISTRATION_PAGE_LABELS
 from opendlp.domain.users import MAX_NAME_LENGTH
 from opendlp.domain.value_objects import (
@@ -32,11 +34,11 @@ from opendlp.domain.value_objects import (
     targets_source_labels,
 )
 from opendlp.entrypoints.context_processors import (
-    inject_capabilities,
     inject_feature_flags,
+    inject_permissions,
     inject_template_globals,
 )
-from opendlp.entrypoints.extensions import html_lang, init_extensions
+from opendlp.entrypoints.extensions import html_lang, init_extensions, login_manager
 from opendlp.entrypoints.template_filters import register_template_filters
 from opendlp.feature_flags import has_feature
 from opendlp.service_layer.error_translation import translate_error_code
@@ -52,7 +54,7 @@ def generate_csp_nonce() -> str:
     return secrets.token_urlsafe(16)
 
 
-def default_gsheet_export_target_factory(spreadsheet_url: str) -> "AbstractGSheetExportTarget":
+def default_gsheet_export_target_factory(spreadsheet_url: str) -> AbstractGSheetExportTarget:
     """Build a real gspread-backed export target for a spreadsheet URL."""
     from opendlp.adapters.gsheet_export import GSheetExportTarget  # noqa: PLC0415
 
@@ -111,6 +113,10 @@ def create_app(config_name: str = "", uow_factory: bootstrap.UowFactory | None =
     # Tests override this to inject a fake client instead of talking to Google.
     app.extensions["gsheet_access_client_factory"] = default_gsheet_access_client_factory
 
+    # Factory building the email adapter that get_email_adapter() returns.
+    # Tests override this to inject a FakeEmailAdapter instead of sending mail.
+    app.extensions["email_adapter_factory"] = bootstrap.email_adapter_from_config
+
     # Register context processors
     register_context_processors(app)
 
@@ -143,7 +149,7 @@ def register_context_processors(app: Flask) -> None:
     """Register template context processors."""
     app.context_processor(inject_template_globals)
     app.context_processor(inject_feature_flags)
-    app.context_processor(inject_capabilities)
+    app.context_processor(inject_permissions)
     # Also expose feature() as a Jinja global so it works inside imported macros
     # (which do not receive the render context), e.g. the shared assembly tabs.
     app.jinja_env.globals["feature"] = has_feature
@@ -154,6 +160,9 @@ def register_context_processors(app: Flask) -> None:
     app.jinja_env.globals["content_style_labels"] = content_style_labels
     app.jinja_env.globals["respondent_status_labels"] = respondent_status_labels
     # The data source dialogs build their dropdowns from the enums and labels.
+    # Templates ask `ProjectPermission.X in project_perms`, imported macros included.
+    app.jinja_env.globals["ProjectPermission"] = ProjectPermission
+    app.jinja_env.globals["GlobalPermission"] = GlobalPermission
     app.jinja_env.globals["DataSource"] = DataSource
     app.jinja_env.globals["TargetsSource"] = TargetsSource
     app.jinja_env.globals["RespondentsSource"] = RespondentsSource
@@ -184,10 +193,8 @@ def register_blueprints(app: Flask) -> None:
     from .blueprints.backoffice import backoffice_bp  # noqa: PLC0415
     from .blueprints.backoffice_registration import backoffice_registration_bp  # noqa: PLC0415
     from .blueprints.data_source import data_source_bp  # noqa: PLC0415
-    from .blueprints.db_selection_backoffice import db_selection_backoffice_bp  # noqa: PLC0415
-    from .blueprints.db_selection_legacy import db_selection_legacy_bp  # noqa: PLC0415
-    from .blueprints.gsheets import gsheets_bp  # noqa: PLC0415
-    from .blueprints.gsheets_legacy import gsheets_legacy_bp  # noqa: PLC0415
+    from .blueprints.db_selection import db_selection_bp  # noqa: PLC0415
+    from .blueprints.gsheet_selection import gsheet_selection_bp  # noqa: PLC0415
     from .blueprints.health import health_bp  # noqa: PLC0415
     from .blueprints.main import main_bp  # noqa: PLC0415
     from .blueprints.profile import profile_bp  # noqa: PLC0415
@@ -195,16 +202,13 @@ def register_blueprints(app: Flask) -> None:
     from .blueprints.registration import registration_bp  # noqa: PLC0415
     from .blueprints.respondent_field_schema import respondent_field_schema_bp  # noqa: PLC0415
     from .blueprints.respondents import respondents_bp  # noqa: PLC0415
-    from .blueprints.respondents_legacy import respondents_legacy_bp  # noqa: PLC0415
+    from .blueprints.selection import selection_bp  # noqa: PLC0415
     from .blueprints.target_sources import target_sources_bp  # noqa: PLC0415
     from .blueprints.targets import targets_bp  # noqa: PLC0415
-    from .blueprints.targets_legacy import targets_legacy_bp  # noqa: PLC0415
     from .blueprints.wellknown import wellknown_bp  # noqa: PLC0415
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp, url_prefix="/auth")
-    app.register_blueprint(gsheets_legacy_bp)
-    app.register_blueprint(db_selection_legacy_bp)
     app.register_blueprint(admin_bp, url_prefix="/admin")
     app.register_blueprint(profile_bp)
     app.register_blueprint(health_bp)
@@ -216,31 +220,81 @@ def register_blueprints(app: Flask) -> None:
         from .blueprints.dev import dev_bp  # noqa: PLC0415
 
         app.register_blueprint(dev_bp, url_prefix="/backoffice")
-    app.register_blueprint(gsheets_bp, url_prefix="/backoffice")
-    app.register_blueprint(db_selection_backoffice_bp, url_prefix="/backoffice")
+    app.register_blueprint(selection_bp, url_prefix="/backoffice")
+    app.register_blueprint(gsheet_selection_bp, url_prefix="/backoffice")
+    app.register_blueprint(db_selection_bp, url_prefix="/backoffice")
     app.register_blueprint(targets_bp, url_prefix="/backoffice")
     app.register_blueprint(respondents_bp, url_prefix="/backoffice")
     app.register_blueprint(respondent_field_schema_bp, url_prefix="/backoffice")
     app.register_blueprint(target_sources_bp, url_prefix="/backoffice")
-    app.register_blueprint(targets_legacy_bp)
-    app.register_blueprint(respondents_legacy_bp)
     app.register_blueprint(wellknown_bp)
     app.register_blueprint(registration_bp)  # No url_prefix - routes define full paths
 
 
+def _settle_the_user() -> None:
+    """Load the signed-in user now, or settle this request on nobody if that fails."""
+    try:
+        current_user._get_current_object()
+    except Exception:
+        # Loading the user reads the database, which may be what failed. Settle
+        # the request on an anonymous user, as Flask-Login does when nobody is
+        # signed in, so that nothing later in the request tries the database
+        # again. The page then offers what it offers a visitor who is not
+        # signed in.
+        login_manager._update_request_context_with_user()
+
+
+def render_server_error_page() -> str:
+    """Render the 500 page, which must render even when the database is down.
+
+    The page reads nothing from the database, but Flask-Login loads the
+    signed-in user from it the first time anything in the request asks for
+    current_user - and rendering asks: the context processors, the locale
+    selector and the page itself all do. When the database is what failed,
+    each of those fails again, and the visitor gets the server's bare error
+    instead of this page. So the user is settled first.
+    """
+    _settle_the_user()
+    return render_template("errors/500.html")
+
+
+def _go_back_url() -> str:
+    """The page that sent this request, if it is on this site; otherwise the way on from an error page."""
+    referrer = request.referrer or ""
+    if referrer and url_has_allowed_host_and_scheme(referrer, allowed_hosts={request.host}):
+        return referrer
+    if current_user.is_authenticated:
+        return url_for("backoffice.dashboard")
+    return url_for("main.index")
+
+
 def register_error_handlers(app: Flask) -> None:
-    """Register error handlers for common HTTP errors."""
+    """Register error handlers for common HTTP errors.
+
+    The pages in templates/errors/ are on the public layout, as whoever meets
+    one may not be signed in.
+    """
+    from .blueprints.registration import is_registration_path  # noqa: PLC0415
 
     @app.errorhandler(404)
     def not_found(error: HTTPException) -> tuple[str, int]:
-        """Handle 404 Not Found errors."""
+        """Handle 404 Not Found errors.
+
+        A missing page at a registration address gets the registration pages'
+        own page, in their GOV.UK look: its visitor has only seen that look.
+        Decided here by the path, not by the registration blueprint's own
+        handler, which would never see an address that matches no route,
+        such as /register/<slug>/ with a trailing slash.
+        """
+        if is_registration_path(request.path):
+            return render_template("register/not_found.html"), 404
         return render_template("errors/404.html"), 404
 
     @app.errorhandler(500)
     def internal_error(error: HTTPException) -> tuple[str, int]:
-        """Handle 500 Internal Server errors."""
+        """Handle 500 Internal Server errors, with a page that needs no database."""
         app.logger.error(f"Server Error: {error}")
-        return render_template("errors/500.html"), 500
+        return render_server_error_page(), 500
 
     @app.errorhandler(403)
     def forbidden(error: HTTPException) -> tuple[str, int]:
@@ -249,8 +303,20 @@ def register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(413)
     def request_entity_too_large(error: HTTPException) -> tuple[str, int]:
-        """Handle 413 Request Entity Too Large errors (file upload size limit)."""
-        return render_template("errors/413.html"), 413
+        """Handle 413 Request Entity Too Large errors (file upload size limit).
+
+        The page names MAX_CONTENT_LENGTH, the limit that sends a 413, in
+        megabytes. Its Go back button returns to the page the upload came
+        from, when the browser says which and it is on this site.
+        """
+        return (
+            render_template(
+                "errors/413.html",
+                max_upload_mb=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024),
+                go_back_url=_go_back_url(),
+            ),
+            413,
+        )
 
     @app.errorhandler(CSRFError)
     def csrf_error(error: HTTPException) -> tuple[str, int]:

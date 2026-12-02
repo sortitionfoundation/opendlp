@@ -3,7 +3,7 @@ ABOUTME: Shared assembly navigation tabs macro
 ABOUTME: Ensures consistent tab display across all assembly pages
 #}
 {% from "backoffice/components/tabs.html" import tabs %}
-{% macro assembly_tabs(assembly, active_tab, targets_enabled=false, respondents_enabled=false, selection_enabled=false, preserve_scroll=false, data_source="") %}
+{% macro assembly_tabs(assembly, active_tab, targets_enabled=false, respondents_enabled=false, selection_enabled=false, preserve_scroll=false, data_source="", show_respondents=false) %}
     {#
     Render consistent assembly navigation tabs across all assembly pages.
 
@@ -20,6 +20,9 @@ ABOUTME: Ensures consistent tab display across all assembly pages
             the spreadsheet, so a registration page here would collect people that
             selection never reads. The registration pages themselves stay reachable
             by their address.
+        show_respondents: Whether to show the Respondents tab at all - pass
+            ProjectPermission.VIEW_RESPONDENTS in project_perms. Someone who may see
+            the project but not its respondents gets no tab rather than a refusal.
 
     Where the data is managed and who is on the team are cards on the Project
     Details tab, not tabs of their own.
@@ -46,20 +49,22 @@ ABOUTME: Ensures consistent tab display across all assembly pages
     "disabled": not targets_enabled
     },
     {
-    "key": "respondents",
-    "label": _("Respondents"),
-    "href": url_for('respondents.view_assembly_respondents', assembly_id=assembly.id),
-    "active": active_tab == "respondents",
-    "disabled": not respondents_enabled
-    },
-    {
     "key": "selection",
     "label": _("Select and Replace"),
-    "href": url_for('gsheets.view_assembly_selection', assembly_id=assembly.id),
+    "href": url_for('selection.view_assembly_selection', assembly_id=assembly.id),
     "active": active_tab == "selection",
     "disabled": not selection_enabled
     }
     ] %}
+    {% if show_respondents %}
+        {% set _ignored = tab_items.insert(2, {
+        "key": "respondents",
+        "label": _("Respondents"),
+        "href": url_for('respondents.view_assembly_respondents', assembly_id=assembly.id),
+        "active": active_tab == "respondents",
+        "disabled": not respondents_enabled
+        }) %}
+    {% endif %}
     {% if data_source != "gsheet" %}
         {# After Targets, where it has always sat. #}
         {% set _ignored = tab_items.insert(2, {

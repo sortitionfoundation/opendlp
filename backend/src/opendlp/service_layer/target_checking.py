@@ -26,9 +26,12 @@ from sortition_algorithms.people import (
 )
 
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
-from opendlp.service_layer.permissions import can_manage_assembly, require_assembly_permission
+from opendlp.service_layer.permissions import (
+    require_project_permission,
+)
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 
 if TYPE_CHECKING:
@@ -257,9 +260,9 @@ def _annotations_from_infeasible_quotas(
 
 def _run_feasibility_check(
     features: FeatureCollection,
-    people: "People",
+    people: People,
     number_to_select: int,
-    settings_obj: "Settings",
+    settings_obj: Settings,
     result: DetailedCheckResult,
 ) -> None:
     # With fewer people in the pool than the number to select no committee exists
@@ -293,7 +296,7 @@ def _run_feasibility_check(
 
 
 def _annotations_from_percentage_totals(
-    categories: "list[TargetCategory]",
+    categories: list[TargetCategory],
     category_annotations: CategoryAnnotationsDict,
 ) -> None:
     """Warn when a category's percentages do not add up to about 100.
@@ -316,7 +319,7 @@ def _annotations_from_percentage_totals(
         )
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EDIT_TARGETS)
 def check_targets_detailed(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

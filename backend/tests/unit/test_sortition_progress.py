@@ -48,11 +48,11 @@ def fake_clock(monkeypatch):
 def register_uow(monkeypatch):
     registered: list[FakeUnitOfWork] = []
 
-    def fake_bootstrap(session_factory=None):
+    def fake_uow_factory():
         assert registered, "no fake UoW registered — call register_uow(uow) in the test"
         return registered[-1]
 
-    monkeypatch.setattr(sp, "bootstrap", fake_bootstrap)
+    monkeypatch.setattr(sp, "default_uow_factory", fake_uow_factory)
 
     def _register(uow: FakeUnitOfWork) -> None:
         registered.append(uow)
@@ -62,15 +62,15 @@ def register_uow(monkeypatch):
 
 class TestDatabaseProgressReporter:
     def test_constructor_does_not_touch_db(self, register_uow, uow):
-        # No uow registered — if construction called bootstrap, the assertion
-        # inside fake_bootstrap would trip.
-        DatabaseProgressReporter(task_id=uuid.uuid4(), session_factory=None)
+        # No uow registered — if construction made a UnitOfWork, the assertion
+        # inside fake_uow_factory would trip.
+        DatabaseProgressReporter(task_id=uuid.uuid4())
 
     def test_start_phase_always_writes(self, fake_clock, register_uow, uow):
         task_id = uuid.uuid4()
         uow = _make_uow_with_record(uow, task_id)
         register_uow(uow)
-        reporter = DatabaseProgressReporter(task_id=task_id, session_factory=None)
+        reporter = DatabaseProgressReporter(task_id=task_id)
 
         reporter.start_phase("phase_a", total=10)
         fake_clock.advance(0.01)
@@ -87,7 +87,7 @@ class TestDatabaseProgressReporter:
         task_id = uuid.uuid4()
         uow = _make_uow_with_record(uow, task_id)
         register_uow(uow)
-        reporter = DatabaseProgressReporter(task_id=task_id, session_factory=None, min_interval_seconds=1.0)
+        reporter = DatabaseProgressReporter(task_id=task_id, min_interval_seconds=1.0)
 
         reporter.start_phase("phase_a", total=100)
         fake_clock.advance(0.1)
@@ -104,7 +104,7 @@ class TestDatabaseProgressReporter:
         task_id = uuid.uuid4()
         uow = _make_uow_with_record(uow, task_id)
         register_uow(uow)
-        reporter = DatabaseProgressReporter(task_id=task_id, session_factory=None, min_interval_seconds=1.0)
+        reporter = DatabaseProgressReporter(task_id=task_id, min_interval_seconds=1.0)
 
         reporter.start_phase("phase_a", total=100)
         fake_clock.advance(1.5)
@@ -121,7 +121,7 @@ class TestDatabaseProgressReporter:
         task_id = uuid.uuid4()
         uow = _make_uow_with_record(uow, task_id)
         register_uow(uow)
-        reporter = DatabaseProgressReporter(task_id=task_id, session_factory=None, min_interval_seconds=1.0)
+        reporter = DatabaseProgressReporter(task_id=task_id, min_interval_seconds=1.0)
 
         reporter.start_phase("phase_a", total=10)
         fake_clock.advance(0.1)
@@ -136,7 +136,7 @@ class TestDatabaseProgressReporter:
     def test_missing_record_is_silent_noop(self, fake_clock, register_uow):
         task_id = uuid.uuid4()
         register_uow(FakeUnitOfWork())  # no record for this task_id
-        reporter = DatabaseProgressReporter(task_id=task_id, session_factory=None)
+        reporter = DatabaseProgressReporter(task_id=task_id)
 
         reporter.start_phase("phase_a", total=10)
         fake_clock.advance(5.0)
@@ -147,7 +147,7 @@ class TestDatabaseProgressReporter:
         task_id = uuid.uuid4()
         uow = _make_uow_with_record(uow, task_id)
         register_uow(uow)
-        reporter = DatabaseProgressReporter(task_id=task_id, session_factory=None)
+        reporter = DatabaseProgressReporter(task_id=task_id)
 
         reporter.end_phase()
 
@@ -159,7 +159,7 @@ class TestDatabaseProgressReporter:
         task_id = uuid.uuid4()
         uow = _make_uow_with_record(uow, task_id)
         register_uow(uow)
-        reporter = DatabaseProgressReporter(task_id=task_id, session_factory=None)
+        reporter = DatabaseProgressReporter(task_id=task_id)
 
         reporter.start_phase("phase_a", total=10)
 

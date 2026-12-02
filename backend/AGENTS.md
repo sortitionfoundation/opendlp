@@ -43,7 +43,7 @@ No additional system dependencies are required. The sortition-algorithms library
 just test
 
 # Run all non-BDD tests with up to 8 parallel processes. No coverage - it adds
-# ~70% to the run; CI and `just test` still measure it, and
+# ~55% to the run; CI and `just test` still measure it, and
 # `just test-nobdd-cov` produces a local HTML report.
 just test-nobdd
 # which is
@@ -107,7 +107,7 @@ See [docs/configuration.md](docs/configuration.md) for complete configuration re
   hold a role on), **user** (sees only the assemblies they hold a role on)
 - Assembly roles: assembly-manager, confirmation-caller, read-only
 - Creating an assembly makes you its assembly manager
-- Ask a capability, not a role - see [Roles and permissions](docs/roles-and-permissions.md)
+- Ask a permission, not a role - see [Roles and permissions](docs/roles-and-permissions.md). `just check` fails on comparing `global_role` or an `AssemblyRole` outside the permission tables
 - OAuth and password authentication both supported
 - Only one task that writes to an assembly (a selection, deleting old tabs,
   reset to pool) may be unfinished at a time; reads never block. See
@@ -196,12 +196,44 @@ the request.
   `events.RespondentsChanged(assembly_id)`; one that changes the respondent
   fields must record `events.RespondentSchemaChanged(assembly_id)`. The
   automatic Google Sheets export depends on it.
-- Anything outside the database (queueing a Celery task, a Redis key) goes in
-  `uow.after_commit(callback)`, so it only happens if the change commits. A
-  callback must not touch the database.
+- Anything outside the database (queueing a background task, a Redis key) goes
+  in `uow.after_commit(callback)`, so it only happens if the change commits. A
+  callback must not touch the database. The exception is a task a user started
+  and is waiting on, which `_commit_and_dispatch` sends straight after its
+  commit - see [docs/background_tasks.md](docs/background_tasks.md#dispatching-a-task).
 - In a unit test, `FakeUnitOfWork` runs no handlers: assert on `uow.events`.
 
 See [docs/architecture.md](docs/architecture.md#domain-events-and-after-commit-side-effects).
+
+### Faking boundaries in tests
+
+In tests, fake email with `FakeEmailAdapter`, or the `email_outbox` fixture in a
+Flask test; never patch `get_email_adapter` or mock `send_email`. Celery is faked
+by the `task_runner` fixture (a `RecordingTaskRunner` every test already has);
+never patch `.delay`, `.apply_async`, `AsyncResult` or `revoke`. See the Mocking
+Policy in [docs/testing.md](docs/testing.md#mocking-policy).
+
+### Background tasks
+
+The service layer starts Celery tasks only through the `TaskRunner` port
+(`service_layer/task_runner.py`), passed in as `task_runner=`; entrypoints get
+it from `bootstrap.get_task_runner()`. Nothing under `domain/` or
+`service_layer/` imports `opendlp.entrypoints`, and `just check` fails if
+anything does (see [Layering](docs/architecture.md#layering)). A new task needs a method on the port, on
+`CeleryTaskRunner` and on `RecordingTaskRunner`. See
+[docs/background_tasks.md](docs/background_tasks.md#dispatching-a-task).
+
+A selection task is a thin entrypoint: what it does - load, select, write,
+complete or fail the run - is in `service_layer/selection_run.py`, and is tested
+there with `FakeUnitOfWork` and `RecordingRunLog`. Put new task logic in a
+service step, not in `tasks.py`. See
+[Task Implementation](docs/background_tasks.md#task-implementation).
+
+Never append to a `SelectionRunRecord`'s `log_messages` list: use
+`uow.selection_run_records.append_log(task_id, ...)`, which appends in SQL so
+two writers cannot lose each other's lines. Change a run's status only on a
+record read with `get_for_update`. `just check` fails on a list append. See
+[Writing to a run record](docs/background_tasks.md#writing-to-a-run-record).
 
 ### Database Patterns
 
@@ -281,7 +313,7 @@ Before doing any of those, read [docs/personal-data.md](docs/personal-data.md) -
 
 ### General Documentation
 
-- [Roles and Permissions](docs/roles-and-permissions.md) - Who can do what, and how to ask a capability rather than a role
+- [Roles and Permissions](docs/roles-and-permissions.md) - Who can do what, and how to ask a permission rather than a role
 - [Personal Data](docs/personal-data.md) - Cookies, PII logging, and the right to erasure
 - [Account Lockout](docs/account-lockout.md) - What disabling a user account does, and what it does not
 - [Analytics](docs/analytics.md) - Why we have none, and the constraints if you add some

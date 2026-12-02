@@ -40,6 +40,14 @@ class TestGenerateTotpSecret:
 
         assert secret1 != secret2
 
+    def test_generated_secret_meets_pyotp_minimum_length(self):
+        """Test that pyotp accepts the generated secret, which it rejects below 112 bits."""
+        secret = totp_service.generate_totp_secret()
+
+        totp = pyotp.TOTP(secret)
+
+        assert len(totp.byte_secret()) >= 14
+
 
 class TestEncryptDecryptTotpSecret:
     """Tests for encrypt_totp_secret() and decrypt_totp_secret()."""
@@ -47,7 +55,7 @@ class TestEncryptDecryptTotpSecret:
     def test_encrypt_returns_encrypted_string(self, temp_env_vars):
         """Test that encryption returns a different string."""
         _setup_test_encryption_key(temp_env_vars)
-        secret = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # pragma: allowlist secret
         user_id = uuid.uuid4()
 
         encrypted = totp_service.encrypt_totp_secret(secret, user_id)
@@ -59,7 +67,7 @@ class TestEncryptDecryptTotpSecret:
     def test_decrypt_returns_original_secret(self, temp_env_vars):
         """Test that decryption returns the original secret."""
         _setup_test_encryption_key(temp_env_vars)
-        secret = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # pragma: allowlist secret
         user_id = uuid.uuid4()
 
         encrypted = totp_service.encrypt_totp_secret(secret, user_id)
@@ -70,7 +78,7 @@ class TestEncryptDecryptTotpSecret:
     def test_different_user_ids_produce_different_encrypted_values(self, temp_env_vars):
         """Test that the same secret encrypted for different users produces different ciphertexts."""
         _setup_test_encryption_key(temp_env_vars)
-        secret = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # pragma: allowlist secret
         user_id1 = uuid.uuid4()
         user_id2 = uuid.uuid4()
 
@@ -82,7 +90,7 @@ class TestEncryptDecryptTotpSecret:
     def test_decryption_with_wrong_user_id_fails(self, temp_env_vars):
         """Test that decryption with a different user ID fails."""
         _setup_test_encryption_key(temp_env_vars)
-        secret = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # pragma: allowlist secret
         user_id1 = uuid.uuid4()
         user_id2 = uuid.uuid4()
 
@@ -104,7 +112,7 @@ class TestGenerateQrCodeDataUrl:
 
     def test_generates_data_url(self):
         """Test that QR code generation returns a valid data URL."""
-        secret = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+        secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # pragma: allowlist secret
         email = "test@example.com"
 
         data_url = totp_service.generate_qr_code_data_url(secret, email)
@@ -114,8 +122,8 @@ class TestGenerateQrCodeDataUrl:
 
     def test_generates_different_qr_codes_for_different_secrets(self):
         """Test that different secrets produce different QR codes."""
-        secret1 = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
-        secret2 = "KBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+        secret1 = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+        secret2 = "KBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"  # pragma: allowlist secret
         email = "test@example.com"
 
         qr1 = totp_service.generate_qr_code_data_url(secret1, email)

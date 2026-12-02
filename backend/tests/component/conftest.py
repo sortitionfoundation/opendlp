@@ -12,45 +12,11 @@ from opendlp.domain.assembly import Assembly, AssemblyGSheet
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import GlobalRole
 from opendlp.entrypoints.flask_app import create_app
-from opendlp.service_layer import sortition
 from opendlp.service_layer.assembly_service import add_assembly_gsheet, create_assembly
 from opendlp.service_layer.user_service import create_user
-from tests.conftest import restore_flask_app_state
+from tests.conftest import install_email_outbox, restore_flask_app_state
 from tests.data import VALID_GSHEET_URL
 from tests.fakes import FakeRedis, FakeStore, FakeUnitOfWork
-
-
-class _NoCeleryResult:
-    """Stub for a Celery AsyncResult when no result backend is present.
-
-    The component tier has no broker/result backend, so the selection-status
-    code path treats every task as "no live Celery result" and relies on the
-    seeded SelectionRunRecord (the authoritative source) instead.
-    """
-
-    id = None
-    state = "PENDING"
-
-    def successful(self) -> bool:
-        return False
-
-    def failed(self) -> bool:
-        return False
-
-    def ready(self) -> bool:
-        return False
-
-
-@pytest.fixture(autouse=True)
-def stub_celery_async_result(monkeypatch):
-    """Stub the Celery result-backend boundary for every component test.
-
-    Mirrors the no-PostgreSQL/no-Redis seams: the Celery result backend is an
-    external boundary the component tier does not run, so AsyncResult is
-    replaced with an inert stub. This keeps the progress/status routes driven
-    by the seeded SelectionRunRecord and avoids dangling AsyncResult objects.
-    """
-    monkeypatch.setattr(sortition.app.app, "AsyncResult", lambda *args, **kwargs: _NoCeleryResult())
 
 
 @pytest.fixture(autouse=True)
@@ -165,11 +131,12 @@ def _component_app_and_store_holder():
 
 
 @pytest.fixture
-def app(_component_app_and_store_holder, fake_store):
+def app(_component_app_and_store_holder, fake_store, email_outbox):
     """Flask app whose UnitOfWork factory is backed by the shared FakeStore.
 
     No PostgreSQL and no Redis: routes resolve get_flask_uow() to a
     FakeUnitOfWork over fake_store, and sessions use an in-memory cachelib cache.
+    Email goes to the test's email_outbox.
 
     The Flask app instance is shared across tests; only the store is per-test.
     A test that needs a differently *constructed* app overrides this fixture
@@ -178,6 +145,7 @@ def app(_component_app_and_store_holder, fake_store):
     """
     app, holder = _component_app_and_store_holder
     holder["store"] = fake_store
+    install_email_outbox(app, email_outbox)
     yield app
     # Empty the holder so a request served outside any test that set up a store
     # fails loudly on the missing key rather than silently reading stale data.

@@ -23,10 +23,11 @@ from flask_login import current_user, login_required
 from opendlp import bootstrap
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExportTarget
 from opendlp.bootstrap import get_email_adapter, get_template_renderer, get_url_generator
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.user_signup_surveys import SIGNUP_SURVEY_QUESTIONS, leftover_answer_keys
 from opendlp.domain.users import User
 from opendlp.entrypoints.context_processors import get_service_account_email
-from opendlp.entrypoints.decorators import require_admin
+from opendlp.entrypoints.decorators import require_global_permission
 from opendlp.entrypoints.forms import CreateInviteForm, EditUserNamesForm, EditUserRoleForm
 from opendlp.entrypoints.gsheet_export_flow import run_gsheet_export_flow
 from opendlp.service_layer import two_factor_service
@@ -84,7 +85,7 @@ _NAME_ROW_RESPONSE = (
 
 @admin_bp.route("/")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def index() -> ResponseReturnValue:
     """Site Admin opens on its first tab, the users list."""
     return redirect(url_for("admin.list_users"))
@@ -92,7 +93,7 @@ def index() -> ResponseReturnValue:
 
 @admin_bp.route("/users")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def list_users() -> ResponseReturnValue:
     """List all users with pagination and filtering."""
     try:
@@ -147,7 +148,7 @@ def list_users() -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized access to user list", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to view this page"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error("Error listing users for admin", user_id=str(current_user.id), error=str(e))
         flash(_("An error occurred while loading the user list"), "error")
@@ -156,7 +157,7 @@ def list_users() -> ResponseReturnValue:
 
 @admin_bp.route("/users/export/modal")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def export_users_modal() -> ResponseReturnValue:
     """Render the users export modal fragment (HTMX-loaded).
 
@@ -172,7 +173,7 @@ def export_users_modal() -> ResponseReturnValue:
 
 @admin_bp.route("/users/export/run", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def run_users_export() -> ResponseReturnValue:
     """Export every user with their signup survey answers: CSV download or Google Sheets write."""
     users_url = url_for("admin.list_users")
@@ -228,7 +229,7 @@ def _run_users_gsheet_export(users_url: str) -> ResponseReturnValue:
 
 @admin_bp.route("/users/<uuid:user_id>")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def view_user(user_id: uuid.UUID) -> ResponseReturnValue:
     """View a single user's details, with their names edited in place and their role in a dialog."""
     try:
@@ -243,7 +244,7 @@ def view_user(user_id: uuid.UUID) -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized access to user view", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to view this page"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error(
             "Error viewing user for admin", user_id=str(user_id), admin_user_id=str(current_user.id), error=str(e)
@@ -275,7 +276,7 @@ def _user_page(
 
 @admin_bp.route("/users/<uuid:user_id>/edit")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def edit_user(user_id: uuid.UUID) -> ResponseReturnValue:
     """A user is edited on their own page; this address is kept for old links."""
     return redirect(url_for("admin.view_user", user_id=user_id))
@@ -283,7 +284,7 @@ def edit_user(user_id: uuid.UUID) -> ResponseReturnValue:
 
 @admin_bp.route("/users/<uuid:user_id>/name", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
     """Save one of a user's names, edited in place on their page.
 
@@ -343,7 +344,7 @@ def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
 
 @admin_bp.route("/users/<uuid:user_id>/role", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def edit_user_role(user_id: uuid.UUID) -> ResponseReturnValue:
     """Change a user's global role, from the dialog on their page."""
     form = EditUserRoleForm()
@@ -405,7 +406,7 @@ def _name_row_response(
 
 @admin_bp.route("/users/<uuid:user_id>/disable", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def disable_user_account(user_id: uuid.UUID) -> ResponseReturnValue:
     """Lock a user out: end their sessions, make their password unusable, clear their 2FA."""
     try:
@@ -450,7 +451,7 @@ def disable_user_account(user_id: uuid.UUID) -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized account disable attempt", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to perform this action"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error(
             "Error disabling user account", user_id=str(user_id), admin_user_id=str(current_user.id), error=str(e)
@@ -461,7 +462,7 @@ def disable_user_account(user_id: uuid.UUID) -> ResponseReturnValue:
 
 @admin_bp.route("/users/<uuid:user_id>/enable", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def enable_user_account(user_id: uuid.UUID) -> ResponseReturnValue:
     """Let a disabled user back in, and email them to say how they get back to signing in."""
     try:
@@ -515,7 +516,7 @@ def enable_user_account(user_id: uuid.UUID) -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized account enable attempt", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to perform this action"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error(
             "Error enabling user account", user_id=str(user_id), admin_user_id=str(current_user.id), error=str(e)
@@ -526,7 +527,7 @@ def enable_user_account(user_id: uuid.UUID) -> ResponseReturnValue:
 
 @admin_bp.route("/users/<uuid:user_id>/2fa/disable", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def disable_user_2fa(user_id: uuid.UUID) -> ResponseReturnValue:
     """Admin route to disable 2FA for a user."""
     try:
@@ -555,7 +556,7 @@ def disable_user_2fa(user_id: uuid.UUID) -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized 2FA disable attempt", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to perform this action"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error(
             "Error disabling 2FA for user", user_id=str(user_id), admin_user_id=str(current_user.id), error=str(e)
@@ -566,7 +567,7 @@ def disable_user_2fa(user_id: uuid.UUID) -> ResponseReturnValue:
 
 @admin_bp.route("/users/<uuid:user_id>/2fa/audit-log")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_USERS)
 def view_user_2fa_audit_log(user_id: uuid.UUID) -> ResponseReturnValue:
     """Admin route to view 2FA audit log for a user."""
     try:
@@ -603,7 +604,7 @@ def view_user_2fa_audit_log(user_id: uuid.UUID) -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized 2FA audit log access", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to view this page"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error(
             "Error viewing 2FA audit log for user",
@@ -617,7 +618,7 @@ def view_user_2fa_audit_log(user_id: uuid.UUID) -> ResponseReturnValue:
 
 @admin_bp.route("/invites")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_INVITES)
 def list_invites_page() -> ResponseReturnValue:
     """List all invites with statistics."""
     try:
@@ -634,7 +635,7 @@ def list_invites_page() -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized access to invite list", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to view this page"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error("Error listing invites for admin", user_id=str(current_user.id), error=str(e))
         flash(_("An error occurred while loading the invite list"), "error")
@@ -643,7 +644,7 @@ def list_invites_page() -> ResponseReturnValue:
 
 @admin_bp.route("/invites/create", methods=["GET", "POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_INVITES)
 def create_invite() -> ResponseReturnValue:
     """Create a new user invite."""
     try:
@@ -720,7 +721,7 @@ def create_invite() -> ResponseReturnValue:
 
 @admin_bp.route("/invites/<uuid:invite_id>")
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_INVITES)
 def view_invite(invite_id: uuid.UUID) -> ResponseReturnValue:
     """View a single invite's details."""
     try:
@@ -740,7 +741,7 @@ def view_invite(invite_id: uuid.UUID) -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized access to invite view", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to view this page"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error(
             "Error viewing invite for admin", invite_id=str(invite_id), user_id=str(current_user.id), error=str(e)
@@ -765,7 +766,7 @@ def _used_by_email(uow: AbstractUnitOfWork, used_by: uuid.UUID | None) -> str:
 
 @admin_bp.route("/invites/<uuid:invite_id>/revoke", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_INVITES)
 def revoke_invite_route(invite_id: uuid.UUID) -> ResponseReturnValue:
     """Revoke an invite to prevent its use."""
     try:
@@ -788,7 +789,7 @@ def revoke_invite_route(invite_id: uuid.UUID) -> ResponseReturnValue:
     except InsufficientPermissions as e:
         logger.warning("Unauthorized invite revocation attempt", user_id=str(current_user.id), error=str(e))
         flash(_("You don't have permission to perform this action"), "error")
-        return redirect(url_for("main.dashboard"))
+        return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.error("Error revoking invite", invite_id=str(invite_id), user_id=str(current_user.id), error=str(e))
         flash(_("An error occurred while revoking the invite"), "error")
@@ -797,7 +798,7 @@ def revoke_invite_route(invite_id: uuid.UUID) -> ResponseReturnValue:
 
 @admin_bp.route("/invites/cleanup", methods=["POST"])
 @login_required
-@require_admin
+@require_global_permission(GlobalPermission.MANAGE_INVITES)
 def cleanup_invites() -> ResponseReturnValue:
     """Clean up expired invites."""
     try:

@@ -38,6 +38,7 @@ from flask_login import current_user, login_required
 
 from opendlp import bootstrap
 from opendlp.adapters.tabular_export import CsvExportTarget
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.registration_document import PDF_FILE_EXTENSION, DocumentValidationError, RegistrationDocument
 from opendlp.domain.registration_image import IMAGE_FILE_EXTENSION, ImageValidationError, RegistrationImage
 from opendlp.domain.registration_page import RegistrationPageNotReady
@@ -82,7 +83,7 @@ from opendlp.service_layer.exceptions import (
     RegistrationImageNotFoundError,
     RegistrationPageNotFoundError,
 )
-from opendlp.service_layer.permissions import has_global_admin
+from opendlp.service_layer.permissions import has_global_permission
 from opendlp.service_layer.registration_document_service import (
     add_registration_document,
     delete_registration_document,
@@ -180,7 +181,7 @@ def dev_dashboard() -> ResponseReturnValue:
     Admin-only page that links to all developer tools.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -200,7 +201,7 @@ def service_docs() -> ResponseReturnValue:
     Admin-only page that provides interactive testing of service layer functions.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -245,7 +246,7 @@ def service_docs_execute() -> ResponseReturnValue:
     Accepts JSON with service name and parameters, returns JSON result.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         return jsonify({"status": "error", "error": "Unauthorized", "error_type": "InsufficientPermissions"}), 403
 
     try:
@@ -790,7 +791,7 @@ def _html_preview(html: str) -> str:
     return html[:200] + "..." if len(html) > 200 else html
 
 
-def _serialise_html_source(html: "RegistrationPageHtml") -> dict[str, Any]:
+def _serialise_html_source(html: RegistrationPageHtml) -> dict[str, Any]:
     return {
         "id": str(html.id),
         "intro_html_preview": _html_preview(html.intro_html),
@@ -1033,7 +1034,7 @@ def _handle_add_registration_image(uow: Any, params: dict[str, Any]) -> dict[str
         raw_b64 = raw_b64.split(",", 1)[1]
     try:
         raw_bytes = base64.b64decode(raw_b64, validate=True)
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return {"status": "error", "error": "image_base64 is not valid base64", "error_type": "ValidationError"}
     if not raw_bytes:
         return {"status": "error", "error": "image_base64 is empty", "error_type": "ValidationError"}
@@ -1188,7 +1189,7 @@ def _handle_add_registration_document(uow: Any, params: dict[str, Any]) -> dict[
         raw_b64 = raw_b64.split(",", 1)[1]
     try:
         raw_bytes = base64.b64decode(raw_b64, validate=True)
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return {"status": "error", "error": "pdf_base64 is not valid base64", "error_type": "ValidationError"}
     if not raw_bytes:
         return {"status": "error", "error": "pdf_base64 is empty", "error_type": "ValidationError"}
@@ -1492,8 +1493,6 @@ def _handle_get_assembly_dashboard_summary(uow: Any, params: dict[str, Any]) -> 
     which logs the real error and returns a generic message - so no str(e)
     reaches the response body.
     """
-    # Positional: require_assembly_permission only reads args[0:3], so a keyword
-    # call would skip the permission check entirely.
     summary = get_assembly_dashboard_summary(uow, current_user.id, uuid.UUID(params["assembly_id"]))
     return {"status": "success", **asdict(summary)}
 
@@ -1650,7 +1649,7 @@ def patterns() -> ResponseReturnValue:
     and other frontend patterns used in the backoffice.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -1689,7 +1688,7 @@ def public_layout_preview() -> ResponseReturnValue:
     exercise the floating flash alerts.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 
@@ -1708,7 +1707,7 @@ def flash_test() -> ResponseReturnValue:
     Admin-only endpoint that creates flash messages of different types.
     This blueprint is only registered in non-production environments.
     """
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.USE_DEV_TOOLS):
         flash(_("You don't have permission to access developer tools"), "error")
         return redirect(url_for("backoffice.dashboard"))
 

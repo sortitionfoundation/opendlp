@@ -9,11 +9,14 @@ from opendlp.adapters.tabular_export import (
     TabularData,
 )
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet, default_worksheet_name
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.targets import TargetCategory, flex_is_set_on_all
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator
 from opendlp.domain.value_objects import GSheetExportKind
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
-from opendlp.service_layer.permissions import can_manage_assembly, require_assembly_permission
+from opendlp.service_layer.permissions import (
+    require_project_permission,
+)
 from opendlp.service_layer.target_csv_import import (
     CATEGORY_COMMENT_COLUMN,
     CATEGORY_SOURCE_URL_COLUMN,
@@ -90,7 +93,7 @@ def _write_export(
     target.write_sheet(sheet_title, build_targets_table(categories))
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_TARGETS)
 def export_targets(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -112,7 +115,7 @@ def export_targets(
     _write_export(uow, assembly_id, target, sheet_title or default_worksheet_name(EXPORT_KIND))
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_TARGETS)
 def get_targets_gsheet_config(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -126,7 +129,7 @@ def get_targets_gsheet_config(
     return config.create_detached_copy() if config else None
 
 
-@require_assembly_permission(can_manage_assembly)
+@require_project_permission(ProjectPermission.EXPORT_TARGETS)
 def export_targets_to_gsheet(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

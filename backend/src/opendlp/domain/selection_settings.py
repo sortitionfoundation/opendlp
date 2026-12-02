@@ -87,7 +87,7 @@ class SelectionSettings:
     selection_algorithm: str = "maximin"
 
     @classmethod
-    def for_assembly(cls, assembly: "Assembly") -> "SelectionSettings":
+    def for_assembly(cls, assembly: Assembly) -> SelectionSettings:
         """Build the default settings for an assembly that has none saved yet.
 
         A Google Sheet assembly gets the team address columns applied when its
@@ -115,7 +115,17 @@ class SelectionSettings:
             solver_backend=config.get_solver_backend(),
         )
 
-    def create_detached_copy(self) -> "SelectionSettings":
+    def address_columns_missing(self, available_columns: list[str]) -> list[str]:
+        """The address columns the check would compare that are not among ``available_columns``.
+
+        Empty when the address check is off, as the columns are then never read.
+        """
+        if not self.check_same_address:
+            return []
+        available = set(available_columns)
+        return [col for col in self.check_same_address_cols if col not in available]
+
+    def create_detached_copy(self) -> SelectionSettings:
         return SelectionSettings(**asdict(self))
 
     @property

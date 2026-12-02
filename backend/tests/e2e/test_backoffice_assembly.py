@@ -8,12 +8,13 @@ import pytest
 from flask.testing import FlaskClient
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole
 from opendlp.service_layer.assembly_service import create_assembly
-from opendlp.service_layer.permissions import can_manage_assembly, can_view_assembly
+from opendlp.service_layer.permissions import has_project_permission
 from opendlp.service_layer.registration_page_service import create_registration_page_with_slugs
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from opendlp.service_layer.user_service import create_user, grant_user_assembly_role
@@ -262,8 +263,10 @@ class TestBackofficeAddUserToAssembly:
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             refreshed_user = uow.users.get(regular_user.id)
             refreshed_assembly = uow.assemblies.get(existing_assembly.id)
-            assert can_view_assembly(refreshed_user, refreshed_assembly)
-            assert not can_manage_assembly(refreshed_user, refreshed_assembly)
+            assert has_project_permission(refreshed_user, refreshed_assembly, ProjectPermission.VIEW_PROJECT)
+            assert not has_project_permission(
+                refreshed_user, refreshed_assembly, ProjectPermission.EDIT_PROJECT_DETAILS
+            )
 
     def test_add_user_sends_notification_email(
         self,
@@ -334,7 +337,7 @@ class TestBackofficeRemoveUserFromAssembly:
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             refreshed_user = uow.users.get(regular_user.id)
             refreshed_assembly = uow.assemblies.get(existing_assembly.id)
-            assert not can_view_assembly(refreshed_user, refreshed_assembly)
+            assert not has_project_permission(refreshed_user, refreshed_assembly, ProjectPermission.VIEW_PROJECT)
 
 
 @pytest.mark.db_semantics

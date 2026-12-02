@@ -16,6 +16,7 @@ from dataclasses import field as dataclass_field
 from typing import Any
 
 from opendlp.domain import events
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondent_derivation import (
     DEFAULT_FALLBACK,
     AgeBracketRule,
@@ -39,13 +40,10 @@ from opendlp.domain.validators import parse_date_text
 from opendlp.domain.value_objects import SelectionRunStatus
 from opendlp.service_layer.constants import SORT_ORDER_STEP
 from opendlp.service_layer.exceptions import (
-    AssemblyNotFoundError,
     FieldDefinitionConflictError,
     FieldDefinitionNotFoundError,
-    InsufficientPermissions,
-    UserNotFoundError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly
+from opendlp.service_layer.permissions import require_project_permission_for
 from opendlp.service_layer.tabular_data import clean_table, rows_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import lazy_gettext as _l
@@ -111,20 +109,6 @@ class DerivationOutcome:
     fallback_sources: dict[str, str] = dataclass_field(default_factory=dict)
 
 
-def _ensure_manage_permission(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> None:
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="configure derived fields",
-            required_role="assembly-manager or admin",
-        )
-
-
 def _get_derived_field(
     uow: AbstractUnitOfWork, assembly_id: uuid.UUID, field_id: uuid.UUID
 ) -> RespondentFieldDefinition:
@@ -156,7 +140,7 @@ def _validate_source(source: RespondentFieldDefinition | None, source_field_key:
         )
 
 
-def _options_for(rule: DerivationRule, output_values: list[str] | None) -> "list[Any]":
+def _options_for(rule: DerivationRule, output_values: list[str] | None) -> list[Any]:
     try:
         return output_options(rule, declared_outputs=output_values)
     except ValueError as exc:
@@ -366,7 +350,7 @@ def create_derived_field(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     field_key = field_key.strip()
     if not field_key:
         raise FieldDefinitionConflictError(_l("Field key cannot be empty"))
@@ -410,7 +394,7 @@ def update_derivation(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     field = _get_derived_field(uow, assembly_id, field_id)
     source = uow.respondent_field_definitions.get_by_assembly_and_key(assembly_id, (field.derived_from or [""])[0])
     _validate_source(source, (field.derived_from or [""])[0], rule)
@@ -444,7 +428,7 @@ def recompute_derived_field(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     field = _get_derived_field(uow, assembly_id, field_id)
     schema = uow.respondent_field_definitions.list_by_assembly(assembly_id)
     return _recompute(uow, assembly_id, field, schema)
@@ -526,7 +510,7 @@ def upload_large_mapping(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _ensure_manage_permission(uow, user_id, assembly_id)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     field = _get_derived_field(uow, assembly_id, field_id)
     if field.derivation_type != DerivationType.LARGE_MAPPING:
         raise FieldDefinitionConflictError(_l("Field '%(key)s' does not use a large mapping", key=field.field_key))

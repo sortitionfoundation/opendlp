@@ -11,6 +11,7 @@ from flask_babel import Babel
 
 from opendlp import config
 from opendlp.domain.assembly import SelectionRunRecord
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory, TargetValue, target_categories_to_snapshot
 from opendlp.domain.value_objects import RespondentStatus, SelectionRunStatus, SelectionTaskType
@@ -26,6 +27,9 @@ def _make_app() -> Flask:
     app.jinja_env.globals["_"] = gettext
     app.jinja_env.globals["gettext"] = gettext
     app.jinja_env.globals["csrf_token"] = lambda: "fake-csrf-token"
+    app.jinja_env.globals["ProjectPermission"] = ProjectPermission
+    # The modals render as for someone holding every permission, unless a test passes project_perms.
+    app.jinja_env.globals["project_perms"] = frozenset(ProjectPermission)
 
     @app.route("/assembly/<uuid:assembly_id>/selection")
     def _view_assembly_selection(assembly_id):
@@ -58,38 +62,38 @@ def _make_app() -> Flask:
     # Map to the real endpoint names the templates expect via url_for.
     app.add_url_rule(
         "/gsheets/view_selection/<uuid:assembly_id>",
-        endpoint="gsheets.view_assembly_selection",
+        endpoint="selection.view_assembly_selection",
         view_func=lambda assembly_id: "",
     )
     app.add_url_rule(
         "/db/modal-progress/<uuid:assembly_id>/<uuid:run_id>",
-        endpoint="db_selection_backoffice.db_selection_progress_modal",
+        endpoint="db_selection.db_selection_progress_modal",
         view_func=lambda assembly_id, run_id: "",
     )
     app.add_url_rule(
         "/db/cancel/<uuid:assembly_id>/<uuid:run_id>",
-        endpoint="db_selection_backoffice.cancel_db_selection",
+        endpoint="db_selection.cancel_db_selection",
         view_func=lambda assembly_id, run_id: "",
         methods=["POST"],
     )
     app.add_url_rule(
         "/db/download-selected/<uuid:assembly_id>/<uuid:run_id>",
-        endpoint="db_selection_backoffice.download_db_selected",
+        endpoint="db_selection.download_db_selected",
         view_func=lambda assembly_id, run_id: "",
     )
     app.add_url_rule(
         "/db/download-remaining/<uuid:assembly_id>/<uuid:run_id>",
-        endpoint="db_selection_backoffice.download_db_remaining",
+        endpoint="db_selection.download_db_remaining",
         view_func=lambda assembly_id, run_id: "",
     )
     app.add_url_rule(
         "/db/download-report/<uuid:assembly_id>/<uuid:run_id>",
-        endpoint="db_selection_backoffice.download_db_selection_report",
+        endpoint="db_selection.download_db_selection_report",
         view_func=lambda assembly_id, run_id: "",
     )
     app.add_url_rule(
         "/gsheets/modal-progress/<uuid:assembly_id>/<uuid:run_id>",
-        endpoint="gsheets.selection_progress_modal",
+        endpoint="gsheet_selection.selection_progress_modal",
         view_func=lambda assembly_id, run_id: "",
     )
     app.add_url_rule(
@@ -99,7 +103,7 @@ def _make_app() -> Flask:
     )
     app.add_url_rule(
         "/gsheets/cancel/<uuid:assembly_id>/<uuid:run_id>",
-        endpoint="gsheets.cancel_selection_run",
+        endpoint="gsheet_selection.cancel_selection_run",
         view_func=lambda assembly_id, run_id: "",
         methods=["POST"],
     )

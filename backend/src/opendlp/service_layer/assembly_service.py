@@ -10,6 +10,7 @@ from typing import Any, cast
 from opendlp.domain import events
 from opendlp.domain.assembly import Assembly, AssemblyGSheet
 from opendlp.domain.assembly_csv import AssemblyCSV
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.domain.selection_settings import (
     DEFAULT_ADDRESS_COLS,
@@ -29,22 +30,22 @@ from opendlp.domain.value_objects import (
 
 from . import target_service
 from .exceptions import (
-    AssemblyNotFoundError,
     AssemblyTitleTaken,
     CannotArchiveWithPublishedPages,
     GoogleSheetConfigNotFoundError,
-    InsufficientPermissions,
     UserNotFoundError,
 )
 from .permissions import (
-    MANAGE_ROLE,
-    can_create_assembly,
-    can_manage_assembly,
-    can_view_assembly,
-    load_user_and_assembly,
+    check_global_permission,
+    require_project_permission_for,
 )
+from .registration_page_service import close_registration_page
 from .unit_of_work import AbstractUnitOfWork
 from .user_service import assign_assembly_role, get_user_assemblies
+
+# The reason a registration page's activity gives when archiving closed it. In
+# English, like the registration page service's own entries.
+_CLOSED_BY_ARCHIVING = "Closed when the project was archived"
 
 
 def create_assembly(
@@ -82,8 +83,7 @@ def create_assembly(
     if not user:
         raise UserNotFoundError(f"User {created_by_user_id} not found")
 
-    if not can_create_assembly(user):
-        raise InsufficientPermissions(action="create assembly", required_role="organiser or admin")
+    check_global_permission(user, GlobalPermission.CREATE_PROJECT)
 
     check_title_available(uow, created_by_user_id, title)
 
@@ -164,17 +164,8 @@ def update_assembly_reporting_changes(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
     # Check permissions
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="update assembly", required_role="assembly-manager or admin")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_PROJECT_DETAILS)
 
     if "title" in updates and _normalised_title(updates["title"] or "") != _normalised_title(assembly.title):
         check_title_available(uow, user_id, updates["title"], exclude_assembly_id=assembly_id)
@@ -241,16 +232,7 @@ def set_data_sources(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="set data sources", required_role="assembly-manager or admin")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_PROJECT_DETAILS)
 
     assembly.set_data_sources(
         data_source=data_source,
@@ -283,17 +265,8 @@ def get_assembly_with_permissions(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
     # Check permissions
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(action="view assembly", required_role="assembly role or admin")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     # Explicit typing to satisfy mypy
     retrieved_assembly: Assembly = assembly.create_detached_copy()
@@ -317,10 +290,10 @@ def get_assembly_creator_name(uow: AbstractUnitOfWork, assembly: Assembly) -> st
 
 
 def published_registration_pages(pages: Iterable[RegistrationPage]) -> list[RegistrationPage]:
-    """The pages that stop an assembly being archived: the published ones.
+    """The pages that stop an assembly being archived, unless archiving closes them: the published ones.
 
     The project details page asks this of the pages it has already loaded, to
-    say why its Archive button is disabled, so the rule is written once.
+    name them in its Archive dialog, so the rule is written once.
     """
     return [page for page in pages if page.status is RegistrationPageStatus.PUBLISHED]
 
@@ -329,19 +302,23 @@ def archive_assembly(
     uow: AbstractUnitOfWork,
     assembly_id: uuid.UUID,
     user_id: uuid.UUID,
+    force: bool = False,
 ) -> Assembly:
     """
     Archive an assembly, so it leaves the project lists. Nothing is deleted.
 
-    Refused while any of its registration pages is published, because a
-    published page is still taking registrations. Its test and closed pages
-    stay as they are, and keep their addresses. An assembly that is already
-    archived is left as it is.
+    A published registration page is still taking registrations, so while any
+    is, archiving is refused - unless ``force`` is set. Then each published page
+    is closed first, through close_registration_page(), in the same unit of
+    work, so closing keeps its own checks and records who closed the page and
+    why. Test and closed pages stay as they are, and keep their addresses. An
+    assembly that is already archived is left as it is, and so are its pages.
 
     Args:
         uow: Unit of Work for database operations
         assembly_id: ID of assembly to archive
         user_id: ID of user performing the archival
+        force: Close the published registration pages instead of refusing
 
     Returns:
         The archived Assembly, detached
@@ -349,18 +326,18 @@ def archive_assembly(
     Raises:
         UserNotFoundError, AssemblyNotFoundError: If the user or assembly is not found
         InsufficientPermissions: If user cannot manage this assembly
-        CannotArchiveWithPublishedPages: If any of its registration pages is published
+        CannotArchiveWithPublishedPages: If any of its registration pages is published, and force is not set
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="archive assembly", required_role=MANAGE_ROLE)
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ARCHIVE_PROJECT)
 
     if assembly.is_active():
         published = published_registration_pages(uow.registration_pages.list_by_assembly_id(assembly_id))
-        if published:
+        if published and not force:
             raise CannotArchiveWithPublishedPages([page.name for page in published])
+        for page in published:
+            close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING)
         assembly.archive()
 
     detached: Assembly = assembly.create_detached_copy()
@@ -387,9 +364,7 @@ def unarchive_assembly(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="unarchive assembly", required_role=MANAGE_ROLE)
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ARCHIVE_PROJECT)
 
     if not assembly.is_active():
         assembly.reactivate()
@@ -456,17 +431,8 @@ def add_assembly_gsheet(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
     # Check permissions
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="add gsheet to assembly", required_role="assembly-manager or admin")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_PROJECT_DETAILS)
 
     # Check if assembly already has a gsheet
     existing_gsheet = uow.assembly_gsheets.get_by_assembly_id(assembly_id)
@@ -515,17 +481,8 @@ def update_assembly_gsheet(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
     # Check permissions
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="update assembly gsheet", required_role="assembly-manager or admin")
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_PROJECT_DETAILS)
 
     # Get the existing gsheet
     assembly_gsheet = uow.assembly_gsheets.get_by_assembly_id(assembly_id)
@@ -547,47 +504,6 @@ def update_assembly_gsheet(
     assembly.selection_settings = sel_settings
 
     return assembly_gsheet.create_detached_copy()
-
-
-def remove_assembly_gsheet(
-    uow: AbstractUnitOfWork,
-    assembly_id: uuid.UUID,
-    user_id: uuid.UUID,
-) -> None:
-    """
-    Remove a Google Spreadsheet configuration from an assembly.
-
-    Args:
-        uow: Unit of Work for database operations
-        assembly_id: ID of assembly to remove gsheet from
-        user_id: ID of user performing the operation
-
-    Raises:
-        UserNotFoundError: If user not found
-        AssemblyNotFoundError: If assembly not found
-        GoogleSheetConfigNotFoundError: If gsheet not found
-        InsufficientPermissions: If user cannot manage this assembly
-
-    The caller is expected to manage the `uow` context (`with uow: ...`).
-    """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    # Check permissions
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="remove assembly gsheet", required_role="assembly-manager or admin")
-
-    # Get the existing gsheet
-    assembly_gsheet = uow.assembly_gsheets.get_by_assembly_id(assembly_id)
-    if not assembly_gsheet:
-        raise GoogleSheetConfigNotFoundError(f"Assembly {assembly_id} does not have a Google Spreadsheet configuration")
-
-    uow.assembly_gsheets.delete(assembly_gsheet)
 
 
 def get_assembly_gsheet(
@@ -613,17 +529,8 @@ def get_assembly_gsheet(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
     # Check permissions
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(action="view assembly gsheet", required_role="assembly role or admin")
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     # Get the gsheet
     assembly_gsheet = uow.assembly_gsheets.get_by_assembly_id(assembly_id)
@@ -666,19 +573,7 @@ def get_or_create_selection_settings(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view selection settings",
-            required_role="assembly role or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     if assembly.selection_settings is None:
         assembly.selection_settings = SelectionSettings.for_assembly(assembly)
@@ -697,19 +592,7 @@ def update_selection_settings(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="update selection settings",
-            required_role="assembly-manager or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.RUN_SELECTION)
 
     if assembly.selection_settings is None:
         assembly.selection_settings = SelectionSettings.for_assembly(assembly)
@@ -731,19 +614,7 @@ def get_or_create_csv_config(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view CSV configuration",
-            required_role="assembly role or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     # Create default config if doesn't exist
     if assembly.csv is None:
@@ -764,19 +635,7 @@ def update_csv_config(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="update CSV configuration",
-            required_role="assembly-manager or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_PROJECT_DETAILS)
 
     # Create if doesn't exist
     if assembly.csv is None:
@@ -890,19 +749,9 @@ def get_csv_upload_status(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view CSV upload status",
-            required_role="assembly role or admin",
-        )
+    _user, assembly = require_project_permission_for(
+        uow, user_id, assembly_id, ProjectPermission.VIEW_RESPONDENT_STATISTICS
+    )
 
     # Get targets count
     targets = uow.target_categories.get_by_assembly_id(assembly_id)
@@ -1009,19 +858,7 @@ def delete_respondents_for_assembly(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="delete respondents",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.DELETE_RESPONDENTS)
 
     count = uow.respondents.delete_all_for_assembly(assembly_id)
     uow.record(events.RespondentsChanged(assembly_id))

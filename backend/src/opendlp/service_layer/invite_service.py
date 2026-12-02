@@ -4,11 +4,12 @@ ABOUTME: Handles invite generation, listing, revocation, and expiry cleanup oper
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.user_invites import UserInvite, generate_invite_code
 from opendlp.domain.value_objects import GlobalRole
 
-from .exceptions import InsufficientPermissions, InviteNotFoundError, UserNotFoundError
-from .permissions import can_administer_site
+from .exceptions import InviteNotFoundError, UserNotFoundError
+from .permissions import check_global_permission
 from .unit_of_work import AbstractUnitOfWork
 
 
@@ -42,8 +43,7 @@ def generate_invite(
         raise UserNotFoundError(f"User {created_by_user_id} not found")
 
     # Check permissions - only admins can create invites
-    if not can_administer_site(user):
-        raise InsufficientPermissions(action="generate invite", required_role="admin")
+    check_global_permission(user, GlobalPermission.MANAGE_INVITES)
 
     # Generate unique invite code
     code = generate_invite_code()
@@ -99,8 +99,7 @@ def generate_batch_invites(
         raise UserNotFoundError(f"User {created_by_user_id} not found")
 
     # Check permissions
-    if not can_administer_site(user):
-        raise InsufficientPermissions(action="generate batch invites", required_role="admin")
+    check_global_permission(user, GlobalPermission.MANAGE_INVITES)
 
     invites = []
     expires_at = datetime.now(UTC) + timedelta(hours=expires_in_hours)
@@ -152,8 +151,7 @@ def list_invites(
         raise UserNotFoundError(f"User {user_id} not found")
 
     # Check permissions
-    if not can_administer_site(user):
-        raise InsufficientPermissions(action="list invites", required_role="admin")
+    check_global_permission(user, GlobalPermission.MANAGE_INVITES)
 
     if include_expired:
         return list(uow.user_invites.all())
@@ -192,8 +190,7 @@ def revoke_invite(
         raise InviteNotFoundError(f"Invite {invite_id} not found")
 
     # Check permissions
-    if not can_administer_site(user):
-        raise InsufficientPermissions(action="revoke invite", required_role="admin")
+    check_global_permission(user, GlobalPermission.MANAGE_INVITES)
 
     # Mark invite as used (effectively revoking it)
     invite.use(user_id)
@@ -231,8 +228,7 @@ def get_invite_details(
         raise UserNotFoundError(f"User {user_id} not found")
 
     # Check permissions
-    if not can_administer_site(user):
-        raise InsufficientPermissions(action="view invite details", required_role="admin")
+    check_global_permission(user, GlobalPermission.MANAGE_INVITES)
 
     invite = uow.user_invites.get(invite_id)
     if not invite:
@@ -292,8 +288,7 @@ def get_invite_statistics(uow: AbstractUnitOfWork, user_id: uuid.UUID) -> dict[s
         raise UserNotFoundError(f"User {user_id} not found")
 
     # Check permissions
-    if not can_administer_site(user):
-        raise InsufficientPermissions(action="view invite statistics", required_role="admin")
+    check_global_permission(user, GlobalPermission.MANAGE_INVITES)
 
     invites = list(uow.user_invites.all())
     now = datetime.now(UTC)

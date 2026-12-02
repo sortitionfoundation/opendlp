@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from opendlp.domain.assembly import Assembly, AssemblyGSheet
-from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
+from opendlp.domain.registration_page import RegistrationPage, RegistrationPageAction, RegistrationPageStatus
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.domain.users import User, UserAssemblyRole
@@ -649,6 +649,116 @@ class TestArchiveAssembly:
             assembly_service.archive_assembly(uow=uow, assembly_id=uuid.uuid4(), user_id=admin.id)
 
 
+class TestArchiveAssemblyWithForce:
+    """force=True closes the published registration pages, then archives."""
+
+    def test_it_closes_the_published_pages_and_archives_the_project(self, uow):
+        admin = _admin(uow)
+        assembly = Assembly(title="Still recruiting")
+        uow.assemblies.add(assembly)
+        english = _registration_page(uow, assembly, "English", RegistrationPageStatus.PUBLISHED)
+        welsh = _registration_page(uow, assembly, "Welsh", RegistrationPageStatus.PUBLISHED)
+
+        archived = assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id, force=True)
+
+        assert archived.status == AssemblyStatus.ARCHIVED
+        assert uow.assemblies.get(assembly.id).status == AssemblyStatus.ARCHIVED
+        assert uow.registration_pages.get(english.id).status == RegistrationPageStatus.CLOSED
+        assert uow.registration_pages.get(welsh.id).status == RegistrationPageStatus.CLOSED
+
+    def test_each_page_records_who_closed_it_and_why(self, uow):
+        admin = _admin(uow)
+        assembly = Assembly(title="Still recruiting")
+        uow.assemblies.add(assembly)
+        english = _registration_page(uow, assembly, "English", RegistrationPageStatus.PUBLISHED)
+
+        assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id, force=True)
+
+        [entry] = uow.registration_pages.get(english.id).activity
+        assert entry.action is RegistrationPageAction.CLOSE
+        assert entry.author_id == admin.id
+        assert entry.text == "Closed when the project was archived"
+
+    def test_test_and_closed_pages_stay_as_they_are_with_their_addresses(self, uow):
+        admin = _admin(uow)
+        assembly = Assembly(title="Still recruiting")
+        uow.assemblies.add(assembly)
+        _registration_page(uow, assembly, "English", RegistrationPageStatus.PUBLISHED)
+        draft = _registration_page(uow, assembly, "Draft", RegistrationPageStatus.TEST)
+        closed = _registration_page(uow, assembly, "Last year", RegistrationPageStatus.CLOSED)
+
+        assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id, force=True)
+
+        for page, status, url_slug in [
+            (draft, RegistrationPageStatus.TEST, "draft"),
+            (closed, RegistrationPageStatus.CLOSED, "last-year"),
+        ]:
+            stored = uow.registration_pages.get(page.id)
+            assert stored.status == status
+            assert stored.url_slug == url_slug
+            assert stored.activity == []
+
+    def test_the_projects_manager_can_force_it(self, uow):
+        assembly = Assembly(title="Still recruiting")
+        uow.assemblies.add(assembly)
+        english = _registration_page(uow, assembly, "English", RegistrationPageStatus.PUBLISHED)
+        manager = _member(uow, assembly, AssemblyRole.ASSEMBLY_MANAGER)
+
+        archived = assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=manager.id, force=True)
+
+        assert archived.status == AssemblyStatus.ARCHIVED
+        assert uow.registration_pages.get(english.id).status == RegistrationPageStatus.CLOSED
+
+    @pytest.mark.parametrize("role", [AssemblyRole.CONFIRMATION_CALLER, AssemblyRole.READ_ONLY])
+    def test_other_team_members_are_refused_and_close_nothing(self, uow, role):
+        assembly = Assembly(title="Not theirs to archive")
+        uow.assemblies.add(assembly)
+        english = _registration_page(uow, assembly, "English", RegistrationPageStatus.PUBLISHED)
+        member = _member(uow, assembly, role)
+
+        with pytest.raises(InsufficientPermissions):
+            assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=member.id, force=True)
+
+        assert uow.assemblies.get(assembly.id).status == AssemblyStatus.ACTIVE
+        assert uow.registration_pages.get(english.id).status == RegistrationPageStatus.PUBLISHED
+
+    def test_without_it_a_published_page_still_refuses_and_stays_published(self, uow):
+        admin = _admin(uow)
+        assembly = Assembly(title="Still recruiting")
+        uow.assemblies.add(assembly)
+        english = _registration_page(uow, assembly, "English", RegistrationPageStatus.PUBLISHED)
+
+        with pytest.raises(CannotArchiveWithPublishedPages):
+            assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id, force=False)
+
+        assert uow.assemblies.get(assembly.id).status == AssemblyStatus.ACTIVE
+        assert uow.registration_pages.get(english.id).status == RegistrationPageStatus.PUBLISHED
+        assert uow.registration_pages.get(english.id).activity == []
+
+    def test_with_nothing_published_it_archives_as_usual(self, uow):
+        admin = _admin(uow)
+        assembly = Assembly(title="Done recruiting")
+        uow.assemblies.add(assembly)
+
+        archived = assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id, force=True)
+
+        assert archived.status == AssemblyStatus.ARCHIVED
+
+    def test_an_archived_project_and_its_pages_are_left_as_they_are(self, uow):
+        """Nothing stops a page being published after archiving yet; force does not reach it."""
+        admin = _admin(uow)
+        archived_at = datetime(2026, 1, 1, tzinfo=UTC)
+        assembly = Assembly(title="Archived already", status=AssemblyStatus.ARCHIVED, updated_at=archived_at)
+        uow.assemblies.add(assembly)
+        english = _registration_page(uow, assembly, "English", RegistrationPageStatus.PUBLISHED)
+
+        result = assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id, force=True)
+
+        assert result.status == AssemblyStatus.ARCHIVED
+        assert uow.assemblies.get(assembly.id).updated_at == archived_at
+        assert uow.registration_pages.get(english.id).status == RegistrationPageStatus.PUBLISHED
+
+
 class TestUnarchiveAssembly:
     """Unarchiving: the same people as archiving, and nothing else changes."""
 
@@ -939,53 +1049,6 @@ class TestAssemblyGSheetOperations:
                 assembly_id=assembly.id,
                 user_id=admin_user.id,
                 select_registrants_tab="Updated Tab",
-            )
-
-        assert "does not have a Google Spreadsheet configuration" in str(exc_info.value)
-
-    def test_remove_assembly_gsheet_success(self, uow):
-        """Test successful AssemblyGSheet removal."""
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-        uow.users.add(admin_user)
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-        uow.assemblies.add(assembly)
-
-        # Add existing gsheet
-        existing_gsheet = AssemblyGSheet(assembly_id=assembly.id, url=VALID_GSHEET_URL)
-        uow.assembly_gsheets.add(existing_gsheet)
-
-        assembly_service.remove_assembly_gsheet(
-            uow=uow,
-            assembly_id=assembly.id,
-            user_id=admin_user.id,
-        )
-
-        assert len(uow.assembly_gsheets.all()) == 0
-
-    def test_remove_assembly_gsheet_not_found(self, uow):
-        """Test AssemblyGSheet removal fails when gsheet doesn't exist."""
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-        uow.users.add(admin_user)
-
-        future_date = date.today() + timedelta(days=30)
-        assembly = Assembly(
-            title="Test Assembly",
-            question="Test question?",
-            first_assembly_date=future_date,
-        )
-        uow.assemblies.add(assembly)
-
-        with pytest.raises(GoogleSheetConfigNotFoundError) as exc_info:
-            assembly_service.remove_assembly_gsheet(
-                uow=uow,
-                assembly_id=assembly.id,
-                user_id=admin_user.id,
             )
 
         assert "does not have a Google Spreadsheet configuration" in str(exc_info.value)
@@ -1327,3 +1390,53 @@ class TestGetAssemblyCreatorName:
         assembly = assembly_service.create_assembly(uow=uow, title="Theirs", created_by_user_id=creator.id)
 
         assert assembly_service.get_assembly_creator_name(uow, assembly) == "nameless"
+
+
+class TestGetOrCreateSelectionSettings:
+    def _admin_and_assembly(self, uow) -> tuple[User, Assembly]:
+        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
+        uow.users.add(admin_user)
+        assembly = Assembly(title="Test Assembly", question="Test question?")
+        uow.assemblies.add(assembly)
+        return admin_user, assembly
+
+    def test_a_project_with_no_settings_is_given_the_defaults(self, uow):
+        admin_user, assembly = self._admin_and_assembly(uow)
+        assert assembly.selection_settings is None
+
+        settings = assembly_service.get_or_create_selection_settings(uow, admin_user.id, assembly.id)
+
+        assert settings.assembly_id == assembly.id
+        assert uow.assemblies.get(assembly.id).selection_settings is not None
+        assert uow.committed
+
+    def test_settings_already_held_are_returned_as_they_are(self, uow):
+        admin_user, assembly = self._admin_and_assembly(uow)
+        assembly.selection_settings = SelectionSettings(assembly_id=assembly.id, id_column="person_ref")
+
+        settings = assembly_service.get_or_create_selection_settings(uow, admin_user.id, assembly.id)
+
+        assert settings.id_column == "person_ref"
+        assert not uow.committed
+
+    def test_someone_with_no_role_on_the_project_is_refused(self, uow):
+        _admin_user, assembly = self._admin_and_assembly(uow)
+        stranger = User(email="stranger@example.com", global_role=GlobalRole.USER, password_hash="hash")
+        uow.users.add(stranger)
+
+        with pytest.raises(InsufficientPermissions):
+            assembly_service.get_or_create_selection_settings(uow, stranger.id, assembly.id)
+
+        assert assembly.selection_settings is None
+
+    def test_an_unknown_user_is_refused(self, uow):
+        _admin_user, assembly = self._admin_and_assembly(uow)
+
+        with pytest.raises(UserNotFoundError):
+            assembly_service.get_or_create_selection_settings(uow, uuid.uuid4(), assembly.id)
+
+    def test_an_unknown_project_is_refused(self, uow):
+        admin_user, _assembly = self._admin_and_assembly(uow)
+
+        with pytest.raises(AssemblyNotFoundError):
+            assembly_service.get_or_create_selection_settings(uow, admin_user.id, uuid.uuid4())

@@ -1,12 +1,10 @@
 """ABOUTME: CLI commands for the end-to-end selection-monitoring feature
 ABOUTME: Provides `opendlp monitor run-selection` for deploy-time gating and ad-hoc checks"""
 
-from __future__ import annotations
-
 import click
 from click.exceptions import Exit
 
-from opendlp.bootstrap import bootstrap
+from opendlp.bootstrap import bootstrap, get_gsheet_source_factory, get_task_runner
 from opendlp.service_layer.monitoring import run_monitoring_selection
 
 
@@ -29,7 +27,7 @@ def run_selection(ctx: click.Context, strict: bool) -> None:
     session_factory = ctx.obj.get("session_factory") if ctx.obj else None
     uow = bootstrap(session_factory=session_factory)
     with uow:
-        result = run_monitoring_selection(uow)
+        result = run_monitoring_selection(uow, get_task_runner(), get_gsheet_source_factory())
 
     if result.not_configured:
         click.echo(

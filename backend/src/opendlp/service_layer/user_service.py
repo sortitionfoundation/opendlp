@@ -12,8 +12,16 @@ from opendlp.adapters.url_generator import URLGenerator
 from opendlp.config import get_data_agreement_version, get_terms_version
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_confirmation import EmailConfirmationToken
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GlobalRole, assembly_role_options
+from opendlp.domain.value_objects import (
+    AssemblyRole,
+    AssemblyStatus,
+    GlobalRole,
+    assembly_role_email_headings,
+    assembly_role_email_summaries,
+    assembly_role_labels,
+)
 
 from . import two_factor_service
 from .email_confirmation_service import create_confirmation_token
@@ -33,11 +41,11 @@ from .exceptions import (
     UserNotFoundError,
 )
 from .permissions import (
-    can_manage_assembly,
-    can_manage_assembly_members,
-    can_see_all_assemblies,
-    can_view_assembly,
-    has_global_admin,
+    check_global_permission,
+    check_project_permission,
+    has_global_permission,
+    has_project_permission,
+    holds_everywhere,
 )
 from .security import TempUser, hash_password, validate_password_strength, verify_password
 from .unit_of_work import AbstractUnitOfWork
@@ -198,7 +206,7 @@ def get_user_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) -> list[Ass
         raise UserNotFoundError(f"User {user_id} not found")
 
     # Only global admins see every assembly
-    if can_see_all_assemblies(user):
+    if has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS):
         return list(uow.assemblies.get_active_assemblies())
 
     # Regular users see only assemblies they have specific roles for
@@ -217,7 +225,7 @@ def get_user_archived_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) ->
     if not user:
         raise UserNotFoundError(f"User {user_id} not found")
 
-    if can_see_all_assemblies(user):
+    if has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS):
         return list(uow.assemblies.get_assemblies_by_status(AssemblyStatus.ARCHIVED))
 
     return list(uow.assemblies.get_assemblies_for_user(user_id, status=AssemblyStatus.ARCHIVED))
@@ -467,8 +475,7 @@ def list_users_paginated(
     if not admin_user:
         raise UserNotFoundError(f"User {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can list all users")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     # Calculate offset
     offset = (page - 1) * per_page
@@ -510,8 +517,7 @@ def get_user_by_id(uow: AbstractUnitOfWork, user_id: uuid.UUID, admin_user_id: u
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can view user details")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     user = uow.users.get(user_id)
     if not user:
@@ -557,8 +563,7 @@ def update_user(
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can update users")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     user = uow.users.get(user_id)
     if not user:
@@ -586,8 +591,7 @@ def _target_of_admin_account_action(uow: AbstractUnitOfWork, user_id: uuid.UUID,
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can enable or disable users")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     user = uow.users.get(user_id)
     if not user:
@@ -817,8 +821,7 @@ def get_user_stats(uow: AbstractUnitOfWork, admin_user_id: uuid.UUID) -> dict[st
     if not admin_user:
         raise UserNotFoundError(f"Admin user {admin_user_id} not found")
 
-    if not has_global_admin(admin_user):
-        raise InsufficientPermissions("Only admins can view user statistics")
+    check_global_permission(admin_user, GlobalPermission.MANAGE_USERS)
 
     all_users = list(uow.users.all())
 
@@ -844,9 +847,6 @@ def grant_user_assembly_role(
     assembly_id: uuid.UUID,
     role: AssemblyRole,
     current_user: User,
-    email_adapter: EmailAdapter | None = None,
-    template_renderer: TemplateRenderer | None = None,
-    url_generator: URLGenerator | None = None,
 ) -> tuple[UserAssemblyRole, User]:
     """
     Grant or update a user's role on an assembly.
@@ -857,9 +857,6 @@ def grant_user_assembly_role(
         assembly_id: ID of assembly
         role: Role to assign
         current_user: User performing the action (must have permission)
-        email_adapter: Optional email adapter for sending notification emails
-        template_renderer: Optional template renderer for rendering email templates
-        url_generator: Optional URL generator for creating assembly URLs
 
     Returns:
         Tuple of (created or updated UserAssemblyRole, detached copy of target User)
@@ -873,18 +870,16 @@ def grant_user_assembly_role(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    # Check permissions: must be an admin or a manager of this assembly
-    if not has_global_admin(current_user):
+    # Check permissions: must be able to manage this assembly's team. Whoever can
+    # manage every team may also leave one without a manager, since they can put
+    # one back.
+    if not holds_everywhere(current_user, ProjectPermission.MANAGE_TEAM):
         # Load the assembly to check if user can manage it
         assembly = uow.assemblies.get(assembly_id)
         if not assembly:
             raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
 
-        if not can_manage_assembly(current_user, assembly):
-            raise InsufficientPermissions(
-                action="grant_user_assembly_role",
-                required_role="admin or assembly manager",
-            )
+        check_project_permission(current_user, assembly, ProjectPermission.MANAGE_TEAM)
 
         # Changing the only manager to another role orphans the assembly just
         # as removing them would, and is refused on the same terms.
@@ -907,8 +902,6 @@ def grant_user_assembly_role(
         None,
     )
 
-    is_new_role = existing_role is None
-
     if existing_role:
         # Update existing role
         assert isinstance(existing_role, UserAssemblyRole)
@@ -924,20 +917,7 @@ def grant_user_assembly_role(
         uow.user_assembly_roles.add(assembly_role)
         target_user.assembly_roles.append(assembly_role)
 
-    detached_user = target_user.create_detached_copy()
-
-    # Send email notification if this is a new role assignment and all adapters are provided
-    if is_new_role and email_adapter and template_renderer and url_generator:
-        send_assembly_role_assigned_email(
-            email_adapter=email_adapter,
-            template_renderer=template_renderer,
-            url_generator=url_generator,
-            user=detached_user,
-            assembly=assembly,
-            role=role,
-        )
-
-    return assembly_role, detached_user
+    return assembly_role, target_user.create_detached_copy()
 
 
 def holds_assembly_role(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> bool:
@@ -1029,18 +1009,16 @@ def revoke_user_assembly_role(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    # Check permissions: must be an admin or a manager of this assembly
-    if not has_global_admin(current_user):
+    # Check permissions: must be able to manage this assembly's team. Whoever can
+    # manage every team may also leave one without a manager, since they can put
+    # one back.
+    if not holds_everywhere(current_user, ProjectPermission.MANAGE_TEAM):
         # Load the assembly to check if user can manage it
         assembly = uow.assemblies.get(assembly_id)
         if not assembly:
             raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
 
-        if not can_manage_assembly(current_user, assembly):
-            raise InsufficientPermissions(
-                action="revoke_user_assembly_role",
-                required_role="admin or assembly manager",
-            )
+        check_project_permission(current_user, assembly, ProjectPermission.MANAGE_TEAM)
 
         if _is_last_assembly_manager(uow, user_id, assembly_id):
             raise CannotRemoveLastAssemblyManager()
@@ -1099,11 +1077,7 @@ def get_assembly_members(
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
 
-    if not can_view_assembly(current_user, assembly):
-        raise InsufficientPermissions(
-            action="get_assembly_members",
-            required_role="assembly role or admin",
-        )
+    check_project_permission(current_user, assembly, ProjectPermission.VIEW_PROJECT)
 
     return uow.user_assembly_roles.get_users_with_roles_for_assembly(assembly_id)
 
@@ -1138,10 +1112,7 @@ def search_assembly_candidate_users(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    refused = InsufficientPermissions(
-        action="search_assembly_candidate_users",
-        required_role="assembly-manager or admin",
-    )
+    refused = InsufficientPermissions()
 
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
@@ -1149,17 +1120,17 @@ def search_assembly_candidate_users(
         # could not have used the assembly either way, or the endpoint answers
         # whether an assembly id exists. An admin may see every assembly, so
         # they get the honest not-found.
-        if has_global_admin(current_user):
+        if has_global_permission(current_user, GlobalPermission.SEE_ALL_PROJECTS):
             raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
         raise refused
 
-    if not can_manage_assembly_members(current_user, assembly):
+    if not has_project_permission(current_user, assembly, ProjectPermission.MANAGE_TEAM):
         raise refused
 
     if not search_term:
         return []
 
-    if not has_global_admin(current_user):
+    if not has_global_permission(current_user, GlobalPermission.MANAGE_USERS):
         match = uow.users.get_by_email_not_in_assembly(assembly_id, search_term)
         return [match.create_detached_copy()] if match else []
 
@@ -1387,17 +1358,17 @@ def send_assembly_role_assigned_email(
             _external=True,
         )
 
-        # Get human-readable role name
-        role_name = assembly_role_options.get(role.name, role.value)
-
-        # Prepare template context
+        # Prepare template context. The role is named briefly; what it may do
+        # follows in its own paragraph.
         context = {
             "user_name": user.display_name if user.first_name or user.last_name else None,
             "assembly_title": assembly.title,
             "assembly_question": assembly.question or None,
             "assembly_url": assembly_url,
             "role": role.name,
-            "role_name": role_name,
+            "role_name": assembly_role_labels[role],
+            "role_heading": assembly_role_email_headings[role],
+            "role_summary": assembly_role_email_summaries[role],
         }
 
         # Render email templates

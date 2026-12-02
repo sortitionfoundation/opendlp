@@ -232,7 +232,7 @@ auto-reply". When multi-template support ships this becomes a visible input. #}
                            any address works, e.g. to check a colleague's email client. #}
         {# Manage-only action, hidden for CLOSED pages to match the Edit button: the page
            itself renders for anyone who can view, so view-only members never see it. #}
-        {% if not edit_mode and registration_status != "CLOSED" and can_manage %}
+        {% if not edit_mode and registration_status != "CLOSED" and ProjectPermission.EDIT_REGISTRATION in project_perms %}
             {% set has_readiness_error = email_readiness_problems | selectattr("severity", "equalto", "error") | list | length > 0 %}
             <section class="rounded-lg p-6"
                      style="background-color: var(--color-tables-cards);

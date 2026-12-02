@@ -5,7 +5,6 @@ import pytest
 
 from opendlp.domain.value_objects import (
     GlobalRole,
-    get_role_level,
     global_role_descriptions,
     global_role_labels,
     global_role_options,
@@ -25,9 +24,6 @@ class TestEveryRoleIsDescribed:
     def test_has_an_explanation(self, role):
         assert global_role_descriptions[role]
 
-    def test_has_a_place_in_the_hierarchy(self, role):
-        assert get_role_level(role) > 0
-
 
 class TestRoleValues:
     def test_the_retired_global_organiser_value_is_gone(self):
@@ -37,7 +33,3 @@ class TestRoleValues:
 
     def test_organiser_is_stored_as_organiser(self):
         assert GlobalRole.ORGANISER.value == "organiser"
-
-    def test_the_hierarchy_orders_user_below_organiser_below_admin(self):
-        assert get_role_level(GlobalRole.USER) < get_role_level(GlobalRole.ORGANISER)
-        assert get_role_level(GlobalRole.ORGANISER) < get_role_level(GlobalRole.ADMIN)

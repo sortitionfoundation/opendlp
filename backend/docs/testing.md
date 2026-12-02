@@ -68,7 +68,7 @@ class TestGetByEmail:
 
 **When to promote a SQL-only method:**
 
-If a method only exists on the SQL implementation but could reasonably be tested against a fake, add it to the abstract interface in `repositories.py`, implement the fake in `tests/fakes.py`, then add a contract test.
+If a method only exists on the SQL implementation but could reasonably be tested against a fake, add it to the abstract interface in `repositories.py`, implement the fake in the matching module under `tests/fakes/repositories/`, then add a contract test.
 
 ### Integration Tests (`tests/integration/`)
 
@@ -120,14 +120,17 @@ per route in `tests/e2e/`; put the richer behavioural coverage here.
 
 **When NOT to use:** anything whose value is real database behaviour
 (constraints, cascades, JSON operators — mark those `db_semantics` and keep them
-in `tests/e2e/` or `tests/integration/`), anything dispatching Celery, or
-anything asserting real cross-process visibility.
+in `tests/e2e/` or `tests/integration/`), anything that needs a background
+task to actually run (an integration or e2e test with the
+`blocking_task_runner` fixture), or anything asserting real cross-process
+visibility. A route that only *starts* a task belongs here: assert on
+`task_runner.submitted`.
 
 ```python
-# tests/component/test_assembly_crud.py drives the real routes over a FakeStore
-def test_create_assembly_success(logged_in_admin, fake_store):
-    response = logged_in_admin.post("/assemblies/new", data={...})
-    assert response.status_code == 302
+# tests/component/test_create_project_dialog.py drives the real routes over a FakeStore
+def test_saving_creates_the_project(logged_in_admin, fake_store):
+    response = logged_in_admin.post("/backoffice/project/new/save", data={...}, headers={"HX-Request": "true"})
+    assert response.status_code == 200
     # assert on the real fake-store state, not on a mock
 ```
 
@@ -465,6 +468,7 @@ def test_fails_without_required_env_var(clear_env_vars):
 
 - `postgres_engine` - PostgreSQL test database engine (port 54322), automatically targets per-worker database when running with xdist
 - `postgres_session_factory` - PostgreSQL session factory with mappers
+- `postgres_uow_factory` - A UnitOfWork factory over it, for code that takes one: the Celery tasks, `DatabaseRunLog`
 - `postgres_session` - Individual test session with rollback
 - `worker_db_url` - Session-scoped URL pointing to the per-worker database (used by e2e Flask app fixtures)
 
@@ -593,12 +597,61 @@ def test_user_can_delete_assembly():
 
 ### Mocking Policy
 
-**Mock only at the boundary.** Mock things the system genuinely talks to over a
-boundary: Celery dispatch (`.delay`/`.apply_async`/`AsyncResult`/`control.revoke`),
-SMTP/email sending, OAuth providers, Google Sheets / the `sortition-algorithms`
-library, the clock, and (where unavoidable) the password hasher. **Never** mock
-the UnitOfWork, a repository, or an internal service function — drive the real
-code over a `FakeUnitOfWork` instead.
+**Some boundaries have fakes: use them.** Don't mock these by hand:
+
+| Boundary      | Fake                                          | Fixture        |
+| ------------- | --------------------------------------------- | -------------- |
+| Email         | `FakeEmailAdapter`                            | `email_outbox` |
+| Celery        | `RecordingTaskRunner` / `BlockingTaskRunner`  | `task_runner` / `blocking_task_runner` |
+| UnitOfWork    | `FakeUnitOfWork` over a `FakeStore`           | `fake_store`   |
+| Google Sheets | `FakeGSheetExportTarget`, `FakeGSpreadClient` | (per test)     |
+
+A service test passes a `FakeEmailAdapter()` and asserts on its `.sent` list. A
+Flask test asserts on `email_outbox.sent`: the component and e2e apps send
+through it, so nothing needs patching. Set `email_outbox.succeed = False` (or
+build `FakeEmailAdapter(error=...)`) to drive the paths where sending fails. A
+test that builds its own app calls `install_email_outbox(app, email_outbox)`.
+Collection fails if a test patches `get_email_adapter` or mocks `send_email`.
+
+Every test gets a fresh `RecordingTaskRunner` as the process's task runner,
+so the services, routes and event handlers in a test all send to it and nothing
+reaches Celery. Assert on `task_runner.submitted` (each has a `name`, the
+`kwargs` a worker would receive and the publish `options`); drive what a task
+reports with `task_runner.finish(task_id, value=...)`, `fail(task_id, error=...)`
+and `set_state(task_id, "STARTED")`; set `task_runner.fail_dispatch` to an
+exception to test a broker failure.
+
+To have the task actually run, request `blocking_task_runner` instead. It
+installs a `BlockingTaskRunner` over the test database, which runs each task in
+the test's own process, through Celery's `Task.apply`, as it is sent: a route
+or service starts a selection and the test reads back the result, with no
+worker. The runner hands every task its `uow_factory`, so it is not tied to the
+database: `BlockingTaskRunner(lambda: FakeUnitOfWork(store=store))` runs a
+database selection on a shared `FakeStore`, in a unit test, as
+`tests/unit/test_blocking_task_runner_fake_uow.py` does. It does not need Redis: a task reports its progress through its
+`SelectionRunRecord`, never Celery's result backend. A Google Sheets task needs
+a data source that can be pickled, which a `Mock` cannot. Wrap a real,
+unconnected `GSheetDataSource` in a `CSVGSheetDataSource`, as
+`tests/integration/test_blocking_task_runner.py` does. Countdowns and time
+limits are ignored. A test of one task's own behaviour - a particular data
+source, a failure inside the task - calls the steps in
+`service_layer/selection_run.py`, or the task function directly with
+`uow_factory=` (`uow_factory_over(postgres_session_factory)`, or the
+`postgres_uow_factory` fixture); the blocking runner is for testing a flow end
+to end.
+
+Collection fails if a test patches
+`.delay`, `.apply_async`, `AsyncResult` or `revoke`, except in the adapter's own
+tests, or `update_state`, which no task calls.
+
+When you add an adapter for a new boundary, write its fake in `tests/fakes/`,
+give it a fixture, and add a row here.
+
+**Mock only at the boundary.** Where there is no fake, mock things the system
+genuinely talks to over a boundary: OAuth providers, the
+`sortition-algorithms` library, the clock, and (where unavoidable) the password
+hasher. **Never** mock the UnitOfWork, a repository, or an internal service
+function — drive the real code over a `FakeUnitOfWork` instead.
 
 **Prefer state-based over interaction-based assertions.** Assert on the resulting
 state (the `FakeStore`, the rendered response) rather than `mock.assert_called_with(...)`.

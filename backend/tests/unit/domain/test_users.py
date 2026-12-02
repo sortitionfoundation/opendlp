@@ -84,47 +84,6 @@ class TestUser:
         with pytest.raises(ValueError, match="Invalid email address"):
             User(email="", global_role=GlobalRole.USER, password_hash="hash")  # pragma: allowlist secret
 
-    def test_has_global_admin(self):
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-
-        regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        assert admin_user.has_global_admin() is True
-        assert regular_user.has_global_admin() is False
-
-    def test_can_access_assembly_global_roles(self):
-        assembly_id = uuid.uuid4()
-
-        # Admin can access any assembly
-        admin_user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
-        assert admin_user.can_access_assembly(assembly_id) is True
-
-        # An organiser can access only the assemblies they hold a role on
-        organiser_user = User(
-            email="organiser@example.com",
-            global_role=GlobalRole.ORGANISER,
-            password_hash="hash",  # pragma: allowlist secret
-        )
-        assert organiser_user.can_access_assembly(assembly_id) is False
-
-        # Regular user cannot access without specific role
-        regular_user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-        assert regular_user.can_access_assembly(assembly_id) is False
-
-    def test_can_access_assembly_with_assembly_role(self):
-        user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
-
-        assembly1_id = uuid.uuid4()
-        assembly2_id = uuid.uuid4()
-
-        # Add assembly role
-        user.assembly_roles.append(
-            UserAssemblyRole(user_id=user.id, assembly_id=assembly1_id, role=AssemblyRole.ASSEMBLY_MANAGER)
-        )
-
-        assert user.can_access_assembly(assembly1_id) is True
-        assert user.can_access_assembly(assembly2_id) is False
-
     def test_get_assembly_role(self):
         user = User(email="user@example.com", global_role=GlobalRole.USER, password_hash="hash")
 

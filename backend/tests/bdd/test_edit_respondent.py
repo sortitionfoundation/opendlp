@@ -8,9 +8,11 @@ from playwright.sync_api import Page, expect
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from opendlp.domain.respondent_field_schema import FieldType
+from opendlp.domain.value_objects import AssemblyRole
 from opendlp.service_layer.respondent_field_schema_service import get_schema, update_field
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
+from opendlp.service_layer.user_service import assign_assembly_role
 
 from .config import Urls
 
@@ -103,3 +105,39 @@ def follow_problem_link(admin_logged_in_page: Page, label: str) -> None:
 @then(parsers.parse('the first option for "{label}" has keyboard focus'))
 def first_option_focused(admin_logged_in_page: Page, edit_target: dict[str, str]) -> None:
     expect(admin_logged_in_page.locator(f"#attr_{edit_target['field_key']}_1")).to_be_focused()
+
+
+@given("I am signed in as a confirmation caller on that assembly", target_fixture="caller_page")
+def caller_signed_in(normal_logged_in_page: Page, normal_user, edit_target: dict[str, str], test_database) -> Page:
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        assign_assembly_role(
+            uow, normal_user.id, uuid.UUID(edit_target["assembly_id"]), AssemblyRole.CONFIRMATION_CALLER
+        )
+        uow.commit()
+    return normal_logged_in_page
+
+
+@when("I open the page for that respondent")
+def open_respondent_page(caller_page: Page, edit_target: dict[str, str]) -> None:
+    caller_page.goto(
+        f"{Urls.base}/backoffice/project/{edit_target['assembly_id']}/respondents/{edit_target['respondent_id']}"
+    )
+
+
+@when("I open the respondents list of that assembly")
+def open_respondents_list(caller_page: Page, edit_target: dict[str, str]) -> None:
+    caller_page.goto(f"{Urls.base}/backoffice/project/{edit_target['assembly_id']}/respondents")
+
+
+@then(parsers.parse('I am offered "{name}"'))
+def offered(caller_page: Page, name: str) -> None:
+    main = caller_page.get_by_role("main")
+    control = main.get_by_role("button", name=name, exact=True).or_(main.get_by_role("link", name=name, exact=True))
+    expect(control.first).to_be_visible()
+
+
+@then(parsers.parse('I am not offered "{name}"'))
+def not_offered(caller_page: Page, name: str) -> None:
+    main = caller_page.get_by_role("main")
+    expect(main.get_by_role("button", name=name, exact=True)).to_have_count(0)
+    expect(main.get_by_role("link", name=name, exact=True)).to_have_count(0)

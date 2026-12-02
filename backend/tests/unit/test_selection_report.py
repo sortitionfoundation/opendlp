@@ -1,8 +1,6 @@
 """ABOUTME: Unit tests for the selection summary report builder
 ABOUTME: Covers happy path, multi-category, deleted respondents, edge cases, and errors"""
 
-from __future__ import annotations
-
 import uuid
 from typing import TYPE_CHECKING, Any
 
@@ -500,7 +498,7 @@ class TestHeaderFields:
         assert report.selection_url == "https://example.test/back/sel"
         assert len(url.calls) == 1
         endpoint, kwargs = url.calls[0]
-        assert endpoint == "gsheets.view_assembly_selection_with_run"
+        assert endpoint == "selection.view_assembly_selection_with_run"
         assert kwargs["assembly_id"] == assembly.id
         assert kwargs["run_id"] == record.task_id
         assert kwargs["_external"] is True

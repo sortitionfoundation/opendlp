@@ -10,6 +10,7 @@ import pytest
 from flask import Flask
 from flask_login import LoginManager, login_user
 
+from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import GlobalRole
 from opendlp.entrypoints.context_processors import (
@@ -17,11 +18,10 @@ from opendlp.entrypoints.context_processors import (
     get_help_site_urls,
     get_opendlp_version,
     get_service_account_email,
-    inject_capabilities,
+    inject_permissions,
     inject_template_globals,
     static_hashes,
 )
-from opendlp.service_layer.permissions import NO_CAPABILITIES
 
 
 class TestStaticHashes:
@@ -328,15 +328,15 @@ def _app() -> Flask:
     return app
 
 
-class TestInjectCapabilities:
-    """Test the `perms` bundle injected into every template context."""
+class TestInjectPermissions:
+    """Test the `perms` and `project_perms` sets injected into every template context."""
 
-    def test_anonymous_visitors_get_the_nothing_permitted_bundle(self):
-        """Templates must be able to ask `perms.x` without guarding on authentication."""
+    def test_anonymous_visitors_hold_nothing(self):
+        """Templates must be able to ask `X in perms` without guarding on authentication."""
         with _app().test_request_context("/"):
-            assert inject_capabilities() == {"perms": NO_CAPABILITIES}
+            assert inject_permissions() == {"perms": frozenset(), "project_perms": frozenset()}
 
-    def test_an_authenticated_user_gets_their_own_capabilities(self):
+    def test_an_authenticated_user_gets_their_own_global_permissions(self):
         organiser = User(
             email="organiser@example.com",
             global_role=GlobalRole.ORGANISER,
@@ -345,10 +345,20 @@ class TestInjectCapabilities:
 
         with _app().test_request_context("/"):
             login_user(organiser)
-            perms = inject_capabilities()["perms"]
+            injected = inject_permissions()
 
-        # Spelled out rather than compared against capabilities_for(organiser),
+        # Spelled out rather than compared against global_permissions_for(organiser),
         # which would only assert the code agrees with itself.
-        assert perms.create_assembly is True
-        assert perms.see_all_assemblies is False
-        assert perms.administer_site is False
+        assert injected["perms"] == frozenset({GlobalPermission.CREATE_PROJECT})
+
+    def test_project_perms_default_to_nothing(self):
+        """A project page that forgets to pass its permissions shows no controls."""
+        admin = User(
+            email="admin@example.com",
+            global_role=GlobalRole.ADMIN,
+            password_hash="hash",  # pragma: allowlist secret
+        )
+
+        with _app().test_request_context("/"):
+            login_user(admin)
+            assert inject_permissions()["project_perms"] == frozenset()

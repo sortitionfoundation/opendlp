@@ -23,17 +23,17 @@ class TestRequestContextLogging:
 
     def test_before_request_binds_request_id_contextvars(self) -> None:
         app = create_app("testing")
-        with app.test_request_context("/dashboard", environ_overrides={"REMOTE_ADDR": "1.2.3.4"}):
+        with app.test_request_context("/backoffice/dashboard", environ_overrides={"REMOTE_ADDR": "1.2.3.4"}):
             app.preprocess_request()
             ctx = structlog.contextvars.get_contextvars()
             assert ctx.get("request_id")
-            assert ctx.get("view") == "/dashboard"
+            assert ctx.get("view") == "/backoffice/dashboard"
             assert ctx.get("peer") == "1.2.3.4"
         structlog.contextvars.clear_contextvars()
 
     def test_request_context_does_not_bind_pii(self) -> None:
         app = create_app("testing")
-        with app.test_request_context("/dashboard", environ_overrides={"REMOTE_ADDR": "1.2.3.4"}):
+        with app.test_request_context("/backoffice/dashboard", environ_overrides={"REMOTE_ADDR": "1.2.3.4"}):
             app.preprocess_request()
             ctx = structlog.contextvars.get_contextvars()
             assert "email" not in ctx
@@ -110,7 +110,7 @@ class TestFlaskApp:
             # Test 404 handler
             response = client.get("/nonexistent-route")
             assert response.status_code == 404
-            assert b"Page Not Found" in response.data or b"404" in response.data
+            assert b"Page not found" in response.data
 
     def test_security_headers_applied(self) -> None:
         """Test that secure security headers are applied."""
@@ -203,7 +203,7 @@ class TestMainBlueprint:
 
     def test_dashboard_requires_login(self, client: FlaskClient) -> None:
         """Test dashboard route requires authentication."""
-        response = client.get("/dashboard")
+        response = client.get("/backoffice/dashboard")
         # Should redirect to login
         assert response.status_code == 302
         assert "/auth/login" in response.location
@@ -337,14 +337,14 @@ class TestErrorHandlers:
         """Test 404 error handler."""
         response = client.get("/does-not-exist")
         assert response.status_code == 404
-        assert b"404" in response.data or b"Not Found" in response.data
+        assert b"Page not found" in response.data
 
     def test_404_handler_returns_proper_template(self, client: FlaskClient) -> None:
         """Test 404 handler uses proper template."""
         response = client.get("/invalid-route")
         assert response.status_code == 404
         # Should contain elements from our 404 template
-        assert b"Page Not Found" in response.data or b"404" in response.data
+        assert b"Page not found" in response.data
 
     def test_csrf_error_handler_returns_friendly_page(self) -> None:
         """An expired/missing CSRF token renders the friendly 400 page, not a bare error."""
@@ -355,7 +355,7 @@ class TestErrorHandlers:
         # POST to a CSRF-protected form without a token to trigger a CSRFError.
         response = client.post("/auth/login", data={"email": "a@b.com", "password": "x"})
         assert response.status_code == 400
-        assert b"Form Expired" in response.data
+        assert b"The form expired" in response.data
 
 
 class TestConfiguration:

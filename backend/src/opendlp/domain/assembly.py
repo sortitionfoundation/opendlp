@@ -12,7 +12,6 @@ from sortition_algorithms.errors import InfeasibleQuotasError
 from sortition_algorithms.utils import RunReport
 
 from opendlp import config
-from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.domain.email_template import ReplyTo, reply_to_address
 from opendlp.domain.respondents import normalise_field_name
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator, validate_email
@@ -52,11 +51,11 @@ class Assembly:
         number_to_select: int = 0,
         assembly_id: uuid.UUID | None = None,
         status: AssemblyStatus = AssemblyStatus.ACTIVE,
-        gsheet: "AssemblyGSheet | None" = None,
-        csv: "AssemblyCSV | None" = None,
-        selection_settings: "SelectionSettings | None" = None,
-        target_categories: list["TargetCategory"] | None = None,
-        respondents: list["Respondent"] | None = None,
+        gsheet: AssemblyGSheet | None = None,
+        csv: AssemblyCSV | None = None,
+        selection_settings: SelectionSettings | None = None,
+        target_categories: list[TargetCategory] | None = None,
+        respondents: list[Respondent] | None = None,
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
         reply_to_name: str = "",
@@ -211,7 +210,7 @@ class Assembly:
     def mark_questions_changed(self) -> None:
         self.questions_updated_at = datetime.now(UTC)
 
-    def create_detached_copy(self) -> "Assembly":
+    def create_detached_copy(self) -> Assembly:
         """Create a detached copy of this assembly for use outside SQLAlchemy sessions"""
         detached_assembly = Assembly(
             title=self.title,
@@ -275,12 +274,8 @@ class AssemblyGSheet:
                 raise ValueError(f"Cannot update field {field_name} in AssemblyGSheet")
             setattr(self, field_name, value)
 
-    def to_data_source(
-        self, *, for_replacements: bool = False, id_column: str = ""
-    ) -> adapters.GSheetDataSource | CSVGSheetDataSource:
-        # import here to avoid circular import
-        from opendlp.bootstrap import update_data_source_from_assembly_gsheet  # noqa: PLC0415
-
+    def to_data_source(self, *, for_replacements: bool = False, id_column: str = "") -> adapters.GSheetDataSource:
+        """The Google Sheet's data source. Services ask a GSheetSourceFactory, which may use another."""
         if for_replacements:
             # already selected only makes sense for replacements
             # and we only need id_column set when using already_selected_tab
@@ -298,8 +293,7 @@ class AssemblyGSheet:
                 auth_json_path=config.get_google_auth_json_path(),
             )
         gsheet_data_source.set_g_sheet_name(self.url)
-
-        return update_data_source_from_assembly_gsheet(gsheet_data_source)
+        return gsheet_data_source
 
     def registrants_tab(self, for_replacements: bool = False) -> str:
         return self.replace_registrants_tab if for_replacements else self.select_registrants_tab
@@ -307,7 +301,7 @@ class AssemblyGSheet:
     def targets_tab(self, for_replacements: bool = False) -> str:
         return self.replace_targets_tab if for_replacements else self.select_targets_tab
 
-    def create_detached_copy(self) -> "AssemblyGSheet":
+    def create_detached_copy(self) -> AssemblyGSheet:
         """Create a detached copy of this assembly gsheet for use outside SQLAlchemy sessions"""
         return AssemblyGSheet(**asdict(self))
 
@@ -359,7 +353,7 @@ class SelectionRunRecord:
         if self.created_at is None:
             self.created_at = datetime.now(UTC)
 
-    def create_detached_copy(self) -> "SelectionRunRecord":
+    def create_detached_copy(self) -> SelectionRunRecord:
         """Create a detached copy of this assembly gsheet for use outside SQLAlchemy sessions"""
         return SelectionRunRecord(**asdict(self))
 

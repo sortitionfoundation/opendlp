@@ -22,7 +22,7 @@ class AssemblyCSV:
     csv_id_column: str = "external_id"
 
     # Whether settings have been explicitly reviewed and saved by a user.
-    # Selection cannot be run until this is True.
+    # Selection runs on the defaults until then, with a reminder to review them.
     settings_confirmed: bool = False
 
     # Timestamps
@@ -35,6 +35,6 @@ class AssemblyCSV:
         if self.updated_at is None:
             self.updated_at = datetime.now(UTC)
 
-    def create_detached_copy(self) -> "AssemblyCSV":
+    def create_detached_copy(self) -> AssemblyCSV:
         """Create a detached copy for use outside SQLAlchemy sessions"""
         return AssemblyCSV(**asdict(self))

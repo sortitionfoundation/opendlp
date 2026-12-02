@@ -14,7 +14,7 @@ from flask_login import current_user
 
 from opendlp import config
 from opendlp.feature_flags import has_feature
-from opendlp.service_layer.permissions import NO_CAPABILITIES, capabilities_for
+from opendlp.service_layer.permissions import global_permissions_for
 
 
 @cache
@@ -157,15 +157,17 @@ def get_help_site_urls() -> HelpSiteUrls:
     )
 
 
-def inject_capabilities() -> dict[str, object]:
-    """Inject the current user's global capabilities into template context as `perms`.
+def inject_permissions() -> dict[str, object]:
+    """Inject the current user's global permissions as `perms`, and an empty `project_perms`.
 
-    Anonymous visitors get an instance where nothing is permitted, so templates
-    can ask `{% if perms.create_assembly %}` without guarding on authentication.
+    Anonymous visitors get an empty set, so templates can ask
+    `{% if GlobalPermission.CREATE_PROJECT in perms %}` without guarding on
+    authentication. A project page's route passes its own `project_perms`,
+    which overrides the empty one; a page that forgets to shows no controls.
     """
     if not current_user or not current_user.is_authenticated:
-        return {"perms": NO_CAPABILITIES}
-    return {"perms": capabilities_for(current_user)}
+        return {"perms": frozenset(), "project_perms": frozenset()}
+    return {"perms": global_permissions_for(current_user), "project_perms": frozenset()}
 
 
 def inject_feature_flags() -> dict[str, object]:

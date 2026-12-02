@@ -115,17 +115,6 @@ class User:
         """Get user's full name."""
         return f"{self.first_name} {self.last_name}".strip()
 
-    def can_access_assembly(self, assembly_id: uuid.UUID) -> bool:
-        """Check if user can access the given assembly."""
-        if self.global_role == GlobalRole.ADMIN:
-            return True
-
-        return any(role.assembly_id == assembly_id for role in self.assembly_roles)
-
-    def has_global_admin(self) -> bool:
-        """Check if user has global admin privileges."""
-        return self.global_role == GlobalRole.ADMIN
-
     def switch_to_oauth(self, provider: str, oauth_id: str) -> None:
         """Switch user authentication from password to OAuth."""
         if not provider or not oauth_id:
@@ -228,7 +217,7 @@ class User:
     def __hash__(self) -> int:
         return hash(self.id)
 
-    def create_detached_copy(self) -> "User":
+    def create_detached_copy(self) -> User:
         """Create a detached copy of this user for use outside SQLAlchemy sessions"""
         detached_user = User(
             email=self.email,
@@ -295,7 +284,7 @@ class UserAssemblyRole:
     def __hash__(self) -> int:
         return hash(self.id)
 
-    def create_detached_copy(self) -> "UserAssemblyRole":
+    def create_detached_copy(self) -> UserAssemblyRole:
         return UserAssemblyRole(
             user_id=self.user_id,
             assembly_id=self.assembly_id,

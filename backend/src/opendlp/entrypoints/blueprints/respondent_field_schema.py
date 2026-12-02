@@ -52,7 +52,7 @@ from opendlp.service_layer.exceptions import (
     NotFoundError,
     ServiceLayerError,
 )
-from opendlp.service_layer.permissions import can_manage_assembly
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.respondent_field_schema_service import (
     FieldDefinitionConflictError,
     FieldDefinitionNotFoundError,
@@ -531,6 +531,7 @@ def _schema_page_context(
     gsheet = None
     csv_status = None
     assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
+    project_perms = project_permissions_for(current_user, assembly)
     all_fields = get_schema(uow, current_user.id, assembly_id)
     items = get_form_items(uow, current_user.id, assembly_id)
     category_names_by_id = {c.id: c.name for c in uow.target_categories.get_by_assembly_id(assembly_id)}
@@ -546,7 +547,10 @@ def _schema_page_context(
     has_respondents = uow.respondents.count_by_assembly_id(assembly_id) > 0
     hub_context: dict[str, Any] = {}
     if with_hub:
-        hub_context = {**registration_hub_context(uow, assembly_id, data_source, gsheet), "page_takeover": True}
+        hub_context = {
+            **registration_hub_context(uow, assembly_id, data_source, gsheet, project_perms),
+            "page_takeover": True,
+        }
 
     # Derived fields are deliberately absent: they are managed on the target
     # data sources step, not arranged on the registration page.
@@ -574,7 +578,7 @@ def _schema_page_context(
         "targets_enabled": targets_enabled,
         "respondents_enabled": respondents_enabled,
         "selection_enabled": selection_enabled,
-        "can_manage_project": can_manage_assembly(current_user, assembly),
+        "project_perms": project_perms,
     }
 
 
@@ -1200,7 +1204,7 @@ def _move_item(assembly_id: uuid.UUID, ref: FormItemRef) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             position, total = move_form_item(uow, current_user.id, assembly_id, ref, direction)
-    except (FieldDefinitionNotFoundError, ContentBlockNotFoundError):
+    except FieldDefinitionNotFoundError, ContentBlockNotFoundError:
         flash(_("That question or heading is no longer on the list"), "error")
         return _schema_page_redirect(assembly_id)
     except InsufficientPermissions:

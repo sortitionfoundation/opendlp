@@ -3,7 +3,7 @@ name = "OpenDLP"
 version = "0.1.0"
 description = "Open Democratic Lottery Platform"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
   "alembic>=1.20.1",
   "authlib>=1.9.5",
@@ -23,7 +23,7 @@ dependencies = [
   "jinja2>=3.1.6",
   "markupsafe>=3.0.4",
   "pillow>=12.2.0",
-  "pyotp>=2.10.0",
+  "pyotp>=2.12.0",
   "python-dotenv>=1.2.3",
   "qrcode[pil]>=8.2",
   "redis>=6.4.0",
@@ -41,10 +41,10 @@ dependencies = [
 opendlp = "opendlp.entrypoints.cli:cli"
 
 [project.optional-dependencies]
-production = ["gunicorn>=23.0.0"]
+production = ["gunicorn>=27.0.0"]
 
 [build-system]
-requires = ["uv_build>=0.13.7,<1.0"]
+requires = ["uv_build>=0.13.9,<1.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
@@ -55,7 +55,7 @@ dev = [
   "gettext-auto@git+https://github.com/cartertemm/gettext-auto@0a4c870a263c8e7e7ba909f73f8acb1335d302e2",
   "jsonschema>=4.26.0",
   "mypy>=1.17.1",
-  "playwright>=1.64.1",
+  "playwright>=1.65.2",
   "pytest>=8.4.1",
   "pytest-bdd>=8.1.0",
   "pytest-cov>=6.2.1",
@@ -65,7 +65,7 @@ dev = [
   "ruff>=0.17.4",
   "tenacity>=9.2.1",
   "time-machine>=2.19.0",
-  "types-authlib>=1.8.0.20261103",
+  "types-authlib>=1.8.0.20261106",
   "types-gunicorn>=23.0.0.20251001",
   "types-qrcode>=8.2.0.20250914",
   "types-wtforms>=3.3.0.20261103",
@@ -145,7 +145,7 @@ markers = [
 ]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py314"
 line-length = 120
 fix = true
 
@@ -235,6 +235,12 @@ ignore = [
   "G004",
   # constant imported as non-constant
   "N811",
+  # typing-only imports: on 3.14 annotations are lazy, so ruff wants most
+  # imports moved under TYPE_CHECKING. Some are needed at runtime by code that
+  # introspects annotations (Flask-WTF, SQLAlchemy), which no checker sees.
+  "TC001",
+  "TC002",
+  "TC003",
   # Exception class without Error at the end of the name
   "N818",
   # use assert in non-test code

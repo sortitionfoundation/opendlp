@@ -79,8 +79,8 @@ class TestTargetsPageErrorPropagation:
         assert response.status_code == 302
 
     def test_permission_check_failure_is_not_swallowed(self, logged_in_admin, existing_assembly):
-        """`_can_manage` used to report "no permission" for any failure at all."""
-        with patch("opendlp.entrypoints.blueprints.targets.can_manage_assembly", side_effect=boom()):
+        """`_project_perms` must not report "no permission" for any failure at all."""
+        with patch("opendlp.entrypoints.blueprints.targets.project_permissions_for", side_effect=boom()):
             response = logged_in_admin.get(self.URL.format(existing_assembly.id))
 
         assert response.status_code == 302
@@ -95,13 +95,13 @@ class TestSelectionPageErrorPropagation:
     URL = "/backoffice/project/{}/selection"
 
     def test_gsheet_lookup_failure_is_not_suppressed(self, logged_in_admin, existing_assembly):
-        with patch("opendlp.entrypoints.blueprints.gsheets.get_assembly_gsheet", side_effect=boom()):
+        with patch("opendlp.entrypoints.blueprints.selection.get_assembly_gsheet", side_effect=boom()):
             response = logged_in_admin.get(self.URL.format(existing_assembly.id))
 
         assert response.status_code == 302
 
     def test_csv_status_lookup_failure_is_not_suppressed(self, logged_in_admin, existing_assembly):
-        with patch("opendlp.entrypoints.blueprints.gsheets.get_csv_upload_status", side_effect=boom()):
+        with patch("opendlp.entrypoints.blueprints.selection.get_csv_upload_status", side_effect=boom()):
             response = logged_in_admin.get(self.URL.format(existing_assembly.id))
 
         assert response.status_code == 302

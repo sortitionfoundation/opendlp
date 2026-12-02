@@ -358,7 +358,7 @@ def _login_admin(page: Page, admin_user) -> None:
     page.fill('input[name="email"]', admin_user.email)
     page.fill('input[name="password"]', ADMIN_PASSWORD)
     page.click('button[type="submit"]')
-    page.wait_for_url(Urls.any_dashboard)
+    page.wait_for_url(Urls.backoffice_dashboard)
 
 
 @given("I am not logged in")
@@ -1156,7 +1156,7 @@ def _login_normal(page: Page, normal_user) -> None:
     page.fill('input[name="email"]', normal_user.email)
     page.fill('input[name="password"]', NORMAL_PASSWORD)
     page.click('button[type="submit"]')
-    page.wait_for_url(Urls.any_dashboard)
+    page.wait_for_url(Urls.backoffice_dashboard)
 
 
 @given("I am logged in as a normal user")
@@ -1228,9 +1228,34 @@ def archive_the_project(page: Page):
     page.get_by_role("button", name="Archive project", exact=True).click()
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     expect(dialog).to_be_visible()
-    # The safe action takes the focus, so a stray Enter keeps the project active.
-    expect(dialog.get_by_role("button", name="Keep it active")).to_be_focused()
-    dialog.get_by_role("button", name="Archive project", exact=True).click()
+    # Archiving can be undone, so the action takes the focus and Enter archives.
+    expect(dialog.get_by_role("button", name="Archive project", exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
+    page.wait_for_load_state("networkidle")
+
+
+@when("I archive the project, closing its published registration page")
+def archive_the_project_closing_its_published_page(page: Page):
+    """Archive through the confirmation dialog, whose action closes the published page as well.
+
+    Keep it active, chosen first, closes the dialog with nothing changed and
+    gives the focus back to Archive project. Opened again, the dialog puts the
+    focus on the action that closes the page and archives.
+    """
+    opener = page.get_by_role("button", name="Archive project", exact=True)
+    dialog = page.get_by_role("alertdialog", name="Archive this project?")
+    close_and_archive = dialog.get_by_role("button", name="Close page and archive")
+
+    opener.click()
+    expect(dialog).to_contain_text("Archiving will also close its published registration page")
+    expect(close_and_archive).to_be_focused()
+    dialog.get_by_role("button", name="Keep it active").click()
+    expect(dialog).to_have_count(0)
+    expect(opener).to_be_focused()
+
+    page.keyboard.press("Enter")
+    expect(close_and_archive).to_be_focused()
+    page.keyboard.press("Enter")
     page.wait_for_load_state("networkidle")
 
 
@@ -1647,7 +1672,7 @@ def _login_organiser(page: Page, organiser_user) -> None:
     page.fill('input[name="email"]', organiser_user.email)
     page.fill('input[name="password"]', ORGANISER_PASSWORD)
     page.click('button[type="submit"]')
-    page.wait_for_url(Urls.any_dashboard)
+    page.wait_for_url(Urls.backoffice_dashboard)
 
 
 @given("I am logged in as an organiser")

@@ -14,6 +14,7 @@ from opendlp.config import (
     get_registration_thank_you_html_max_bytes,
 )
 from opendlp.domain.email_template import EmailTemplate
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_page import (
     STARTER_THANK_YOU_HTML,
     HtmlSource,
@@ -34,31 +35,23 @@ from opendlp.translations import gettext as _
 
 from .exceptions import (
     AssemblyNotFoundError,
-    InsufficientPermissions,
     RegistrationPageNotFoundError,
     SlugError,
     UserNotFoundError,
 )
-from .permissions import can_manage_assembly, can_view_assembly
+from .permissions import (
+    check_project_permission,
+    has_project_permission,
+    load_user_and_assembly,
+    require_project_permission_for,
+)
 from .unit_of_work import AbstractUnitOfWork
 
-_MANAGE_ROLE = "assembly-manager or admin"
-_VIEW_ROLE = "assembly role or admin"
 # Activity entries are stored in English, like "Updated intro HTML".
 _CONTENT_STYLE_CHANGES = {
     ContentStyle.GOVUK: "Changed the intro style to GOV.UK",
     ContentStyle.PLAIN: "Changed the intro style to plain",
 }
-
-
-def _load_user_and_assembly(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID):  # type: ignore[no-untyped-def]
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    return user, assembly
 
 
 def page_for_assembly(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> RegistrationPage | None:
@@ -185,9 +178,12 @@ def generate_unique_short_url_slug(uow: AbstractUnitOfWork, max_attempts: int = 
 
 
 def _load_manageable_page(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    page_id: uuid.UUID,
+    permission: ProjectPermission = ProjectPermission.EDIT_REGISTRATION,
 ) -> tuple[User, RegistrationPage]:
-    """Load a page the user may manage.
+    """Load a page the user may change, holding `permission` on its assembly.
 
     A user who cannot even view the assembly gets the same
     RegistrationPageNotFoundError as an unknown id, so page ids cannot be probed
@@ -203,10 +199,9 @@ def _load_manageable_page(
     if page is None:
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
     assembly = uow.assemblies.get(page.assembly_id)
-    if assembly is None or not can_view_assembly(user, assembly):
+    if assembly is None or not has_project_permission(user, assembly, ProjectPermission.VIEW_PROJECT):
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="manage registration page", required_role=_MANAGE_ROLE)
+    check_project_permission(user, assembly, permission)
     return user, page
 
 
@@ -224,7 +219,7 @@ def _load_viewable_page(
     if page is None:
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
     assembly = uow.assemblies.get(page.assembly_id)
-    if assembly is None or not can_view_assembly(user, assembly):
+    if assembly is None or not has_project_permission(user, assembly, ProjectPermission.VIEW_PROJECT):
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
     return user, page
 
@@ -256,9 +251,7 @@ def create_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="create registration page", required_role=_MANAGE_ROLE)
+    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
 
     page = RegistrationPage(
         assembly_id=assembly_id,
@@ -317,9 +310,7 @@ def create_registration_page_with_slugs(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="create registration page", required_role=_MANAGE_ROLE)
+    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
     validated_name = _validated_name(uow, assembly_id, name)
 
     url_slug = generate_page_url_slug(uow, assembly.id, assembly.title, validated_name, language)
@@ -440,8 +431,8 @@ def deletable_registration_page_ids(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
+    user, assembly = load_user_and_assembly(uow, user_id, assembly_id)
+    if not has_project_permission(user, assembly, ProjectPermission.EDIT_REGISTRATION):
         return set()
     counts = uow.respondents.count_by_registration_page(assembly_id)
     return {
@@ -481,9 +472,7 @@ def list_registration_pages(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(action="view registration pages", required_role=_VIEW_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     return [page.create_detached_copy() for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
 
 
@@ -781,7 +770,7 @@ def publish_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id)
+    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
     page.publish(_load_html_source(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -793,7 +782,7 @@ def unpublish_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id)
+    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
     page.unpublish(author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -805,7 +794,7 @@ def close_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id)
+    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
     page.close(author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -817,7 +806,7 @@ def reopen_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id)
+    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
     page.reopen(_load_html_source(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -884,7 +873,6 @@ def _bulk_status_change(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
     assembly_id: uuid.UUID,
-    action: str,
     transition: Callable[[AbstractUnitOfWork, RegistrationPage, uuid.UUID], BulkStatusResult],
 ) -> list[BulkStatusResult]:
     """Apply a transition to every page of an assembly, best effort.
@@ -894,9 +882,7 @@ def _bulk_status_change(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action=action, required_role=_MANAGE_ROLE)
+    user, _assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION)
 
     return [transition(uow, page, user.id) for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
 
@@ -908,7 +894,7 @@ def publish_all_registration_pages(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    return _bulk_status_change(uow, user_id, assembly_id, "publish registration pages", _bulk_publish_one)
+    return _bulk_status_change(uow, user_id, assembly_id, _bulk_publish_one)
 
 
 def unpublish_all_registration_pages(
@@ -918,7 +904,7 @@ def unpublish_all_registration_pages(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    return _bulk_status_change(uow, user_id, assembly_id, "unpublish registration pages", _bulk_unpublish_one)
+    return _bulk_status_change(uow, user_id, assembly_id, _bulk_unpublish_one)
 
 
 def close_all_registration_pages(
@@ -928,7 +914,7 @@ def close_all_registration_pages(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    return _bulk_status_change(uow, user_id, assembly_id, "close registration pages", _bulk_close_one)
+    return _bulk_status_change(uow, user_id, assembly_id, _bulk_close_one)
 
 
 def find_registration_page_by_url_slug(uow: AbstractUnitOfWork, url_slug: str) -> RegistrationPage | None:
@@ -1055,7 +1041,7 @@ def render_thank_you_html(
     """
     assembly = uow.assemblies.get(page.assembly_id)
     viewer = uow.users.get(viewer_id) if viewer_id else None
-    if not (viewer and assembly and can_view_assembly(viewer, assembly)):
+    if not (viewer and assembly and has_project_permission(viewer, assembly, ProjectPermission.VIEW_PROJECT)):
         use_default = None
     if page.thank_you_use_default if use_default is None else use_default:
         return ""
@@ -1075,9 +1061,7 @@ def generate_starter_form_html(uow: AbstractUnitOfWork, user_id: uuid.UUID, asse
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="generate starter HTML", required_role=_MANAGE_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
     fields = uow.respondent_field_definitions.list_by_assembly(assembly_id)
     blocks = uow.registration_content_blocks.list_by_assembly(assembly_id)
     return _build_starter_html(list(fields), blocks)
@@ -1101,9 +1085,7 @@ def generate_starter_form_html_variants(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="generate starter HTML", required_role=_MANAGE_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
     fields = list(uow.respondent_field_definitions.list_by_assembly(assembly_id))
     blocks = uow.registration_content_blocks.list_by_assembly(assembly_id)
     return StarterFormHtmlVariants(

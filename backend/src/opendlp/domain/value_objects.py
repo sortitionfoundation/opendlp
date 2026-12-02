@@ -39,27 +39,31 @@ global_role_descriptions = {
 }
 
 
-def get_role_level(role: GlobalRole) -> int:
-    """Get numeric level for role comparison."""
-    role_levels = {
-        GlobalRole.USER: 1,
-        GlobalRole.ORGANISER: 2,
-        GlobalRole.ADMIN: 3,
-    }
-    return role_levels.get(role, 0)
-
-
 class AssemblyRole(Enum):
     ASSEMBLY_MANAGER = "assembly-manager"
     CONFIRMATION_CALLER = "confirmation-caller"
     READ_ONLY = "read-only"
+    READ_ONLY_NO_PERSONAL_DATA = "read-only-no-personal-data"
 
 
-# for forms etc
+# Each role as a form offers it: its label, then what it may do.
+assembly_role_descriptions = {
+    AssemblyRole.ASSEMBLY_MANAGER: _l("Project Manager — Can manage the project and add other users"),
+    AssemblyRole.CONFIRMATION_CALLER: _l("Confirmation Caller — Can call confirmations for selected participants"),
+    AssemblyRole.READ_ONLY: _l(
+        "Read Only (all data) — Can view the project and its respondents but cannot make changes"
+    ),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l(
+        "Read Only (no personal data) — Can see the project and counts of respondents, but not their records. "
+        "Counts of small groups can still point to a particular person."
+    ),
+}
+
+# The roles the forms offer. READ_ONLY_NO_PERSONAL_DATA is left out until every
+# running release can read it back from the database - see docs/deploy.md.
 assembly_role_options = {
-    AssemblyRole.ASSEMBLY_MANAGER.name: _l("Project Manager — Can manage the project and add other users"),
-    AssemblyRole.CONFIRMATION_CALLER.name: _l("Confirmation Caller — Can call confirmations for selected participants"),
-    AssemblyRole.READ_ONLY.name: _l("Read Only — Can view the project but cannot make changes"),
+    role.name: assembly_role_descriptions[role]
+    for role in (AssemblyRole.ASSEMBLY_MANAGER, AssemblyRole.CONFIRMATION_CALLER, AssemblyRole.READ_ONLY)
 }
 
 
@@ -68,7 +72,35 @@ assembly_role_options = {
 assembly_role_labels = {
     AssemblyRole.ASSEMBLY_MANAGER: _l("Project Manager"),
     AssemblyRole.CONFIRMATION_CALLER: _l("Confirmation Caller"),
-    AssemblyRole.READ_ONLY: _l("Read Only"),
+    AssemblyRole.READ_ONLY: _l("Read Only (all data)"),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l("Read Only (no personal data)"),
+}
+
+# What the email sent to someone given a role says that role may do: a heading,
+# then a sentence addressed to them.
+assembly_role_email_headings = {
+    AssemblyRole.ASSEMBLY_MANAGER: _l("Project Manager permissions:"),
+    AssemblyRole.CONFIRMATION_CALLER: _l("Confirmation Caller Permissions:"),
+    AssemblyRole.READ_ONLY: _l("Read Only (all data) permissions:"),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l("Read Only (no personal data) permissions:"),
+}
+
+assembly_role_email_summaries = {
+    AssemblyRole.ASSEMBLY_MANAGER: _l(
+        "As a Project Manager, you can change the project's settings, add other team members, "
+        "and run every part of the project."
+    ),
+    AssemblyRole.CONFIRMATION_CALLER: _l(
+        "As a Confirmation Caller, you can call confirmations for selected participants."
+    ),
+    AssemblyRole.READ_ONLY: _l(
+        "As a Read Only (all data) member, you can view the project and its respondents but cannot make changes."
+    ),
+    AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: _l(
+        "As a Read Only (no personal data) member, you can see the project and counts of its respondents, "
+        "but not their records, and cannot make changes. Counts of small groups can still point to a "
+        "particular person."
+    ),
 }
 
 
@@ -271,7 +303,7 @@ class RespondentStatus(Enum):
     DELETED = "DELETED"
 
     @classmethod
-    def from_str(cls, value: str) -> "RespondentStatus | None":
+    def from_str(cls, value: str) -> RespondentStatus | None:
         """Parse a string to RespondentStatus, returning None for invalid values."""
         if not value:
             return None
@@ -300,7 +332,7 @@ respondent_status_labels = {
 # and a deleted one has had its details blanked. Written as the statuses that do
 # count rather than the ones that do not, so a status added later has to be
 # considered rather than quietly counted.
-COUNTED_RESPONDENT_STATUSES: list["RespondentStatus"] = [
+COUNTED_RESPONDENT_STATUSES: list[RespondentStatus] = [
     RespondentStatus.POOL,
     RespondentStatus.SELECTED,
     RespondentStatus.CONFIRMED,
@@ -311,7 +343,7 @@ COUNTED_RESPONDENT_STATUSES: list["RespondentStatus"] = [
 # longer part of the pool a target is measured against, but it is still a
 # registration that happened, so a headline "how many people registered" figure
 # has to count it. Test submissions were never real and deleted details are gone.
-HEADLINE_RESPONDENT_STATUSES: list["RespondentStatus"] = [
+HEADLINE_RESPONDENT_STATUSES: list[RespondentStatus] = [
     RespondentStatus.POOL,
     RespondentStatus.SELECTED,
     RespondentStatus.CONFIRMED,
@@ -328,7 +360,7 @@ def headline_registration_count(status_counts: dict[RespondentStatus, int]) -> i
 
 
 # Confirmed is selected and then confirmed, so both count as selected.
-SELECTED_RESPONDENT_STATUSES: list["RespondentStatus"] = [
+SELECTED_RESPONDENT_STATUSES: list[RespondentStatus] = [
     RespondentStatus.SELECTED,
     RespondentStatus.CONFIRMED,
 ]
@@ -340,7 +372,7 @@ SELECTED_RESPONDENT_STATUSES: list["RespondentStatus"] = [
 # TEST_SUBMISSION moves only to and from POOL, so a real registration marked
 # as a test can be promoted, and a test registration left in the pool can be
 # marked as a test.
-ALLOWED_SELECTION_STATUS_TRANSITIONS: dict["RespondentStatus", list["RespondentStatus"]] = {
+ALLOWED_SELECTION_STATUS_TRANSITIONS: dict[RespondentStatus, list[RespondentStatus]] = {
     RespondentStatus.TEST_SUBMISSION: [RespondentStatus.POOL],
     RespondentStatus.POOL: [
         RespondentStatus.SELECTED,

@@ -357,7 +357,7 @@ class TestAcceptFailures:
         assert any("no longer available" in msg for msg in _flashes(logged_in_admin))
         assert _value(fake_store, admin_user, assembly_with_targets, "Gender", "Male").min == 5
 
-    def test_rerun_waits_for_unconfirmed_selection_settings(
+    def test_rerun_runs_on_settings_nobody_has_reviewed(
         self, logged_in_admin, admin_user, fake_store, assembly_with_targets
     ):
         with FakeUnitOfWork(store=fake_store) as uow:
@@ -379,10 +379,8 @@ class TestAcceptFailures:
                 },
             )
 
-        assert not start.called
-        assert "/targets/check" in response.headers["Location"]
-        assert any("review and save the selection settings" in msg for msg in _flashes(logged_in_admin))
-        # The accepted change is still saved; only the re-run waits.
+        assert start.called
+        assert "/targets/check" not in response.headers["Location"]
         assert _value(fake_store, admin_user, assembly_with_targets, "Gender", "Male").min == 3
 
     def test_a_refused_rerun_keeps_the_accepted_change(
