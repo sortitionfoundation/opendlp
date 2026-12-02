@@ -430,16 +430,23 @@ Status: **done**.
 
 ### Phase 1 — permissions underneath, behaviour unchanged
 
-- Add `domain/permissions.py`: enums, role grants exactly as today (no ➕ yet).
-- Add resolver and `has_*_permission` to `service_layer/permissions.py`.
-- Reimplement every existing `can_*` function as a one-line call to the
-  resolver (e.g. `can_manage_assembly` →
-  `has_project_permission(..., P.EDIT_PROJECT_DETAILS)` — an exact equivalent,
-  since every manager-only permission is granted identically today).
-- Tests: the existing `PERMISSION_MATRIX` runs **unchanged** and passes. New
-  table-driven tests of `PROJECT_ROLE_GRANTS` / `GLOBAL_ROLE_GRANTS`, written as
-  the role × permission tables above. The "manager and admin hold every
-  permission" test.
+Status: **done**, on branch `718-permissions-phase-1`.
+
+- [x] Add `domain/permissions.py`: enums, role grants exactly as today (no ➕
+      yet).
+- [x] Add resolver and `has_*_permission` to `service_layer/permissions.py`.
+- [x] Reimplement every existing `can_*` function as a one-line call to the
+      resolver (e.g. `can_manage_assembly` →
+      `has_project_permission(..., P.EDIT_PROJECT_DETAILS)` — an exact
+      equivalent, since every manager-only permission is granted identically
+      today). `has_global_admin` and `can_administer_site` ask `MANAGE_USERS`,
+      which only admin holds.
+- [x] Tests: the existing `PERMISSION_MATRIX` runs **unchanged** and passes.
+      New table-driven tests of `PROJECT_ROLE_GRANTS` / `GLOBAL_ROLE_GRANTS` in
+      `tests/unit/domain/test_permissions.py`, written as the role × permission
+      tables above, including "manager and admin hold every permission" and
+      "seeing respondents implies seeing their statistics". Resolver tests in
+      `tests/unit/test_permissions.py`.
 
 ### Phase 2 — services ask for specific permissions
 
