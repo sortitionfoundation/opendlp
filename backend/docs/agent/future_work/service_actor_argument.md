@@ -27,9 +27,18 @@ assembly_id, ...)` has exactly the names the decorator looks for, so decorating
 it would check the _target's_ permissions, not the actor's, and look correct
 while doing it.
 
-There is a related ordering trap, fixed in 718 Phase 0:
-`assembly_service.update_assembly(uow, assembly_id, user_id, ...)` had the ids
-the opposite way round to everything else.
+There is a related ordering inconsistency. Eight functions in
+`assembly_service.py` take `(uow, assembly_id, user_id, ...)`, the opposite
+way round to every other project service: `update_assembly`,
+`update_assembly_reporting_changes`, `get_assembly_with_permissions`,
+`archive_assembly`, `unarchive_assembly`, `add_assembly_gsheet`,
+`update_assembly_gsheet` and `get_assembly_gsheet`. Between them they have
+about 45 call sites in `src/` and 70 in `tests/`, mostly positional. Since 718
+Phase 0 the permission decorator reads its arguments by name, so the order no
+longer matters to it; it was left alone there because swapping two UUID
+arguments at a hundred positional call sites is a large, error-prone diff for
+no change in behaviour. If this note's options are taken up, reorder them in
+the same sweep, ideally switching the callers to keyword arguments as they go.
 
 ## Options
 

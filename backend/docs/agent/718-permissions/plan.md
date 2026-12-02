@@ -41,29 +41,30 @@ referred to in the body look like **(Q21)**.
 
 From three rounds of review.
 
-| #   | Question                                | Decision                                                                                                                                                                                                                                                                              |
-| --- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | "Project" or "Assembly" in new names    | **Project**: `ProjectPermission`, `has_project_permission`. Existing `assembly` identifiers stay as they are.                                                                                                                                                                         |
-| Q2  | Two enums or one                        | **Two**: `GlobalPermission` and `ProjectPermission`, two check functions.                                                                                                                                                                                                             |
-| Q3  | Granularity                             | **B**: permissions derived from today's call sites, now 19 project / 6 global (after Q15 and the statistics permission).                                                                                                                                                              |
-| Q4  | Pass the `Assembly` or its id           | **The `Assembly`**, so organisations and feature gating need no signature change.                                                                                                                                                                                                     |
-| Q5  | Read-only and personal data             | **A in the main work** (no change), **C as follow-on**: a new project role that sees no personal data. See [Phase 5](#phase-5--a-read-only-role-without-personal-data-follow-on).                                                                                                     |
-| Q6  | Callers commenting                      | **Callers may comment on respondents.** A behaviour change, made after the refactor.                                                                                                                                                                                                  |
-| Q7  | How admin gets everything               | **Data**, not a short-circuit: admin's grants list every permission.                                                                                                                                                                                                                  |
-| Q8  | What a denied user sees                 | **Generic translated message**; the permission is logged, not shown.                                                                                                                                                                                                                  |
-| Q9  | Enforcement patterns, actor argument    | **Keep both patterns; leave actor arguments alone** in this work. Options written up in [future_work/service_actor_argument.md](../future_work/service_actor_argument.md).                                                                                                            |
-| Q10 | Templates                               | **Pass the permission set**; templates test membership.                                                                                                                                                                                                                               |
-| Q11 | Library                                 | **None now.**                                                                                                                                                                                                                                                                         |
-| Q12 | Open signup role                        | **The code is right; fix the doc.** Open signup gives `organiser`. The doc says so as current policy, open to change. Phase 0.                                                                                                                                                        |
-| Q13 | `just check` guard on role comparisons  | **Yes**, in Phase 4.                                                                                                                                                                                                                                                                  |
-| Q14 | Phase 0 separate and first              | **Yes**, its own PR before the main work.                                                                                                                                                                                                                                             |
-| Q15 | The specific splits                     | **As recommended**: selection-result downloads fold into `EXPORT_RESPONDENTS` (the selection report, which holds counts only, into `EXPORT_REPORTS`); publishing stays separate from editing registration; respondent fields stay separate from targets; `MANAGE_USERS` is not split. |
-| Q16 | A comment form for callers              | **Grant the permission only.** The form belongs to a future epic; written up in [future_work/respondent_comment_form.md](../future_work/respondent_comment_form.md).                                                                                                                  |
-| Q17 | Names for the two read-only roles       | **As proposed**: `read-only` stays and is labelled "Read Only (all data)"; new `read-only-no-personal-data`, "Read Only (no personal data)". The new role **does** see respondent statistics — see [Three tiers of reading](#three-tiers-of-reading).                                 |
-| Q18 | Existing read-only members              | **Keep personal data access**; they become "Read Only (all data)". The add-member default stays Confirmation Caller.                                                                                                                                                                  |
-| Q19 | No-personal-data role and the team list | **Sees it.** The personal data this role withholds is respondents'; team members need to see who else is on the team.                                                                                                                                                                 |
-| Q20 | Name of the statistics permission       | **`VIEW_RESPONDENT_STATISTICS`**, sharing the word with the dashboard ("a project's statistics tab").                                                                                                                                                                                 |
-| Q21 | Small counts                            | **Accept, with explicit warnings**, and no minimum-count threshold for now. See [Small counts](#small-counts).                                                                                                                                                                        |
+| #   | Question                                             | Decision                                                                                                                                                                                                                                                                              |
+| --- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | "Project" or "Assembly" in new names                 | **Project**: `ProjectPermission`, `has_project_permission`. Existing `assembly` identifiers stay as they are.                                                                                                                                                                         |
+| Q2  | Two enums or one                                     | **Two**: `GlobalPermission` and `ProjectPermission`, two check functions.                                                                                                                                                                                                             |
+| Q3  | Granularity                                          | **B**: permissions derived from today's call sites, now 19 project / 6 global (after Q15 and the statistics permission).                                                                                                                                                              |
+| Q4  | Pass the `Assembly` or its id                        | **The `Assembly`**, so organisations and feature gating need no signature change.                                                                                                                                                                                                     |
+| Q5  | Read-only and personal data                          | **A in the main work** (no change), **C as follow-on**: a new project role that sees no personal data. See [Phase 5](#phase-5--a-read-only-role-without-personal-data-follow-on).                                                                                                     |
+| Q6  | Callers commenting                                   | **Callers may comment on respondents.** A behaviour change, made after the refactor.                                                                                                                                                                                                  |
+| Q7  | How admin gets everything                            | **Data**, not a short-circuit: admin's grants list every permission.                                                                                                                                                                                                                  |
+| Q8  | What a denied user sees                              | **Generic translated message**; the permission is logged, not shown.                                                                                                                                                                                                                  |
+| Q9  | Enforcement patterns, actor argument                 | **Keep both patterns; leave actor arguments alone** in this work. Options written up in [future_work/service_actor_argument.md](../future_work/service_actor_argument.md).                                                                                                            |
+| Q10 | Templates                                            | **Pass the permission set**; templates test membership.                                                                                                                                                                                                                               |
+| Q11 | Library                                              | **None now.**                                                                                                                                                                                                                                                                         |
+| Q12 | Open signup role                                     | **The code is right; fix the doc.** Open signup gives `organiser`. The doc says so as current policy, open to change. Phase 0.                                                                                                                                                        |
+| Q13 | `just check` guard on role comparisons               | **Yes**, in Phase 4.                                                                                                                                                                                                                                                                  |
+| Q14 | Phase 0 separate and first                           | **Yes**, its own PR before the main work.                                                                                                                                                                                                                                             |
+| Q15 | The specific splits                                  | **As recommended**: selection-result downloads fold into `EXPORT_RESPONDENTS` (the selection report, which holds counts only, into `EXPORT_REPORTS`); publishing stays separate from editing registration; respondent fields stay separate from targets; `MANAGE_USERS` is not split. |
+| Q16 | A comment form for callers                           | **Grant the permission only.** The form belongs to a future epic; written up in [future_work/respondent_comment_form.md](../future_work/respondent_comment_form.md).                                                                                                                  |
+| Q17 | Names for the two read-only roles                    | **As proposed**: `read-only` stays and is labelled "Read Only (all data)"; new `read-only-no-personal-data`, "Read Only (no personal data)". The new role **does** see respondent statistics — see [Three tiers of reading](#three-tiers-of-reading).                                 |
+| Q18 | Existing read-only members                           | **Keep personal data access**; they become "Read Only (all data)". The add-member default stays Confirmation Caller.                                                                                                                                                                  |
+| Q19 | No-personal-data role and the team list              | **Sees it.** The personal data this role withholds is respondents'; team members need to see who else is on the team.                                                                                                                                                                 |
+| Q20 | Name of the statistics permission                    | **`VIEW_RESPONDENT_STATISTICS`**, sharing the word with the dashboard ("a project's statistics tab").                                                                                                                                                                                 |
+| Q21 | Small counts                                         | **Accept, with explicit warnings**, and no minimum-count threshold for now. See [Small counts](#small-counts).                                                                                                                                                                        |
+| Q22 | Reorder reversed `(assembly_id, user_id)` parameters | **No.** Asked during Phase 0: eight `assembly_service` functions have the order reversed, with ≈115 call sites. Binding by name makes the order harmless to the decorator; the list is recorded in [future_work/service_actor_argument.md](../future_work/service_actor_argument.md). |
 
 ## What exists today
 
@@ -390,24 +391,32 @@ is not a schema change but has the same deploy constraint.
 ## Phases
 
 Each phase is a separate PR, leaves the suite green, and can ship on its own.
+Each is built on its own branch, stacked on the previous phase's branch:
+`718-permissions` (Phase 0), then `718-permissions-phase-1` and so on. Tasks are
+ticked as they are done.
 
 ### Phase 0 — fix the fail-open decorator, and the signup doc (own PR, first)
 
-- Rewrite `require_assembly_permission` to bind arguments by name and raise if
-  it cannot find `uow`, `user_id`, `assembly_id`. Docstring: `user_id` is the
-  acting user.
-- Reorder `update_assembly`'s parameters to `(uow, user_id, assembly_id, ...)`
-  and fix its callers.
-- Delete the service-layer `require_global_role` (unused in `src/`).
-- Tests: keyword call is denied; positional call is denied; a function missing
-  `assembly_id` fails at decoration time.
-- Update [issues-noted.md](issues-noted.md) to say it is fixed, and remove the
-  "two traps" workaround wording from the 886 plan if it still reads as live
-  advice.
-- Separate commit, docs only (Q12): in
-  [roles-and-permissions.md](../../roles-and-permissions.md), replace the
-  "Open signup will make `can_create_assembly` a public boundary" paragraph
-  with something like:
+Status: **done**.
+
+- [x] Rewrite `require_assembly_permission` to bind arguments by name and raise
+      if it cannot find `uow`, `user_id`, `assembly_id`. Docstring: `user_id` is
+      the acting user. It reads the signature with
+      `annotation_format=FORWARDREF`, because services annotate `uow` with a type
+      imported only under `TYPE_CHECKING`.
+- [x] ~~Reorder `update_assembly`'s parameters~~ — dropped (Q22): eight
+      functions have the reversed order, and binding by name makes it harmless.
+- [x] Delete the service-layer `require_global_role` (unused in `src/`).
+- [x] Tests: keyword call is denied; mixed call is denied; arguments read by
+      name, not position; a function missing any of the three parameters fails
+      at decoration time; `TYPE_CHECKING`-only annotations are not evaluated.
+- [x] Update [issues-noted.md](issues-noted.md) to say it is fixed. The 886
+      plan has moved to `docs/agent/history/`, so its "two traps" wording is
+      left as a historical record.
+- [x] Separate commit, docs only (Q12): in
+      [roles-and-permissions.md](../../roles-and-permissions.md), replace the
+      "Open signup will make `can_create_assembly` a public boundary" paragraph
+      with something like:
 
   > **Open signup makes `CREATE_PROJECT` a public boundary.** When open signup
   > is on, anyone on the internet can create an account, and at present that
