@@ -594,6 +594,21 @@ def _required_permission_for_transition(old: RespondentStatus, new: RespondentSt
     return ProjectPermission.RECORD_CONFIRMATIONS
 
 
+def status_transitions_open_to(
+    project_perms: frozenset[ProjectPermission], status: RespondentStatus
+) -> list[RespondentStatus]:
+    """The statuses a respondent may move to from `status`, for someone holding `project_perms`.
+
+    The moves transition_respondent_status would allow them, so a page offers
+    no move it would then refuse.
+    """
+    return [
+        new_status
+        for new_status in ALLOWED_SELECTION_STATUS_TRANSITIONS.get(status, [])
+        if _required_permission_for_transition(status, new_status) in project_perms
+    ]
+
+
 def transition_respondent_status(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

@@ -19,7 +19,6 @@ from opendlp.domain.respondent_field_schema import CHOICE_TYPES, FieldType
 from opendlp.domain.respondents import _UNSET as _RESPONDENT_UNSET
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import (
-    ALLOWED_SELECTION_STATUS_TRANSITIONS,
     DataSource,
     RespondentsSource,
     RespondentStatus,
@@ -80,6 +79,7 @@ from opendlp.service_layer.respondent_service import (
     get_respondent_with_comment_authors,
     get_respondents_for_assembly_paginated,
     import_respondents_from_csv,
+    status_transitions_open_to,
     transition_respondent_status,
     update_respondent,
 )
@@ -758,7 +758,7 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             # The fields in sections at each heading on the questions list.
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
 
-        allowed_transitions = ALLOWED_SELECTION_STATUS_TRANSITIONS.get(respondent.selection_status, [])
+        allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
         return render_template(
             "backoffice/assembly_view_respondent.html",
@@ -891,7 +891,8 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
         uow = bootstrap.get_flask_uow()
         with uow:
             assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
-            if ProjectPermission.EDIT_RESPONDENTS not in project_permissions_for(current_user, assembly):
+            project_perms = project_permissions_for(current_user, assembly)
+            if ProjectPermission.EDIT_RESPONDENTS not in project_perms:
                 flash(_("You don't have permission to edit respondents"), "error")
                 return redirect(
                     url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id)
@@ -926,7 +927,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
         fields_in_display_order = [field for section in ordered_sections for field in section.fields]
         error_summary = build_error_summary(form, fields_in_display_order)
 
-        allowed_transitions = ALLOWED_SELECTION_STATUS_TRANSITIONS.get(respondent.selection_status, [])
+        allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
         return render_template(
             "backoffice/assembly_edit_respondent.html",

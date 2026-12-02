@@ -16,7 +16,13 @@ from opendlp.domain.respondent_field_schema import (
 )
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentAction, RespondentStatus
+from opendlp.domain.value_objects import (
+    ALLOWED_SELECTION_STATUS_TRANSITIONS,
+    AssemblyRole,
+    GlobalRole,
+    RespondentAction,
+    RespondentStatus,
+)
 from opendlp.service_layer import respondent_service
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
@@ -456,6 +462,45 @@ class TestCreateRespondentEmitsCreateComment:
             assert "CSV import" in create_comments[0].text
             assert "people.csv" in create_comments[0].text
             assert create_comments[0].author_id == user.id
+
+
+class TestStatusTransitionsOpenTo:
+    """The moves a page offers are the moves transition_respondent_status would allow."""
+
+    def test_recording_confirmations_offers_no_move_into_or_out_of_the_pool(self):
+        perms = frozenset({ProjectPermission.RECORD_CONFIRMATIONS})
+
+        assert respondent_service.status_transitions_open_to(perms, RespondentStatus.SELECTED) == [
+            RespondentStatus.CONFIRMED,
+            RespondentStatus.WITHDRAWN,
+        ]
+        assert respondent_service.status_transitions_open_to(perms, RespondentStatus.POOL) == []
+
+    def test_running_selection_offers_the_pool_moves(self):
+        perms = frozenset({ProjectPermission.RUN_SELECTION})
+
+        assert respondent_service.status_transitions_open_to(perms, RespondentStatus.SELECTED) == [
+            RespondentStatus.POOL
+        ]
+
+    def test_holding_both_offers_every_allowed_move(self):
+        perms = frozenset({ProjectPermission.RUN_SELECTION, ProjectPermission.RECORD_CONFIRMATIONS})
+
+        for status, moves in ALLOWED_SELECTION_STATUS_TRANSITIONS.items():
+            assert respondent_service.status_transitions_open_to(perms, status) == moves
+
+    def test_a_caller_is_refused_none_of_the_moves_offered(self, uow):
+        """Each offered move goes through: the offer and the check agree."""
+        _, assembly, respondent = _seed(uow)
+        respondent.selection_status = RespondentStatus.SELECTED
+        caller = _make_confirmation_caller(uow, assembly)
+        perms = frozenset(PROJECT_ROLE_GRANTS[AssemblyRole.CONFIRMATION_CALLER])
+
+        for new_status in respondent_service.status_transitions_open_to(perms, RespondentStatus.SELECTED):
+            respondent.selection_status = RespondentStatus.SELECTED
+            respondent_service.transition_respondent_status(
+                uow, caller.id, assembly.id, respondent.id, new_status, comment="Called"
+            )
 
 
 class TestImportRespondentsFromRows:

@@ -3,7 +3,7 @@ ABOUTME: Signs in as a project member without some permission and checks what is
 
 import pytest
 
-from opendlp.domain.value_objects import AssemblyRole, RespondentStatus
+from opendlp.domain.value_objects import AssemblyRole, RespondentStatus, respondent_status_labels
 from opendlp.service_layer import respondent_service
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from opendlp.service_layer.user_service import assign_assembly_role
@@ -68,6 +68,24 @@ class TestCallerSeesOnlyWhatTheyMayDo:
         assert f"/respondents/{respondent_id}/edit".encode() in response.data
         assert b"Delete personal data" not in response.data
 
+    def test_respondent_page_offers_only_the_moves_a_caller_may_make(
+        self, caller_client, existing_assembly, respondent_id
+    ):
+        """Moving someone into the pool asks RUN_SELECTION, so a caller is not offered it."""
+        response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/respondents/{respondent_id}")
+        page = response.data.decode()
+
+        assert f"Change to {respondent_status_labels[RespondentStatus.CONFIRMED]}" in page
+        assert f"Change to {respondent_status_labels[RespondentStatus.POOL]}" not in page
+
+    def test_edit_page_offers_only_the_moves_a_caller_may_make(self, caller_client, existing_assembly, respondent_id):
+        response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/respondents/{respondent_id}/edit")
+        page = response.data.decode()
+
+        assert response.status_code == 200
+        assert f"Change to {respondent_status_labels[RespondentStatus.CONFIRMED]}" in page
+        assert f"Change to {respondent_status_labels[RespondentStatus.POOL]}" not in page
+
     def test_respondents_list_offers_no_export(self, caller_client, existing_assembly, respondent_id):
         response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/respondents")
 
@@ -89,6 +107,7 @@ class TestCallerSeesOnlyWhatTheyMayDo:
         assert b"Delete personal data" in respondent_page.data
         assert b'data-focus-id="respondents-export"' in respondents_list.data
         assert f'/backoffice/project/{existing_assembly.id}/archive"'.encode() in details_page.data
+        assert f"Change to {respondent_status_labels[RespondentStatus.POOL]}".encode() in respondent_page.data
 
 
 class TestReadOnlyWithoutPersonalData:
