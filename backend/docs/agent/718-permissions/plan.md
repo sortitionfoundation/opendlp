@@ -65,6 +65,7 @@ From three rounds of review.
 | Q20 | Name of the statistics permission                    | **`VIEW_RESPONDENT_STATISTICS`**, sharing the word with the dashboard ("a project's statistics tab").                                                                                                                                                                                 |
 | Q21 | Small counts                                         | **Accept, with explicit warnings**, and no minimum-count threshold for now. See [Small counts](#small-counts).                                                                                                                                                                        |
 | Q22 | Reorder reversed `(assembly_id, user_id)` parameters | **No.** Asked during Phase 0: eight `assembly_service` functions have the order reversed, with ≈115 call sites. Binding by name makes the order harmless to the decorator; the list is recorded in [future_work/service_actor_argument.md](../future_work/service_actor_argument.md). |
+| Q23 | Cloning respondents                                  | **Open.** Raised in Phase 2: a clone with respondents copies them into a project the cloner manages. It now asks `VIEW_RESPONDENTS` on the source, which every role holds, so nothing changed. `EXPORT_RESPONDENTS` would match "copies them somewhere else" better, but would stop callers and read-only organisers cloning respondents, which they can do today. |
 
 ## What exists today
 
@@ -450,21 +451,32 @@ Status: **done**, on branch `718-permissions-phase-1`.
 
 ### Phase 2 — services ask for specific permissions
 
+Status: **done**, on branch `718-permissions-phase-2`.
+
 Area by area, each its own commit: respondents; targets (incl. sources,
 derivations, field schema); registration (pages, images, docs, email
 templates); selection (sortition, db/gsheet, replacement); project details,
 archive, team; dashboard and exports; global (`user_service`, `invite_service`,
 `signup_survey_service`, `assembly_clone_service`).
 
-- Replace each `can_*` call or decorator with the permission from the tables,
-  following the [three tiers of reading](#three-tiers-of-reading). Routes that
-  compute counts (dashboard, targets, registration tabs) ask
-  `VIEW_RESPONDENT_STATISTICS` before they do.
-- Collapse the local `_ensure_*_permission` helpers into the shared one.
-- Integration tests: for each area, one denied and one allowed case through a
+- [x] Replace each `can_*` call or decorator with the permission from the tables,
+  following the [three tiers of reading](#three-tiers-of-reading). Services
+  that return counts ask `VIEW_RESPONDENT_STATISTICS`: the dashboard summary
+  and report, CSV upload status, and the count of respondents to clone. Routes
+  that compute counts themselves are Phase 3's.
+- [x] Collapse the local `_ensure_*_permission` helpers into the shared one.
+  Registration's own loaders went too; its page loaders take the permission
+  to ask, so opening and closing pages ask `PUBLISH_REGISTRATION`.
+- [x] The old service `require_assembly_permission` and `MANAGE_ROLE` are
+  deleted; nothing in the service layer calls a `can_*` wrapper any more.
+- [x] The last-manager rule exempts whoever holds `MANAGE_TEAM` on every project
+  (`holds_everywhere`), rather than asking for the admin role.
+- [x] Cloning with respondents asks `VIEW_RESPONDENTS` on the source (Q23).
+- [x] Integration tests: for each area, one denied and one allowed case through a
   real UoW, as a role that differs between the two (e.g. caller may
-  `EDIT_RESPONDENTS` but not `DELETE_RESPONDENTS`).
-- **Then, its own commit: callers may comment** (Q6). Add
+  `EDIT_RESPONDENTS` but not `DELETE_RESPONDENTS`), in
+  `tests/integration/test_project_permissions.py`.
+- [x] **Then, its own commit: callers may comment** (Q6). Add
   `COMMENT_ON_RESPONDENTS` to `CONFIRMATION_CALLER`; update the grants test;
   add a service test that a caller's comment is stored and a read-only user's
   is refused. No UI: there is no comment form for anyone yet (Q16).
@@ -473,6 +485,8 @@ archive, team; dashboard and exports; global (`user_service`, `invite_service`,
 
 - New route decorators; convert every `require_*` usage; delete the old ones,
   `get_role_level` and `require_capability`.
+- Routes that compute respondent counts themselves (dashboard, targets,
+  registration tabs) ask `VIEW_RESPONDENT_STATISTICS` before they do.
 - Routes pass `project_perms`; templates switch from `can_manage_project` and
   friends to membership tests.
 - `inject_capabilities` returns the global permission set.
