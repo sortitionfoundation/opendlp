@@ -8,6 +8,7 @@ from typing import Any, cast
 
 from opendlp.domain import events
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import _UNSET as _RESPONDENT_UNSET
 from opendlp.domain.respondents import (
     INTERNAL_IMPORT_SKIP_COLUMNS,
@@ -32,15 +33,12 @@ from opendlp.service_layer.derivation_service import (
 )
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
-    InsufficientPermissions,
     RespondentNotFoundError,
     UserNotFoundError,
 )
 from opendlp.service_layer.permissions import (
-    can_call_confirmations,
-    can_edit_respondent,
-    can_manage_assembly,
-    can_view_assembly,
+    check_project_permission,
+    require_project_permission_for,
 )
 from opendlp.service_layer.respondent_field_schema_service import (
     check_id_column_in_headers,
@@ -65,19 +63,7 @@ def create_respondent(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="create respondent",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
 
     # Check for duplicate
     existing = uow.respondents.get_by_external_id(assembly_id, external_id)
@@ -107,19 +93,7 @@ def create_respondent(
 
 def _assembly_to_import_into(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> Assembly:
     """The assembly respondents are being imported into, once the user may manage it."""
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="import respondents",
-            required_role="assembly-manager or admin",
-        )
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
     return cast("Assembly", assembly)
 
 
@@ -344,19 +318,7 @@ def reset_selection_status(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="reset selection status",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.RUN_SELECTION)
 
     refuse_if_writing_run_unfinished(uow, assembly_id)
 
@@ -392,19 +354,7 @@ def get_respondents_for_assembly(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view respondents",
-            required_role="assembly role or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_RESPONDENTS)
 
     respondents = uow.respondents.get_by_assembly_id(assembly_id, status=status, include_deleted=include_deleted)
     return [r.create_detached_copy() for r in respondents]
@@ -425,19 +375,7 @@ def get_respondents_for_assembly_paginated(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view respondents",
-            required_role="assembly role or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_RESPONDENTS)
 
     respondents, total_count = uow.respondents.get_by_assembly_id_paginated(
         assembly_id,
@@ -504,19 +442,7 @@ def delete_respondent(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="delete respondent",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.DELETE_RESPONDENTS)
 
     respondent = uow.respondents.get(respondent_id)
     if not respondent or respondent.assembly_id != assembly_id:
@@ -545,19 +471,7 @@ def update_respondent(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_edit_respondent(user, assembly):
-        raise InsufficientPermissions(
-            action="edit respondent",
-            required_role="assembly-manager, confirmation-caller or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENTS)
 
     respondent = uow.respondents.get(respondent_id)
     if not respondent or respondent.assembly_id != assembly_id:
@@ -600,19 +514,7 @@ def add_respondent_comment(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="add respondent comment",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.COMMENT_ON_RESPONDENTS)
 
     respondent = uow.respondents.get(respondent_id)
     if not respondent or respondent.assembly_id != assembly_id:
@@ -632,19 +534,7 @@ def get_respondent(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view respondents",
-            required_role="assembly role or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_RESPONDENTS)
 
     respondent = uow.respondents.get(respondent_id)
     if not respondent or respondent.assembly_id != assembly_id:
@@ -666,19 +556,7 @@ def get_respondent_with_comment_authors(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="view respondents",
-            required_role="assembly role or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_RESPONDENTS)
 
     respondent = uow.respondents.get(respondent_id)
     if not respondent or respondent.assembly_id != assembly_id:
@@ -695,8 +573,8 @@ def get_respondent_with_comment_authors(
     return respondent.create_detached_copy(), authors
 
 
-def _required_permission_for_transition(old: RespondentStatus, new: RespondentStatus) -> Any:
-    """Map a (from, to) transition to the permission function that must authorise it.
+def _required_permission_for_transition(old: RespondentStatus, new: RespondentStatus) -> ProjectPermission:
+    """Map a (from, to) transition to the permission that must authorise it.
 
     Any transition that touches POOL on either side is an organiser-level
     operation (moving someone into or out of the unselected pool). Transitions
@@ -704,8 +582,8 @@ def _required_permission_for_transition(old: RespondentStatus, new: RespondentSt
     callers as part of their day-to-day work.
     """
     if old == RespondentStatus.POOL or new == RespondentStatus.POOL:
-        return can_manage_assembly
-    return can_call_confirmations
+        return ProjectPermission.RUN_SELECTION
+    return ProjectPermission.RECORD_CONFIRMATIONS
 
 
 def transition_respondent_status(
@@ -737,12 +615,9 @@ def transition_respondent_status(
     if new_status not in allowed:
         raise ValueError(f"Transition {respondent.selection_status.value} -> {new_status.value} is not allowed")
 
-    check = _required_permission_for_transition(respondent.selection_status, new_status)
-    if not check(user, assembly):
-        raise InsufficientPermissions(
-            action="transition respondent status",
-            required_role=check.__name__,
-        )
+    check_project_permission(
+        user, assembly, _required_permission_for_transition(respondent.selection_status, new_status)
+    )
 
     respondent.apply_status_transition(
         new_status=new_status,

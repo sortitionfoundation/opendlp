@@ -10,6 +10,7 @@ from typing import Any, cast
 from opendlp.domain import events
 from opendlp.domain.assembly import Assembly, AssemblyGSheet
 from opendlp.domain.assembly_csv import AssemblyCSV
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.domain.selection_settings import (
     DEFAULT_ADDRESS_COLS,
@@ -42,6 +43,7 @@ from .permissions import (
     can_manage_assembly,
     can_view_assembly,
     load_user_and_assembly,
+    require_project_permission_for,
 )
 from .registration_page_service import close_registration_page
 from .unit_of_work import AbstractUnitOfWork
@@ -979,19 +981,7 @@ def delete_respondents_for_assembly(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(
-            action="delete respondents",
-            required_role="assembly-manager or admin",
-        )
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.DELETE_RESPONDENTS)
 
     count = uow.respondents.delete_all_for_assembly(assembly_id)
     uow.record(events.RespondentsChanged(assembly_id))
