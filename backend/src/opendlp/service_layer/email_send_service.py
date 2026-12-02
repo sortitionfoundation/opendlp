@@ -16,14 +16,14 @@ from opendlp.domain.email_context import (
 )
 from opendlp.domain.email_send_record import EmailSendOutcome, RespondentEmailSendRecord
 from opendlp.domain.email_template import EmailTemplate, ReplyTo
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 
 from .exceptions import (
     EmailTemplateNotFoundError,
-    InsufficientPermissions,
     RegistrationPageNotFoundError,
 )
-from .permissions import MANAGE_ROLE, can_manage_assembly, load_user_and_assembly
+from .permissions import require_project_permission_for
 from .unit_of_work import AbstractUnitOfWork
 
 logger = structlog.get_logger(__name__)
@@ -184,9 +184,9 @@ def prepare_test_auto_reply(
     page = uow.registration_pages.get(page_id)
     if page is None:
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
-    user, assembly = load_user_and_assembly(uow, user_id, page.assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="send test auto-reply email", required_role=MANAGE_ROLE)
+    _user, assembly = require_project_permission_for(
+        uow, user_id, page.assembly_id, ProjectPermission.EDIT_REGISTRATION
+    )
     if page.auto_reply_email_template_id is None:
         raise EmailTemplateNotFoundError(f"Registration page {page.id} has no auto-reply template")
     template = uow.email_templates.get(page.auto_reply_email_template_id)

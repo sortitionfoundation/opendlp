@@ -8,6 +8,8 @@ from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus
 from opendlp.service_layer import (
     assembly_service,
+    email_template_service,
+    registration_page_service,
     respondent_field_schema_service,
     respondent_service,
     target_service,
@@ -129,3 +131,27 @@ class TestTargets:
     def test_read_only_may_not_add_a_respondent_field(self, uow, assembly, read_only):
         with pytest.raises(InsufficientPermissions):
             respondent_field_schema_service.add_field(uow, read_only.id, assembly.id, "postcode")
+
+
+class TestRegistration:
+    """Every project member sees the registration set-up; only managers edit or publish it."""
+
+    def test_caller_may_list_registration_pages(self, uow, assembly, caller):
+        assert registration_page_service.list_registration_pages(uow, caller.id, assembly.id) == []
+
+    def test_caller_may_not_create_a_registration_page(self, uow, assembly, caller):
+        with pytest.raises(InsufficientPermissions):
+            registration_page_service.create_registration_page(uow, caller.id, assembly.id, name="Main")
+
+    def test_caller_may_not_publish_registration_pages(self, uow, assembly, caller):
+        with pytest.raises(InsufficientPermissions):
+            registration_page_service.publish_all_registration_pages(uow, caller.id, assembly.id)
+
+    def test_read_only_may_list_email_templates(self, uow, assembly, read_only):
+        assert email_template_service.list_email_templates(uow, read_only.id, assembly.id) == []
+
+    def test_read_only_may_not_create_an_email_template(self, uow, assembly, read_only):
+        with pytest.raises(InsufficientPermissions):
+            email_template_service.create_email_template(
+                uow, read_only.id, assembly.id, name="Reply", subject="Thanks", body_html="<p>Hi</p>"
+            )

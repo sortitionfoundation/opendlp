@@ -5,39 +5,20 @@ import uuid
 from collections.abc import Callable
 
 from opendlp.config import get_max_documents_per_assembly, get_max_pdf_upload_bytes
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_document import RegistrationDocument, generate_document_html
 from opendlp.domain.registration_page import RegistrationPage
 from opendlp.domain.uploads import human_size, sanitise_original_filename
-from opendlp.domain.users import User
 
 from .document_processing import validate_pdf
 from .exceptions import (
-    AssemblyNotFoundError,
     DocumentQuotaExceeded,
-    InsufficientPermissions,
     RegistrationDocumentNotFoundError,
     RegistrationPageNotFoundError,
-    UserNotFoundError,
 )
-from .permissions import can_manage_assembly, can_view_assembly
+from .permissions import require_project_permission_for
 from .registration_page_service import page_for_assembly
 from .unit_of_work import AbstractUnitOfWork
-
-_MANAGE_ROLE = "assembly-manager or admin"
-_VIEW_ROLE = "assembly role or admin"
-
-
-def _load_user_and_assembly(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID
-) -> tuple[User, Assembly]:
-    user = uow.users.get(user_id)
-    if not user:
-        raise UserNotFoundError(f"User {user_id} not found")
-    assembly = uow.assemblies.get(assembly_id)
-    if not assembly:
-        raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
-    return user, assembly
 
 
 def _load_page(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> RegistrationPage:
@@ -55,9 +36,7 @@ def add_registration_document(
     original_filename: str = "",
     label: str = "",
 ) -> RegistrationDocument:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="add registration document", required_role=_MANAGE_ROLE)
+    user, _assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
 
     validated = validate_pdf(raw, max_bytes=get_max_pdf_upload_bytes())
     clean_filename = sanitise_original_filename(original_filename)
@@ -90,18 +69,14 @@ def add_registration_document(
 def list_registration_documents(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID
 ) -> list[RegistrationDocument]:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_view_assembly(user, assembly):
-        raise InsufficientPermissions(action="view registration documents", required_role=_VIEW_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     return [document.create_detached_copy() for document in uow.registration_documents.list_by_assembly_id(assembly_id)]
 
 
 def delete_registration_document(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, document_id: uuid.UUID
 ) -> None:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="delete registration document", required_role=_MANAGE_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
     document = uow.registration_documents.get(document_id)
     if document is None or document.assembly_id != assembly_id:
         raise RegistrationDocumentNotFoundError(f"Document {document_id} not found for this registration page")
@@ -111,9 +86,7 @@ def delete_registration_document(
 def set_registration_document_label(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, document_id: uuid.UUID, label: str
 ) -> RegistrationDocument:
-    user, assembly = _load_user_and_assembly(uow, user_id, assembly_id)
-    if not can_manage_assembly(user, assembly):
-        raise InsufficientPermissions(action="edit registration document", required_role=_MANAGE_ROLE)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
     document: RegistrationDocument | None = uow.registration_documents.get(document_id)
     if document is None or document.assembly_id != assembly_id:
         raise RegistrationDocumentNotFoundError(f"Document {document_id} not found for this registration page")
