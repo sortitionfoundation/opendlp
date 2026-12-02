@@ -119,6 +119,7 @@ _RESERVED_FIELD_NAMES: frozenset[str] = frozenset(
 INTERNAL_IMPORT_SKIP_COLUMNS = (
     "selection_status",
     "selection_run_id",
+    "selection_round",
     "source_type",
     "registration_page",
     "created_at",

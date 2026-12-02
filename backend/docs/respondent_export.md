@@ -21,6 +21,15 @@ Exports cover either all respondents, a single `selection_status`, or the
 combined `SELECTED`-or-`CONFIRMED` set. `DELETED` respondents are never
 exported.
 
+An export can also be narrowed to one selection round: the respondents a
+single selection run picked (`selection_run_id`), such as the third
+replacement round. The round filter combines with the status filter. It is
+offered in the export modal once anyone has been selected, and the CSV route
+takes it as `?round=<run id>`. The automatic Google Sheets export has no round
+filter: it rewrites the tab with every round, so an export with the automatic
+box ticked and a round chosen is refused rather than narrowed once and then
+widened again by the next change.
+
 ## Columns
 
 The export is the richer inverse of CSV import:
@@ -30,7 +39,7 @@ The export is the richer inverse of CSV import:
    attributes and derived fields);
 3. any leftover attribute keys not in the schema, sorted;
 4. internal columns: `selection_status`, `source_type`, `registration_page`,
-   `selection_run_id`, `created_at`, `updated_at`;
+   `selection_run_id`, `selection_round`, `created_at`, `updated_at`;
 5. `view_url`, the absolute URL of the respondent's page in OpenDLP.
 
 `registration_page` is the current `url_slug` of the registration page the
@@ -39,6 +48,12 @@ OpenDLP. It is the slug the page has now, not the one it had at sign-up; that
 is deliberate, as the column is for finding the page. It is blank for
 respondents who did not come from a registration page (CSV import, manual
 entry).
+
+`selection_round` names the run in `selection_run_id` as the selection page
+names it in the run history ("Initial selection", "Replacement selection
+(round 3)"), in the language of whoever runs the export (the default language
+for the automatic export). It is blank for respondents no selection run holds:
+the pool, and anyone moved back to it.
 
 `view_url` is built from the `APPLICATION_URL` setting, not with `url_for`,
 because the automatic export runs in a Celery worker with no Flask app or
