@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import redis
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, expect, sync_playwright
 from sqlalchemy import create_engine
@@ -74,6 +75,10 @@ def pytest_bdd_after_step(request, feature, scenario, step, step_func, step_func
 _MAX_SERVER_AGE_HOURS = 24
 
 BACKEND_PATH = Path(__file__).parent.parent.parent
+
+# Every rate limiter keeps its counters under a key shaped like this:
+# login_ratelimit:*, signup_ratelimit:* and reg_ratelimit:*
+RATE_LIMIT_KEY_PATTERN = "*_ratelimit:*"
 CSV_FIXTURES_DIR = BACKEND_PATH / "tests" / "csv_fixtures" / "selection_data"
 
 
@@ -634,6 +639,40 @@ def clean_database(test_database):
         # Clean up test data (keep admin user)
         delete_all_except_standard_users(session)
         session.close()
+
+
+def clear_rate_limit_counters(redis_client: redis.Redis) -> None:
+    """Delete every rate limiter's counters, and nothing else.
+
+    The database is not flushed: it also holds the Celery broker's queues and
+    bindings and the Flask sessions, and a server or worker that is being reused
+    is still relying on them.
+    """
+    for key in redis_client.scan_iter(match=RATE_LIMIT_KEY_PATTERN):
+        redis_client.delete(key)
+
+
+@pytest.fixture(scope="session")
+def bdd_redis_client() -> Generator[redis.Redis]:
+    """The Redis database the BDD server and Celery worker are started with"""
+    client = redis.Redis(host="localhost", port=63792, db=0, decode_responses=True)
+    yield client
+    client.close()
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limit_counters(bdd_redis_client: redis.Redis) -> None:
+    """Start each scenario with no rate-limit counters.
+
+    The counters live in Redis with a TTL of up to a day, and every scenario
+    comes from 127.0.0.1 and reuses the same few email addresses. Left alone they
+    carry on from the scenario, or the whole run, before - and a scenario that
+    meets a limit fails with a Playwright timeout that looks nothing like one.
+
+    The limits themselves stay as they are, so a scenario can still reach one
+    by its own actions.
+    """
+    clear_rate_limit_counters(bdd_redis_client)
 
 
 @pytest.fixture
