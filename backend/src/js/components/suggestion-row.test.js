@@ -111,4 +111,27 @@ describe("suggestionRow", () => {
     expect(value("min")).toBe("5");
     expect(document.activeElement.id).toBe("accept-btn");
   });
+
+  it("announces that it was accepted, once", () => {
+    const heard = vi.fn();
+    window.addEventListener("suggestion-accepted", heard);
+    const state = rowState("min-row", "min-comment");
+    state.accept();
+    state.accept();
+    window.removeEventListener("suggestion-accepted", heard);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("announces that it was undone, but only when it had been accepted", () => {
+    const heard = vi.fn();
+    window.addEventListener("suggestion-undone", heard);
+    const state = rowState("min-row", "min-comment");
+    state.undo();
+    expect(heard).not.toHaveBeenCalled();
+    state.accept();
+    state.undo();
+    state.undo();
+    window.removeEventListener("suggestion-undone", heard);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
 });

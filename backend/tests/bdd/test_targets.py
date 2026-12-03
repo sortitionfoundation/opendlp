@@ -262,6 +262,12 @@ def undo_accepted_suggestion(admin_logged_in_page: Page) -> None:
     admin_logged_in_page.get_by_role("button", name="Undo").click()
 
 
+@when(parsers.parse('I undo the suggestion "{message}"'))
+def undo_suggestion(admin_logged_in_page: Page, message: str) -> None:
+    row = admin_logged_in_page.locator("tr[data-suggestion-row]").filter(has_text=message).filter(visible=True)
+    row.get_by_role("button", name="Undo").click()
+
+
 @when("I accept all the suggestions")
 def accept_all_suggestions(admin_logged_in_page: Page) -> None:
     admin_logged_in_page.get_by_role("button", name="Accept all suggestions").click()

@@ -478,6 +478,22 @@ class TestCheckPageControls:
         assert b"Accept all suggestions" in response.data
         assert b"re-run selection" not in response.data
 
+    def test_the_banner_can_say_every_suggestion_is_accepted(self, logged_in_admin, fake_store, assembly_with_targets):
+        """Hidden until the page counts every suggestion row accepted."""
+        check = DetailedCheckResult(
+            success=False, global_errors=[], annotations={"Gender": {"Male": [_min_suggestion(3)]}}
+        )
+        with patch(CHECK, return_value=check):
+            response = logged_in_admin.get(self._check_url(assembly_with_targets, "?edit=1"))
+
+        html = " ".join(response.data.decode().split())
+        assert response.status_code == 200
+        assert "All suggestions accepted. Save to keep the changes." in html
+        assert '@suggestion-accepted.window="suggestionAccepted()"' in html
+        assert '@suggestion-undone.window="suggestionUndone()"' in html
+        assert 'x-show="allSuggestionsAccepted" x-cloak' in html
+        assert 'x-show="!allSuggestionsAccepted"' in html
+
 
 class TestEditModeEntry:
     """ "Adjust targets" opens the editor, each suggestion under the row it would change."""

@@ -308,9 +308,20 @@ Feature: Target percentages, notes and ordering
     And I accept all the suggestions
     Then the "Young" edit row should show min "5" and max "7"
     And the "Old" edit row should show min "3" and max "5"
+    And I should see "All suggestions accepted. Save to keep the changes."
+    And I should not see the "Accept all suggestions" button
     When I save all targets
     Then I should see "Targets saved"
     And I should see "All checks passed"
+
+  Scenario: Undoing one of the accepted suggestions offers to accept all again
+    Given there is an assembly whose targets cannot all be met called "Accept All Undo Demo"
+    And I am signed in as an admin user
+    When I adjust the targets for "Accept All Undo Demo" after a failed test selection
+    And I accept all the suggestions
+    And I undo the suggestion "Suggested minimum: 5 (currently 6)"
+    Then I should not see "All suggestions accepted. Save to keep the changes."
+    And I should see the "Accept all suggestions" button
 
   Scenario: Exporting the targets as a CSV in the format a targets upload reads
     Given there is an assembly with targets called "Export Demo"

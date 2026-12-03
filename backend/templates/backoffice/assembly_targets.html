@@ -245,10 +245,30 @@ ABOUTME: Displays target categories and values, with respondent counts and check
                actions. Read-only, they save at once. Editing, "Accept all" only
                fills the rows in - the save bar keeps them, or saves and re-runs.
                Re-running is offered only to an organiser who arrived from a
-               failed selection run. #}
+               failed selection run.
+
+               Once every suggestion in the form has been accepted - by "Accept
+               all" or one at a time - the banner says so instead of offering
+               what has already been done. Undoing one brings the offer back. #}
             {% if ProjectPermission.EDIT_TARGETS in project_perms and check_result is defined and check_result and check_result.has_suggestions %}
-                <section class="mb-6">
+                <section class="mb-6"
+                         @suggestion-accepted.window="suggestionAccepted()"
+                         @suggestion-undone.window="suggestionUndone()">
+                    {% set all_accepted_text = _("All suggestions accepted. Save to keep the changes.") %}
+                    {# Always in the page, so a screen reader announces the text
+                       when it appears. The visible copy is hidden from them, or
+                       it would be read twice. #}
+                    <span class="sr-only" role="status"><span x-show="allSuggestionsAccepted" x-cloak>{{ all_accepted_text }}</span></span>
                     <div class="rounded-lg p-4 flex flex-wrap items-center gap-3"
+                         x-show="allSuggestionsAccepted"
+                         x-cloak
+                         aria-hidden="true"
+                         style="background-color: var(--color-success-background);
+                                border: 1px solid var(--color-success-400);">
+                        <span class="text-body-md" style="color: var(--color-success-text);">{{ all_accepted_text }}</span>
+                    </div>
+                    <div class="rounded-lg p-4 flex flex-wrap items-center gap-3"
+                         x-show="!allSuggestionsAccepted"
                          style="background-color: var(--color-info-background);
                                 border: 1px solid var(--color-info-400);">
                         <span class="text-body-md" style="color: var(--color-body-text);">
