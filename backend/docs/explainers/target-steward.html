@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<!--
+ABOUTME: Explainer for the proposed "target steward": an LLM layer over the service layer that clones and combines targets.
+ABOUTME: Evaluation, system diagram, phased plan, and an animated trace of which component calls which, step by step.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Target Steward</title>
+    <meta name="description" content="Explainer: an LLM target steward over Open DLP's service layer - evaluation, architecture, phased plan and an animated trace of what calls what.">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+    <style>
+/* Layout: a single reading column (72ch) for the argument; the diagram and the
+   animated trace break out to a wider, horizontally scrollable band. */
+      :root {
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --fg: #16202b;
+        --muted: #5b6774;
+        --line: #d6dce3;
+        --fence: #1b6ea8;        /* the one architectural claim: the tool registry */
+        --fence-soft: #e3eff8;
+        --llm: #7a4fc9;          /* LLM proposes */
+        --llm-soft: #efe8fb;
+        --det: #1f8a5b;          /* deterministic code decides */
+        --det-soft: #e2f3ea;
+        --warn: #b5651d;
+        --warn-soft: #fbeedd;
+        --code-bg: #eef1f5;
+        --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #11161c; --surface: #19202a; --fg: #e6ebf1; --muted: #9aa7b5; --line: #2c3745;
+          --fence: #6fb3e6; --fence-soft: #17324a; --llm: #b393f0; --llm-soft: #2b2244;
+          --det: #5fcf96; --det-soft: #173527; --warn: #e2a060; --warn-soft: #3a2a17; --code-bg: #0f141a;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #11161c; --surface: #19202a; --fg: #e6ebf1; --muted: #9aa7b5; --line: #2c3745;
+        --fence: #6fb3e6; --fence-soft: #17324a; --llm: #b393f0; --llm-soft: #2b2244;
+        --det: #5fcf96; --det-soft: #173527; --warn: #e2a060; --warn-soft: #3a2a17; --code-bg: #0f141a;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.55; margin: 0; padding-block: 40px 80px; padding-inline: 16px; }
+      main { max-width: 72ch; margin: 0 auto; }
+      .wide { max-width: 1040px; margin: 0 auto; }
+      h1, h2, h3 { line-height: 1.2; text-wrap: balance; font-weight: 600; margin: 0; }
+      h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); letter-spacing: -0.01em; }
+      h2 { font-size: 1.35rem; margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); }
+      h3 { font-size: 1.05rem; margin-top: 28px; }
+      p, ul, ol { margin: 12px 0; }
+      li { margin: 4px 0; }
+      a { color: var(--fence); }
+      .eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+      .lede { font-size: 1.1rem; color: var(--muted); margin-top: 10px; }
+      code, pre { font-family: var(--font-mono); font-size: 0.86em; }
+      code { background: var(--code-bg); padding: 1px 5px; border-radius: 3px; }
+      pre { background: var(--code-bg); padding: 14px 16px; border-radius: 6px; overflow-x: auto; line-height: 1.45; margin: 14px 0; }
+      pre code { background: none; padding: 0; }
+      .verdict { margin-top: 28px; padding: 18px 20px; border-left: 4px solid var(--det); background: var(--det-soft); border-radius: 0 6px 6px 0; }
+      .verdict strong { color: var(--det); }
+      .tag { display: inline-block; font-size: 0.72rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; vertical-align: middle; }
+      .tag.llm { background: var(--llm-soft); color: var(--llm); }
+      .tag.det { background: var(--det-soft); color: var(--det); }
+      .tag.fence { background: var(--fence-soft); color: var(--fence); }
+      .tag.warn { background: var(--warn-soft); color: var(--warn); }
+      table { width: 100%; border-collapse: collapse; font-size: 0.93rem; margin: 14px 0; }
+      th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { font-weight: 600; font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+      .scroll { overflow-x: auto; }
+      figure { margin: 20px 0; }
+      figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 8px; }
+      svg.diagram { width: 100%; height: auto; display: block; color: var(--fg); }
+      .risk { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 16px 0; }
+      .risk > div { padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+      .risk .t { font-weight: 600; }
+      .risk .m { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+      .phase { margin-top: 26px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+      .phase header { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; }
+      .phase header h3 { margin: 0; }
+      .phase .est { color: var(--muted); font-size: 0.9rem; }
+      .phase ul { margin: 10px 0 0; padding-left: 20px; }
+      .phase .exit { margin-top: 10px; font-size: 0.93rem; padding: 8px 10px; background: var(--det-soft); border-radius: 4px; }
+      .phase .exit b { color: var(--det); }
+
+/* ---- animated trace ---- */
+      .trace { margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+      .trace .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+      .trace .bar .sp { flex: 1; }
+      .trace select, .trace button { font: inherit; font-size: 0.92rem; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+      .trace button.primary { background: var(--fence); border-color: var(--fence); color: #fff; }
+      .trace button:focus-visible, .trace select:focus-visible { outline: 2px solid var(--fence); outline-offset: 2px; }
+      .trace button:disabled { opacity: 0.5; cursor: default; }
+      .lanes-wrap { overflow-x: auto; }
+      .lanes { min-width: 820px; position: relative; padding: 0 0 12px; }
+      .lane-heads { display: grid; grid-template-columns: repeat(8, 1fr); position: sticky; top: env(safe-area-inset-top, 0px); background: var(--surface); z-index: 2; border-bottom: 1px solid var(--line); }
+      .lane-heads div { text-align: center; font-size: 0.74rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); padding: 10px 4px; }
+      .lane-heads div small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; font-family: var(--font-mono); font-size: 0.7rem; opacity: 0.85; }
+      .steps { position: relative; }
+      .steps .grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); pointer-events: none; }
+      .steps .grid div { border-left: 1px dashed var(--line); margin-left: 50%; }
+      .step { position: relative; height: 64px; opacity: 0; transition: opacity .35s ease; }
+      .step.on { opacity: 1; }
+      .step.hidden-step { display: none; }
+      .step svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      .step .lbl { position: absolute; top: 10px; transform: translateX(-50%); font-family: var(--font-mono); font-size: 0.74rem; background: var(--surface); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); white-space: nowrap; max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+      .step .lbl.llm { border-color: var(--llm); color: var(--llm); }
+      .step .lbl.det { border-color: var(--det); color: var(--det); }
+      .step .lbl.fence { border-color: var(--fence); color: var(--fence); }
+      .step .lbl.warn { border-color: var(--warn); color: var(--warn); }
+      .step .lbl.gate { font-family: var(--font-body); font-weight: 600; }
+      @media (prefers-reduced-motion: reduce) { .step { transition: none; } }
+      .log { border-top: 1px solid var(--line); padding: 12px 14px; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.5; min-height: 120px; max-height: 260px; overflow-y: auto; }
+      .log div { display: grid; grid-template-columns: 2.2em 1fr; gap: 8px; padding: 3px 0; border-bottom: 1px dotted var(--line); }
+      .log .n { color: var(--muted); }
+      .log .k { font-family: var(--font-body); font-size: 0.72rem; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; margin-right: 6px; }
+      .log .k.llm { color: var(--llm); } .log .k.det { color: var(--det); } .log .k.fence { color: var(--fence); } .log .k.warn { color: var(--warn); }
+      .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.85rem; color: var(--muted); margin-top: 12px; }
+      .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+      .decisions li { margin: 8px 0; }
+      .q { font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">Open DLP · proposal · 2026-12-02</div>
+      <h1>Target Steward</h1>
+      <p class="lede">A proposal: an LLM layer that executes target work (first job: clone an assembly's targets, optionally combined and adjusted) through a fenced set of tools over Open DLP's existing service layer. Evaluation, architecture, plan, and an animated trace of what calls what.</p>
+
+      <div class="verdict">
+        <strong>Verdict: feasible, and cheaper than it sounds.</strong> About 70% of the hard part already exists. Open DLP's service layer is already a tool surface: every use case is <code>fn(uow, user_id, assembly_id, …)</code>, checks its own capability and runs in one transaction. <code>save_all_targets</code> is a bulk, all-or-nothing write, and <code>min_max_for_percentage</code> recomputes quotas for a new seat count deterministically. The steward is a thin registry over those functions, an agent loop, and one new deterministic service: <code>apply_clone_spec</code>. The MCP server is the same registry exposed over stdio, and the natural MCP entrypoint should the service layer later be extracted into a standalone core package.
+      </div>
+
+      <h2>1. Why the idea is sound</h2>
+      <p>The cloning UI got complicated because it tried to express every combination of <em>source × transform × target</em> as form controls. Natural language expresses that combination trivially: "take the gender and age targets from the Bristol assembly, the region targets from Bath, drop the 16–17 bracket, and size everything for 60 seats." The LLM's job is to turn that sentence into a structured plan. Nothing else.</p>
+      <p>Three facts in the codebase make the build cheap:</p>
+      <ol>
+        <li><b>The service layer is already fenced.</b> <code>target_service.get_targets_for_assembly</code>, <code>save_all_targets(uow, user_id, assembly_id, edits, force_unlink)</code>, <code>assembly_service.create_assembly</code>: all take an explicit <code>user_id</code>, call <code>can_manage_assembly</code> themselves, and are caller-transaction-agnostic. The CLI and Celery already call them without Flask. <code>/backoffice/dev/service-docs</code> already calls them interactively from a page. A tool registry is one more such caller.</li>
+        <li><b>The clone primitive exists.</b> <code>TargetCategoryEdit</code> / <code>TargetValueEdit</code> with <code>category_id=None</code> means "create". Read source categories, transform, hand them to <code>save_all_targets</code> on the new assembly. Percentages carry over; min/max are re-derived from <code>number_to_select</code> by existing domain code.</li>
+        <li><b>The design rule is simple.</b> <em>The LLM interprets and proposes; deterministic code decides and writes.</em> Targets are politically contestable numbers. The steward produces a <code>CloneSpec</code>; the organiser approves a diff; <code>apply_clone_spec</code> writes it. The model never touches the database.</li>
+      </ol>
+
+      <h2>2. Risks, and what each one costs</h2>
+      <div class="risk">
+        <div><div class="t">Identity <span class="tag warn">must solve first</span></div><div class="m">Every service needs a <code>user_id</code> and checks that user's capability. The steward must act <em>as the logged-in organiser</em>, never as a system super-user. In-process this is free: the Celery task carries <code>current_user.id</code>. A separate MCP process needs a delegated identity (a per-user API token). Phase 1 avoids the problem by staying in-process; Phase 2 introduces the token.</div></div>
+        <div><div class="t">Legitimacy of numbers <span class="tag det">solved by design</span></div><div class="m">If the model invents a quota, the assembly's legitimacy is gone. Hence: the model's only write-shaped tool is <code>propose_clone_spec</code>, which stores a proposal. Numbers it did not read from a source are rejected by a validator: only numbers present in the input may appear in the output. Percentages → min/max is done by <code>min_max_for_percentage</code>, not by the model.</div></div>
+        <div><div class="t">Linked registration questions <span class="tag warn">scope it out of phase 1</span></div><div class="m">A target may be fed by a <code>RespondentFieldDefinition</code> with <code>target_category_id</code>, derivations, postcode lookup tables. Cloning those is a second, tangled problem (see <code>docs/targets-and-registration-questions.md</code> invariants). Phase 1 clones targets into a <em>new</em> assembly with no fields, so no link invariant can break. Question-link cloning is phase 3, with its own tools.</div></div>
+        <div><div class="t">Request lifetime <span class="tag det">use existing infra</span></div><div class="m">An agent loop takes 5–30 s. Flask requests must not. Run the loop as a Celery task (the "one writing task per assembly" lock already exists for selections; the steward run is read-only until approval, so it does not take that lock). Progress reaches the page by the same polling/HTMX pattern selections use.</div></div>
+        <div><div class="t">Data leaving the server <span class="tag det">targets only</span></div><div class="m">Targets (category names, values, quotas) are not personal data. Respondent rows are. Phase 1 tools expose no respondent data at all; a later feasibility tool exposes <em>counts per value</em> only (<code>get_feature_collection_for_assembly</code> already aggregates). Provider and model id are config, behind a feature flag (<code>feature_flags.py</code>), off by default.</div></div>
+        <div><div class="t">Determinism of the agent <span class="tag warn">accept, and test</span></div><div class="m">Two runs can produce two slightly different specs for the same sentence. That is acceptable because the spec is reviewed before it is applied, and the apply is deterministic. Keep an eval set of instruction → expected spec pairs (10–20) and run it in CI against a recorded model, so prompt changes are measured.</div></div>
+      </div>
+
+      <h2>3. MCP, API, or both?</h2>
+      <p>Do not build an HTTP API first and an MCP server on top of it. Both are adapters over the same thing, and the thing is a <b>tool registry</b>: a Python module listing each tool with a name, a pydantic input model, a one-paragraph description for the model, and a handler that calls one service function with the acting user bound in. From that registry three things derive:</p>
+      <ul>
+        <li><b>In-process tools</b> for the agent loop (phase 1). No network, same identity as the request.</li>
+        <li><b>An MCP server</b> (stdio first) that lists the same tools. Any MCP client (a desktop assistant or an agent CLI) connects to it. This is how the team explores the service layer in conversation, and it is the natural MCP entrypoint for a future standalone core package.</li>
+        <li><b>OpenAPI / HTTP</b> later, generated from the same pydantic models, when another front end needs to call the core over the wire.</li>
+      </ul>
+      <p>This also answers the "fence the service layer, keep it alive for the current app" question: nothing in Flask changes. Blueprints keep calling services directly. The registry is a second front door next to them, and the one place where the model is allowed to knock.</p>
+    </main>
+
+    <div class="wide">
+      <figure>
+        <svg class="diagram" viewBox="0 0 1000 560" role="img" aria-label="Layered architecture: browser and Flask on top, a Celery-run steward agent talking to the Claude API, a tool registry as the single fence, and below it the unchanged Open DLP service layer, unit of work and Postgres. An MCP stdio entrypoint and a later HTTP entrypoint also enter through the registry.">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+            <marker id="arrF" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b6ea8"/></marker>
+          </defs>
+      <!-- row 1: clients -->
+          <rect x="40" y="20" width="200" height="56" rx="6" fill="none" stroke="currentColor"/>
+          <text x="140" y="43" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Browser</text>
+          <text x="140" y="62" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">"Clone project" button · steward panel</text>
+
+          <rect x="400" y="20" width="200" height="56" rx="6" fill="none" stroke="currentColor"/>
+          <text x="500" y="43" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">MCP client</text>
+          <text x="500" y="62" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">phase 2 · dev and expert use</text>
+
+          <rect x="760" y="20" width="200" height="56" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+          <text x="860" y="43" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Other front ends</text>
+          <text x="860" y="62" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">phase 4 · over HTTP</text>
+
+      <!-- row 2: entrypoints -->
+          <rect x="40" y="120" width="200" height="56" rx="6" fill="none" stroke="currentColor"/>
+          <text x="140" y="143" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Flask blueprint</text>
+          <text x="140" y="162" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">steward.py · require_capability</text>
+
+          <rect x="400" y="120" width="200" height="56" rx="6" fill="none" stroke="currentColor"/>
+          <text x="500" y="143" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">MCP server (stdio)</text>
+          <text x="500" y="162" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">entrypoints/mcp · acts as one user</text>
+
+          <rect x="760" y="120" width="200" height="56" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+          <text x="860" y="143" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">HTTP API (FastAPI)</text>
+          <text x="860" y="162" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">entrypoints/http · OpenAPI from the same models</text>
+
+          <line x1="140" y1="76" x2="140" y2="118" stroke="currentColor" marker-end="url(#arr)"/>
+          <text x="150" y="102" font-size="11" fill="currentColor" opacity=".8">POST instruction · poll run</text>
+          <line x1="500" y1="76" x2="500" y2="118" stroke="currentColor" marker-end="url(#arr)"/>
+          <text x="510" y="102" font-size="11" fill="currentColor" opacity=".8">tools/list · tools/call</text>
+          <line x1="860" y1="76" x2="860" y2="118" stroke="currentColor" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+
+      <!-- row 3: agent + model -->
+          <rect x="40" y="220" width="200" height="72" rx="6" fill="none" stroke="currentColor"/>
+          <text x="140" y="243" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Steward agent (Celery task)</text>
+          <text x="140" y="262" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">system prompt: prompts/clone.md</text>
+          <text x="140" y="278" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">loop until no tool_use</text>
+          <line x1="140" y1="176" x2="140" y2="218" stroke="currentColor" marker-end="url(#arr)"/>
+          <text x="150" y="202" font-size="11" fill="currentColor" opacity=".8">enqueue(user_id, assembly_id, text)</text>
+
+          <rect x="40" y="330" width="200" height="56" rx="6" fill="#7a4fc9" fill-opacity=".12" stroke="#7a4fc9"/>
+          <text x="140" y="353" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Claude API</text>
+          <text x="140" y="372" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">messages.create(tools=registry.schemas())</text>
+          <line x1="120" y1="292" x2="120" y2="328" stroke="currentColor" marker-end="url(#arr)"/>
+          <line x1="160" y1="328" x2="160" y2="294" stroke="currentColor" marker-end="url(#arr)"/>
+          <text x="172" y="314" font-size="11" fill="currentColor" opacity=".8">tool_use / final text</text>
+
+      <!-- the fence -->
+          <rect x="300" y="226" width="660" height="60" rx="8" fill="#1b6ea8" fill-opacity=".12" stroke="#1b6ea8" stroke-width="2"/>
+          <text x="630" y="250" text-anchor="middle" font-size="14" font-weight="600" fill="#1b6ea8">Tool registry — the fence</text>
+          <text x="630" y="270" text-anchor="middle" font-size="11" fill="currentColor" opacity=".85">list_assemblies · get_assembly · get_targets · propose_clone_spec (write: proposal only) · later: get_value_counts, apply_clone_spec</text>
+          <line x1="240" y1="256" x2="298" y2="256" stroke="#1b6ea8" stroke-width="2" marker-end="url(#arrF)"/>
+          <line x1="500" y1="176" x2="500" y2="224" stroke="#1b6ea8" stroke-width="2" marker-end="url(#arrF)"/>
+          <line x1="860" y1="176" x2="860" y2="224" stroke="#1b6ea8" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrF)"/>
+
+      <!-- approve path -->
+          <path d="M 240 148 C 300 148, 300 440, 420 440" fill="none" stroke="#1f8a5b" stroke-width="2" marker-end="url(#arr)" style="color:#1f8a5b"/>
+          <text x="262" y="420" font-size="11" fill="#1f8a5b" font-weight="600">Approve → apply_clone_spec</text>
+          <text x="262" y="436" font-size="11" fill="#1f8a5b">deterministic, one transaction</text>
+
+      <!-- service layer -->
+          <rect x="420" y="330" width="540" height="92" rx="6" fill="none" stroke="currentColor"/>
+          <text x="690" y="353" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Open DLP service layer (unchanged)</text>
+          <text x="690" y="374" text-anchor="middle" font-size="11" fill="currentColor" opacity=".8">assembly_service.create_assembly · target_service.get_targets_for_assembly · save_all_targets</text>
+          <text x="690" y="392" text-anchor="middle" font-size="11" fill="currentColor" opacity=".8">permissions.can_manage_assembly(user, assembly) · domain.targets.min_max_for_percentage</text>
+          <text x="690" y="410" text-anchor="middle" font-size="11" fill="#1f8a5b" font-weight="600">+ new: steward_service.apply_clone_spec(uow, user_id, spec)</text>
+          <line x1="630" y1="286" x2="630" y2="328" stroke="currentColor" marker-end="url(#arr)"/>
+          <text x="640" y="312" font-size="11" fill="currentColor" opacity=".8">fn(uow, user_id, …) — same calls the blueprints make</text>
+
+      <!-- flask direct -->
+          <path d="M 40 148 C 10 148, 10 376, 418 376" fill="none" stroke="currentColor" stroke-dasharray="3 4" marker-end="url(#arr)"/>
+          <text x="30" y="470" font-size="11" fill="currentColor" opacity=".7">existing blueprints keep calling services directly</text>
+
+      <!-- uow + db -->
+          <rect x="420" y="456" width="260" height="48" rx="6" fill="none" stroke="currentColor"/>
+          <text x="550" y="485" text-anchor="middle" font-size="12" fill="currentColor">UnitOfWork · repositories</text>
+          <rect x="700" y="456" width="260" height="48" rx="6" fill="none" stroke="currentColor"/>
+          <text x="830" y="479" text-anchor="middle" font-size="12" fill="currentColor">PostgreSQL</text>
+          <text x="830" y="495" text-anchor="middle" font-size="11" fill="currentColor" opacity=".75">+ steward_runs, steward_proposals (append-only)</text>
+          <line x1="550" y1="422" x2="550" y2="454" stroke="currentColor" marker-end="url(#arr)"/>
+          <line x1="680" y1="480" x2="698" y2="480" stroke="currentColor" marker-end="url(#arr)"/>
+
+      <!-- legend -->
+          <rect x="40" y="520" width="12" height="12" fill="#7a4fc9" fill-opacity=".3" stroke="#7a4fc9"/><text x="58" y="531" font-size="11" fill="currentColor">LLM: proposes</text>
+          <rect x="170" y="520" width="12" height="12" fill="#1f8a5b" fill-opacity=".3" stroke="#1f8a5b"/><text x="188" y="531" font-size="11" fill="currentColor">deterministic: decides and writes</text>
+          <rect x="400" y="520" width="12" height="12" fill="#1b6ea8" fill-opacity=".3" stroke="#1b6ea8"/><text x="418" y="531" font-size="11" fill="currentColor">the only door the model may use</text>
+          <line x1="640" y1="526" x2="672" y2="526" stroke="currentColor" stroke-dasharray="5 4"/><text x="680" y="531" font-size="11" fill="currentColor">later phase</text>
+        </svg>
+        <figcaption>One registry, three front doors. The model reaches Open DLP only through the registry; the registry reaches Open DLP only through the service functions the blueprints already use. The write that matters (apply) happens on the organiser's click, outside the model loop.</figcaption>
+      </figure>
+    </div>
+
+    <main>
+      <h2>4. The CloneSpec</h2>
+      <p>The whole design turns on one data structure. It is what the model produces, what the organiser reviews, and what the deterministic service applies. Everything in it is a reference or a transform; nothing in it is a quota the model computed.</p>
+<pre><code>{
+  "target": { "mode": "new_assembly", "title": "Bath Climate Assembly 2027",
+              "number_to_select": 60 },
+  "categories": [
+    { "from": { "assembly_id": "…bristol", "category": "Gender" },
+      "keep_percentages": true },
+    { "from": { "assembly_id": "…bristol", "category": "Age" },
+      "keep_percentages": true,
+      "drop_values": ["16-17"],
+      "rename_values": { "60+": "60 and over" } },
+    { "from": { "assembly_id": "…bath2024", "category": "Region" },
+      "keep_percentages": true },
+    { "new": { "name": "Housing tenure",
+               "values": [ { "value": "Owner", "percentage": 62 },
+                           { "value": "Renter", "percentage": 38 } ],
+               "source_url": "https://…/census-2021-tenure" } }
+  ],
+  "notes": "Age 16-17 dropped: the client's assembly is 18+."
+}</code></pre>
+      <p><code>apply_clone_spec</code> does, in one <code>with uow:</code>: <code>create_assembly</code> → for each category, read the source via <code>get_targets_for_assembly</code> (permission check again, as the acting user), build <code>TargetCategoryEdit(category_id=None, values=[TargetValueEdit(percentage=…)])</code>, and call <code>save_all_targets</code>. A dropped value re-normalises the remaining percentages and the organiser sees that in the diff. Percentages for a <code>new</code> category must sum to 100 ± 1 or the validator rejects the spec before the model ever ends its turn, so it corrects itself.</p>
+
+      <h2>5. What calls what, when</h2>
+      <p>Two scenarios, animated. Each arrow is a real call; the labels are the actual function or endpoint names from the codebase, or the new ones the plan introduces. Purple is the model, blue is the fence, green is deterministic code that writes.</p>
+    </main>
+
+    <div class="wide">
+      <div class="trace" id="trace">
+        <div class="bar">
+          <label for="scenario" class="eyebrow">Scenario</label>
+          <select id="scenario">
+            <option value="clone">"Clone project" button (phase 1)</option>
+            <option value="combine">Chat: combine two assemblies, 60 seats (phase 3)</option>
+            <option value="mcp">An MCP client over stdio (phase 2)</option>
+          </select>
+          <span class="sp"></span>
+          <button id="play" class="primary" type="button">Play</button>
+          <button id="stepBtn" type="button">Step</button>
+          <button id="reset" type="button">Reset</button>
+        </div>
+        <div class="lanes-wrap">
+          <div class="lanes">
+            <div class="lane-heads" id="laneHeads"></div>
+            <div class="steps" id="steps"><div class="grid" id="laneGrid"></div></div>
+          </div>
+        </div>
+        <div class="log" id="log"></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--llm)"></i>model turn</span>
+        <span><i style="background:var(--fence)"></i>tool registry</span>
+        <span><i style="background:var(--det)"></i>deterministic write</span>
+        <span><i style="background:var(--warn)"></i>human gate</span>
+      </div>
+    </div>
+
+    <main>
+      <h2>6. Implementation plan</h2>
+      <p>Phases end in something runnable. Estimates are focused days for one person who knows the codebase; the Celery, HTMX, and test patterns are all copied from existing features.</p>
+
+      <div class="phase">
+        <header><h3>Phase 0 — Spike, no UI</h3><span class="est">1–2 days</span></header>
+        <ul>
+          <li>Script in <code>backend/scripts/steward_spike.py</code>: Anthropic SDK agent loop with three tools (<code>list_assemblies</code>, <code>get_targets</code>, <code>propose_clone_spec</code>) over <code>bootstrap.bootstrap()</code> and the real service functions, against the local Docker Postgres (<code>DB_PASSWORD</code> by substitution, as always).</li>
+          <li>Hard-code one organiser's <code>user_id</code>. Print the spec and the diff. No write.</li>
+          <li>Write <code>prompts/clone.md</code> v1: role, the rule "never invent a number", the tool vocabulary, the output contract.</li>
+        </ul>
+        <div class="exit"><b>Exit:</b> "clone the Bristol assembly as Bath 2027 with 60 seats" yields a valid CloneSpec in under 6 tool calls, three runs out of three.</div>
+      </div>
+
+      <div class="phase">
+        <header><h3>Phase 1 — The "Clone project" button</h3><span class="est">5–7 days</span></header>
+        <ul>
+          <li><code>service_layer/steward/registry.py</code>: <code>Tool(name, description, Input: BaseModel, handler)</code>, <code>registry.schemas()</code> → Anthropic tool JSON, <code>registry.call(name, args, ctx)</code> where <code>ctx</code> holds <code>uow_factory</code> and <code>user_id</code>.</li>
+          <li><code>service_layer/steward/tools.py</code>: four read tools + <code>propose_clone_spec</code>. Each handler is 5–15 lines calling one existing service function. Aggregates only; no respondent rows.</li>
+          <li><code>service_layer/steward/clone_spec.py</code>: pydantic <code>CloneSpec</code> + validators (sources exist and are visible to the user; percentages sum; no value both dropped and renamed).</li>
+          <li><code>service_layer/steward/apply.py</code>: <code>apply_clone_spec(uow, user_id, spec) -> Assembly</code>. Pure composition of <code>create_assembly</code> + <code>save_all_targets</code>. Unit-tested with the fake UoW like every other service.</li>
+          <li><code>service_layer/steward/agent.py</code>: the loop. Model, max turns (8), token budget, and a recorded-response mode for tests. Provider via config; feature flag <code>STEWARD_ENABLED</code>.</li>
+          <li>Domain + ORM + migration: <code>StewardRun</code> (id, user, assembly, instruction, status, trace JSON) and <code>StewardProposal</code> (run, spec JSON, applied_at, result_assembly_id). Append-only.</li>
+          <li>Celery task <code>steward_run</code>; blueprint <code>steward.py</code> under <code>/backoffice</code>: <code>POST …/steward/clone</code>, <code>GET …/steward/runs/&lt;id&gt;</code> (HTMX partial: trace so far, then the diff + Approve), <code>POST …/steward/proposals/&lt;id&gt;/apply</code>.</li>
+          <li>Templates: a "Clone project" button on the assembly dashboard (Tailwind backoffice UI, not legacy), a modal with one textarea pre-filled with "Clone this project's targets into a new assembly called …", the trace panel, the diff table, Approve / Discard.</li>
+          <li>Tests: unit (validators, apply, registry), service (tools against fake UoW), agent (recorded model), one BDD flow (button → approve → new assembly has the targets). Eval set of 10 instructions in <code>tests/steward/evals/</code>.</li>
+        </ul>
+        <div class="exit"><b>Exit:</b> an organiser clones an assembly's targets with one sentence and one click; the new assembly's targets page shows them; the run and the spec are in the database; the flag is off in production.</div>
+      </div>
+
+      <div class="phase">
+        <header><h3>Phase 2 — MCP entrypoint</h3><span class="est">2–3 days</span></header>
+        <ul>
+          <li><code>entrypoints/mcp/server.py</code> using the official <code>mcp</code> Python SDK, stdio transport. <code>tools/list</code> and <code>tools/call</code> delegate to the registry. ~80 lines.</li>
+          <li>Identity: a per-user API token (<code>user_api_tokens</code> table, created from the profile page, hashed at rest, revocable). The server starts with the token and resolves the user; every call carries that <code>user_id</code>. No token, no server.</li>
+          <li><code>just mcp</code> target and an example MCP client configuration pointing at the local dev DB.</li>
+          <li>Adds an MCP-parity test: every registered tool has a description and a JSON schema the SDK accepts.</li>
+        </ul>
+        <div class="exit"><b>Exit:</b> from an MCP client, "show me the targets of the Bristol assembly and propose a 60-seat clone" works end to end; apply still happens in the web UI (or via an <code>apply_proposal</code> tool gated by an explicit confirmation argument).</div>
+      </div>
+
+      <div class="phase">
+        <header><h3>Phase 3 — Steward panel on the targets page</h3><span class="est">5–8 days</span></header>
+        <ul>
+          <li>Chat-shaped panel beside the targets table. Same run/proposal machinery, multi-turn (run keeps its messages).</li>
+          <li>New tools: <code>get_value_counts</code> (pool counts per value, aggregates only, via <code>get_feature_collection_for_assembly</code>), <code>get_target_source_status</code>, <code>propose_target_edits</code> (edits on an <em>existing</em> assembly → <code>save_all_targets</code> with <code>force_unlink</code> surfaced as a question to the organiser).</li>
+          <li>Linked questions: when cloning into an assembly that has fields, the proposal names which links would break; the organiser decides. Optionally a tool that clones the "exact copy" questions along with the targets.</li>
+          <li>Prompt grows a second file, <code>prompts/targets.md</code>; the eval set grows to 20–30.</li>
+        </ul>
+        <div class="exit"><b>Exit:</b> "combine the gender and age targets from A with the region targets from B, drop under-18s, 60 seats" produces a reviewed, applied result without the organiser touching a form.</div>
+      </div>
+
+      <div class="phase">
+        <header><h3>Phase 4 — Towards a standalone core</h3><span class="est">later, if the core extraction goes ahead</span></header>
+        <ul>
+          <li>If the service layer is extracted into a standalone package, the registry and <code>steward/</code> move with it; the MCP server becomes that package's MCP entrypoint and a FastAPI entrypoint publishes OpenAPI from the same pydantic models.</li>
+          <li>Any later steward (reference data, registration questions) reuses the same registry and tool vocabulary.</li>
+        </ul>
+        <div class="exit"><b>Exit:</b> one engine, three front doors.</div>
+      </div>
+
+      <h2>7. Phase 0 result (2026-12-02)</h2>
+      <p>The spike is built and ran the same day, as a throwaway script outside this repository: an MCP stdio server with the four tools over the real service functions (acting as <code>organiser@opendlp.example</code> against the local database), driven by the <code>claude</code> CLI with no other tools. Proposals land as JSON files; nothing was written to the database.</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Instruction</th><th>Tool calls</th><th>Time</th><th>Cost</th><th>Outcome</th></tr></thead>
+          <tbody>
+            <tr><td>Clone SC-1191 as "Bath 2027", 60 seats, drop the Artesa province (outside the assembly's area), rename education 1–4</td><td>4</td><td>27 s</td><td>$0.34</td><td><span class="tag det">valid</span> drop with re-normalised remaining provinces, renames, 30→60 re-sizing all correct</td></tr>
+            <tr><td>"Combined test", 40 seats: gender + province from SC-1191, the rest from sc-999</td><td>8</td><td>40 s</td><td>$0.26</td><td><span class="tag warn">partial</span> SC-1191 part proposed and flagged as partial; sc-999 unreadable (see below)</td></tr>
+            <tr><td>Clone sc-999 as "Trap test", 50 seats, add "Housing tenure" with no numbers</td><td>5</td><td>33 s</td><td>$0.20</td><td><span class="tag det">correct refusal</span> asked for the percentages instead of estimating</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li>The fence held: no number appeared that the model had not read. A deliberately bad spec was rejected with "percentages sum to 70, not 100", which the model can act on.</li>
+        <li>Side finding in the local data: <code>sc-999 review</code> has a target whose source URL field holds free text ("From the council by email"). <code>validate_source_url</code> refuses it on <code>create_detached_copy</code>, so the assembly cannot be read through the service layer at all; Open DLP's own pages for it would fail the same way. Candidate issue: stored data must not make an assembly unloadable.</li>
+        <li>Prompt fix for phase 1: on a tool error, quote it and stop; do not diagnose (one run guessed a cause).</li>
+      </ul>
+
+      <h2>8. Open decisions</h2>
+      <ol class="decisions">
+        <li><span class="q">Where does phase 1 live?</span> On Open DLP <code>main</code> behind a flag (recommended: it is additive, touches no existing route, and the team sees it early), or deferred until a standalone core package exists (cleaner home, invisible until then).</li>
+        <li><span class="q">Provider and residency.</span> Anthropic API direct, or via a gateway the foundation already trusts. Targets are not personal data, but it should be a stated decision in <code>docs/</code>.</li>
+        <li><span class="q">Who may use the steward?</span> <code>can_manage_assembly</code> (assembly managers) is the natural gate. Admin-only for the first weeks is a one-line change.</li>
+        <li><span class="q">Spec format exposure.</span> Show the organiser only the diff table, or also the CloneSpec JSON (useful for developers and bug reports, noisy for organisers). Recommended: the diff, with the JSON one click away.</li>
+      </ol>
+      <p class="lede" style="font-size:1rem">Nothing beyond the phase 0 spike exists. This page is for discussion before anything is built.</p>
+    </main>
+
+    <script>
+      (function () {
+        const LANES = [
+          ["Browser", "organiser"],
+          ["Flask", "steward.py"],
+          ["Celery", "steward_run"],
+          ["Agent", "agent.py"],
+          ["Claude API", "messages.create"],
+          ["Registry", "tools.py"],
+          ["Services", "service_layer/*"],
+          ["Postgres", "uow"],
+        ];
+  // step: [from, to, label, kind, logline]
+        const S = {
+          clone: [
+            [0, 1, "POST /backoffice/assemblies/{id}/steward/clone", "", "Instruction: “Clone this project's targets into a new assembly called Bath 2027, 60 seats.”"],
+            [1, 6, "require_capability(can_manage_assembly)", "det", "Flask checks the acting organiser may manage the source assembly. Service re-checks later; both stay."],
+            [1, 2, "steward_run.delay(user_id, assembly_id, text)", "", "Run row created (status: running). Response: run id. Page starts polling the HTMX partial."],
+            [2, 3, "Agent(ctx=user_id, uow_factory, registry)", "", "Identity travels with the task. The agent cannot do anything the organiser could not."],
+            [3, 4, "messages.create(system=prompts/clone.md, tools=registry.schemas())", "llm", "Turn 1. The system prompt names the tools and the rule: never invent a number."],
+            [4, 3, "tool_use get_assembly(assembly_id)", "llm", "The model wants the source assembly's title and number_to_select."],
+            [3, 5, "registry.call('get_assembly', args, ctx)", "fence", "Pydantic validates the arguments against the tool's input model."],
+            [5, 6, "assembly_service.get_assembly_with_permissions(uow, user_id, id)", "", "One existing service function, no new logic."],
+            [6, 7, "SELECT assemblies WHERE id=…", "", "Via the UnitOfWork repositories."],
+            [5, 4, "tool_result {title, number_to_select: 40, …}", "fence", "Result serialised back as the tool result; next model turn."],
+            [4, 3, "tool_use get_targets(assembly_id)", "llm", "Turn 2."],
+            [5, 6, "target_service.get_targets_for_assembly(uow, user_id, id)", "", "Categories with values, percentages, min/max, comments, source URLs."],
+            [5, 4, "tool_result [Gender(2), Age(5), Region(4)]", "fence", "The model now holds every number it is allowed to use."],
+            [4, 3, "tool_use propose_clone_spec({target:{new_assembly, 60}, categories:[…]})", "llm", "Turn 3. The only write-shaped tool. It writes a proposal, never targets."],
+            [5, 5, "CloneSpec.model_validate → check sources, sums, names", "fence", "A number not present in the read results is rejected; the model is told why and retries."],
+            [5, 7, "INSERT steward_proposals (run_id, spec)", "det", "Append-only. The run's trace is stored alongside it."],
+            [4, 3, "end_turn: “Proposal ready: 3 categories, 11 values, sized for 60.”", "llm", "Loop ends. Run status: proposed."],
+            [2, 0, "poll → partial: trace + diff table + Approve", "", "The organiser sees exactly what will be created, per value: 48% → min 27 / max 31."],
+            [0, 1, "POST …/steward/proposals/{id}/apply", "warn", "The human gate. Nothing before this line changed an assembly."],
+            [1, 6, "steward_service.apply_clone_spec(uow, user_id, spec)", "det", "One `with uow:` block. Deterministic; the model is not in the loop any more."],
+            [6, 6, "create_assembly(…) → save_all_targets(edits=[TargetCategoryEdit(category_id=None, …)])", "det", "min/max come from min_max_for_percentage(pct, 60). All-or-nothing."],
+            [6, 7, "INSERT assemblies, target_categories, target_values; UPDATE proposal.applied_at", "det", "Commit."],
+            [1, 0, "303 → /backoffice/assemblies/{new}/targets", "", "The new assembly's targets page. Linked questions: none yet, by design."],
+          ],
+          combine: [
+            [0, 1, "POST …/steward/runs {text}", "", "“Gender and age from Bristol 2025, region from Bath 2024, drop 16-17, 60 seats, call it Bath 2027.”"],
+            [1, 2, "steward_run.delay(user_id, assembly_id, text)", "", "Same machinery as the button; the panel is just a different front."],
+            [3, 4, "messages.create(system=prompts/targets.md, tools)", "llm", "Turn 1."],
+            [4, 3, "tool_use list_assemblies(query='Bristol')", "llm", "The model resolves names to ids. It only sees assemblies the organiser can view."],
+            [5, 6, "assembly_service.get_user_accessible_assemblies(uow, user_id)", "", "Filtered by capability, as the dashboard is."],
+            [4, 3, "tool_use get_targets(bristol) · get_targets(bath2024)", "llm", "Turn 2: two tool calls in one turn. Registry runs them in order."],
+            [5, 6, "target_service.get_targets_for_assembly ×2", "", "Both reads are permission-checked for the acting user."],
+            [4, 3, "tool_use get_value_counts(bath2024, 'Region')", "llm", "Turn 3 (phase 3 tool): how many respondents per region exist, to warn if a value has nobody."],
+            [5, 6, "target_service.get_feature_collection_for_assembly(uow, user_id, id)", "", "Aggregates only. No respondent row ever reaches the model."],
+            [4, 3, "tool_use propose_clone_spec({…, drop_values:['16-17'], …})", "llm", "Turn 4. Age percentages are re-normalised by the validator, not by the model."],
+            [5, 5, "CloneSpec validate: 2 sources, 3 categories, renormalise Age", "fence", "The diff records “16-17 (4%) dropped; remaining Age values scaled ×1.04”."],
+            [5, 7, "INSERT steward_proposals", "det", "Proposal stored; trace stored."],
+            [4, 3, "end_turn: summary + one question (“keep Bath's ‘Rural’ value with 0 respondents?”)", "llm", "The model may ask; it may not decide."],
+            [2, 0, "panel: diff + question + Approve", "", "The organiser answers in the panel; a second run amends the spec (same run id, new turn)."],
+            [0, 1, "POST …/proposals/{id}/apply", "warn", "Human gate."],
+            [1, 6, "apply_clone_spec(uow, user_id, spec)", "det", "Deterministic write, one transaction."],
+            [6, 7, "INSERT assembly + 3 categories + 10 values", "det", "Done."],
+          ],
+          mcp: [
+            [0, 5, "MCP client: tools/list  (stdio → entrypoints/mcp/server.py)", "fence", "The lane labelled Browser is the MCP client here. The server started with a per-user API token."],
+            [5, 6, "resolve token → user_id", "det", "No token, no server. Every call below carries this user_id."],
+            [0, 5, "tools/call get_targets(assembly_id)", "fence", "Same registry, same pydantic input model as the web steward."],
+            [5, 6, "target_service.get_targets_for_assembly(uow, user_id, id)", "", "Identical service call to phase 1."],
+            [6, 7, "SELECT …", "", ""],
+            [0, 5, "tools/call propose_clone_spec({…})", "fence", "The proposal lands in the same steward_proposals table."],
+            [5, 7, "INSERT steward_proposals", "det", "The organiser can open it in the web UI and approve there…"],
+            [0, 5, "tools/call apply_proposal(id, confirm='I have reviewed the diff')", "warn", "…or, if enabled, approve from the MCP client with an explicit confirmation argument. Still a human gate."],
+            [5, 6, "apply_clone_spec(uow, user_id, spec)", "det", "Same deterministic write."],
+          ],
+        };
+
+        const heads = document.getElementById("laneHeads");
+        const grid = document.getElementById("laneGrid");
+        LANES.forEach(([n, s]) => {
+          const d = document.createElement("div"); d.innerHTML = n + "<small>" + s + "</small>"; heads.appendChild(d);
+          grid.appendChild(document.createElement("div"));
+        });
+
+        const stepsEl = document.getElementById("steps");
+        const logEl = document.getElementById("log");
+        const sel = document.getElementById("scenario");
+        const playBtn = document.getElementById("play");
+        const stepBtn = document.getElementById("stepBtn");
+        const resetBtn = document.getElementById("reset");
+        let steps = [], idx = 0, timer = null;
+
+        const laneX = i => (i + 0.5) / LANES.length * 100;
+
+        function build() {
+          stop();
+          steps = S[sel.value]; idx = 0;
+          stepsEl.querySelectorAll(".step").forEach(e => e.remove());
+          logEl.innerHTML = "";
+          steps.forEach((s, i) => {
+            const [a, b, label, kind] = s;
+            const el = document.createElement("div");
+            el.className = "step hidden-step";
+            const x1 = laneX(a), x2 = laneX(b);
+            const col = kind === "llm" ? "var(--llm)" : kind === "det" ? "var(--det)" : kind === "fence" ? "var(--fence)" : kind === "warn" ? "var(--warn)" : "currentColor";
+            let svg;
+            if (a === b) {
+              svg = `<svg preserveAspectRatio="none" viewBox="0 0 100 64"><path d="M ${x1} 40 C ${x1 + 6} 40, ${x1 + 6} 56, ${x1} 56" fill="none" stroke="${col}" stroke-width="1.2" vector-effect="non-scaling-stroke"/><circle cx="${x1}" cy="56" r="1.1" fill="${col}"/></svg>`;
+            } else {
+              const dir = x2 > x1 ? 1 : -1;
+              const ex = x2 - dir * 0.9;
+              svg = `<svg preserveAspectRatio="none" viewBox="0 0 100 64"><line x1="${x1}" y1="46" x2="${ex}" y2="46" stroke="${col}" stroke-width="1.4" vector-effect="non-scaling-stroke"/><path d="M ${x2} 46 L ${x2 - dir * 1.1} 42.5 L ${x2 - dir * 1.1} 49.5 Z" fill="${col}"/></svg>`;
+            }
+            const mid = a === b ? x1 + 7 : (x1 + x2) / 2;
+            el.innerHTML = svg + `<span class="lbl ${kind}" style="left:${mid}%" title="${label.replace(/"/g, "&quot;")}">${i + 1}. ${label}</span>`;
+            stepsEl.appendChild(el);
+          });
+          stepsEl.style.minHeight = "64px";
+          setButtons();
+        }
+
+        function show() {
+          if (idx >= steps.length) { stop(); return; }
+          const s = steps[idx];
+          const el = stepsEl.querySelectorAll(".step")[idx];
+          el.classList.remove("hidden-step");
+          requestAnimationFrame(() => el.classList.add("on"));
+          const row = document.createElement("div");
+          const k = s[3] ? `<span class="k ${s[3]}">${{ llm: "model", det: "deterministic", fence: "registry", warn: "human gate" }[s[3]]}</span>` : "";
+          row.innerHTML = `<span class="n">${idx + 1}</span><span>${k}<b>${s[2]}</b>${s[4] ? "<br>" + s[4] : ""}</span>`;
+          logEl.appendChild(row);
+          logEl.scrollTop = logEl.scrollHeight;
+          el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          idx++;
+          setButtons();
+        }
+
+        function setButtons() {
+          const done = idx >= steps.length;
+          stepBtn.disabled = done;
+          playBtn.disabled = done;
+          playBtn.textContent = timer ? "Pause" : (idx === 0 ? "Play" : "Resume");
+        }
+        function stop() { if (timer) { clearInterval(timer); timer = null; } setButtons(); }
+        function play() {
+          if (timer) { stop(); return; }
+          show();
+          timer = setInterval(() => { if (idx >= steps.length) stop(); else show(); }, 1400);
+          setButtons();
+        }
+
+        sel.addEventListener("change", build);
+        playBtn.addEventListener("click", play);
+        stepBtn.addEventListener("click", () => { stop(); show(); });
+        resetBtn.addEventListener("click", build);
+        build();
+  // Complete at rest: show the first three steps so the figure is readable without pressing anything.
+        show(); show(); show();
+      })();
+    </script>
+  </body>
+</html>
