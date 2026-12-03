@@ -1,5 +1,5 @@
 """ABOUTME: Admin routes for user management and system administration
-ABOUTME: Handles admin-only features like viewing and editing users, requires admin role"""
+ABOUTME: Handles admin-only features: every project, viewing and editing users, and invites"""
 
 import uuid
 
@@ -26,6 +26,7 @@ from opendlp.bootstrap import get_email_adapter, get_template_renderer, get_url_
 from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.user_signup_surveys import SIGNUP_SURVEY_QUESTIONS, leftover_answer_keys
 from opendlp.domain.users import User
+from opendlp.entrypoints.all_projects_params import AllProjectsParams
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.decorators import require_global_permission
 from opendlp.entrypoints.forms import CreateInviteForm, EditUserNamesForm, EditUserRoleForm
@@ -45,6 +46,7 @@ from opendlp.service_layer.invite_service import (
     list_invites,
     revoke_invite,
 )
+from opendlp.service_layer.project_listing import list_all_projects
 from opendlp.service_layer.signup_survey_service import (
     USERS_WORKSHEET_NAME,
     export_users,
@@ -614,6 +616,31 @@ def view_user_2fa_audit_log(user_id: uuid.UUID) -> ResponseReturnValue:
         )
         flash(_("An error occurred while loading the audit log"), "error")
         return redirect(url_for("admin.view_user", user_id=user_id))
+
+
+@admin_bp.route("/projects")
+@login_required
+@require_global_permission(GlobalPermission.SEE_ALL_PROJECTS)
+def list_projects() -> ResponseReturnValue:
+    """Every project on the site: a filtered, sorted, paginated table.
+
+    The filters and the sort live in the query string, so a view can be
+    bookmarked or shared. Values it does not know fall back to the defaults.
+    The row actions (archive, unarchive, add me) are project routes in the
+    backoffice blueprint, and come back here.
+    """
+    params = AllProjectsParams.from_args(request.args)
+    uow = bootstrap.get_flask_uow()
+    with uow:
+        listing = list_all_projects(
+            uow, current_user.id, params.list_query(), page=params.page, per_page=params.per_page
+        )
+    return render_template(
+        "admin/projects.html",
+        listing=listing,
+        params=params,
+        return_query=request.query_string.decode(),
+    ), 200
 
 
 @admin_bp.route("/invites")

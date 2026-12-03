@@ -14,7 +14,7 @@ from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus
 from opendlp.service_layer.user_service import assign_assembly_role
 from tests.fakes import FakeStore, FakeUnitOfWork
 
-PAGE = "/backoffice/projects"
+PAGE = "/admin/projects"
 GSHEET_URL = "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit"
 
 
@@ -60,7 +60,18 @@ class TestWhoMayOpenIt:
         response = logged_in_admin.get(PAGE)
 
         assert response.status_code == 200
-        assert "All projects" in response.data.decode()
+
+    def test_it_is_the_projects_tab_of_site_admin(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        assert re.search(r'id="admin-tabs-tab-projects"[^>]*aria-selected="true"', html)
+        assert 'id="admin-tabs-panel-projects"' in html
+        assert re.search(r'href="/admin/users"[^>]*\s+role="tab"', html)
+
+    def test_the_other_site_admin_tabs_link_to_it(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get("/admin/users").data.decode()
+
+        assert re.search(r'href="/admin/projects"[^>]*\s+role="tab"[^>]*id="admin-tabs-tab-projects"', html)
 
     @pytest.mark.parametrize("who", ["logged_in_organiser", "logged_in_user"])
     def test_anyone_else_is_refused(self, request, who: str) -> None:
@@ -226,7 +237,7 @@ class TestFiltersAndSort:
         assert _titles(html) == ["P3", "P2"]
         assert "Showing 3-4 of 5 projects" in html
         assert "per_page=2" in html
-        assert re.search(r'href="/backoffice/projects\?[^"]*sort=title[^"]*page=3"', html)
+        assert re.search(r'href="/admin/projects\?[^"]*sort=title[^"]*page=3"', html)
 
 
 class TestRowActions:
@@ -241,7 +252,7 @@ class TestRowActions:
         )
 
         assert response.status_code == 302
-        assert response.location == "/backoffice/projects?status=all&sort=title&dir=asc"
+        assert response.location == "/admin/projects?status=all&sort=title&dir=asc"
         assert _role(fake_store, admin_user, project) == AssemblyRole.ASSEMBLY_MANAGER
         page = logged_in_admin.get(response.location).data.decode()
         assert "You are now a Project Manager of Climate Jury" in page
@@ -265,7 +276,7 @@ class TestRowActions:
         )
 
         assert response.status_code == 302
-        assert response.location == "/backoffice/projects?registration=unpublished&page=2"
+        assert response.location == "/admin/projects?registration=unpublished&page=2"
         assert _status(fake_store, project) == AssemblyStatus.ARCHIVED
 
     def test_unarchive_from_the_table_comes_back_to_the_same_view(
@@ -278,7 +289,7 @@ class TestRowActions:
             data={"return_to": "projects", "return_query": "status=archived"},
         )
 
-        assert response.location == "/backoffice/projects?status=archived"
+        assert response.location == "/admin/projects?status=archived"
         assert _status(fake_store, project) == AssemblyStatus.ACTIVE
 
     def test_the_way_back_cannot_lead_off_the_page(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
@@ -289,7 +300,7 @@ class TestRowActions:
             data={"return_to": "projects", "return_query": "next=https://evil.example/&status=//evil.example"},
         )
 
-        assert response.location == "/backoffice/projects"
+        assert response.location == "/admin/projects"
 
     def test_without_return_to_archive_still_goes_to_the_project(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient

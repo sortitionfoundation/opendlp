@@ -19,6 +19,13 @@ projects table with pagination, sorting, filters and row actions.
   admin: everything) and is used for that elsewhere, such as the title
   uniqueness check. The lists use the new
   `user_service.get_user_member_assemblies(uow, user_id, status)`.
+- **Where it lives:** All projects is the Projects tab of Site Admin,
+  `GET /admin/projects` (`admin.list_projects`, template
+  `admin/projects.html`), beside the Users and Invites tabs and drawn like
+  them: the Site Admin header and tabs, the filter section, the table and the
+  pagination. The dashboard's "All projects" button and its empty-state link
+  lead there. The row actions stay with the other project routes in the
+  backoffice blueprint and come back to the tab.
 - **Who may open All projects:** whoever holds `GlobalPermission.SEE_ALL_PROJECTS`,
   today admins. The route uses
   `require_global_permission(GlobalPermission.SEE_ALL_PROJECTS)`, so anyone else
@@ -45,7 +52,7 @@ projects table with pagination, sorting, filters and row actions.
 
 ## 2. Query parameters
 
-All on `GET /backoffice/projects`, so a view can be bookmarked or shared.
+All on `GET /admin/projects`, so a view can be bookmarked or shared.
 Unknown values fall back to the default rather than failing
 (`entrypoints/all_projects_params.py`).
 

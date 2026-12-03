@@ -20,7 +20,7 @@ ABOUTME: Uses base_page.html for standard layout with navigation and footer
             {# This page lists only the projects the viewer is a member of, admins
                included; an admin finds every other project in the All projects table. #}
             {% if GlobalPermission.SEE_ALL_PROJECTS in perms %}
-                {{ button(_("All projects"), href=url_for('backoffice.all_projects'), variant="secondary") }}
+                {{ button(_("All projects"), href=url_for('admin.list_projects'), variant="secondary") }}
             {% endif %}
             {# Archived projects leave this list; this is where they are found again. #}
             {{ button(_("Archived projects"), href=url_for('backoffice.archived_projects'), variant="secondary") }}
@@ -46,7 +46,7 @@ ABOUTME: Uses base_page.html for standard layout with navigation and footer
                 {% if GlobalPermission.SEE_ALL_PROJECTS in perms %}
                     <p style="color: var(--color-secondary-text);" class="text-body-md mb-4">
                         {{ _("You are not a member of any project. Every project on this site is under %(link_start)sAll projects%(link_end)s.",
-                        link_start=('<a href="' ~ url_for('backoffice.all_projects') ~ '" class="underline" style="color: var(--color-links)">')|safe,
+                        link_start=('<a href="' ~ url_for('admin.list_projects') ~ '" class="underline" style="color: var(--color-links)">')|safe,
                             link_end=("</a>"|safe)) }}
                     </p>
                 {% endif %}

@@ -52,7 +52,6 @@ from opendlp.service_layer.exceptions import (
 )
 from opendlp.service_layer.gsheet_access_check import fetch_cached_result
 from opendlp.service_layer.permissions import has_global_permission, project_permissions_for
-from opendlp.service_layer.project_listing import list_all_projects
 from opendlp.service_layer.registration_page_service import (
     list_registration_pages,
 )
@@ -121,29 +120,6 @@ def archived_projects() -> ResponseReturnValue:
         return render_template("backoffice/archived_projects.html", assemblies=[]), 500
 
 
-@backoffice_bp.route("/projects")
-@login_required
-@require_global_permission(GlobalPermission.SEE_ALL_PROJECTS)
-def all_projects() -> ResponseReturnValue:
-    """Every project, for admins: a filtered, sorted, paginated table.
-
-    The filters and the sort live in the query string, so a view can be
-    bookmarked or shared. Values it does not know fall back to the defaults.
-    """
-    params = AllProjectsParams.from_args(request.args)
-    uow = bootstrap.get_flask_uow()
-    with uow:
-        listing = list_all_projects(
-            uow, current_user.id, params.list_query(), page=params.page, per_page=params.per_page
-        )
-    return render_template(
-        "backoffice/all_projects.html",
-        listing=listing,
-        params=params,
-        return_query=request.query_string.decode(),
-    ), 200
-
-
 def _all_projects_return_url() -> str | None:
     """Where a row action on the All projects page goes back to: the same view.
 
@@ -154,7 +130,7 @@ def _all_projects_return_url() -> str | None:
     if request.form.get("return_to") != "projects":
         return None
     params = AllProjectsParams.from_query_string(request.form.get("return_query", ""))
-    return url_for("backoffice.all_projects", **params.url_args())
+    return url_for("admin.list_projects", **params.url_args())
 
 
 @backoffice_bp.route("/project/<uuid:assembly_id>/add-me", methods=["POST"])
@@ -162,7 +138,7 @@ def _all_projects_return_url() -> str | None:
 @require_global_permission(GlobalPermission.SEE_ALL_PROJECTS)
 def add_me_as_project_manager(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Make the admin a Project Manager of a project, from its row on the All projects page."""
-    return_url = _all_projects_return_url() or url_for("backoffice.all_projects")
+    return_url = _all_projects_return_url() or url_for("admin.list_projects")
     try:
         uow = bootstrap.get_flask_uow()
         with uow:

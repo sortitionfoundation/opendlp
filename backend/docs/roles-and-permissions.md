@@ -17,8 +17,8 @@ which roles grant which permissions, and are the only place that does.
 
 "Sees" is what a user may open. What the Your projects home page *lists* is
 narrower and the same for everyone: the projects they hold a role on. An
-admin finds every other project in the All projects table
-(`/backoffice/projects`, which asks `SEE_ALL_PROJECTS`).
+admin finds every other project in the Projects tab of Site Admin
+(`/admin/projects`, which asks `SEE_ALL_PROJECTS`).
 
 **No non-admin role sees every project.** Creating a project is not the same
 permission as reading everyone else's; an organiser has the first and not the

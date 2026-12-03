@@ -2563,7 +2563,8 @@ def _all_projects_row(page: Page, title: str) -> Locator:
 def open_all_projects(page: Page):
     page.goto(Urls.backoffice_dashboard)
     page.get_by_role("button", name="All projects", exact=True).click()
-    expect(page.get_by_role("heading", name="All projects", level=1)).to_be_visible()
+    expect(page.get_by_role("heading", name="Site Admin", level=1)).to_be_visible()
+    expect(page.get_by_role("tab", name="Projects", exact=True)).to_have_attribute("aria-selected", "true")
 
 
 @then(parsers.parse('the All projects table lists "{title}" without the member tag'))
@@ -2602,4 +2603,4 @@ def confirm_archiving(page: Page):
 @when("I filter All projects to archived projects")
 def filter_archived(page: Page):
     page.locator("#filter-status").select_option("archived")
-    page.get_by_role("button", name="Apply", exact=True).click()
+    page.get_by_role("button", name="Apply filters", exact=True).click()

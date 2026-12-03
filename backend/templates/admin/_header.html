@@ -1,6 +1,6 @@
 {#
-ABOUTME: Site Admin page header - the "Site Admin" title with the Users and Invites tabs
-ABOUTME: Used by the two list pages; the pages under them have a back arrow instead
+ABOUTME: Site Admin page header - the "Site Admin" title with the Users, Invites and Projects tabs
+ABOUTME: Used by the three list pages; the pages under them have a back arrow instead
 #}
 {% from "backoffice/components/page_header.html" import page_header %}
 {% from "backoffice/components/tabs.html" import tabs %}
@@ -18,7 +18,8 @@ ABOUTME: Used by the two list pages; the pages under them have a back arrow inst
             aria_label=_("Site Admin sections"),
             items=[
             {"key": "users", "label": _("Users"), "href": url_for('admin.list_users'), "active": active_tab == "users"},
-            {"key": "invites", "label": _("Invites"), "href": url_for('admin.list_invites_page'), "active": active_tab == "invites"}
+            {"key": "invites", "label": _("Invites"), "href": url_for('admin.list_invites_page'), "active": active_tab == "invites"},
+            {"key": "projects", "label": _("Projects"), "href": url_for('admin.list_projects'), "active": active_tab == "projects"}
             ]
             ) }}
         </div>
