@@ -75,6 +75,15 @@ class TestOpeningTheDialog:
         assert "<html" not in html
         assert 'role="dialog"' in html
 
+    def test_the_location_explains_where_a_csv_import_belongs(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        html = " ".join(logged_in_admin.get(_base(existing_assembly), headers=HTMX).data.decode().split())
+
+        assert 'aria-label="More about Where will you manage your data?"' in html
+        assert "import it from a CSV file" in html
+        assert '<label for="project-location"' in html
+
     def test_without_htmx_it_opens_over_the_details_page(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:

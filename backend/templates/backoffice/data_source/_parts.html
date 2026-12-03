@@ -1,9 +1,23 @@
 {#
 ABOUTME: The pieces of the data source form, shared by the create project and data source settings dialogs
-ABOUTME: Google Sheets settings fields, the example CSV link, and the list of reasons an upload was refused
+ABOUTME: Google Sheets settings fields, the example CSV link, dropdown labels, and the reasons an upload was refused
 #}
 {% from "backoffice/components/icons.html" import icon_download %}
+{% from "backoffice/components/info_icon.html" import info_icon %}
 {% from "backoffice/components/input.html" import input, checkbox, radio_group, first_error as e %}
+{# A dropdown's label with its info icon beside it. #}
+{% macro source_label(for_id, text, info) %}
+    <div class="flex items-center gap-1.5 mb-1.5">
+        <label for="{{ for_id }}" class="text-label-lg" style="color: var(--color-headings);">{{ text }}</label>
+        {{ info_icon(info, about=text) }}
+    </div>
+{% endmacro %}
+{# The label of the "where is the data managed" dropdown. People looking for
+   CSV here do not see it among the choices, so the icon says where it went. #}
+{% macro location_label(for_id) %}
+    {{ source_label(for_id, _("Where will you manage your data?"),
+    _("\"In OpenDLP\" means the data is saved and managed inside OpenDLP. You can enter it here, or import it from a CSV file. \"In Google Sheets\" means the data stays in your Google Sheets spreadsheet, and is not saved in OpenDLP.")) }}
+{% endmacro %}
 {# Every field of AssemblyGSheetForm. Sits inside the caller's <form>. #}
 {% macro gsheet_fields(gsheet_form, google_service_account_email="") %}
     {# Spreadsheet URL #}

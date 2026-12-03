@@ -5,22 +5,14 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
 {% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/icons.html" import icon_check %}
-{% from "backoffice/components/info_icon.html" import info_icon %}
 {% from "backoffice/components/input.html" import input, file_input %}
 {% from "backoffice/components/select_dropdown.html" import select_dropdown %}
-{% from "backoffice/data_source/_parts.html" import gsheet_fields, example_csv_link, upload_errors with context %}
+{% from "backoffice/data_source/_parts.html" import gsheet_fields, example_csv_link, upload_errors, source_label, location_label with context %}
 {% set exists = ds.assembly is not none %}
 {% set location_options = [
 {"value": "csv", "label": data_source_labels[DataSource.OPENDLP]},
 {"value": "gsheet", "label": data_source_labels[DataSource.GSHEET]}
 ] %}
-{# A dropdown's label with its info icon beside it. #}
-{% macro source_label(for_id, text, info) %}
-    <div class="flex items-center gap-1.5 mb-1.5">
-        <label for="{{ for_id }}" class="text-label-lg" style="color: var(--color-headings);">{{ text }}</label>
-        {{ info_icon(info, about=text) }}
-    </div>
-{% endmacro %}
 {# The rows an import skipped, or a file's warnings: said in the panel, because
    a flash would sit beneath the open dialog. #}
 {% macro notices(lines) %}
@@ -43,10 +35,10 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
    an existing project it can still change until the project has data. #}
 {% if ds.mode == "settings" %}
     <div class="mb-6">
+        {{ location_label("project-location") }}
         {{ select_dropdown(
         name="location",
         id="project-location",
-        label=_("Where will you manage your data?") ,
         options=location_options,
         value=ds.location,
         hint=(_("This cannot change now the project has Google Sheets settings.") if ds.gsheet else _("This cannot change while the project has targets or respondents. Delete them to choose again.")) if ds.locked else "",

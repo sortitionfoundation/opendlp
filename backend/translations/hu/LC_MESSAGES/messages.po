@@ -7365,11 +7365,6 @@ msgid "Panel size (optional)"
 msgstr "Kiválasztandó létszám (nem kötelező)"
 
 #: templates/backoffice/data_source/_dialog.html
-#: templates/backoffice/data_source/_form.html
-msgid "Where will you manage your data?"
-msgstr "Hol szeretnéd kezelni az adataidat?"
-
-#: templates/backoffice/data_source/_dialog.html
 msgid "Are you sure you want to delete all targets? This action cannot be undone."
 msgstr "Biztosan törlöd az összes célszámot? Ez a művelet nem vonható vissza."
 
@@ -7480,6 +7475,18 @@ msgstr "például: ID"
 #: templates/backoffice/data_source/_form.html
 msgid "Upload respondents"
 msgstr "Jelentkezők feltöltése"
+
+#: templates/backoffice/data_source/_parts.html
+msgid "Where will you manage your data?"
+msgstr "Hol szeretnéd kezelni az adataidat?"
+
+#: templates/backoffice/data_source/_parts.html
+msgid ""
+"\"In OpenDLP\" means the data is saved and managed inside OpenDLP. You "
+"can enter it here, or import it from a CSV file. \"In Google Sheets\" "
+"means the data stays in your Google Sheets spreadsheet, and is not saved "
+"in OpenDLP."
+msgstr ""
 
 #: templates/backoffice/data_source/_parts.html
 msgid "Enter the full URL of your Google Sheets spreadsheet."
