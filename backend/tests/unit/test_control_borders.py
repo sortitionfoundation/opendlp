@@ -1,5 +1,5 @@
 """ABOUTME: Guards the visible edges of controls: form fields use --color-input-border (3:1 against the page),
-ABOUTME: tertiary buttons have a resting border, and a select's optgroup labels are not left to the platform's grey"""
+ABOUTME: tertiary buttons have a lighter resting border that still reaches 3:1, and a select's optgroup labels are not left to the platform's grey"""
 
 import re
 from pathlib import Path
@@ -112,6 +112,14 @@ class TestTertiaryButton:
         rule = _css_rule(".btn--tertiary")
 
         assert "border: 1px solid var(--color-button-tertiary-border)" in rule
+
+    @pytest.mark.parametrize("darker", ["--color-button-secondary-border", "--color-input-border"])
+    def test_its_border_is_lighter_than_a_secondary_button_or_a_field(self, darker: str) -> None:
+        # Lighter edge, so a tertiary button does not pass for a secondary one; the 3:1 floor is checked above.
+        tokens = _tokens()
+        tertiary = _luminance(_resolve("--color-button-tertiary-border", tokens))
+
+        assert tertiary > _luminance(_resolve(darker, tokens))
 
     def test_its_border_is_as_wide_as_the_secondary_buttons(self) -> None:
         # Same box size, so swapping one variant for the other does not move a layout.

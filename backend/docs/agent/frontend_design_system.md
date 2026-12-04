@@ -90,7 +90,7 @@ The `button` macro (`templates/backoffice/components/button.html`) renders
 | --- | --- | --- |
 | `primary` | brand fill, white text | none |
 | `secondary` | white fill | 1px `--color-button-secondary-border` (neutral-700) |
-| `tertiary` | transparent | 1px `--color-button-tertiary-border` (neutral-500, 4.67:1) |
+| `tertiary` | transparent | 1px `--color-button-tertiary-border` (neutral-450, 3.41:1 on white, 3.18:1 on neutral-50) |
 | `danger` | transparent, error-red text | none |
 | `icon` | transparent, glyph only | none |
 
@@ -98,7 +98,9 @@ The `button` macro (`templates/backoffice/components/button.html`) renders
   and swapping one for the other does not move a layout. Primary, danger and
   icon have none and are 2px smaller each way.
 - Tertiary has a resting border because without one people did not see it was
-  a button until they hovered it. Icon-only buttons have none: they sit in
+  a button until they hovered it. Its border is neutral-450, lighter than the
+  form fields' neutral-500, so it stays distinct from secondary's neutral-700
+  while still passing 3:1 (WCAG 1.4.11). Icon-only buttons have none: they sit in
   toolbars, table rows and dialog headers, and the glyph marks them as
   controls.
 - Disabled: secondary and tertiary keep their shape with a lighter border

@@ -94,9 +94,11 @@
     --color-button-tertiary-bg-hover: var(--color-neutral-200);
     --color-button-tertiary-text: var(--color-neutral-700);
     /* A resting border, so a tertiary button reads as clickable before it
-       is hovered. Lighter than the secondary button's neutral-700, so the
-       two stay apart. Icon-only buttons have none: see main.css. */
-    --color-button-tertiary-border: var(--color-input-border);
+       is hovered. neutral-450 is lighter than the secondary button's
+       neutral-700 and than the form fields' neutral-500, so the two button
+       variants stay apart, and still 3:1 against white and neutral-50.
+       Icon-only buttons have none: see main.css. */
+    --color-button-tertiary-border: var(--color-neutral-450);
 
     /* Danger (destructive ghost) Button */
     --color-button-danger-bg: transparent;

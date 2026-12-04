@@ -28,13 +28,12 @@ rendering and many office monitors make a 1.3:1 hairline close to invisible.
 | 200 (dividers) | `#E1E2E5` | 1.30:1 | 1.21:1 |
 | 300 (disabled borders) | `#C8CAD0` | 1.64:1 | 1.53:1 |
 | 400 | `#9EA2AC` | 2.56:1 | 2.39:1 |
+| 450 (tertiary button border, new) | `#878B96` | 3.41:1 | 3.18:1 |
 | **500 (input border)** | `#6F7482` | **4.67:1** | **4.36:1** |
 
-neutral-500 is the lightest existing neutral that reaches 3:1 on both
-backgrounds; neutral-400 does not, so no existing lighter step would do. A new
-primitive between the two (around `#878B96`, 3.4:1 on white, 3.2:1 on
-neutral-50) would also pass and look lighter; it was not added, as the
-palette already had a step that fits.
+neutral-500 is the lightest of the original neutrals that reaches 3:1 on both
+backgrounds; neutral-400 does not. Form fields use it. The new neutral-450
+(section 3) also passes on both and is used only for tertiary buttons.
 
 What uses the new token:
 
@@ -103,9 +102,13 @@ makes a group heading look disabled.
 a background.
 
 **After.** A resting border, `1px solid var(--color-button-tertiary-border)`,
-a new button token that points at `--color-input-border` (neutral-500, 4.67:1
-on white). The secondary button's border is neutral-700 (12.42:1) on a white
-fill, so the two variants stay distinguishable. The border is 1px like the
+a new button token that points at a new primitive, neutral-450 (`#878B96`,
+between neutral-400 and neutral-500): 3.41:1 on white and 3.18:1 on the
+neutral-50 panels, so it meets the 3:1 of WCAG 1.4.11 on both. It is lighter
+than the form fields' neutral-500 on purpose: with neutral-500 a tertiary
+button looked almost like a secondary one. The secondary button's border is
+neutral-700 (12.42:1) on a white fill, so the two variants stay apart while
+the tertiary edge still reads as a control. The border is 1px like the
 secondary button's, so a tertiary button is now the same size as a secondary
 one (2px taller and wider than before). Hover keeps its neutral-200 background.
 Disabled: border `--color-disabled-borders`, text `--color-placeholder-text`,
@@ -120,7 +123,8 @@ the feedback, and their red text already sets them apart.
 ## Tests
 
 - `tests/unit/test_control_borders.py`: both border tokens reach 3:1 against
-  the page and panel backgrounds (computed from the token files); no
+  the page and panel backgrounds (computed from the token files); the tertiary
+  border is lighter than the secondary button's and the fields'; no
   `<input>`, `<select>` or `<textarea>` in a template is edged in
   `--color-borders-dividers` or a Tailwind grey; `.btn--tertiary` has its
   border, `.btn--icon` none; `optgroup` and `option` have their colours.
