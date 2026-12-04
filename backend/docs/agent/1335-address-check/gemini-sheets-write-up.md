@@ -1,5 +1,7 @@
 Done a quick exploration with Gemini in an "our working version" spreadsheet, to explore the formula. The write up (with made up address strings):
 
+**Note:** This is for the UK version of the check - where postcodes cover small numbers of residences, sometimes less than 10.
+
 ## Overview of the Logic Leading to `address_check` (Column DE)
 
 The `address_check` column validates whether a respondent's self-reported house number or flat identifier exists in the official delivery points registered for that postcode on the **`UK Delivery Addresses`** tab.
@@ -13,25 +15,25 @@ Only two raw fields from columns **A–AG** are used in this process:
 Step-by-Step Column Pipeline
 
 1. **`AH` (`address_line_1`)**:
-    1. Mirrors Column L directly from the raw respondent input.
+   1. Mirrors Column L directly from the raw respondent input.
 2. **`AI` (`up to first space`)**:
-    1. Extracts the first token of the address string:
-`REGEXEXTRACT(AH, "[^ ]+")`
-    2. _Examples:_ `"42b High Street"` $\rightarrow$ `"42b"`; `"Flat 4, Rosewood House"` $\rightarrow$ `"Flat"`.
+   1. Extracts the first token of the address string:
+      `REGEXEXTRACT(AH, "[^ ]+")`
+   2. _Examples:_ `"42b High Street"` $\rightarrow$ `"42b"`; `"Flat 4, Rosewood House"` $\rightarrow$ `"Flat"`.
 3. **`AJ` (`deal with flats, add #`)**:
-    1. Formats the building or flat tag:
-        1. If the first token starts with `FLAT`, it extracts `FLAT <identifier>`: `REGEXEXTRACT(UPPER(AH), "FLAT [^ ]+")` (e.g., `"FLAT 4"`).
-        2. Otherwise, it prepends `#` to the first token: `"#" & AI` (e.g., `"#42B"`).
+   1. Formats the building or flat tag:
+      1. If the first token starts with `FLAT`, it extracts `FLAT <identifier>`: `REGEXEXTRACT(UPPER(AH), "FLAT [^ ]+")` (e.g., `"FLAT 4"`).
+      2. Otherwise, it prepends `#` to the first token: `"#" & AI` (e.g., `"#42B"`).
 4. **`DD` (`postcode`)**:
-    1. Standardizes the postcode from Column O into standard UK spacing (outward code, space, 3-character inward code, e.g., `"SW1A 1AA"`, `"OX1 2JD"`).
+   1. Standardizes the postcode from Column O into standard UK spacing (outward code, space, 3-character inward code, e.g., `"SW1A 1AA"`, `"OX1 2JD"`).
 5. **`DF:DK` (`all address at postcode 1..6`)**:
-    1. Looks up the standardized postcode in `'UK Delivery Addresses'!A:A` and retrieves all registered address lines from `'UK Delivery Addresses'!B:B`.
-    2. Each retrieved address is prefixed with `#` and given a trailing space (e.g., `"#42A HIGH STREET "`, `"#42B HIGH STREET "`).
+   1. Looks up the standardized postcode in `'UK Delivery Addresses'!A:A` and retrieves all registered address lines from `'UK Delivery Addresses'!B:B`.
+   2. Each retrieved address is prefixed with `#` and given a trailing space (e.g., `"#42A HIGH STREET "`, `"#42B HIGH STREET "`).
 6. **`DE` (`address_check`)**:
-    1. Evaluates the formula:`=IF(REGEXMATCH(CONCATENATE(DF:DK), UPPER(AJ) & " "), "ok", "CHECK")`
-**Formula result:**
-    2. It checks whether the target identifier (e.g., `"#42B "` or `"FLAT 4 "`) occurs within any of the official addresses registered for that postcode.
-    3. **Why some rows show `BAD`:** The formula automatically outputs `"ok"` (match found) or `"CHECK"` (no match found). Rows flagged with `"CHECK"` are manually audited; if confirmed to be an invalid, non-existent, or mismatched address, they are overwritten with `"BAD"` (or manually approved as `"ok"` if valid but unusually phrased).
+   1. Evaluates the formula:`=IF(REGEXMATCH(CONCATENATE(DF:DK), UPPER(AJ) & " "), "ok", "CHECK")`
+      **Formula result:**
+   2. It checks whether the target identifier (e.g., `"#42B "` or `"FLAT 4 "`) occurs within any of the official addresses registered for that postcode.
+   3. **Why some rows show `BAD`:** The formula automatically outputs `"ok"` (match found) or `"CHECK"` (no match found). Rows flagged with `"CHECK"` are manually audited; if confirmed to be an invalid, non-existent, or mismatched address, they are overwritten with `"BAD"` (or manually approved as `"ok"` if valid but unusually phrased).
 
 ---
 
@@ -47,7 +49,7 @@ Fictional Examples| Example | Address Line 1 (L) | Postcode (O) | Formatted Targ
 
 Equivalent Python Code
 
-``` python
+```python
 import re
 
 def normalize_postcode(pc: str | None) -> str:
