@@ -41,6 +41,7 @@ scenarios("../../features/backoffice-registration-visual-editor.feature")
 scenarios("../../features/backoffice-registration-thank-you.feature")
 scenarios("../../features/backoffice-registration-email-editor.feature")
 scenarios("../../features/organiser-assemblies.feature")
+scenarios("../../features/all-projects.feature")
 
 # The visual editor's controls wrap both its views, so steps scope to them.
 INTRO_EDITOR = "[data-rich-editor-for='intro_content']"
@@ -2549,3 +2550,57 @@ def type_into_visual_thank_you(page: Page, text: str):
     expect(editor).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
     editor.click()
     page.keyboard.type(text)
+
+
+# All projects
+
+
+def _all_projects_row(page: Page, title: str) -> Locator:
+    return page.locator("#projects-table tbody tr").filter(has=page.get_by_role("link", name=title, exact=True))
+
+
+@when("I open All projects from the dashboard")
+def open_all_projects(page: Page):
+    page.goto(Urls.backoffice_dashboard)
+    page.get_by_role("button", name="All projects", exact=True).click()
+    expect(page.get_by_role("heading", name="Site Admin", level=1)).to_be_visible()
+    expect(page.get_by_role("tab", name="Projects", exact=True)).to_have_attribute("aria-selected", "true")
+
+
+@then(parsers.parse('the All projects table lists "{title}" without the member tag'))
+def all_projects_lists_without_member(page: Page, title: str):
+    row = _all_projects_row(page, title)
+    expect(row).to_have_count(1)
+    expect(row.get_by_text("Member", exact=True)).to_have_count(0)
+
+
+@then(parsers.parse('the All projects table lists "{title}" with the member tag'))
+def all_projects_lists_with_member(page: Page, title: str):
+    row = _all_projects_row(page, title)
+    expect(row).to_have_count(1)
+    expect(row.get_by_text("Member", exact=True)).to_be_visible()
+
+
+@then(parsers.parse('the All projects table does not list "{title}"'))
+def all_projects_does_not_list(page: Page, title: str):
+    expect(page.get_by_role("link", name=title, exact=True)).to_have_count(0)
+
+
+@when(parsers.parse('I choose "{action}" in the row menu of "{title}"'))
+def choose_row_action(page: Page, action: str, title: str):
+    row = _all_projects_row(page, title)
+    row.get_by_role("button", name=f"Actions for {title}").click()
+    row.get_by_role("menuitem", name=action).click()
+
+
+@when("I confirm archiving the project")
+def confirm_archiving(page: Page):
+    dialog = page.get_by_role("alertdialog", name="Archive this project?")
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("button", name="Archive project", exact=True).click()
+
+
+@when("I filter All projects to archived projects")
+def filter_archived(page: Page):
+    page.locator("#filter-status").select_option("archived")
+    page.get_by_role("button", name="Apply filters", exact=True).click()

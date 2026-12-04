@@ -137,7 +137,7 @@ class TestArchiveButton:
         force = _force_field(row)
         assert 'type="hidden"' in force
         assert 'value="1"' in force
-        assert 'id="archive-closes-pages"' in row
+        assert 'id="archive-project-dialog-closes-pages"' in row
         assert (
             "Archiving will also close its published registration page, so it stops taking new registrations."
         ) in row
@@ -147,7 +147,7 @@ class TestArchiveButton:
         assert 'type="submit"' in confirm
         assert "btn--danger" in confirm
         assert 'x-ref="initialFocus"' in confirm
-        assert 'aria-describedby="archive-closes-pages"' in confirm
+        assert 'aria-describedby="archive-project-dialog-closes-pages"' in confirm
         assert ":disabled" not in confirm
         assert _button_tags(row, "Keep it active")
 
@@ -429,12 +429,15 @@ def _project(fake_store: FakeStore, title: str, status: AssemblyStatus = Assembl
 
 
 class TestArchivedProjectsPage:
-    def test_an_admin_sees_every_archived_project_and_no_active_one(
-        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    def test_an_admin_sees_their_own_archived_projects_and_no_active_one(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
     ) -> None:
         jury = _project(fake_store, "Climate Jury")
         panel = _project(fake_store, "Health Panel")
+        someone_elses = _project(fake_store, "Water Forum")
         active = _project(fake_store, "Transport Assembly", status=AssemblyStatus.ACTIVE)
+        for project in (jury, panel, active):
+            _with_role(fake_store, logged_in_admin, admin_user, project, AssemblyRole.ASSEMBLY_MANAGER)
 
         response = logged_in_admin.get(ARCHIVED_PAGE)
 
@@ -443,6 +446,8 @@ class TestArchivedProjectsPage:
         assert "Archived projects" in html
         assert f'href="{_details(jury)}"' in html
         assert f'href="{_details(panel)}"' in html
+        # Every archived project is under All projects; this page is the admin's own.
+        assert f'id="assembly-{someone_elses.id}"' not in html
         assert f'id="assembly-{active.id}"' not in html
         assert html.count(">Archived</strong>") == 2
 
@@ -498,9 +503,13 @@ class TestYourProjects:
         assert f'href="{ARCHIVED_PAGE}"' in html
         assert "Archived projects" in html
 
-    def test_an_archived_project_leaves_it(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+    def test_an_archived_project_leaves_it(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
+    ) -> None:
         archived = _project(fake_store, "Climate Jury")
         active = _project(fake_store, "Health Panel", status=AssemblyStatus.ACTIVE)
+        for project in (archived, active):
+            _with_role(fake_store, logged_in_admin, admin_user, project, AssemblyRole.ASSEMBLY_MANAGER)
 
         html = logged_in_admin.get("/backoffice/dashboard").data.decode()
 

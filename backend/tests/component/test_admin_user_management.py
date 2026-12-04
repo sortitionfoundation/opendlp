@@ -75,13 +75,19 @@ class TestAdminUserListPermissions:
 
 
 class TestSiteAdminLayout:
-    """Site Admin opens on the users list, and its list pages share a tab bar."""
+    """Site Admin opens on the projects list, and its list pages share a tab bar."""
 
-    def test_site_admin_index_redirects_to_the_users_list(self, logged_in_admin: FlaskClient) -> None:
-        """/admin/ has no page of its own; it lands on the Users tab."""
+    def test_site_admin_index_redirects_to_the_projects_list(self, logged_in_admin: FlaskClient) -> None:
+        """/admin/ has no page of its own; it lands on the Projects tab."""
         response = logged_in_admin.get("/admin/")
         assert response.status_code == 302
-        assert response.location.endswith("/admin/users")
+        assert response.location.endswith("/admin/projects")
+
+    def test_projects_is_the_first_tab(self, logged_in_admin: FlaskClient) -> None:
+        """The tabs read Projects, Users, Invites, so the tab Site Admin lands on comes first."""
+        body = logged_in_admin.get("/admin/users").get_data(as_text=True)
+        tab_ids = re.findall(r'\sid="admin-tabs-tab-([a-z]+)"', body)
+        assert tab_ids == ["projects", "users", "invites"]
 
     def test_site_admin_index_refused_to_a_regular_user(self, logged_in_user: FlaskClient) -> None:
         """The redirect is still behind the admin check."""

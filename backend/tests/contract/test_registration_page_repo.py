@@ -196,3 +196,20 @@ class TestDelete:
         registration_page_backend.commit()
 
         assert registration_page_backend.repo.get(page.id) is None
+
+
+class TestStatusesByAssemblyIds:
+    def test_returns_every_page_status_per_assembly(self, registration_page_backend: ContractBackend):
+        two_pages = registration_page_backend.make_assembly()
+        no_pages = registration_page_backend.make_assembly()
+        _add_page(registration_page_backend, assembly_id=two_pages.id, status=RegistrationPageStatus.PUBLISHED)
+        _add_page(registration_page_backend, assembly_id=two_pages.id, status=RegistrationPageStatus.CLOSED)
+        _add_page(registration_page_backend, status=RegistrationPageStatus.TEST)
+
+        statuses = registration_page_backend.repo.statuses_by_assembly_ids([two_pages.id, no_pages.id])
+
+        assert list(statuses) == [two_pages.id]
+        assert sorted(s.value for s in statuses[two_pages.id]) == ["CLOSED", "PUBLISHED"]
+
+    def test_no_ids_no_statuses(self, registration_page_backend: ContractBackend):
+        assert registration_page_backend.repo.statuses_by_assembly_ids([]) == {}

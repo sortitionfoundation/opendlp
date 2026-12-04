@@ -1,0 +1,342 @@
+# ABOUTME: Component tests for the admins' All projects page and its row actions, over a FakeUnitOfWork
+# ABOUTME: Covers who may open it, the table, filters and sort in the URL, the empty state, and Your projects' link
+
+import re
+from datetime import UTC, datetime
+
+import pytest
+from flask.testing import FlaskClient
+
+from opendlp.domain.assembly import Assembly, AssemblyGSheet
+from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
+from opendlp.domain.respondents import Respondent
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus
+from opendlp.service_layer.user_service import assign_assembly_role
+from tests.fakes import FakeStore, FakeUnitOfWork
+
+PAGE = "/admin/projects"
+GSHEET_URL = "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit"
+
+
+def _project(
+    fake_store: FakeStore, title: str, day: int = 1, status: AssemblyStatus = AssemblyStatus.ACTIVE
+) -> Assembly:
+    with FakeUnitOfWork(store=fake_store) as uow:
+        assembly = Assembly(
+            title=title, question="?", status=status, created_at=datetime(2026, 4, day, 9, 0, tzinfo=UTC)
+        )
+        uow.assemblies.add(assembly)
+        return assembly.create_detached_copy()
+
+
+def _give_role(fake_store: FakeStore, user, assembly: Assembly, role=AssemblyRole.ASSEMBLY_MANAGER) -> None:
+    with FakeUnitOfWork(store=fake_store) as uow:
+        assign_assembly_role(uow, user.id, assembly.id, role)
+
+
+def _role(fake_store: FakeStore, user, assembly: Assembly) -> AssemblyRole | None:
+    with FakeUnitOfWork(store=fake_store) as uow:
+        return uow.users.get(user.id).get_assembly_role(assembly.id)
+
+
+def _status(fake_store: FakeStore, assembly: Assembly) -> AssemblyStatus:
+    with FakeUnitOfWork(store=fake_store) as uow:
+        return uow.assemblies.get(assembly.id).status
+
+
+def _row(html: str, assembly: Assembly) -> str:
+    """The table row holding the project's link."""
+    link = html.index(f'href="/backoffice/project/{assembly.id}"')
+    return html[html.rindex("<tr", 0, link) : html.index("</tr>", link)]
+
+
+def _titles(html: str) -> list[str]:
+    body = html[html.index("<tbody") : html.index("</tbody>")]
+    return re.findall(r'href="/backoffice/project/[^"]+"\s+class="[^"]*"\s+style="[^"]*">([^<]+)</a>', body)
+
+
+class TestWhoMayOpenIt:
+    def test_an_admin_may(self, logged_in_admin: FlaskClient) -> None:
+        response = logged_in_admin.get(PAGE)
+
+        assert response.status_code == 200
+
+    def test_it_is_the_projects_tab_of_site_admin(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        assert re.search(r'id="admin-tabs-tab-projects"[^>]*aria-selected="true"', html)
+        assert 'id="admin-tabs-panel-projects"' in html
+        assert re.search(r'href="/admin/users"[^>]*\s+role="tab"', html)
+
+    def test_the_other_site_admin_tabs_link_to_it(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get("/admin/users").data.decode()
+
+        assert re.search(r'href="/admin/projects"[^>]*\s+role="tab"[^>]*id="admin-tabs-tab-projects"', html)
+
+    @pytest.mark.parametrize("who", ["logged_in_organiser", "logged_in_user"])
+    def test_anyone_else_is_refused(self, request, who: str) -> None:
+        client: FlaskClient = request.getfixturevalue(who)
+
+        assert client.get(PAGE).status_code == 403
+
+    def test_it_needs_a_sign_in(self, client: FlaskClient) -> None:
+        response = client.get(PAGE)
+
+        assert response.status_code == 302
+        assert "/auth/login" in response.location
+
+    @pytest.mark.parametrize("who", ["logged_in_organiser", "logged_in_user"])
+    def test_only_an_admin_may_add_themselves(
+        self, request, fake_store: FakeStore, who: str, existing_assembly: Assembly
+    ) -> None:
+        client: FlaskClient = request.getfixturevalue(who)
+
+        response = client.post(f"/backoffice/project/{existing_assembly.id}/add-me")
+
+        assert response.status_code == 403
+
+
+class TestTable:
+    def test_shows_the_six_columns_and_a_menu_per_row(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
+    ) -> None:
+        mine = _project(fake_store, "Climate Jury", day=2)
+        _give_role(fake_store, admin_user, mine)
+        theirs = _project(fake_store, "Health Panel", day=1)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.assembly_gsheets.add(AssemblyGSheet(assembly_id=theirs.id, url=GSHEET_URL))
+            uow.registration_pages.add(RegistrationPage(assembly_id=mine.id, status=RegistrationPageStatus.PUBLISHED))
+            for external_id in ("R1", "R2", "R3"):
+                uow.respondents.add(Respondent(assembly_id=mine.id, external_id=external_id))
+
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        head = html[html.index("<thead") : html.index("</thead>")]
+        headers = re.findall(r"<th[^>]*>\s*([^<]+?)\s*</th>", head)
+        assert headers == ["Title", "Status", "Registration", "Data source", "Respondents", "Created", "Actions"]
+        mine_row = _row(html, mine)
+        assert ">Member</strong>" in mine_row
+        assert ">Active</strong>" in mine_row
+        assert "Published" in mine_row
+        assert "OpenDLP" in mine_row
+        assert re.search(r">\s*3\s*</td>", mine_row)
+        assert "Apr 2, 2026" in mine_row
+        theirs_row = _row(html, theirs)
+        assert ">Member</strong>" not in theirs_row
+        assert "Google Sheets" in theirs_row
+        assert "No page" in theirs_row
+        assert 'aria-label="Actions for Climate Jury"' in mine_row
+        assert 'x-data="projectRow"' in mine_row
+        assert 'aria-haspopup="menu"' in mine_row
+
+    def test_the_row_menu_offers_archive_and_add_me_where_they_apply(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
+    ) -> None:
+        mine = _project(fake_store, "Mine", day=2)
+        _give_role(fake_store, admin_user, mine)
+        archived = _project(fake_store, "Old", day=1, status=AssemblyStatus.ARCHIVED)
+
+        html = logged_in_admin.get(f"{PAGE}?status=all").data.decode()
+
+        mine_row = _row(html, mine)
+        assert "Archive project" in mine_row
+        assert "Archive this project?" in mine_row
+        assert f'action="/backoffice/project/{mine.id}/archive"' in mine_row
+        assert "Add me as Project Manager" not in mine_row
+        archived_row = _row(html, archived)
+        assert "Unarchive project" in archived_row
+        assert f'action="/backoffice/project/{archived.id}/unarchive"' in archived_row
+        assert "Archive this project?" not in archived_row
+        assert "Add me as Project Manager" in archived_row
+        assert f'action="/backoffice/project/{archived.id}/add-me"' in archived_row
+        assert 'name="csrf_token"' in archived_row
+
+    def test_a_published_page_makes_the_archive_dialog_close_it_too(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        live = _project(fake_store, "Live")
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.registration_pages.add(RegistrationPage(assembly_id=live.id, status=RegistrationPageStatus.PUBLISHED))
+
+        row = _row(logged_in_admin.get(PAGE).data.decode(), live)
+
+        assert re.search(r'<input[^>]*name="force"[^>]*value="1"', row)
+        assert "Close page and archive" in row
+
+
+class TestFiltersAndSort:
+    def test_defaults_to_active_projects_newest_first(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        _project(fake_store, "Older", day=1)
+        _project(fake_store, "Newer", day=3)
+        _project(fake_store, "Archived", day=2, status=AssemblyStatus.ARCHIVED)
+
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        assert _titles(html) == ["Newer", "Older"]
+        assert "2 projects" in html
+
+    def test_filters_and_sort_come_from_the_url(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        _project(fake_store, "Bravo", day=1)
+        _project(fake_store, "alpha", day=2, status=AssemblyStatus.ARCHIVED)
+        _project(fake_store, "Charlie", day=3)
+
+        html = logged_in_admin.get(f"{PAGE}?status=all&sort=title&dir=asc").data.decode()
+
+        assert _titles(html) == ["alpha", "Bravo", "Charlie"]
+        # The form shows the view it is showing.
+        assert re.search(r'<option value="all"\s+selected', html)
+        assert re.search(r'<option value="title"\s+selected', html)
+
+    def test_filters_by_published_registration(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        live = _project(fake_store, "Live", day=1)
+        _project(fake_store, "Quiet", day=2)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.registration_pages.add(RegistrationPage(assembly_id=live.id, status=RegistrationPageStatus.PUBLISHED))
+
+        assert _titles(logged_in_admin.get(f"{PAGE}?registration=published").data.decode()) == ["Live"]
+        assert _titles(logged_in_admin.get(f"{PAGE}?registration=unpublished").data.decode()) == ["Quiet"]
+
+    def test_filters_by_a_members_email(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, regular_user
+    ) -> None:
+        theirs = _project(fake_store, "Theirs", day=1)
+        _project(fake_store, "Not theirs", day=2)
+        _give_role(fake_store, regular_user, theirs, AssemblyRole.READ_ONLY)
+
+        html = logged_in_admin.get(f"{PAGE}?member=USER@example.com").data.decode()
+
+        assert _titles(html) == ["Theirs"]
+
+    def test_no_match_says_so_and_offers_the_way_back(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        _project(fake_store, "Something")
+
+        html = logged_in_admin.get(f"{PAGE}?member=nobody@example.com").data.decode()
+
+        assert 'id="projects-table"' not in html
+        assert "No projects match these filters." in html
+        assert "Show every active project" in html
+
+    def test_unknown_values_are_ignored(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        _project(fake_store, "Something")
+
+        response = logged_in_admin.get(f"{PAGE}?status=bogus&sort=colour&dir=up&page=x&per_page=9999")
+
+        assert response.status_code == 200
+        assert _titles(response.data.decode()) == ["Something"]
+
+    def test_paginates_keeping_the_filters(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        for day in range(1, 6):
+            _project(fake_store, f"P{day}", day=day)
+
+        html = logged_in_admin.get(f"{PAGE}?per_page=2&sort=title&dir=desc&page=2").data.decode()
+
+        assert _titles(html) == ["P3", "P2"]
+        assert "Showing 3-4 of 5 projects" in html
+        assert "per_page=2" in html
+        assert re.search(r'href="/admin/projects\?[^"]*sort=title[^"]*page=3"', html)
+
+
+class TestRowActions:
+    def test_add_me_makes_the_admin_a_project_manager_and_comes_back(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
+    ) -> None:
+        project = _project(fake_store, "Climate Jury")
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{project.id}/add-me",
+            data={"return_to": "projects", "return_query": "status=all&sort=title"},
+        )
+
+        assert response.status_code == 302
+        assert response.location == "/admin/projects?status=all&sort=title&dir=asc"
+        assert _role(fake_store, admin_user, project) == AssemblyRole.ASSEMBLY_MANAGER
+        page = logged_in_admin.get(response.location).data.decode()
+        assert "You are now a Project Manager of Climate Jury" in page
+        assert ">Member</strong>" in _row(page, project)
+
+    def test_add_me_for_a_missing_project_says_so(self, logged_in_admin: FlaskClient) -> None:
+        response = logged_in_admin.post(
+            "/backoffice/project/00000000-0000-0000-0000-000000000000/add-me", follow_redirects=True
+        )
+
+        assert "Project not found" in response.data.decode()
+
+    def test_archive_from_the_table_comes_back_to_the_same_view(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        project = _project(fake_store, "Climate Jury")
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{project.id}/archive",
+            data={"return_to": "projects", "return_query": "registration=unpublished&page=2"},
+        )
+
+        assert response.status_code == 302
+        assert response.location == "/admin/projects?registration=unpublished&page=2"
+        assert _status(fake_store, project) == AssemblyStatus.ARCHIVED
+
+    def test_unarchive_from_the_table_comes_back_to_the_same_view(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        project = _project(fake_store, "Climate Jury", status=AssemblyStatus.ARCHIVED)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{project.id}/unarchive",
+            data={"return_to": "projects", "return_query": "status=archived"},
+        )
+
+        assert response.location == "/admin/projects?status=archived"
+        assert _status(fake_store, project) == AssemblyStatus.ACTIVE
+
+    def test_the_way_back_cannot_lead_off_the_page(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        project = _project(fake_store, "Climate Jury")
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{project.id}/archive",
+            data={"return_to": "projects", "return_query": "next=https://evil.example/&status=//evil.example"},
+        )
+
+        assert response.location == "/admin/projects"
+
+    def test_without_return_to_archive_still_goes_to_the_project(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        project = _project(fake_store, "Climate Jury")
+
+        response = logged_in_admin.post(f"/backoffice/project/{project.id}/archive")
+
+        assert response.location == f"/backoffice/project/{project.id}"
+
+
+class TestYourProjects:
+    def test_an_admin_sees_only_their_own_projects_and_a_link_to_all(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
+    ) -> None:
+        mine = _project(fake_store, "Mine")
+        _give_role(fake_store, admin_user, mine)
+        someone_elses = _project(fake_store, "Someone else's")
+
+        html = logged_in_admin.get("/backoffice/dashboard").data.decode()
+
+        assert f'id="assembly-{mine.id}"' in html
+        assert f'id="assembly-{someone_elses.id}"' not in html
+        assert f'href="{PAGE}"' in html
+
+    def test_an_admin_with_no_projects_is_pointed_to_all_projects(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get("/backoffice/dashboard").data.decode()
+
+        assert 'id="no-assemblies-card"' in html
+        assert "You are not a member of any project." in html
+
+    @pytest.mark.parametrize("who", ["logged_in_organiser", "logged_in_user"])
+    def test_no_one_else_gets_the_link(self, request, who: str) -> None:
+        client: FlaskClient = request.getfixturevalue(who)
+
+        html = client.get("/backoffice/dashboard").data.decode()
+
+        assert f'href="{PAGE}"' not in html
+        assert "You are not a member of any project." not in html

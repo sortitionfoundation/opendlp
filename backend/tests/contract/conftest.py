@@ -294,6 +294,8 @@ class FakeContractBackend(ContractBackend):
                 self.store.users.add(item)
             elif isinstance(item, Assembly):
                 self.store.assemblies.add(item)
+            elif isinstance(item, RegistrationPage):
+                self.store.registration_pages.add(item)
 
     def grant_assembly_role(
         self,

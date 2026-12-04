@@ -1009,3 +1009,23 @@ class TestRegistrationPageAttribution:
         _attributed_respondent(respondent_backend, other.id, None)
 
         assert respondent_backend.repo.count_by_registration_page_and_status(assembly.id) == {}
+
+
+class TestCountByAssemblyIds:
+    def test_counts_each_assembly_leaving_out_deleted_and_empty(self, respondent_backend: ContractBackend):
+        busy = respondent_backend.make_assembly()
+        quiet = respondent_backend.make_assembly()
+        empty = respondent_backend.make_assembly()
+        elsewhere = respondent_backend.make_assembly()
+        for _ in range(3):
+            _make_respondent(respondent_backend, busy.id)
+        _make_respondent(respondent_backend, busy.id, status=RespondentStatus.DELETED)
+        _make_respondent(respondent_backend, quiet.id)
+        _make_respondent(respondent_backend, elsewhere.id)
+
+        counts = respondent_backend.repo.count_by_assembly_ids([busy.id, quiet.id, empty.id])
+
+        assert counts == {busy.id: 3, quiet.id: 1}
+
+    def test_no_ids_no_counts(self, respondent_backend: ContractBackend):
+        assert respondent_backend.repo.count_by_assembly_ids([]) == {}

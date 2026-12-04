@@ -72,3 +72,19 @@ class TestDelete:
         assembly_gsheet_backend.commit()
 
         assert assembly_gsheet_backend.repo.get(gsheet.assembly_gsheet_id) is None
+
+
+class TestGetByAssemblyIds:
+    def test_returns_the_configs_of_those_that_have_one(self, assembly_gsheet_backend: ContractBackend):
+        with_sheet = assembly_gsheet_backend.make_assembly()
+        without = assembly_gsheet_backend.make_assembly()
+        gsheet = _add_gsheet(assembly_gsheet_backend, assembly_id=with_sheet.id)
+        _add_gsheet(assembly_gsheet_backend)
+
+        found = assembly_gsheet_backend.repo.get_by_assembly_ids([with_sheet.id, without.id])
+
+        assert list(found) == [with_sheet.id]
+        assert found[with_sheet.id].assembly_gsheet_id == gsheet.assembly_gsheet_id
+
+    def test_no_ids_nothing_found(self, assembly_gsheet_backend: ContractBackend):
+        assert assembly_gsheet_backend.repo.get_by_assembly_ids([]) == {}

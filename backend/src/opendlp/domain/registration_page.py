@@ -3,7 +3,7 @@ ABOUTME: Holds page config plus the HTML source that supplies the intro and the 
 
 import html as html_lib
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
@@ -24,6 +24,7 @@ from opendlp.domain.respondent_field_schema import (
 from opendlp.domain.validators import InvalidSlug, SlugError, UrlSlugValidator
 from opendlp.domain.value_objects import ContentStyle
 from opendlp.translations import gettext as _
+from opendlp.translations import lazy_gettext as _l
 
 _SANDBOX_ENV = SandboxedEnvironment(autoescape=True, undefined=StrictUndefined)
 
@@ -62,6 +63,41 @@ class RegistrationPageStatus(Enum):
     TEST = "TEST"
     PUBLISHED = "PUBLISHED"
     CLOSED = "CLOSED"
+
+
+class RegistrationSummary(Enum):
+    """Where a project's registration stands, taken over all its registration pages."""
+
+    PUBLISHED = "published"
+    TEST = "test"
+    CLOSED = "closed"
+    NONE = "none"
+
+
+registration_summary_labels = {
+    RegistrationSummary.PUBLISHED: _l("Published"),
+    RegistrationSummary.TEST: _l("Test"),
+    RegistrationSummary.CLOSED: _l("Closed"),
+    RegistrationSummary.NONE: _l("No page"),
+}
+
+
+def summarise_registration(statuses: Iterable[RegistrationPageStatus]) -> RegistrationSummary:
+    """One word for a project's registration, from the statuses of all its pages.
+
+    The liveliest page speaks for the project: published if any page is, else
+    test if any page is, else closed if it has pages at all, else none. A
+    project taking registrations through one page in four languages is taking
+    registrations.
+    """
+    seen = set(statuses)
+    if RegistrationPageStatus.PUBLISHED in seen:
+        return RegistrationSummary.PUBLISHED
+    if RegistrationPageStatus.TEST in seen:
+        return RegistrationSummary.TEST
+    if RegistrationPageStatus.CLOSED in seen:
+        return RegistrationSummary.CLOSED
+    return RegistrationSummary.NONE
 
 
 class RegistrationPageAction(Enum):
