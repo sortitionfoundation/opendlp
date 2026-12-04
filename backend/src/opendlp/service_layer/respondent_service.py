@@ -45,6 +45,7 @@ from opendlp.service_layer.respondent_field_schema_service import (
     respondent_header_check,
     update_schema_from_headers,
 )
+from opendlp.service_layer.selection_history import SelectionRound, selection_rounds
 from opendlp.service_layer.tabular_data import PROBLEM_EMPTY, TableProblem, TabularDataError, clean_table, rows_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.service_layer.writing_guard import refuse_if_writing_run_unfinished
@@ -375,11 +376,13 @@ def get_respondents_for_assembly_paginated(
     page: int = 1,
     per_page: int = 50,
     status: RespondentStatus | None = None,
+    selection_run_id: uuid.UUID | None = None,
 ) -> tuple[list[Respondent], int]:
     """Get paginated respondents for an assembly. Returns (respondents, total_count).
 
     With no ``status``, DELETED respondents are left out: their details are gone,
-    so they are reached only by filtering to DELETED explicitly.
+    so they are reached only by filtering to DELETED explicitly. A
+    ``selection_run_id`` keeps only the respondents that run selected.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -391,6 +394,7 @@ def get_respondents_for_assembly_paginated(
         per_page=per_page,
         status=status,
         eligible_only=False,
+        selection_run_id=selection_run_id,
     )
     return [r.create_detached_copy() for r in respondents], total_count
 
@@ -402,6 +406,19 @@ def count_held_respondents(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> i
     """
     status_counts = uow.respondents.count_by_status(assembly_id)
     return sum(status_counts.get(status, 0) for status in SELECTED_RESPONDENT_STATUSES)
+
+
+def get_selection_rounds(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> list[SelectionRound]:
+    """The selection runs an assembly's respondents are selected in, oldest first, named and counted.
+
+    No permission check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    counts = uow.respondents.count_by_selection_run(assembly_id)
+    if not counts:
+        return []
+    return selection_rounds(uow.selection_run_records.get_history_summaries(assembly_id), counts)
 
 
 def get_respondent_attribute_columns(

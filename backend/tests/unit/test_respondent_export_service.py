@@ -9,13 +9,19 @@ from io import StringIO
 import pytest
 
 from opendlp.adapters.tabular_export import CsvExportTarget, ExportTargetError
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.registration_page import RegistrationPage
 from opendlp.domain.respondent_field_schema import DerivationType, RespondentFieldDefinition
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import GlobalRole, RespondentSourceType, RespondentStatus
+from opendlp.domain.value_objects import (
+    GlobalRole,
+    RespondentSourceType,
+    RespondentStatus,
+    SelectionRunStatus,
+    SelectionTaskType,
+)
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
     InsufficientPermissions,
@@ -138,19 +144,21 @@ class TestBuildRespondentTable:
 
         table = build_respondent_table([respondent], [], id_column_header="external_id")
 
-        assert table.headers[-7:-1] == [
+        assert table.headers[-8:-1] == [
             "selection_status",
             "source_type",
             "registration_page",
             "selection_run_id",
+            "selection_round",
             "created_at",
             "updated_at",
         ]
-        assert table.rows[0][-7:-1] == [
+        assert table.rows[0][-8:-1] == [
             "SELECTED",
             "CSV_IMPORT",
             "",
             str(run_id),
+            "Unknown selection",
             created.isoformat(),
             updated.isoformat(),
         ]
@@ -189,6 +197,23 @@ class TestBuildRespondentTable:
         table = build_respondent_table([respondent], [], id_column_header="external_id")
         run_id_index = table.headers.index("selection_run_id")
         assert table.rows[0][run_id_index] == ""
+
+    def test_selection_round_is_the_run_name(self):
+        run_id = uuid.uuid4()
+        respondent = Respondent(assembly_id=uuid.uuid4(), external_id="R1", selection_run_id=run_id)
+
+        table = build_respondent_table(
+            [respondent], [], id_column_header="external_id", round_names={run_id: "Replacement selection (round 3)"}
+        )
+
+        assert table.rows[0][table.headers.index("selection_round")] == "Replacement selection (round 3)"
+
+    def test_selection_round_is_blank_without_a_run(self):
+        respondent = Respondent(assembly_id=uuid.uuid4(), external_id="R1", selection_run_id=None)
+
+        table = build_respondent_table([respondent], [], id_column_header="external_id", round_names={})
+
+        assert table.rows[0][table.headers.index("selection_round")] == ""
 
     def test_registration_page_is_the_page_slug(self):
         page_id = uuid.uuid4()
@@ -386,6 +411,43 @@ class TestExportRespondents:
         ids = {row["external_id"] for row in _parse_export(target)}
         assert ids == {"R-selected", "R-confirmed"}
 
+    def test_round_filter_exports_only_that_rounds_respondents_with_its_name(self, uow):
+        user, assembly = _seed(uow)
+        initial = SelectionRunRecord(
+            assembly_id=assembly.id,
+            task_id=uuid.uuid4(),
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_FROM_DB,
+            created_at=datetime(2026, 3, 1, tzinfo=UTC),
+        )
+        replacement = SelectionRunRecord(
+            assembly_id=assembly.id,
+            task_id=uuid.uuid4(),
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_REPLACEMENT_FROM_DB,
+            created_at=datetime(2026, 3, 8, tzinfo=UTC),
+        )
+        uow.selection_run_records.add(initial)
+        uow.selection_run_records.add(replacement)
+        for external_id, run in [("R-initial", initial), ("R-replacement", replacement)]:
+            uow.respondents.add(
+                Respondent(
+                    assembly_id=assembly.id,
+                    external_id=external_id,
+                    selection_status=RespondentStatus.SELECTED,
+                    selection_run_id=run.task_id,
+                )
+            )
+
+        target = CsvExportTarget()
+        export_respondents(
+            uow, user.id, assembly.id, status_filter=None, target=target, selection_run_id=replacement.task_id
+        )
+
+        rows = _parse_export(target)
+        assert [row["external_id"] for row in rows] == ["R-replacement"]
+        assert rows[0]["selection_round"] == "Replacement selection (round 1)"
+
     def test_uses_configured_id_column_header(self, uow):
         user, assembly = _seed(uow)
         assembly.csv = AssemblyCSV(assembly_id=assembly.id, csv_id_column="nationbuilder_id")
@@ -520,6 +582,25 @@ class TestExportRespondentsToGSheet:
         assert saved is not None
         assert saved.auto_export is True
         assert saved.auto_export_status_filter == "selected_or_confirmed"
+
+    def test_auto_export_cannot_be_narrowed_to_a_round(self, uow):
+        """The automatic export rewrites the tab with every round, so it takes no round filter."""
+        user, assembly = _seed(uow)
+
+        with pytest.raises(InvalidSelection):
+            export_respondents_to_gsheet(
+                uow,
+                user.id,
+                assembly.id,
+                status_filter=None,
+                spreadsheet_url=_SHEET_URL,
+                worksheet_name="Export tab",
+                target=FakeGSheetExportTarget(),
+                auto_export=True,
+                selection_run_id=uuid.uuid4(),
+            )
+
+        assert get_respondent_gsheet_config(uow, user.id, assembly.id) is None
 
     def test_unticked_export_switches_auto_export_off(self, uow):
         """The checkbox is the truth on every Google Sheets export."""

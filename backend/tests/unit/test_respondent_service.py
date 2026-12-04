@@ -2,10 +2,11 @@
 ABOUTME: Uses FakeUnitOfWork to test service-level behaviour without a database"""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.permissions import PROJECT_ROLE_GRANTS, ProjectPermission
 from opendlp.domain.respondent_field_schema import (
     ChoiceOption,
@@ -22,6 +23,8 @@ from opendlp.domain.value_objects import (
     GlobalRole,
     RespondentAction,
     RespondentStatus,
+    SelectionRunStatus,
+    SelectionTaskType,
 )
 from opendlp.service_layer import respondent_service
 from opendlp.service_layer.exceptions import (
@@ -424,6 +427,75 @@ class TestGetRespondentsForAssemblyPaginated:
 
         assert total_count == 1
         assert results[0].external_id == "R-GONE"
+
+    def test_filters_by_selection_run(self, uow):
+        user, assembly, _ = _seed(uow)
+        run_id = uuid.uuid4()
+        uow.respondents.add(
+            Respondent(
+                assembly_id=assembly.id,
+                external_id="R-ROUND",
+                selection_status=RespondentStatus.SELECTED,
+                selection_run_id=run_id,
+            )
+        )
+        uow.respondents.add(
+            Respondent(
+                assembly_id=assembly.id,
+                external_id="R-OTHER",
+                selection_status=RespondentStatus.SELECTED,
+                selection_run_id=uuid.uuid4(),
+            )
+        )
+
+        results, total_count = respondent_service.get_respondents_for_assembly_paginated(
+            uow, user.id, assembly.id, page=1, per_page=10, selection_run_id=run_id
+        )
+
+        assert total_count == 1
+        assert results[0].external_id == "R-ROUND"
+
+
+class TestGetSelectionRounds:
+    def test_names_and_counts_the_runs_respondents_are_selected_in(self, uow):
+        _, assembly, _ = _seed(uow)
+        initial = SelectionRunRecord(
+            assembly_id=assembly.id,
+            task_id=uuid.uuid4(),
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_FROM_DB,
+            created_at=datetime(2026, 3, 1, tzinfo=UTC),
+        )
+        replacement = SelectionRunRecord(
+            assembly_id=assembly.id,
+            task_id=uuid.uuid4(),
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_REPLACEMENT_FROM_DB,
+            created_at=datetime(2026, 3, 2, tzinfo=UTC),
+        )
+        uow.selection_run_records.add(initial)
+        uow.selection_run_records.add(replacement)
+        for i, run in enumerate([initial, initial, replacement]):
+            uow.respondents.add(
+                Respondent(
+                    assembly_id=assembly.id,
+                    external_id=f"S{i}",
+                    selection_status=RespondentStatus.SELECTED,
+                    selection_run_id=run.task_id,
+                )
+            )
+
+        rounds = respondent_service.get_selection_rounds(uow, assembly.id)
+
+        assert [(r.run_id, r.name, r.count) for r in rounds] == [
+            (initial.task_id, "Initial selection", 2),
+            (replacement.task_id, "Replacement selection (round 1)", 1),
+        ]
+
+    def test_no_one_selected_gives_no_rounds(self, uow):
+        _, assembly, _ = _seed(uow)
+
+        assert respondent_service.get_selection_rounds(uow, assembly.id) == []
 
 
 class TestCreateRespondentEmitsCreateComment:

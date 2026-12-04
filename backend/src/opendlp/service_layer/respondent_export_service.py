@@ -19,6 +19,7 @@ from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus
 from opendlp.service_layer.exceptions import AssemblyNotFoundError, InvalidSelection
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
 from opendlp.service_layer.permissions import require_project_permission
+from opendlp.service_layer.selection_history import name_history, unknown_round_name
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import gettext as _
 
@@ -38,6 +39,7 @@ _INTERNAL_COLUMNS = (
     "source_type",
     "registration_page",
     "selection_run_id",
+    "selection_round",
     "created_at",
     "updated_at",
 )
@@ -81,7 +83,12 @@ def _serialise_field(respondent: Respondent, field_key: str) -> str:
     return "" if value is None else str(value)
 
 
-def _serialise_internal(respondent: Respondent, column: str, page_slugs: dict[uuid.UUID, str]) -> str:
+def _serialise_internal(
+    respondent: Respondent,
+    column: str,
+    page_slugs: dict[uuid.UUID, str],
+    round_names: dict[uuid.UUID, str],
+) -> str:
     if column == "selection_status":
         return respondent.selection_status.value
     if column == "source_type":
@@ -92,6 +99,10 @@ def _serialise_internal(respondent: Respondent, column: str, page_slugs: dict[uu
         return page_slugs.get(respondent.registration_page_id, "")
     if column == "selection_run_id":
         return str(respondent.selection_run_id) if respondent.selection_run_id else ""
+    if column == "selection_round":
+        if respondent.selection_run_id is None:
+            return ""
+        return round_names.get(respondent.selection_run_id, unknown_round_name())
     if column == "created_at":
         return respondent.created_at.isoformat()
     return respondent.updated_at.isoformat()
@@ -115,6 +126,7 @@ def build_respondent_table(
     id_column_header: str,
     application_url: str = "",
     page_slugs: dict[uuid.UUID, str] | None = None,
+    round_names: dict[uuid.UUID, str] | None = None,
 ) -> TabularData:
     """Turn respondents into a table: id column, schema fields, leftover
     attributes (sorted), internal columns, then the respondent's view URL.
@@ -122,11 +134,15 @@ def build_respondent_table(
     The view URL column is always present, but blank when ``application_url`` is empty.
     ``page_slugs`` maps a registration page id to its current URL slug, for the
     ``registration_page`` column; a respondent with no page gets a blank.
+    ``round_names`` maps a selection run id to its name in the selection
+    history, for the ``selection_round`` column; a respondent no run holds
+    gets a blank.
 
     Pure: takes already-fetched domain objects and the resolved id-column
     header, so it can be unit-tested without a UnitOfWork.
     """
     page_slugs = page_slugs or {}
+    round_names = round_names or {}
     schema_keys = [f.field_key for f in schema]
     schema_key_set = set(schema_keys)
 
@@ -142,7 +158,7 @@ def build_respondent_table(
         row = [respondent.external_id]
         row.extend(_serialise_field(respondent, key) for key in schema_keys)
         row.extend(_serialise_field(respondent, key) for key in leftover)
-        row.extend(_serialise_internal(respondent, column, page_slugs) for column in _INTERNAL_COLUMNS)
+        row.extend(_serialise_internal(respondent, column, page_slugs, round_names) for column in _INTERNAL_COLUMNS)
         row.append(respondent_view_url(application_url, respondent.assembly_id, respondent.id))
         rows.append(row)
 
@@ -159,15 +175,17 @@ def _fetch_respondents(
     uow: AbstractUnitOfWork,
     assembly_id: uuid.UUID,
     status_filter: list[RespondentStatus] | None,
+    selection_run_id: uuid.UUID | None = None,
 ) -> list[Respondent]:
     """Fetch respondents for the export, ordered oldest-first by created_at.
 
     ``None`` means every non-DELETED respondent; a list means those statuses.
+    A ``selection_run_id`` keeps only the respondents that run selected.
     Ordering is done in the query so the export is stable regardless of status.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    return list(uow.respondents.get_by_assembly_id_statuses(assembly_id, status_filter))
+    return list(uow.respondents.get_by_assembly_id_statuses(assembly_id, status_filter, selection_run_id))
 
 
 def _load_assembly(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> Assembly:
@@ -191,12 +209,14 @@ def _write_export(
     status_filter: list[RespondentStatus] | None,
     target: AbstractTabularExportTarget,
     sheet_title: str,
+    selection_run_id: uuid.UUID | None = None,
 ) -> None:
-    """Build the respondent table and hand it to the target. Assumes an open
+    """Build the respondent table and hand it to the target. Assumes an
+    already-authorised caller.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
-    uow and an already-authorised caller."""
-    respondents = _fetch_respondents(uow, assembly_id, status_filter)
+    """
+    respondents = _fetch_respondents(uow, assembly_id, status_filter, selection_run_id)
     target.write_sheet(sheet_title, respondent_export_table(uow, assembly, respondents))
 
 
@@ -210,12 +230,14 @@ def respondent_export_table(uow: AbstractUnitOfWork, assembly: Assembly, respond
     """
     schema = uow.respondent_field_definitions.list_by_assembly(assembly.id)
     page_slugs = {page.id: page.url_slug for page in uow.registration_pages.list_by_assembly_id(assembly.id)}
+    round_names = name_history(uow.selection_run_records.get_history_summaries(assembly.id)).names
     return build_respondent_table(
         respondents,
         schema,
         resolve_id_column_header(assembly),
         application_url=config.get_application_url(),
         page_slugs=page_slugs,
+        round_names=round_names,
     )
 
 
@@ -226,11 +248,14 @@ def write_respondent_export(
     status_filter: list[RespondentStatus] | None,
     target: AbstractTabularExportTarget,
     sheet_title: str = "",
+    selection_run_id: uuid.UUID | None = None,
 ) -> None:
     """Export an assembly's respondents to the given target, with no permission check.
 
     ``status_filter`` of ``None`` exports every non-DELETED respondent; a list
-    of statuses exports just those (fetched in a single query). Routes must go
+    of statuses exports just those (fetched in a single query). A
+    ``selection_run_id`` narrows the export to the respondents that run
+    selected (one selection round). Routes must go
     through ``export_respondents``, which gates on manage permission; this is
     for callers with no acting user, such as the automatic export task.
 
@@ -241,7 +266,7 @@ def write_respondent_export(
     """
     sheet_title = sheet_title or default_worksheet_name(EXPORT_KIND)
     assembly = _load_assembly(uow, assembly_id)
-    _write_export(uow, assembly_id, assembly, status_filter, target, sheet_title)
+    _write_export(uow, assembly_id, assembly, status_filter, target, sheet_title, selection_run_id)
 
 
 @require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
@@ -253,15 +278,24 @@ def export_respondents(
     status_filter: list[RespondentStatus] | None,
     target: AbstractTabularExportTarget,
     sheet_title: str = "",
+    selection_run_id: uuid.UUID | None = None,
 ) -> None:
     """Export an assembly's respondents to the given target.
 
     ``status_filter`` of ``None`` exports every non-DELETED respondent; a list
-    of statuses exports just those (fetched in a single query). Requires manage
+    of statuses exports just those (fetched in a single query). A
+    ``selection_run_id`` narrows it to one selection round. Requires manage
     permission on the assembly. The caller is expected to manage the ``uow``
     context (``with uow: ...``).
     """
-    write_respondent_export(uow, assembly_id, status_filter=status_filter, target=target, sheet_title=sheet_title)
+    write_respondent_export(
+        uow,
+        assembly_id,
+        status_filter=status_filter,
+        target=target,
+        sheet_title=sheet_title,
+        selection_run_id=selection_run_id,
+    )
 
 
 @require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
@@ -290,6 +324,7 @@ def export_respondents_to_gsheet(
     target: AbstractGSheetExportTarget,
     auto_export: bool = False,
     auto_export_status_filter: str = "",
+    selection_run_id: uuid.UUID | None = None,
 ) -> None:
     """Export respondents to a Google Sheet and save/update the sheet config.
 
@@ -305,11 +340,16 @@ def export_respondents_to_gsheet(
     is the UI token the background export should resolve with
     ``resolve_status_filter``; it should describe ``status_filter``.
 
+    A ``selection_run_id`` narrows the export to one selection round. The
+    automatic export has no round filter, so the two cannot be combined.
+
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     # Validate the destination URL BEFORE writing: gspread's URL parsing is laxer
     # than the domain validator, so validating only at config-save time would let
     # the write clear a tab of a sheet whose URL is then rejected.
+    if auto_export and selection_run_id is not None:
+        raise InvalidSelection(_("The automatic export always includes every selection round."))
     GoogleSpreadsheetURLValidator().validate_str(spreadsheet_url.strip())
     worksheet_name = worksheet_name.strip() or default_worksheet_name(EXPORT_KIND)
     assembly = _load_assembly(uow, assembly_id)
@@ -317,7 +357,7 @@ def export_respondents_to_gsheet(
     # Write first so the target's result_title/result_url are populated; only
     # then persist the config, so a failed write saves nothing (the caller's
     # uow rolls back on the raised ExportTargetError before this commit).
-    _write_export(uow, assembly_id, assembly, status_filter, target, worksheet_name)
+    _write_export(uow, assembly_id, assembly, status_filter, target, worksheet_name, selection_run_id)
 
     save_export_gsheet_config(
         uow,

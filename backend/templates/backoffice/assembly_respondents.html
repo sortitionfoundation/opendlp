@@ -123,14 +123,31 @@ ABOUTME: Displays respondent data configuration for assemblies
                 <div id="export-modal-container" data-fragment-dialog-host></div>
                 {# Filter controls - show when there are respondents or when filter is active.
                    Each option carries its count. "All statuses" leaves out deleted respondents. #}
-                {% if has_respondents or status_filter %}
-                    <div class="flex items-center justify-end gap-4 mb-4">
+                {% if has_respondents or status_filter or round_filter %}
+                    <div class="flex items-center justify-end gap-4 mb-4 flex-wrap">
+                        {# Each filter keeps the other's value when it changes. #}
+                        {% if round_options|length > 1 or round_filter %}
+                            <div class="flex items-center gap-2">
+                                <label for="round-filter" class="text-body-md" style="color: var(--color-secondary-text);">{{ _("Selected in:") }}</label>
+                                <select id="round-filter"
+                                        class="px-3 py-2 rounded-lg text-body-md"
+                                        style="background-color: var(--color-page-background); border: 1px solid var(--color-borders-dividers); color: var(--color-input-text);"
+                                        data-navigate-base-url="{{ url_for('respondents.view_assembly_respondents', assembly_id=assembly.id, status=status_filter or None) }}"
+                                        data-navigate-param="round"
+                                        data-navigate-preserve-scroll>
+                                    {% for option in round_options %}
+                                        <option value="{{ option.value }}" {% if option.selected %}selected{% endif %}>{{ option.label }}{% if option.count is not none %} ({{ option.count }}){% endif %}</option>
+                                    {% endfor %}
+                                </select>
+                                {{ info_icon(_("The selection that picked each respondent, named as in the selection history. Moving someone back to the pool, or resetting the pool, clears it."), about=_("Selected in")) }}
+                            </div>
+                        {% endif %}
                         <div class="flex items-center gap-2">
                             <label for="status-filter" class="text-body-md" style="color: var(--color-secondary-text);">{{ _("Status:") }}</label>
                             <select id="status-filter"
                                     class="px-3 py-2 rounded-lg text-body-md"
                                     style="background-color: var(--color-page-background); border: 1px solid var(--color-borders-dividers); color: var(--color-input-text);"
-                                    data-navigate-base-url="{{ url_for('respondents.view_assembly_respondents', assembly_id=assembly.id) }}"
+                                    data-navigate-base-url="{{ url_for('respondents.view_assembly_respondents', assembly_id=assembly.id, round=round_filter or None) }}"
                                     data-navigate-param="status"
                                     data-navigate-preserve-scroll>
                                 {% for option in status_options %}
@@ -144,7 +161,7 @@ ABOUTME: Displays respondent data configuration for assemblies
                                     data-focus-id="respondents-export"
                                     class="px-4 py-2 rounded-lg text-body-md"
                                     style="background-color: var(--color-primary-action); color: white;"
-                                    hx-get="{{ url_for('respondents.export_modal', assembly_id=assembly.id) }}{% if status_filter %}?status={{ status_filter }}{% endif %}"
+                                    hx-get="{{ url_for('respondents.export_modal', assembly_id=assembly.id, status=status_filter or None, round=round_filter or None) }}"
                                     hx-target="#export-modal-container"
                                     hx-swap="innerHTML">
                                 {{ _("Export") }}
@@ -156,6 +173,7 @@ ABOUTME: Displays respondent data configuration for assemblies
                     {% call table() %}
                         {{ table_head([
                         {"label": _("Status")},
+                        {"label": _("Selected in")},
                         {"label": _("Name")},
                         {"label": _("ID")},
                         {"label": _("Email")},
@@ -165,6 +183,11 @@ ABOUTME: Displays respondent data configuration for assemblies
                             {% for respondent in respondents %}
                                 {% call table_row(row_url=url_for('respondents.view_respondent', assembly_id=assembly.id, respondent_id=respondent.id)) %}
                                     {{ table_cell_status(respondent.selection_status) }}
+                                    {% if respondent.selection_run_id %}
+                                        {{ table_cell_link(round_names.get(respondent.selection_run_id, _("Unknown selection")), href=url_for('selection.view_assembly_selection', assembly_id=assembly.id, current_selection=respondent.selection_run_id)) }}
+                                    {% else %}
+                                        {{ table_cell("—") }}
+                                    {% endif %}
                                     {{ table_cell(respondent.display_name(assembly.name_fields)) }}
                                     {{ table_cell(respondent.external_id, bold=true) }}
                                     {{ table_cell(respondent.email or "—") }}
@@ -184,10 +207,7 @@ ABOUTME: Displays respondent data configuration for assemblies
                         {% endcall %}
                     {% endcall %}
                     {# Pagination Controls #}
-                    {% set pagination_base_url = url_for('respondents.view_assembly_respondents', assembly_id=assembly.id) %}
-                    {% if status_filter %}
-                        {% set pagination_base_url = pagination_base_url ~ '?status=' ~ status_filter %}
-                    {% endif %}
+                    {% set pagination_base_url = url_for('respondents.view_assembly_respondents', assembly_id=assembly.id, status=status_filter or None, round=round_filter or None) %}
                     {{ pagination(
                     page=page,
                     total_pages=total_pages,
@@ -197,7 +217,9 @@ ABOUTME: Displays respondent data configuration for assemblies
                     item_name=_("respondents")
                     ) }}
                 {% else %}
-                    {% if status_filter %}
+                    {% if round_filter %}
+                        {{ alert(_("No respondents match the selected filters."), variant="info") }}
+                    {% elif status_filter %}
                         {{ alert(_("No respondents match the selected status filter."), variant="info") }}
                     {% else %}
                         {{ alert(_("No respondents uploaded yet."), variant="info") }}

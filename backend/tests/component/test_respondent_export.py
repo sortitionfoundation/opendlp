@@ -2,6 +2,8 @@
 # ABOUTME: Drives the real export route + service against a seeded fake store, no PostgreSQL
 
 import csv
+import uuid
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from io import StringIO
 
@@ -10,10 +12,10 @@ from flask.testing import FlaskClient
 from sortition_algorithms.errors import SpreadsheetNotSharedError
 
 from opendlp.adapters.tabular_export import ExportTargetError
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
 from opendlp.domain.respondents import Respondent
-from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus
+from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus, SelectionRunStatus, SelectionTaskType
 from tests.fakes import FakeGSheetExportTarget, FakeStore, FakeUnitOfWork
 
 
@@ -640,3 +642,151 @@ class TestStopAutoExport:
         config = _saved_config(fake_store, existing_assembly.id)
         assert config is not None
         assert config.auto_export is True
+
+
+def _seed_two_rounds(fake_store: FakeStore, assembly_id) -> tuple[uuid.UUID, uuid.UUID]:
+    """An initial selection that picked R-initial and a replacement round that picked R-replacement."""
+    initial = SelectionRunRecord(
+        assembly_id=assembly_id,
+        task_id=uuid.uuid4(),
+        status=SelectionRunStatus.COMPLETED,
+        task_type=SelectionTaskType.SELECT_FROM_DB,
+        created_at=datetime(2026, 3, 1, tzinfo=UTC),
+    )
+    replacement = SelectionRunRecord(
+        assembly_id=assembly_id,
+        task_id=uuid.uuid4(),
+        status=SelectionRunStatus.COMPLETED,
+        task_type=SelectionTaskType.SELECT_REPLACEMENT_FROM_DB,
+        created_at=datetime(2026, 3, 8, tzinfo=UTC),
+    )
+    with FakeUnitOfWork(store=fake_store) as uow:
+        uow.selection_run_records.add(initial)
+        uow.selection_run_records.add(replacement)
+        for external_id, run in [("R-initial", initial), ("R-replacement", replacement)]:
+            uow.respondents.add(
+                Respondent(
+                    assembly_id=assembly_id,
+                    external_id=external_id,
+                    selection_status=RespondentStatus.SELECTED,
+                    selection_run_id=run.task_id,
+                )
+            )
+        uow.respondents.add(Respondent(assembly_id=assembly_id, external_id="R-pool"))
+        uow.commit()
+    return initial.task_id, replacement.task_id
+
+
+class TestExportBySelectionRound:
+    def test_every_export_names_the_round(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _seed_two_rounds(fake_store, existing_assembly.id)
+
+        rows = {row["external_id"]: row for row in _parse(_export(logged_in_admin, existing_assembly.id))}
+
+        assert rows["R-initial"]["selection_round"] == "Initial selection"
+        assert rows["R-replacement"]["selection_round"] == "Replacement selection (round 1)"
+        assert rows["R-pool"]["selection_round"] == ""
+
+    def test_csv_route_exports_one_round(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _, replacement_id = _seed_two_rounds(fake_store, existing_assembly.id)
+
+        response = logged_in_admin.get(
+            f"/backoffice/project/{existing_assembly.id}/respondents/export?round={replacement_id}"
+        )
+
+        assert [row["external_id"] for row in _parse(response)] == ["R-replacement"]
+
+    def test_an_invalid_round_redirects_with_flash(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _seed_two_rounds(fake_store, existing_assembly.id)
+
+        response = logged_in_admin.get(
+            f"/backoffice/project/{existing_assembly.id}/respondents/export?round=not-a-run", follow_redirects=True
+        )
+
+        assert "Invalid selection round filter" in response.get_data(as_text=True)
+
+    def test_modal_offers_the_rounds_and_preselects_the_page_round(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        initial_id, replacement_id = _seed_two_rounds(fake_store, existing_assembly.id)
+
+        body = logged_in_admin.get(
+            f"/backoffice/project/{existing_assembly.id}/respondents/export/modal?round={replacement_id}"
+        ).get_data(as_text=True)
+
+        assert 'name="round"' in body
+        assert f'<option value="{initial_id}" >Initial selection</option>' in body
+        assert f'<option value="{replacement_id}" selected>Replacement selection (round 1)</option>' in body
+
+    def test_modal_has_no_round_choice_before_anyone_is_selected(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _add_respondent(fake_store, existing_assembly.id, "R1", RespondentStatus.POOL)
+
+        body = logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents/export/modal").get_data(
+            as_text=True
+        )
+
+        assert 'name="round"' not in body
+
+    def test_modal_run_downloads_one_round(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _, replacement_id = _seed_two_rounds(fake_store, existing_assembly.id)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{existing_assembly.id}/respondents/export/run",
+            data={"destination": "csv", "status": "", "round": str(replacement_id)},
+        )
+
+        assert [row["external_id"] for row in _parse(response)] == ["R-replacement"]
+
+    def test_one_off_gsheet_export_of_one_round(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        target = FakeGSheetExportTarget()
+        logged_in_admin.application.extensions["gsheet_export_target_factory"] = lambda url: target
+        _, replacement_id = _seed_two_rounds(fake_store, existing_assembly.id)
+
+        logged_in_admin.post(
+            f"/backoffice/project/{existing_assembly.id}/respondents/export/run",
+            data={
+                "destination": "gsheet",
+                "status": "",
+                "round": str(replacement_id),
+                "spreadsheet_url": _SHEET_URL,
+                "worksheet_name": "Replacements",
+            },
+        )
+
+        assert [row[0] for row in target.writes[0][1].rows] == ["R-replacement"]
+
+    def test_auto_export_refuses_a_round(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        target = FakeGSheetExportTarget()
+        logged_in_admin.application.extensions["gsheet_export_target_factory"] = lambda url: target
+        _, replacement_id = _seed_two_rounds(fake_store, existing_assembly.id)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{existing_assembly.id}/respondents/export/run",
+            data={
+                "destination": "gsheet",
+                "status": "",
+                "round": str(replacement_id),
+                "spreadsheet_url": _SHEET_URL,
+                "worksheet_name": "Replacements",
+                "auto_export": "1",
+            },
+            follow_redirects=True,
+        )
+
+        assert "The automatic export always includes every selection round." in response.get_data(as_text=True)
+        assert target.writes == []
+        assert _saved_config(fake_store, existing_assembly.id) is None
