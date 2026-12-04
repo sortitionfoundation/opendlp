@@ -163,6 +163,7 @@ msgstr "Teszt"
 #: src/opendlp/domain/registration_page.py
 #: templates/backoffice/assembly_registration.html
 #: templates/backoffice/components/registration_page_list.html
+#: templates/backoffice/project_details/_registration_card.html
 msgid "Closed"
 msgstr "Lezárva"
 
@@ -635,11 +636,13 @@ msgstr ""
 
 #: src/opendlp/domain/value_objects.py templates/admin/_invite_status.html
 #: templates/admin/projects.html templates/admin/user_view.html
-#: templates/admin/users.html templates/backoffice/profile/view.html
+#: templates/admin/users.html templates/backoffice/dashboard.html
+#: templates/backoffice/profile/view.html
 msgid "Active"
 msgstr "Aktív"
 
 #: src/opendlp/domain/value_objects.py templates/admin/projects.html
+#: templates/backoffice/dashboard.html
 msgid "Archived"
 msgstr "Archivált"
 
@@ -3592,6 +3595,14 @@ msgstr[1] ""
 "archiválod a projektet."
 
 #: src/opendlp/service_layer/exceptions.py
+#: templates/backoffice/project_details/_registration_card.html
+#: templates/backoffice/registration/_step_preview.html
+msgid ""
+"This project is archived. Unarchive it to publish or reopen its "
+"registration pages."
+msgstr ""
+
+#: src/opendlp/service_layer/exceptions.py
 msgid "A project that uses a Google Sheet cannot be cloned"
 msgstr ""
 
@@ -4789,8 +4800,7 @@ msgstr "Súgó linkek"
 msgid "Cancel"
 msgstr "Mégse"
 
-#: templates/admin/_header.html templates/backoffice/archived_projects.html
-#: templates/backoffice/assembly_dashboard.html
+#: templates/admin/_header.html templates/backoffice/assembly_dashboard.html
 #: templates/backoffice/assembly_details.html
 #: templates/backoffice/assembly_registration.html
 #: templates/backoffice/assembly_registration_list.html
@@ -4808,6 +4818,10 @@ msgstr "Vissza a projektjeidhez"
 msgid "Site Admin sections"
 msgstr "Az oldal adminisztrációjának részei"
 
+#: templates/admin/_header.html templates/admin/projects.html
+msgid "Projects"
+msgstr ""
+
 #: templates/admin/_header.html templates/admin/users.html
 #, fuzzy
 msgid "Users"
@@ -4817,10 +4831,6 @@ msgstr "Felhasználók"
 #, fuzzy
 msgid "Invites"
 msgstr "Meghívók"
-
-#: templates/admin/_header.html templates/admin/projects.html
-msgid "Projects"
-msgstr ""
 
 #: templates/admin/_invite_status.html templates/admin/invite_view.html
 msgid "Used"
@@ -5091,18 +5101,21 @@ msgid "OpenDLP"
 msgstr "OpenDLP"
 
 #: templates/admin/projects.html
+#: templates/backoffice/components/project_card.html
 #, python-format
 msgid "Actions for %(title)s"
 msgstr ""
 
 #: templates/admin/projects.html
 #: templates/backoffice/components/archived_banner.html
+#: templates/backoffice/components/project_card.html
+#: templates/backoffice/project_details/_unarchive_dialog.html
 #, fuzzy
 msgid "Unarchive project"
 msgstr "Archiválás visszavonása"
 
 #: templates/admin/projects.html
-#: templates/backoffice/project_details/_archive_control.html
+#: templates/backoffice/components/project_card.html
 #: templates/backoffice/project_details/_archive_dialog.html
 #, fuzzy
 msgid "Archive project"
@@ -5481,33 +5494,6 @@ msgstr "CSV"
 #: templates/backoffice/targets/export_modal.html
 msgid "Available when a Google service account is configured."
 msgstr "Akkor érhető el, ha be van állítva Google szolgáltatásfiók."
-
-#: templates/backoffice/archived_projects.html
-#: templates/backoffice/dashboard.html
-#, fuzzy
-msgid "Archived projects"
-msgstr "Archivált projektek"
-
-#: templates/backoffice/archived_projects.html
-#, fuzzy
-msgid "Archived projects don't appear in Your projects. Open one to unarchive it."
-msgstr ""
-"Az archivált projektek nem jelennek meg a Projektjeid oldalon. Nyiss meg "
-"egyet az archiválás visszavonásához."
-
-#: templates/backoffice/archived_projects.html
-#, fuzzy
-msgid "No archived projects"
-msgstr "Nincsenek archivált projektek"
-
-#: templates/backoffice/archived_projects.html
-#, fuzzy
-msgid ""
-"A project that is archived is kept here, and can be unarchived from its "
-"own page."
-msgstr ""
-"Az archivált projekt itt marad meg, és a saját oldalán vonható vissza az "
-"archiválása."
 
 #: templates/backoffice/assembly_dashboard.html
 #: templates/backoffice/components/assembly_tabs.html
@@ -6215,6 +6201,15 @@ msgid "My account"
 msgstr "Fiókom"
 
 #: templates/backoffice/dashboard.html
+#, fuzzy
+msgid "Archived projects"
+msgstr "Archivált projektek"
+
+#: templates/backoffice/dashboard.html
+msgid "Show projects"
+msgstr ""
+
+#: templates/backoffice/dashboard.html
 msgid "All projects"
 msgstr ""
 
@@ -6226,6 +6221,21 @@ msgstr "Projekt létrehozása"
 #, python-format
 msgid "Welcome back, %(name)s!"
 msgstr "Üdvözlünk újra, %(name)s!"
+
+#: templates/backoffice/dashboard.html
+msgid "Active projects"
+msgstr ""
+
+#: templates/backoffice/dashboard.html
+#, fuzzy
+msgid "No archived projects"
+msgstr "Nincsenek archivált projektek"
+
+#: templates/backoffice/dashboard.html
+msgid ""
+"A project that is archived is kept here, and can be unarchived from its "
+"card or its own page."
+msgstr ""
 
 #: templates/backoffice/dashboard.html
 msgid "No projects yet"
@@ -8096,6 +8106,10 @@ msgid "Registration link"
 msgstr "Regisztrációs link"
 
 #: templates/backoffice/project_details/_registration_card.html
+msgid "Registration is closed. These links tell visitors so."
+msgstr ""
+
+#: templates/backoffice/project_details/_registration_card.html
 msgid "URL link"
 msgstr "URL-link"
 
@@ -8167,6 +8181,10 @@ msgstr ""
 msgid "Not reviewed"
 msgstr ""
 
+#: templates/backoffice/project_details/_status_control.html
+msgid "Change status"
+msgstr ""
+
 #: templates/backoffice/project_details/_team_add_dialog.html
 #: templates/backoffice/project_details/_team_card.html
 msgid "Add a team member"
@@ -8229,6 +8247,20 @@ msgstr "Az adminisztrátorok továbbra is kezelhetik ezt a projektet."
 #, python-format
 msgid "%(user)s (%(email)s)"
 msgstr "%(user)s (%(email)s)"
+
+#: templates/backoffice/project_details/_unarchive_dialog.html
+msgid "Unarchive this project?"
+msgstr ""
+
+#: templates/backoffice/project_details/_unarchive_dialog.html
+msgid ""
+"It will appear in project lists again. Its registration pages stay as "
+"they are, so a closed page stays closed until you reopen it."
+msgstr ""
+
+#: templates/backoffice/project_details/_unarchive_dialog.html
+msgid "Keep it archived"
+msgstr ""
 
 #: templates/backoffice/registration/_assets.html
 #: templates/backoffice/target_sources/_upload_modal.html

@@ -91,7 +91,7 @@ BDD feature files describe user flows in human-readable Gherkin format. These ar
 | BO-ASM-6 | `/assembly/<id>/update-number-to-select` | POST | :x: | - | **No BDD scenario** |
 | BO-ASM-7 | `/project/<id>/archive` | POST | :white_check_mark: | [H][P][V][N] | [BDD-ASM](../features/backoffice-assembly.feature): *"A project manager archives a project and unarchives it"*, *"A project manager archives a project and closes its published registration page"* |
 | BO-ASM-8 | `/project/<id>/unarchive` | POST | :white_check_mark: | [H][P][N] | [BDD-ASM](../features/backoffice-assembly.feature): *"A project manager archives a project and unarchives it"* |
-| BO-ASM-9 | `/projects/archived` | GET | :white_check_mark: | [H][P][E] | [BDD-ASM](../features/backoffice-assembly.feature): *"A project manager archives a project and unarchives it"* |
+| BO-ASM-9 | `/projects/archived` | GET | :white_check_mark: | [H] | Redirects to `/dashboard?show=archived`, the Archived view of Your projects; [BDD-ASM](../features/backoffice-assembly.feature): *"A project manager archives a project from its card and unarchives it from the Archived view"* covers that view |
 | BO-DAT-1 | `/assembly/<id>/data` | GET | :white_check_mark: | [H][P][N][E] | [BDD-GS](../features/backoffice-assembly-gsheet.feature): *"User can navigate to data tab"* |
 | BO-DAT-2 | `/assembly/<id>/data/upload-targets` | POST | :large_orange_diamond: | [H] | [BDD-CSV](../features/backoffice-csv-upload.feature): *"After uploading targets, People upload becomes active"* |
 | BO-DAT-3 | `/assembly/<id>/data/delete-targets` | POST | :large_orange_diamond: | [H] | - |
@@ -227,8 +227,10 @@ BDD feature files describe user flows in human-readable Gherkin format. These ar
 | BDD-ASM-13 | Create assembly page displays form fields | [H] | GET /assembly/new |
 | BDD-ASM-14 | User can create a new assembly | [H] | POST /assembly/new |
 | BDD-ASM-15 | Empty state shows create assembly button | [H][E] | GET /dashboard |
-| BDD-ASM-16 | A project manager archives a project and unarchives it | [H] | POST /project/<id>/archive, POST /project/<id>/unarchive, GET /projects/archived |
+| BDD-ASM-16 | A project manager archives a project and unarchives it | [H] | POST /project/<id>/archive, POST /project/<id>/unarchive, GET /dashboard?show=archived |
 | BDD-ASM-17 | A project manager archives a project and closes its published registration page | [H] | POST /project/<id>/archive (force=1), GET /project/<id>/registration |
+| BDD-ASM-18 | A project manager archives a project from its card and unarchives it from the Archived view | [H] | GET /dashboard, POST /project/<id>/archive, GET /dashboard?show=archived, POST /project/<id>/unarchive |
+| BDD-ASM-19 | A team member who does not manage the project gets no card menu | [P] | GET /dashboard |
 
 #### [backoffice-assembly-members.feature](../features/backoffice-assembly-members.feature) (BDD-MEM)
 

@@ -1,19 +1,21 @@
-"""ABOUTME: The admins' All projects listing - one page of every project, filtered and sorted, with its facts
-ABOUTME: Fetches each fact for the whole page in one query, so a page costs the same however many rows it shows"""
+"""ABOUTME: The project lists: the cards of Your projects, and the admins' All projects table with its facts
+ABOUTME: Fetches each fact for the whole list in one query, so a page costs the same however many projects it shows"""
 
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from opendlp.domain.permissions import GlobalPermission
+from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPageStatus, RegistrationSummary, summarise_registration
 from opendlp.domain.value_objects import AssemblyStatus
 
 from .assembly_service import CSVUploadStatus, determine_data_source
 from .exceptions import UserNotFoundError
-from .permissions import check_global_permission
+from .permissions import check_global_permission, has_project_permission
 from .repositories import AssemblyListQuery
 from .unit_of_work import AbstractUnitOfWork
+from .user_service import get_user_member_assemblies
 
 DEFAULT_PER_PAGE = 20
 MAX_PER_PAGE = 100
@@ -40,6 +42,45 @@ class ProjectRow:
     @property
     def is_archived(self) -> bool:
         return self.status == AssemblyStatus.ARCHIVED
+
+
+@dataclass(frozen=True)
+class ProjectCard:
+    """One card of Your projects: the project, and what its menu needs."""
+
+    assembly: Assembly
+    # Whether the viewer may archive and unarchive it, and so gets the card's menu.
+    can_archive: bool
+    # How many registration pages archiving would close; the archive dialog says so.
+    published_pages_count: int
+
+
+def list_your_projects(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, status: AssemblyStatus = AssemblyStatus.ACTIVE
+) -> list[ProjectCard]:
+    """The cards of Your projects: the projects with this status the user holds a role on, newest first.
+
+    Admins too see only their own here, as get_user_member_assemblies says. The
+    published pages are counted for every card in one query.
+
+    Raises:
+        UserNotFoundError: If the user does not exist
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    user = uow.users.get(user_id)
+    if not user:
+        raise UserNotFoundError(f"User {user_id} not found")
+    assemblies = get_user_member_assemblies(uow, user_id, status=status)
+    page_statuses = uow.registration_pages.statuses_by_assembly_ids([assembly.id for assembly in assemblies])
+    return [
+        ProjectCard(
+            assembly=assembly,
+            can_archive=has_project_permission(user, assembly, ProjectPermission.ARCHIVE_PROJECT),
+            published_pages_count=page_statuses.get(assembly.id, []).count(RegistrationPageStatus.PUBLISHED),
+        )
+        for assembly in assemblies
+    ]
 
 
 @dataclass(frozen=True)

@@ -25,6 +25,7 @@ from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, ContentSt
 from opendlp.service_layer import registration_page_service as service
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
+    CannotPublishWhileArchived,
     InsufficientPermissions,
     RegistrationPageNotFoundError,
     RegistrationPageNotReady,
@@ -635,6 +636,68 @@ class TestCloseAndReopen:
 
         with pytest.raises(RegistrationPageNotFoundError):
             service.reopen_registration_page(uow, admin.id, uuid.uuid4())
+
+
+class TestArchivedProjectKeepsItsPagesShut:
+    """While a project is archived, none of its pages is put live; unarchiving lifts the refusal."""
+
+    def _ready_test_page(self, uow, admin, assembly) -> uuid.UUID:
+        service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
+        service.update_registration_page(uow, admin.id, _page_id(uow, assembly), url_slug="a-page")
+        return _page_id(uow, assembly)
+
+    def test_publish_is_refused(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page_id = self._ready_test_page(uow, admin, assembly)
+        assembly.archive()
+
+        with pytest.raises(CannotPublishWhileArchived) as exc_info:
+            service.publish_registration_page(uow, admin.id, page_id)
+
+        assert uow.registration_pages.get(page_id).status is RegistrationPageStatus.TEST
+        assert exc_info.value.user_msg() == (
+            "This project is archived. Unarchive it to publish or reopen its registration pages."
+        )
+
+    def test_reopen_is_refused(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        _create_published_page(uow, admin, assembly)
+        service.close_registration_page(uow, admin.id, _page_id(uow, assembly))
+        assembly.archive()
+
+        with pytest.raises(CannotPublishWhileArchived):
+            service.reopen_registration_page(uow, admin.id, _page_id(uow, assembly))
+
+        assert uow.registration_pages.get(_page_id(uow, assembly)).status is RegistrationPageStatus.CLOSED
+
+    def test_a_non_manager_still_hears_about_permissions_first(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page_id = self._ready_test_page(uow, admin, assembly)
+        viewer = _viewer(uow, assembly)
+        assembly.archive()
+
+        with pytest.raises(InsufficientPermissions):
+            service.publish_registration_page(uow, viewer.id, page_id)
+
+    def test_unarchiving_lets_the_page_be_published(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page_id = self._ready_test_page(uow, admin, assembly)
+        assembly.archive()
+        assembly.reactivate()
+
+        page = service.publish_registration_page(uow, admin.id, page_id)
+
+        assert page.status is RegistrationPageStatus.PUBLISHED
+
+    def test_closing_and_unpublishing_are_still_allowed(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        _create_published_page(uow, admin, assembly)
+        assembly.archive()
+
+        page = service.unpublish_registration_page(uow, admin.id, _page_id(uow, assembly))
+
+        assert page.status is RegistrationPageStatus.TEST
 
 
 class TestPublicLookup:

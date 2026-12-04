@@ -2,7 +2,7 @@
 ABOUTME: Tag component - a short coloured label for a status or a warning
 ABOUTME: Colours map onto the semantic background/text token pairs, as status_badge in modal.html does
 #}
-{% macro tag(text, colour="grey") %}
+{% macro tag(text, colour="grey", dot=false) %}
     {#
     A short label drawing the eye to a status or a warning. Inline, so it can sit
     in a sentence or a definition list.
@@ -11,19 +11,31 @@ ABOUTME: Colours map onto the semantic background/text token pairs, as status_ba
         text: The label.
         colour: "grey" | "blue" | "green" | "yellow" | "red" (default "grey").
             Anything else is grey.
+        dot: A pill with a border in the colour and a dot before the text, for
+            a status such as a project's on its details page (Figma 7247-10446).
 
     Usage:
         {{ tag(_("Destructive action"), colour="red") }}
+        {{ tag(_("Active"), colour="green", dot=true) }}
     #}
     {% set tag_styles = {
-    "grey": {"bg": "var(--color-subtle-background-panels)", "text": "var(--color-body-text)"},
-    "blue": {"bg": "var(--color-info-background)", "text": "var(--color-info-text)"},
-    "green": {"bg": "var(--color-success-background)", "text": "var(--color-success-text)"},
-    "yellow": {"bg": "var(--color-warning-background)", "text": "var(--color-warning-text)"},
-    "red": {"bg": "var(--color-error-background)", "text": "var(--color-error-text)"}
+    "grey": {"bg": "var(--color-subtle-background-panels)", "text": "var(--color-body-text)", "border": "var(--color-disabled-borders)"},
+    "blue": {"bg": "var(--color-info-background)", "text": "var(--color-info-text)", "border": "var(--color-info-border)"},
+    "green": {"bg": "var(--color-success-background)", "text": "var(--color-success-text)", "border": "var(--color-success-border)"},
+    "yellow": {"bg": "var(--color-warning-background)", "text": "var(--color-warning-text)", "border": "var(--color-warning-border)"},
+    "red": {"bg": "var(--color-error-background)", "text": "var(--color-error-text)", "border": "var(--color-error-border)"}
     } %}
     {% set style = tag_styles.get(colour, tag_styles["grey"]) %}
-    <strong class="inline-block text-label-md px-2 py-1 rounded"
-            style="background-color: {{ style.bg }};
-                   color: {{ style.text }}">{{ text }}</strong>
+    {% if dot %}
+        <strong class="inline-flex items-center gap-1.5 text-label-md px-2 py-0.5 rounded-full"
+                style="background-color: {{ style.bg }};
+                       color: {{ style.text }};
+                       border: 1px solid {{ style.border }}"><span class="w-2 h-2 rounded-full shrink-0"
+                                                    style="background-color: currentColor"
+                                                    aria-hidden="true"></span>{{ text }}</strong>
+    {% else %}
+        <strong class="inline-block text-label-md px-2 py-1 rounded"
+                style="background-color: {{ style.bg }};
+                       color: {{ style.text }}">{{ text }}</strong>
+    {% endif %}
 {% endmacro %}
