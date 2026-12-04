@@ -186,8 +186,32 @@ class TestErrorColours:
     def test_without_an_error_the_border_is_the_usual_one(self, macro: str) -> None:
         html = _render(FIELDS_IN_ERROR[macro].replace(f', error="{ERROR}"', ""))
 
-        assert "border: 1px solid var(--color-borders-dividers)" in html
+        assert "border: 1px solid var(--color-input-border)" in html
         assert "--color-error-border" not in html
+
+
+class TestControlBorders:
+    """A field's edge is drawn in --color-input-border, which has 3:1 against the page; a disabled one is lighter."""
+
+    @pytest.mark.parametrize("macro", ["input", "textarea", "select"])
+    def test_a_disabled_field_has_the_disabled_border(self, macro: str) -> None:
+        call = FIELDS_IN_ERROR[macro].replace(f', error="{ERROR}"', ", disabled=true")
+        html = _render(call)
+
+        assert "border-color: var(--color-disabled-borders)" in html
+
+    @pytest.mark.parametrize("macro", ["input", "textarea", "select"])
+    def test_an_enabled_field_has_no_disabled_border(self, macro: str) -> None:
+        html = _render(FIELDS_IN_ERROR[macro].replace(f', error="{ERROR}"', ""))
+
+        assert "--color-disabled-borders" not in html
+
+    def test_the_password_toggle_is_edged_like_the_field(self) -> None:
+        html = _render('{{ input("pw", label="Password", type="password") }}')
+
+        toggle = re.search(r"<button[^>]*data-toggle-password[^>]*>", html)
+        assert toggle is not None
+        assert "border: 1px solid var(--color-input-border)" in toggle.group(0)
 
 
 class TestInputClearButton:

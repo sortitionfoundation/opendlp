@@ -23,7 +23,7 @@ const editorTheme = EditorView.theme({
   "&": {
     fontSize: "0.875rem",
     borderRadius: "0.5rem",
-    border: "1px solid var(--color-borders-dividers)",
+    border: "1px solid var(--color-input-border)",
     backgroundColor: "var(--color-page-background)",
     color: "var(--color-body-text)",
     // Fixed height with an internal scrollbar (set per-instance from the

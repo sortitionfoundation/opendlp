@@ -23,7 +23,7 @@ ABOUTME: Styled to match the standard input component; supports a disabled state
             <p class="text-body-sm" style="color: var(--color-secondary-text);">{{ hint }}</p>
         {% endif %}
         <div class="prefixed-url-input flex items-center rounded-lg overflow-hidden transition-all duration-150"
-             style="border: 1px solid var(--color-borders-dividers);
+             style="border: 1px solid var(--color-input-border);
                     background-color: {{ 'var(--color-subtle-background-panels)' if disabled else 'var(--color-page-background)' }};
                     {% if disabled %}opacity: 0.7;{% endif %}">
             {# Non-editable prefix #}

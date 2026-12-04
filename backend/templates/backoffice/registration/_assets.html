@@ -66,13 +66,13 @@ Args:
                    :value="{{ value_expr }}"
                    @click="$event.target.select()"
                    class="flex-1 min-w-0 px-3 py-2 rounded-md text-code"
-                   style="border: 1px solid var(--color-borders-dividers);
+                   style="border: 1px solid var(--color-input-border);
                           background: var(--color-page-background)" />
             <button type="button"
                     @click="{{ copy_click or 'copyToClipboard($el)' }}"
                     {% if copy_text_expr %}:data-copy-text="{{ copy_text_expr }}" data-copy-msg="{{ copy_msg }}"{% endif %}
                     class="p-2 rounded-md flex-shrink-0 transition-colors hover:bg-gray-100"
-                    style="border: 1px solid var(--color-borders-dividers);
+                    style="border: 1px solid var(--color-input-border);
                            color: var(--color-secondary-text)"
                     aria-label="{{ copy_label }}"
                     title="{{ copy_label }}">
@@ -97,7 +97,7 @@ Args:
                required
                aria-required="true"
                class="w-full px-3 py-2 rounded-md text-body-sm"
-               style="border: 1px solid var(--color-borders-dividers);
+               style="border: 1px solid var(--color-input-border);
                       background: var(--color-page-background)" />
         <p class="text-body-sm mt-1" style="color: var(--color-secondary-text);">{{ hint }}</p>
     </div>
@@ -223,7 +223,7 @@ Args:
                        {% if file_init %}x-init="{{ file_init }}"{% endif %}
                        :disabled="{{ busy_expr }}"
                        class="w-full px-3 py-2 rounded-md text-body-sm"
-                       style="border: 1px solid var(--color-borders-dividers);
+                       style="border: 1px solid var(--color-input-border);
                               background: var(--color-page-background)" />
                 <p x-show="{{ file_name_expr }}"
                    x-cloak
@@ -244,7 +244,7 @@ Args:
                            x-model="{{ text_model }}"
                            :disabled="{{ busy_expr }}"
                            class="w-full px-3 py-2 rounded-md text-body-sm"
-                           style="border: 1px solid var(--color-borders-dividers);
+                           style="border: 1px solid var(--color-input-border);
                                   background: var(--color-page-background)" />
                     <p class="text-body-sm mt-1" style="color: var(--color-secondary-text);">{{ text_hint }}</p>
                 </div>
