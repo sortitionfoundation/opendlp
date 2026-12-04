@@ -21,9 +21,9 @@ projects table with pagination, sorting, filters and row actions.
   `user_service.get_user_member_assemblies(uow, user_id, status)`.
 - **Where it lives:** All projects is the Projects tab of Site Admin,
   `GET /admin/projects` (`admin.list_projects`, template
-  `admin/projects.html`), beside the Users and Invites tabs and drawn like
-  them: the Site Admin header and tabs, the filter section, the table and the
-  pagination. The dashboard's "All projects" button and its empty-state link
+  `admin/projects.html`). It is the first tab, before Users and Invites, and
+  `/admin/` lands on it. It is drawn like the other two: the Site Admin
+  header and tabs, the filter section, the table and the pagination. The dashboard's "All projects" button and its empty-state link
   lead there. The row actions stay with the other project routes in the
   backoffice blueprint and come back to the tab.
 - **Who may open All projects:** whoever holds `GlobalPermission.SEE_ALL_PROJECTS`,
@@ -107,5 +107,7 @@ Ties are broken by id, so pages never overlap or skip a project.
 - Unit: `test_project_listing.py` (permission, the facts, paging, the query
   string), `test_user_service.py` (member lists).
 - Component: `test_all_projects.py` (who may open it, the table, filters in the
-  URL, the empty state, the row actions and their way back, the home page).
+  URL, the empty state, the row actions and their way back, the home page);
+  `test_admin_user_management.py` (`/admin/` lands on the Projects tab, which
+  comes first).
 - BDD: `features/all-projects.feature`.

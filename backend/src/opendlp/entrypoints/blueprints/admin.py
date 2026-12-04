@@ -89,8 +89,8 @@ _NAME_ROW_RESPONSE = (
 @login_required
 @require_global_permission(GlobalPermission.MANAGE_USERS)
 def index() -> ResponseReturnValue:
-    """Site Admin opens on its first tab, the users list."""
-    return redirect(url_for("admin.list_users"))
+    """Site Admin opens on its first tab, the projects list."""
+    return redirect(url_for("admin.list_projects"))
 
 
 @admin_bp.route("/users")
