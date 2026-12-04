@@ -3,12 +3,12 @@ ABOUTME: Showcase section for input component
 ABOUTME: Displays text input, textarea, and file input variants with usage examples
 #}
 {% from "backoffice/components/showcase_section.html" import showcase_section, showcase_title, showcase_description, showcase_example, showcase_tokens %}
-{% from "backoffice/components/input.html" import input, textarea, file_input %}
+{% from "backoffice/components/input.html" import input, textarea, file_input, select %}
 
 {% macro input_section() %}
     {% call showcase_section() %}
         {{ showcase_title("Input Component") }}
-        {{ showcase_description("Text inputs, textareas, and file inputs with labels, hints, and error states.") }}
+        {{ showcase_description("Text inputs, textareas, selects, and file inputs with labels, hints, and error states.") }}
 
         {% call showcase_example('{% from "backoffice/components/input.html" import input, textarea, file_input %}
 
@@ -96,6 +96,34 @@ ABOUTME: Displays text input, textarea, and file input variants with usage examp
                 </div>
             </div>
 
+            {# Select Section #}
+            <h3 class="text-heading-md mt-8 mb-4" style="color: var(--color-headings);">Select</h3>
+            <p class="text-body-sm mb-4" style="color: var(--color-secondary-text);">
+                A native select. Options can be grouped: a group's label is bold and in the input text colour, not
+                the grey some platforms give it.
+            </p>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="flex flex-col gap-2">
+                    <span class="text-label-md" style="color: var(--color-secondary-text);">With Option Groups</span>
+                    {{ select("demo-select-groups", label="Field type", value="email", options=[
+                    {"label": "Text", "options": [
+                    {"value": "text", "label": "Text"},
+                    {"value": "email", "label": "Email"},
+                    {"value": "integer", "label": "Whole number"}]},
+                    {"label": "Choice", "options": [
+                    {"value": "choice", "label": "Choose one"},
+                    {"value": "multi", "label": "Choose several"}]}
+                    ]) }}
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <span class="text-label-md" style="color: var(--color-secondary-text);">Disabled</span>
+                    {{ select("demo-select-disabled", label="Status", value="pool", disabled=true, options=[
+                    {"value": "pool", "label": "In the pool"}]) }}
+                </div>
+            </div>
+
             {# File Input Section #}
             <h3 class="text-heading-md mt-8 mb-4" style="color: var(--color-headings);">File Input</h3>
 
@@ -128,7 +156,9 @@ ABOUTME: Displays text input, textarea, and file input variants with usage examp
 
         {{ showcase_tokens([
         "--color-page-background",
-        "--color-borders-dividers",
+        "--color-input-border",
+        "--color-input-text",
+        "--color-disabled-borders",
         "--color-body-text",
         "--color-placeholder-text",
         "--color-headings",

@@ -77,7 +77,35 @@ Rules for using tokens in templates:
 - Never invent a token name in a template. If no existing token fits, add a semantic alias to `semantic.css` first.
 - Status colours use a `100/400/600` scale (background/border/text), with purpose-named aliases `--color-{success,warning,error,info}-{background,border,text}`. There are no `-500`/`-700` shades - use `-400` for borders/strokes and `-600` for text.
 - Errors are drawn in the error tokens, never in a brand colour. The error reds are the design's own (the Colors section of the OpenDLP UI Figma file: error-100 #FCEBE7, error-400 #D6361A, error-600 #B42318), kept apart from the brand crimson so an error never looks like a primary action. A field in error has its border in `--color-error-border` and its message in `--color-error-text`, and a link inside an error (an error summary's links) takes `--color-error-text` like the text around it. `tests/unit/test_error_colours.py` pins the values and fails if a template draws an error in `--color-primary-action`; the field macros' own tests are in `tests/unit/test_input_macros.py`.
+- A form control's edge is `--color-input-border` (neutral-500, 4.67:1 on white, 4.36:1 on the neutral-50 panels), never `--color-borders-dividers` (neutral-200, 1.30:1), which is for dividers, cards, tables and panels. WCAG 1.4.11 asks 3:1 for a control's boundary, and the divider grey all but disappears on many Windows screens. That covers every `<input>`, `<select>` and `<textarea>`, a button that is part of a field (the password Show button, a copy button beside a read-only field) and the rich and code editors. A disabled field takes `--color-disabled-borders`; a field in error `--color-error-border`. `tests/unit/test_control_borders.py` computes the contrast from the token files and fails on a form control edged in the divider colour or a Tailwind grey.
+- A select's `optgroup` labels are bold in `--color-input-text`, and its options are in `--color-input-text` (base layer of `main.css`). The macOS system menu that Safari and Chrome use for a select may ignore this; see `docs/agent/1088-ui-visibility/plan.md`.
 - Links are link blue. Both link tokens, `--color-links` and `--color-link-text`, are the design's info-600 (#2B5FA6), and a link needs one of them set explicitly because the Tailwind preflight sets `a { color: inherit }`. A link is never coloured with `--color-primary-action`, the brand crimson of primary buttons: `tests/unit/test_link_colours.py` fails on one, apart from the one exception it names, the page header's back arrow, an icon control.
+
+## Button Variants
+
+The `button` macro (`templates/backoffice/components/button.html`) renders
+`.btn` plus one variant class from `static/backoffice/src/main.css`:
+
+| Variant | Resting look | Border |
+| --- | --- | --- |
+| `primary` | brand fill, white text | none |
+| `secondary` | white fill | 1px `--color-button-secondary-border` (neutral-700) |
+| `tertiary` | transparent | 1px `--color-button-tertiary-border` (neutral-450, 3.41:1 on white, 3.18:1 on neutral-50) |
+| `danger` | transparent, error-red text | none |
+| `icon` | transparent, glyph only | none |
+
+- Secondary and tertiary have the same 1px border, so they are the same size
+  and swapping one for the other does not move a layout. Primary, danger and
+  icon have none and are 2px smaller each way.
+- Tertiary has a resting border because without one people did not see it was
+  a button until they hovered it. Its border is neutral-450, lighter than the
+  form fields' neutral-500, so it stays distinct from secondary's neutral-700
+  while still passing 3:1 (WCAG 1.4.11). Icon-only buttons have none: they sit in
+  toolbars, table rows and dialog headers, and the glyph marks them as
+  controls.
+- Disabled: secondary and tertiary keep their shape with a lighter border
+  (`--color-placeholder-text` and `--color-disabled-borders`); text in
+  `--color-placeholder-text`.
 
 ## HTML Template Requirements
 
