@@ -630,17 +630,28 @@ def list_projects() -> ResponseReturnValue:
     bookmarked or shared. Values it does not know fall back to the defaults.
     The row actions (archive, unarchive, add me) are project routes in the
     backoffice blueprint, and come back here.
+
+    The team member filter is a user id in the URL, so that no email address
+    ends up in a query string; the page shows that user's email in its place.
     """
     params = AllProjectsParams.from_args(request.args)
+    member_email = ""
     uow = bootstrap.get_flask_uow()
     with uow:
         listing = list_all_projects(
             uow, current_user.id, params.list_query(), page=params.page, per_page=params.per_page
         )
+        if params.member:
+            try:
+                member_email = get_user_by_id(uow, uuid.UUID(params.member), current_user.id).email
+            except UserNotFoundError:
+                # An id that names nobody matches no projects, and the page says so.
+                logger.info("All projects filtered by a user that does not exist", member_user_id=params.member)
     return render_template(
         "admin/projects.html",
         listing=listing,
         params=params,
+        member_email=member_email,
         return_query=request.query_string.decode(),
     ), 200
 

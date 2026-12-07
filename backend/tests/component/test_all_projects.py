@@ -198,23 +198,48 @@ class TestFiltersAndSort:
         assert _titles(logged_in_admin.get(f"{PAGE}?registration=published").data.decode()) == ["Live"]
         assert _titles(logged_in_admin.get(f"{PAGE}?registration=unpublished").data.decode()) == ["Quiet"]
 
-    def test_filters_by_a_members_email(
+    def test_filters_by_a_member_and_shows_their_email(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, regular_user
     ) -> None:
         theirs = _project(fake_store, "Theirs", day=1)
         _project(fake_store, "Not theirs", day=2)
         _give_role(fake_store, regular_user, theirs, AssemblyRole.READ_ONLY)
 
-        html = logged_in_admin.get(f"{PAGE}?member=USER@example.com").data.decode()
+        html = logged_in_admin.get(f"{PAGE}?member={regular_user.id}").data.decode()
 
         assert _titles(html) == ["Theirs"]
+        # The URL carries the id; the field shows the email, and submits the id again.
+        assert f'data-selected-id="{regular_user.id}" data-selected-label="user@example.com"' in html
+        assert re.search(r'<input type="hidden" name="member" id="filter-member"', html)
+
+    def test_the_member_field_searches_users_and_can_be_cleared(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        assert "fetchUrl: '/admin/users/search'" in html
+        assert 'id="filter-member_search"' in html
+        assert 'data-clear-submits="true"' in html
+        assert 'aria-label="Clear email"' in html
+        assert "data-selected-id" not in html
+
+    def test_an_email_in_the_url_is_not_a_filter(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, regular_user
+    ) -> None:
+        """The URL takes a user id, so that no address ends up in a query string or a log."""
+        theirs = _project(fake_store, "Theirs", day=1)
+        _project(fake_store, "Not theirs", day=2)
+        _give_role(fake_store, regular_user, theirs, AssemblyRole.READ_ONLY)
+
+        html = logged_in_admin.get(f"{PAGE}?member=user@example.com").data.decode()
+
+        assert _titles(html) == ["Not theirs", "Theirs"]
+        assert "data-selected-id" not in html
 
     def test_no_match_says_so_and_offers_the_way_back(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient
     ) -> None:
         _project(fake_store, "Something")
 
-        html = logged_in_admin.get(f"{PAGE}?member=nobody@example.com").data.decode()
+        html = logged_in_admin.get(f"{PAGE}?member=00000000-0000-0000-0000-000000000000").data.decode()
 
         assert 'id="projects-table"' not in html
         assert "No projects match these filters." in html

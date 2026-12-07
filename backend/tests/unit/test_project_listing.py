@@ -146,7 +146,7 @@ class TestAllProjectsParams:
         params = AllProjectsParams.from_args({
             "status": "all",
             "registration": "unpublished",
-            "member": " pat@example.com ",
+            "member": " 0F8FAD5B-D9CB-469F-A165-70867728950E ",
             "sort": "title",
             "page": "2",
             "per_page": "50",
@@ -155,7 +155,7 @@ class TestAllProjectsParams:
         assert params.list_query() == AssemblyListQuery(
             status=None,
             registration_published=False,
-            member_email="pat@example.com",
+            member_user_id=uuid.UUID("0f8fad5b-d9cb-469f-a165-70867728950e"),
             sort=AssemblySort.TITLE,
             descending=False,
         )
@@ -163,7 +163,7 @@ class TestAllProjectsParams:
         assert params.url_args() == {
             "status": "all",
             "registration": "unpublished",
-            "member": "pat@example.com",
+            "member": "0f8fad5b-d9cb-469f-a165-70867728950e",
             "sort": "title",
             "dir": "asc",
             "per_page": 50,
@@ -182,6 +182,14 @@ class TestAllProjectsParams:
         })
 
         assert params == AllProjectsParams()
+
+    def test_a_member_that_is_not_a_user_id_is_dropped(self) -> None:
+        """An email in the URL, as an old link has it, is no filter at all rather than an error."""
+        params = AllProjectsParams.from_args({"member": "pat@example.com"})
+
+        assert params.member == ""
+        assert params.list_query() == AssemblyListQuery()
+        assert not params.is_filtered
 
     def test_round_trips_through_a_query_string(self) -> None:
         params = AllProjectsParams.from_query_string("status=archived&sort=updated&dir=asc&page=3&evil=https://x.test")

@@ -318,14 +318,11 @@ class TestListPage:
         assert self._titles(assembly_repo_backend, published) == (["Live"], 1)
         assert self._titles(assembly_repo_backend, unpublished) == (["No pages", "Test only"], 2)
 
-    def test_member_email_filter_ignores_case(self, assembly_repo_backend: ContractBackend):
+    def test_member_user_id_filter(self, assembly_repo_backend: ContractBackend):
         theirs = self._dated(assembly_repo_backend, "Theirs", 1)
         self._dated(assembly_repo_backend, "Not theirs", 2)
-        member = assembly_repo_backend.make_user(email="Pat@Example.com")
+        member = assembly_repo_backend.make_user(email="pat@example.com")
         assembly_repo_backend.grant_assembly_role(member, theirs)
 
-        assert self._titles(assembly_repo_backend, AssemblyListQuery(member_email=" pat@example.COM ")) == (
-            ["Theirs"],
-            1,
-        )
-        assert self._titles(assembly_repo_backend, AssemblyListQuery(member_email="nobody@example.com")) == ([], 0)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=member.id)) == (["Theirs"], 1)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=uuid.uuid4())) == ([], 0)

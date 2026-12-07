@@ -166,14 +166,14 @@ class AssemblyListQuery:
     status: only assemblies with this status; None for every status.
     registration_published: True for those with at least one published
         registration page, False for those with none, None for either.
-    member_email: only those the user with this email (any case) holds a role on.
-        Empty for no such filter; an email that names nobody matches nothing.
+    member_user_id: only those the user with this id holds a role on. None for
+        no such filter; an id that names nobody matches nothing.
     sort, descending: the order. Ties are broken by id, so paging is stable.
     """
 
     status: AssemblyStatus | None = AssemblyStatus.ACTIVE
     registration_published: bool | None = None
-    member_email: str = ""
+    member_user_id: uuid.UUID | None = None
     sort: AssemblySort = AssemblySort.CREATED
     descending: bool = True
 

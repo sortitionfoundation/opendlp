@@ -359,11 +359,9 @@ class SqlAlchemyAssemblyRepository(SqlAlchemyRepository, AssemblyRepository):
                 assemblies = assemblies.filter(orm.assemblies.c.id.in_(published_ids))
             else:
                 assemblies = assemblies.filter(orm.assemblies.c.id.not_in(published_ids))
-        if query.member_email:
-            member_ids = (
-                select(orm.user_assembly_roles.c.assembly_id)
-                .join(orm.users, orm.users.c.id == orm.user_assembly_roles.c.user_id)
-                .where(func.lower(orm.users.c.email) == query.member_email.strip().lower())
+        if query.member_user_id is not None:
+            member_ids = select(orm.user_assembly_roles.c.assembly_id).where(
+                orm.user_assembly_roles.c.user_id == query.member_user_id
             )
             assemblies = assemblies.filter(orm.assemblies.c.id.in_(member_ids))
 

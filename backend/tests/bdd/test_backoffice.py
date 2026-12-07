@@ -5,6 +5,7 @@ import base64
 import re
 import uuid
 from io import BytesIO
+from urllib.parse import unquote
 
 import pytest
 from PIL import Image
@@ -2604,6 +2605,33 @@ def confirm_archiving(page: Page):
 def filter_archived(page: Page):
     page.locator("#filter-status").select_option("archived")
     page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+@when(parsers.parse('I filter All projects to the team member "{email}"'))
+def filter_by_team_member(page: Page, email: str):
+    """Type part of the address, pick the user from the dropdown, and apply."""
+    page.get_by_role("combobox", name="Team member's email").fill(email.partition("@")[0])
+    page.get_by_role("option", name=email).click()
+    page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+@then(parsers.parse('the team member filter shows "{email}"'))
+def team_member_filter_shows(page: Page, email: str):
+    expect(page.get_by_role("combobox", name="Team member's email")).to_have_value(email)
+
+
+@then(parsers.parse('the page address does not contain "{text}"'))
+def page_address_does_not_contain(page: Page, text: str):
+    """The filter travels as a user id, so that no email address is left in a URL."""
+    expect(page).to_have_url(re.compile(r"/admin/projects\?.*member=[0-9a-f-]{36}"))
+    assert text not in unquote(page.url)
+
+
+@when("I clear the team member filter")
+def clear_team_member_filter(page: Page):
+    """Clearing resubmits the form, so the table comes back unfiltered without Apply."""
+    page.get_by_role("button", name="Clear email", exact=True).click()
+    expect(page.get_by_role("combobox", name="Team member's email")).to_have_value("")
 
 
 # Your projects: the cards' menu and the Active / Archived toggle
