@@ -1,0 +1,58 @@
+{#
+ABOUTME: Showcase section for the toggle-button group component
+ABOUTME: Shows the Active / Archived switch of Your projects, and the dot tag that labels a status
+#}
+{% from "backoffice/components/showcase_section.html" import showcase_section, showcase_title, showcase_description, showcase_example, showcase_tokens %}
+{% from "backoffice/components/toggle_group.html" import toggle_group %}
+{% from "backoffice/components/tag.html" import tag %}
+
+{% macro toggle_group_section() %}
+    {% call showcase_section() %}
+        {{ showcase_title("Toggle Group Component") }}
+        {{ showcase_description("A segmented switch between views of one page, such as the Active and Archived projects beside the Your projects heading. Each segment is a link; the selected one carries aria-current=\"page\" and is filled in the brand colour.") }}
+
+        {% call showcase_example('{% from "backoffice/components/toggle_group.html" import toggle_group %}
+
+            {{ toggle_group([
+            {"label": _("Active"), "href": url_for("backoffice.dashboard"), "selected": true},
+            {"label": _("Archived"), "href": url_for("backoffice.dashboard", show="archived")}
+            ], aria_label=_("Show projects")) }}') %}
+            <div class="flex flex-wrap gap-8 items-center">
+                <div class="flex flex-col gap-2">
+                    {{ toggle_group([
+                    {"label": "Active", "href": "#", "selected": true},
+                    {"label": "Archived", "href": "#"}
+                    ], aria_label="Demo: first selected") }}
+                    <span class="text-caption" style="color: var(--color-secondary-text);">First selected</span>
+                </div>
+                <div class="flex flex-col gap-2">
+                    {{ toggle_group([
+                    {"label": "Active", "href": "#"},
+                    {"label": "Archived", "href": "#", "selected": true}
+                    ], aria_label="Demo: second selected") }}
+                    <span class="text-caption" style="color: var(--color-secondary-text);">Second selected</span>
+                </div>
+            </div>
+        {% endcall %}
+
+        {{ showcase_tokens([
+        "--color-borders-dividers",
+        "--color-disabled-borders",
+        "--color-body-text",
+        "--color-primary-action",
+        "--color-button-primary-text"
+        ]) }}
+
+        {{ showcase_title("Status Tag With A Dot") }}
+        {{ showcase_description("The tag component's dot variant: a pill with a border and a dot, for a status such as a project's on its details page.") }}
+        {% call showcase_example('{% from "backoffice/components/tag.html" import tag %}
+
+            {{ tag(_("Active"), colour="green", dot=true) }}
+            {{ tag(_("Archived"), colour="grey", dot=true) }}') %}
+            <div class="flex flex-wrap gap-4 items-center">
+                {{ tag("Active", colour="green", dot=true) }}
+                {{ tag("Archived", colour="grey", dot=true) }}
+            </div>
+        {% endcall %}
+    {% endcall %}
+{% endmacro %}

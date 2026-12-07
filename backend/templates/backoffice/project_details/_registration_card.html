@@ -5,11 +5,14 @@ ABOUTME: The card's own link goes to the Registration tab, and says how many pag
 {% from "backoffice/components/icons.html" import icon_download %}
 {% from "backoffice/components/section.html" import section %}
 {% from "backoffice/project_details/_rows.html" import plain_row %}
+{% from "backoffice/components/tag.html" import tag %}
 {#
     Context:
         assembly
-        registration_link: {"registration_url", "short_url", "qr_code_url"} for
-            the page to show, or none when the project has no page
+        registration_link: {"closed", "registration_url", "short_url",
+            "qr_code_url"} for the page to show, or none when the project has
+            no page. A closed page, or an archived project, is not taking
+            registrations, and the card says so above the links.
         registration_tab_link_text: "Create", "See details" or "See all (3)"
 #}
 {% macro url_value(url) %}
@@ -30,6 +33,20 @@ ABOUTME: The card's own link goes to the Registration tab, and says how many pag
                 {{ registration_tab_link_text }}<span class="sr-only"> - {{ _("Registration") }}</span>
             </a>
         </div>
+        {% if registration_link and (registration_link.closed or not assembly.is_active()) %}
+            <p id="registration-link-closed"
+               class="flex flex-wrap items-center gap-2 text-body-md mb-2"
+               style="color: var(--color-secondary-text)">
+                {% if registration_link.closed %}{{ tag(_("Closed"), colour="grey") }}{% endif %}
+                <span>
+                    {% if not assembly.is_active() %}
+                        {{ _("This project is archived. Unarchive it to publish or reopen its registration pages.") }}
+                    {% else %}
+                        {{ _("Registration is closed. These links tell visitors so.") }}
+                    {% endif %}
+                </span>
+            </p>
+        {% endif %}
         {% if registration_link %}
             <dl>
                 {% if registration_link.registration_url %}

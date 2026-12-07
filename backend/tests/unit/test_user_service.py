@@ -532,8 +532,8 @@ class TestGetUserMemberAssemblies:
             user_service.get_user_member_assemblies(uow, uuid.uuid4())
 
 
-class TestGetUserArchivedAssemblies:
-    """The Archived projects page: everyone, admins included, finds the archived projects they hold a role on."""
+class TestGetUserMemberArchivedAssemblies:
+    """Your projects' Archived view: everyone, admins included, finds the archived projects they hold a role on."""
 
     @staticmethod
     def _user(uow, role: GlobalRole) -> User:
@@ -566,7 +566,7 @@ class TestGetUserArchivedAssemblies:
                 UserAssemblyRole(user_id=admin.id, assembly_id=assembly.id, role=AssemblyRole.ASSEMBLY_MANAGER)
             )
 
-        assemblies = user_service.get_user_archived_assemblies(uow, admin.id)
+        assemblies = user_service.get_user_member_assemblies(uow, admin.id, status=AssemblyStatus.ARCHIVED)
 
         assert [a.title for a in assemblies] == ["Newer archive", "Older archive"]
 
@@ -580,13 +580,13 @@ class TestGetUserArchivedAssemblies:
                 UserAssemblyRole(user_id=organiser.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
             )
 
-        assemblies = user_service.get_user_archived_assemblies(uow, organiser.id)
+        assemblies = user_service.get_user_member_assemblies(uow, organiser.id, status=AssemblyStatus.ARCHIVED)
 
         assert [a.title for a in assemblies] == ["Theirs"]
 
     def test_user_not_found(self, uow):
         with pytest.raises(UserNotFoundError):
-            user_service.get_user_archived_assemblies(uow, uuid.uuid4())
+            user_service.get_user_member_assemblies(uow, uuid.uuid4(), status=AssemblyStatus.ARCHIVED)
 
 
 class TestAssignAssemblyRole:
