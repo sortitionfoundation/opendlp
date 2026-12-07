@@ -413,7 +413,7 @@ Per the house rules, all three levels:
 1. [x] Domain: flag, `generate_form_html`, `regenerate_form`,
    `form_differs_from_generated`, `form_has_questions`; unit tests.
 2. [x] ORM column + Alembic migration (autogenerate); integration round-trip.
-3. [ ] The event; call sites switched to record it; `mark_questions_changed` and
+3. [x] The event; call sites switched to record it; `mark_questions_changed` and
    the registry; `TestQuestionsUpdatedAt` reworked. The app behaves exactly as
    before at the end of this step - a good commit boundary.
 4. [ ] `registration_form_sync` handler + registration; unit and integration tests.
