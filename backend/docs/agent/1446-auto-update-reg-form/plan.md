@@ -410,17 +410,17 @@ Per the house rules, all three levels:
 
 ## Implementation order
 
-1. Domain: flag, `generate_form_html`, `regenerate_form`,
+1. [x] Domain: flag, `generate_form_html`, `regenerate_form`,
    `form_differs_from_generated`, `form_has_questions`; unit tests.
-2. ORM column + Alembic migration (autogenerate); integration round-trip.
-3. The event; call sites switched to record it; `mark_questions_changed` and
+2. [ ] ORM column + Alembic migration (autogenerate); integration round-trip.
+3. [ ] The event; call sites switched to record it; `mark_questions_changed` and
    the registry; `TestQuestionsUpdatedAt` reworked. The app behaves exactly as
    before at the end of this step - a good commit boundary.
-4. `registration_form_sync` handler + registration; unit and integration tests.
-5. Services: create/duplicate/clone, `set_auto_generate_form`, intro style
+4. [ ] `registration_form_sync` handler + registration; unit and integration tests.
+5. [ ] Services: create/duplicate/clone, `set_auto_generate_form`, intro style
    change, refusal in `update_registration_page_html`, regeneration on
    publish/reopen, `generated_form_pages`; remove the Fill path.
-6. Route, Form step template, JS component and dialog, Preview warning,
+6. [ ] Route, Form step template, JS component and dialog, Preview warning,
    questions-list indicator; component and vitest tests; catalogues via
    `translate-catalogues`.
-7. BDD scenario. Docs, including the `sf-code-review` bullet.
+7. [ ] BDD scenario. Docs, including the `sf-code-review` bullet.

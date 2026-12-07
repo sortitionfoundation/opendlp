@@ -486,6 +486,7 @@ class RegistrationPageHtml:
         updated_at: datetime | None = None,
         content_style: ContentStyle = ContentStyle.GOVUK,
         form_updated_at: datetime | None = None,
+        auto_generate_form: bool = False,
     ):
         now = datetime.now(UTC)
         self.id = html_id or uuid.uuid4()
@@ -499,6 +500,33 @@ class RegistrationPageHtml:
         # form was saved" warning compares against this, so editing the intro or
         # the style does not hide it.
         self.form_updated_at = form_updated_at or self.updated_at
+        # When on, the form HTML is generated from the questions and rebuilt
+        # whenever they change; the organiser does not edit it.
+        self.auto_generate_form = auto_generate_form
+
+    def set_auto_generate_form(self, on: bool) -> None:
+        self.auto_generate_form = on
+        self.updated_at = datetime.now(UTC)
+
+    def regenerate_form(
+        self, fields: Sequence[RespondentFieldDefinition], blocks: Sequence[RegistrationContentBlock]
+    ) -> bool:
+        """Replace the form HTML with the form generated from the questions, in this page's style.
+
+        Returns whether the HTML changed. HTML that would not change is left
+        alone, ``form_updated_at`` included.
+        """
+        generated = generate_form_html(self.content_style, fields, blocks)
+        if generated == self.form_html:
+            return False
+        self.update_html(generated)
+        return True
+
+    def form_differs_from_generated(
+        self, fields: Sequence[RespondentFieldDefinition], blocks: Sequence[RegistrationContentBlock]
+    ) -> bool:
+        """Whether regenerating the form would change it - so whether turning generation on would lose anything."""
+        return generate_form_html(self.content_style, fields, blocks) != self.form_html
 
     def update_html(self, form_html: str) -> None:
         self.form_html = form_html
@@ -568,6 +596,7 @@ class RegistrationPageHtml:
             updated_at=self.updated_at,
             content_style=self.content_style,
             form_updated_at=self.form_updated_at,
+            auto_generate_form=self.auto_generate_form,
         )
 
     def __eq__(self, other: object) -> bool:
@@ -1105,3 +1134,19 @@ def generate_starter_form_html_govuk(
     parts.append("</div>")
     parts.append("</div>")
     return "\n".join(parts) + "\n"
+
+
+def generate_form_html(
+    style: ContentStyle,
+    fields: Sequence[RespondentFieldDefinition],
+    blocks: Sequence[RegistrationContentBlock] = (),
+) -> str:
+    """The form generated from the questions: accessible (GOV.UK) markup, or plain under the plain style."""
+    if style == ContentStyle.GOVUK:
+        return generate_starter_form_html_govuk(list(fields), blocks)
+    return generate_starter_form_html(list(fields), blocks)
+
+
+def form_has_questions(fields: Iterable[RespondentFieldDefinition]) -> bool:
+    """Whether any of the fields is asked on the registration page."""
+    return any(field.on_registration_page != FieldOnRegistrationPage.NO for field in fields)
