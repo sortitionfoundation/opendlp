@@ -802,6 +802,9 @@ registration_page_html_sources = Table(
     Column("created_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
     Column("updated_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
     Column("form_updated_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
+    # Rows from before the column existed keep their hand-edited form; new
+    # pages are created with generation on by the service layer.
+    Column("auto_generate_form", Boolean, nullable=False, default=False, server_default=text("false")),
 )
 
 # Registration images table — re-encoded PNG bytes shared by an assembly's pages.
