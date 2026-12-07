@@ -63,8 +63,8 @@ become headings.
 
 ## What reads the list
 
-- **The starter form HTML** (`generate_starter_form_html[_govuk]` in
-  `domain/registration_page.py`) writes the questions and blocks in list
+- **The generated form HTML** (`generate_starter_form_html[_govuk]` in
+  `domain/registration_page.py`, picked by style in `generate_form_html`) writes the questions and blocks in list
   order. A heading is an `<h2>` (`govuk-heading-l` in the GOV.UK style); the
   text follows, with the intro's default GOV.UK classes in that style. Braces
   in both are escaped, so a block can never open a template tag: blocks carry
@@ -76,18 +76,34 @@ become headings.
 - **The JSON field spec** lists fields only, in list order; see
   [respondent_field_spec.md](respondent_field_spec.md).
 
-## When the form is behind the list
+## Keeping the form in step with the list
 
-The registration page's form is authored HTML that the system never rewrites,
-so a change to the list does not reach a page whose form already has HTML.
-`Assembly.questions_updated_at` records when the questions or the blocks last
-changed - every add, edit, move and delete, including a deletion, which leaves
-no row behind to compare. The form step warns when that is later than the
-form HTML's `form_updated_at`.
+Every write to the questions or the blocks among them - add, edit, move,
+delete, including a deletion, which leaves no row behind to compare - records
+`RegistrationQuestionsChanged(assembly_id)`. A new function that changes them
+must record it too, after making its change: its handlers read the list as it
+then stands. Two handlers run, in this order:
 
-Until the form is generated from the list automatically, the way to bring it
-up to date is by hand: on the form step, Edit, clear the HTML, save, then
-"Fill with accessible HTML".
+1. `form_order.mark_questions_changed` stamps `Assembly.questions_updated_at`.
+2. `registration_form_sync.regenerate_generated_forms` rebuilds the form of
+   every page of the project whose form is generated from the questions.
+
+A page's form is generated from the questions while its
+`auto_generate_form` is on - the switch on the form step, on for every new
+page. Its form is rebuilt in the page's intro style (accessible, or plain)
+whenever the list changes, when the style changes, and before the page is
+published or reopened, so a page cannot go live with a form that missed a
+change. Saving form HTML is refused while it is on. Turning it off keeps the
+generated HTML as the starting point for editing by hand; turning it back on
+over edited HTML asks first, since the edits are thrown away.
+
+A page whose form is edited by hand is never rewritten. The form step warns
+when `questions_updated_at` is later than the form HTML's `form_updated_at`,
+and "Show Form Skeleton" gives the markup for a newly added question to copy
+in.
+
+The questions list says which pages follow it, and warns when any of them is
+published: a change there goes live straight away.
 
 ## The editor for a block's text
 

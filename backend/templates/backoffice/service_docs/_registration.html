@@ -459,6 +459,7 @@ ABOUTME: Documents the registration page lifecycle, the Jinja form helpers, and 
         {{ returns_block("RegistrationPageHtml  →  The updated HTML source object") }}
         {{ error_cases([
         ("ValueError", "HTML content exceeds size limit"),
+        ("ValueError", "Form HTML posted while the page generates its form from the questions"),
         ("RegistrationPageNotFoundError", "Assembly has no registration page"),
         ]) }}
         {% call try_it(key="update_registration_html", execute_click="executeUpdateRegistrationHtml()") %}

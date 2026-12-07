@@ -52,7 +52,7 @@ Feature: Backoffice registration HTML editor
 
   Scenario: The skeleton fills an empty form without asking
     Given I am logged in as an admin user
-    And there is an assembly called "Skeleton Use Assembly" with a registration page
+    And there is an assembly called "Skeleton Use Assembly" with a registration page whose form is empty
     When I visit the registration form editor for "Skeleton Use Assembly"
     And I open the form skeleton preview
     And I use the skeleton as the form
@@ -206,3 +206,28 @@ Feature: Backoffice registration HTML editor
     When I choose to delete the first registration page
     And I confirm deleting the registration page
     Then the assembly "Delete Page Assembly" should have no registration pages
+
+  Scenario: A new registration page's form follows the questions until it is edited by hand
+    Given I am logged in as an admin user
+    And there is an assembly called "Generated Form Assembly" with a registration page that generates its form
+    When I visit the registration form step for "Generated Form Assembly"
+    Then generating the form from the questions should be on
+    And the form HTML should not be shown
+    When the question "Favourite colour" is added to "Generated Form Assembly"
+    And I visit the registration preview step for "Generated Form Assembly"
+    Then the embedded registration form preview should ask "Favourite colour"
+    When I visit the registration form step for "Generated Form Assembly"
+    And I turn generating the form from the questions off
+    Then generating the form from the questions should be off
+    When I visit the registration form editor for "Generated Form Assembly"
+    And I type "MINE-5512" into the HTML content code editor
+    And I save the registration form
+    And I turn generating the form from the questions on
+    Then I should be asked before my edits to the form are discarded
+    When I keep the form HTML as it is
+    Then generating the form from the questions should be off
+    And the saved registration HTML should contain "MINE-5512"
+    When I turn generating the form from the questions on
+    And I discard my edits and regenerate the form
+    Then generating the form from the questions should be on
+    And the form of "Generated Form Assembly" should ask "Favourite colour" and not contain "MINE-5512"

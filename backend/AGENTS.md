@@ -200,6 +200,11 @@ the request.
   `events.RespondentsChanged(assembly_id)`; one that changes the respondent
   fields must record `events.RespondentSchemaChanged(assembly_id)`. The
   automatic Google Sheets export depends on it.
+- A new function that changes the registration questions, or the headings and
+  text among them, must record `events.RegistrationQuestionsChanged(assembly_id)`
+  after making its change. The "form is behind" timestamp and the registration
+  forms generated from the questions depend on it. See
+  [docs/registration-questions-list.md](docs/registration-questions-list.md#keeping-the-form-in-step-with-the-list).
 - Anything outside the database (queueing a background task, a Redis key) goes
   in `uow.after_commit(callback)`, so it only happens if the change commits. A
   callback must not touch the database. The exception is a task a user started
