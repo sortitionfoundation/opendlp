@@ -296,3 +296,12 @@ class TestRespondentFieldSpecFixtures:
 
         assert response.status_code == 403
         assert_matches_schema(response.get_json(), "error")
+
+
+class TestUserSearchFixture:
+    def test_search_response_matches_schema_and_fixture(self, logged_in_admin, regular_user, organiser_user):
+        """The array the Projects tab's team member dropdown lists its options from."""
+        response = logged_in_admin.get("/admin/users/search?q=example.com")
+
+        assert response.status_code == 200
+        check_api_fixture("user-search", response.get_json(), schema_name="user-search")

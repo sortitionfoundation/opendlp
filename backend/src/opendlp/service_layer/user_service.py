@@ -1126,6 +1126,30 @@ def search_assembly_candidate_users(
     return [user.create_detached_copy() for user in matching]
 
 
+def search_all_users(uow: AbstractUnitOfWork, search_term: str, current_user: User) -> list[User]:
+    """
+    Search every user by partial email or name, for someone who manages users.
+
+    Partial matching is what makes this an account-enumeration surface for
+    anyone else, so it is refused to them. See docs/personal-data.md.
+
+    Args:
+        uow: Unit of Work for database operations
+        search_term: Term to match against email and display_name (case-insensitive)
+        current_user: User performing the search (must have permission)
+
+    Returns:
+        List of matching users. Empty list when search_term is blank.
+
+    Raises:
+        InsufficientPermissions: If current_user may not manage users
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    check_global_permission(current_user, GlobalPermission.MANAGE_USERS)
+    return [user.create_detached_copy() for user in uow.users.search_users(search_term)]
+
+
 def update_own_profile(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

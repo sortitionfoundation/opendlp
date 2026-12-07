@@ -240,6 +240,49 @@ class TestFiltersAndSort:
         assert re.search(r'href="/admin/projects\?[^"]*sort=title[^"]*page=3"', html)
 
 
+class TestUserSearch:
+    """The endpoint the team member filter's dropdown fetches from."""
+
+    SEARCH = "/admin/users/search"
+
+    def test_an_admin_gets_partial_matches_on_email_and_name(
+        self, logged_in_admin: FlaskClient, regular_user, organiser_user
+    ) -> None:
+        by_email = logged_in_admin.get(f"{self.SEARCH}?q=user@ex")
+        by_name = logged_in_admin.get(f"{self.SEARCH}?q=organi")
+
+        assert by_email.status_code == 200
+        assert by_email.get_json() == [
+            {"id": str(regular_user.id), "label": "user@example.com", "sublabel": "Test User"}
+        ]
+        assert [user["label"] for user in by_name.get_json()] == ["organiser@example.com"]
+
+    def test_it_finds_users_who_are_already_members(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, regular_user
+    ) -> None:
+        _give_role(fake_store, regular_user, _project(fake_store, "Theirs"), AssemblyRole.READ_ONLY)
+
+        assert [user["label"] for user in logged_in_admin.get(f"{self.SEARCH}?q=user@").get_json()] == [
+            "user@example.com"
+        ]
+
+    def test_a_blank_search_finds_nobody(self, logged_in_admin: FlaskClient, regular_user) -> None:
+        assert logged_in_admin.get(f"{self.SEARCH}?q=%20").get_json() == []
+        assert logged_in_admin.get(self.SEARCH).get_json() == []
+
+    @pytest.mark.parametrize("who", ["logged_in_organiser", "logged_in_user"])
+    def test_anyone_else_is_refused(self, request, who: str) -> None:
+        client: FlaskClient = request.getfixturevalue(who)
+
+        assert client.get(f"{self.SEARCH}?q=admin").status_code == 403
+
+    def test_it_needs_a_sign_in(self, client: FlaskClient) -> None:
+        response = client.get(f"{self.SEARCH}?q=admin")
+
+        assert response.status_code == 302
+        assert "/auth/login" in response.location
+
+
 class TestRowActions:
     def test_add_me_makes_the_admin_a_project_manager_and_comes_back(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user

@@ -1727,6 +1727,29 @@ class TestSearchAssemblyCandidateUsers:
 
         assert user_service.search_assembly_candidate_users(uow, assembly.id, "Casey", manager) == []
 
+    def test_an_admin_searches_every_user_members_included(self, uow):
+        assembly, admin, candidate = self._setup(uow, GlobalRole.ADMIN)
+        candidate.assembly_roles.append(
+            UserAssemblyRole(user_id=candidate.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
+        )
+
+        results = user_service.search_all_users(uow, "colle", admin)
+
+        assert [u.id for u in results] == [candidate.id]
+
+    def test_a_blank_search_of_every_user_finds_nobody(self, uow):
+        _, admin, _ = self._setup(uow, GlobalRole.ADMIN)
+
+        assert user_service.search_all_users(uow, "", admin) == []
+
+    @pytest.mark.parametrize("role", [GlobalRole.ORGANISER, GlobalRole.USER])
+    def test_no_one_else_may_search_every_user(self, uow, role):
+        """Partial search over every account is enumeration for anyone who does not manage users."""
+        _, searcher, _ = self._setup(uow, role, AssemblyRole.ASSEMBLY_MANAGER)
+
+        with pytest.raises(InsufficientPermissions):
+            user_service.search_all_users(uow, "colleague@example.com", searcher)
+
     def test_an_organiser_managing_the_assembly_may_search(self, uow):
         """An organiser can add colleagues to the assemblies they created."""
         assembly, organiser, candidate = self._setup(uow, GlobalRole.ORGANISER, AssemblyRole.ASSEMBLY_MANAGER)
