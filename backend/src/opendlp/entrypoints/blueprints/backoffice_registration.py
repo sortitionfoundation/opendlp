@@ -965,7 +965,7 @@ def create_assembly_registration_page(assembly_id: uuid.UUID) -> ResponseReturnV
 def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Turn on or off whether the project may have more than one registration page.
 
-    An unticked checkbox is not submitted, so its absence means off.
+    A switch that is off is not submitted, so its absence means off.
     """
     allow = request.form.get("allow_multiple_registration_pages") == "1"
     try:

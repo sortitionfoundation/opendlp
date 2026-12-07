@@ -110,7 +110,7 @@ See [docs/configuration.md](docs/configuration.md) for complete configuration re
 - Ask a permission, not a role - see [Roles and permissions](docs/roles-and-permissions.md). `just check` fails on comparing `global_role` or an `AssemblyRole` outside the permission tables
 - OAuth and password authentication both supported
 - A project has one registration page unless its `allow_multiple_registration_pages`
-  is on (the checkbox under the pages list on the Registration tab); it cannot be
+  is on (the switch under the pages list on the Registration tab); it cannot be
   turned off while the project has more than one page. Enforced in
   `registration_page_service`
 - Only one task that writes to an assembly (a selection, deleting old tabs,

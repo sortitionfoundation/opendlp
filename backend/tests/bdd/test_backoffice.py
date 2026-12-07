@@ -439,7 +439,9 @@ def visit_registration_tab(page: Page, title: str, test_database):
 def see_registration_page_list(page: Page):
     """The list shows the table headers and the setting that allows more than one page."""
     expect(page.get_by_role("columnheader", name="Status")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
-    expect(page.get_by_label("Allow more than one registration page")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.get_by_role("switch", name="Allow more than one registration page")).to_be_visible(
+        timeout=PLAYWRIGHT_TIMEOUT
+    )
 
 
 @then("I should not be offered another registration page")
@@ -450,9 +452,11 @@ def not_offered_another_registration_page(page: Page):
 
 @when("I allow more than one registration page")
 def allow_more_than_one_registration_page(page: Page):
-    form = page.locator('[data-form="allow-multiple-registration-pages"]')
-    form.get_by_label("Allow more than one registration page").check()
-    form.get_by_role("button", name="Save setting", exact=True).click()
+    """The switch saves itself, so wait for the reloaded page to say so."""
+    page.get_by_role("switch", name="Allow more than one registration page").check()
+    expect(page.get_by_text("This project can now have more than one registration page.")).to_be_visible(
+        timeout=PLAYWRIGHT_TIMEOUT
+    )
 
 
 @when("I create another registration page")

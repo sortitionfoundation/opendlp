@@ -6,10 +6,10 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
 {% from "backoffice/components/url_display.html" import compact_url_display %}
 {% from "backoffice/components/icons.html" import icon_edit, icon_more_vert %}
 {% from "backoffice/components/info_icon.html" import info_icon %}
-{% from "backoffice/components/input.html" import checkbox %}
+{% from "backoffice/components/input.html" import switch %}
 {% macro registration_page_list(assembly, page_rows) %}
     {# Most projects want exactly one registration page, so once it exists the create
-       button goes away until the project is set to allow more than one (the checkbox
+       button goes away until the project is set to allow more than one (the switch
        under the list). #}
     {% set can_create_page = assembly.allow_multiple_registration_pages or not page_rows %}
     <div>
@@ -241,30 +241,33 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
                 </table>
             </div>
             {# The setting cannot be turned off while there are extra pages for it to
-               contradict, so the checkbox is disabled then and the hint says why. #}
+               contradict, so the switch is disabled then and the hint says why.
+               A switch takes effect at once, so toggling it submits the form; the
+               button is only for a browser without JavaScript. #}
             {% set multiple_locked = assembly.allow_multiple_registration_pages and page_rows|length > 1 %}
             <form method="post"
                   class="flex flex-wrap items-start gap-6 mt-6"
                   data-form="allow-multiple-registration-pages"
+                  x-data="submitOnChange"
+                  @change="submit()"
                   action="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 {% if multiple_locked %}
-                    {{ checkbox(name="allow_multiple_registration_pages",
+                    {{ switch(name="allow_multiple_registration_pages",
                     label=_("Allow more than one registration page"),
                     hint=_("This project has more than one registration page, so this cannot be turned off."),
                     checked=true,
                     disabled=true,
-                    dim=false,
-                    value="1") }}
+                    attrs='value="1"') }}
                 {% else %}
-                    {{ checkbox(name="allow_multiple_registration_pages",
+                    {{ switch(name="allow_multiple_registration_pages",
                     label=_("Allow more than one registration page"),
                     hint=_("Most projects need only one. Turn this on for extra pages, such as one in another language."),
                     checked=assembly.allow_multiple_registration_pages,
-                    value="1") }}
+                    attrs='value="1"') }}
                     {# Not plain "Save": this list is also painted behind the page editor,
                        whose own Save button must stay the only one of that name. #}
-                    {{ button(_("Save setting"), type="submit", variant="secondary") }}
+                    <noscript>{{ button(_("Save setting"), type="submit", variant="secondary") }}</noscript>
                 {% endif %}
             </form>
         {% else %}

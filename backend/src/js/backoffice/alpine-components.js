@@ -31,6 +31,7 @@ import { suggestionRow } from "../components/suggestion-row.js";
 import { tabsKeyboard } from "../components/tabs-keyboard.js";
 import { targetsPage } from "../components/targets-page.js";
 import { urlSelect } from "../components/url-select.js";
+import { submitOnChange } from "../components/submit-on-change.js";
 import { registerFocusMagic } from "../init/focus-magic.js";
 import { initFocusRestore } from "../init/focus-restore.js";
 import { registerFormConfirm } from "../init/form-confirm.js";
@@ -59,6 +60,7 @@ document.addEventListener("alpine:init", function () {
   Alpine.data("clearableInput", clearableInput);
   Alpine.data("registrationMethod", registrationMethod);
   Alpine.data("registrationPageRow", registrationPageRow);
+  Alpine.data("submitOnChange", submitOnChange);
   Alpine.data("replacementSuggestions", replacementSuggestions);
   Alpine.data("richEditorLinkHost", richEditorLinkHost);
   Alpine.data("menuButton", menuButton);

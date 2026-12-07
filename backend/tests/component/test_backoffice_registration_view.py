@@ -74,10 +74,10 @@ def _allow_multiple_pages(fake_store, assembly_id: uuid.UUID) -> None:
         uow.commit()
 
 
-def _allow_multiple_checkbox(body: str) -> str:
-    """The checkbox's <input> tag, so a test can look for its checked and disabled attributes."""
+def _allow_multiple_switch(body: str) -> str:
+    """The switch's <input> tag, so a test can look for its checked and disabled attributes."""
     match = re.search(r'<input\s[^>]*name="allow_multiple_registration_pages"[^>]*>', body)
-    assert match is not None, "expected the allow-multiple checkbox on the page"
+    assert match is not None, "expected the allow-multiple switch on the page"
     return match.group(0)
 
 
@@ -1630,7 +1630,7 @@ class TestRegistrationListView:
         _allow_multiple_pages(fake_store, assembly_id)
         assert create_url in logged_in_admin.get(list_url).get_data(as_text=True)
 
-    def test_allow_multiple_checkbox_appears_once_a_page_exists(self, logged_in_admin, fake_store, assembly_id):
+    def test_allow_multiple_switch_appears_once_a_page_exists(self, logged_in_admin, fake_store, assembly_id):
         list_url = f"/backoffice/project/{assembly_id}/registration"
         assert "Allow more than one registration page" not in logged_in_admin.get(list_url).get_data(as_text=True)
 
@@ -1639,21 +1639,35 @@ class TestRegistrationListView:
 
         assert "Allow more than one registration page" in body
         assert f"/backoffice/project/{assembly_id}/registration/allow-multiple" in body
-        assert "checked" not in _allow_multiple_checkbox(body)
+        assert "checked" not in _allow_multiple_switch(body)
 
-    def test_allow_multiple_checkbox_is_locked_while_several_pages_exist(
-        self, logged_in_admin, fake_store, assembly_id
-    ):
+    def test_allow_multiple_switch_saves_itself_when_toggled(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
+        form = re.search(r'<form[^>]*data-form="allow-multiple-registration-pages"[^>]*>.*?</form>', body, re.DOTALL)
+
+        assert form is not None
+        assert 'x-data="submitOnChange"' in form.group(0)
+        assert '@change="submit()"' in form.group(0)
+        assert 'role="switch"' in _allow_multiple_switch(body)
+        # The posted value the route reads, and a button only for a browser without JavaScript.
+        assert 'value="1"' in _allow_multiple_switch(body)
+        assert re.search(
+            r"<noscript>\s*<button[^>]*>.*?Save setting.*?</button>\s*</noscript>", form.group(0), re.DOTALL
+        )
+
+    def test_allow_multiple_switch_is_locked_while_several_pages_exist(self, logged_in_admin, fake_store, assembly_id):
         _allow_multiple_pages(fake_store, assembly_id)
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
         list_url = f"/backoffice/project/{assembly_id}/registration"
-        one_page_checkbox = _allow_multiple_checkbox(logged_in_admin.get(list_url).get_data(as_text=True))
+        one_page_switch = _allow_multiple_switch(logged_in_admin.get(list_url).get_data(as_text=True))
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
         body = logged_in_admin.get(list_url).get_data(as_text=True)
 
-        assert "checked" in one_page_checkbox
-        assert "disabled" not in one_page_checkbox
-        assert "disabled" in _allow_multiple_checkbox(body)
+        assert "checked" in one_page_switch
+        assert "disabled" not in one_page_switch
+        assert "disabled" in _allow_multiple_switch(body)
         assert "so this cannot be turned off" in body
 
     def test_each_row_shows_the_full_and_short_urls(self, logged_in_admin, fake_store, assembly_id):
@@ -2111,7 +2125,7 @@ class TestFieldsChangedWarning:
 
 
 class TestAllowMultipleRegistrationPagesRoute:
-    """The checkbox under the pages list, and the create route it gates."""
+    """The switch under the pages list, and the create route it gates."""
 
     def _post(self, client, assembly_id, *, allow: bool, follow_redirects: bool = False):
         data = {"allow_multiple_registration_pages": "1"} if allow else {}
@@ -2125,7 +2139,7 @@ class TestAllowMultipleRegistrationPagesRoute:
         with FakeUnitOfWork(store=fake_store) as uow:
             return uow.assemblies.get(assembly_id).allow_multiple_registration_pages
 
-    def test_ticking_the_checkbox_allows_several_pages(self, logged_in_admin, fake_store, assembly_id):
+    def test_turning_the_switch_on_allows_several_pages(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
 
         response = self._post(logged_in_admin, assembly_id, allow=True)
@@ -2134,7 +2148,7 @@ class TestAllowMultipleRegistrationPagesRoute:
         assert response.location.endswith(f"/backoffice/project/{assembly_id}/registration")
         assert self._allows_multiple(fake_store, assembly_id) is True
 
-    def test_unticking_it_limits_the_project_to_one_page_again(self, logged_in_admin, fake_store, assembly_id):
+    def test_turning_it_off_limits_the_project_to_one_page_again(self, logged_in_admin, fake_store, assembly_id):
         _allow_multiple_pages(fake_store, assembly_id)
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
 
@@ -2143,7 +2157,7 @@ class TestAllowMultipleRegistrationPagesRoute:
         assert self._allows_multiple(fake_store, assembly_id) is False
         assert "This project is now limited to one registration page." in body
 
-    def test_unticking_it_is_refused_while_several_pages_exist(self, logged_in_admin, fake_store, assembly_id):
+    def test_turning_it_off_is_refused_while_several_pages_exist(self, logged_in_admin, fake_store, assembly_id):
         _allow_multiple_pages(fake_store, assembly_id)
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
