@@ -322,6 +322,12 @@ class TestDefaultClone:
             ]
             assert "cloned from Climate Assembly" in english.activity[0].text
 
+    def test_a_clone_holding_several_pages_allows_several(self, postgres_session_factory, people, source):
+        result = _clone(postgres_session_factory, people["admin"], source["id"])
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(result.assembly.id).allow_multiple_registration_pages is True
+
     def test_page_html_and_templates_point_at_the_clone(self, postgres_session_factory, people, source):
         result = _clone(postgres_session_factory, people["admin"], source["id"])
 
@@ -450,6 +456,14 @@ class TestCloneWithPartsLeftOut:
         assert fields == {"postcode": None, "gender": None}
         assert "region" not in respondent.attributes
         assert respondent.attributes["postcode"] == "AB1 2CD"
+
+    def test_no_registration_leaves_the_clone_limited_to_one_page(self, postgres_session_factory, people, source):
+        options = CloneOptions(registration=False)
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"], options)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(result.assembly.id).allow_multiple_registration_pages is False
 
     def test_no_registration_leaves_respondents_without_a_page(self, postgres_session_factory, people, source):
         options = CloneOptions(registration=False, respondents=True, confirm_no_personal_data=True)

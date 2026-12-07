@@ -65,6 +65,7 @@ class Assembly:
         data_source: DataSource = DataSource.UNDECIDED,
         targets_source: TargetsSource = TargetsSource.UNDECIDED,
         respondents_source: RespondentsSource = RespondentsSource.UNDECIDED,
+        allow_multiple_registration_pages: bool = False,
     ):
         if not title or not title.strip():
             raise ValueError("Assembly title is required")
@@ -99,6 +100,10 @@ class Assembly:
         self.targets_source = targets_source
         self.respondents_source = respondents_source
         self._clear_sub_sources_unless_opendlp()
+        # Most projects want exactly one registration page, so a second one
+        # (a language variant, an A/B test) has to be asked for. The rule is
+        # enforced in registration_page_service.
+        self.allow_multiple_registration_pages = allow_multiple_registration_pages
         # An assembly may have a RegistrationPage (domain.registration_page).
         # It is deliberately not wired here as an ORM relationship - it is
         # loaded via RegistrationPageRepository.get_by_assembly_id. A
@@ -231,6 +236,7 @@ class Assembly:
             data_source=self.data_source,
             targets_source=self.targets_source,
             respondents_source=self.respondents_source,
+            allow_multiple_registration_pages=self.allow_multiple_registration_pages,
         )
         detached_assembly.target_categories = [c.create_detached_copy() for c in self.target_categories]
         detached_assembly.respondents = [r.create_detached_copy() for r in self.respondents]

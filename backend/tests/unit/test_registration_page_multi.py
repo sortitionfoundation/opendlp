@@ -31,8 +31,16 @@ def _admin(uow: FakeUnitOfWork) -> User:
     return user
 
 
-def _assembly(uow: FakeUnitOfWork, title: str = "Climate Assembly") -> Assembly:
-    assembly = Assembly(title=title, question="?", status=AssemblyStatus.ACTIVE)
+def _assembly(
+    uow: FakeUnitOfWork, title: str = "Climate Assembly", allow_multiple_registration_pages: bool = True
+) -> Assembly:
+    """An assembly that allows several registration pages, which most of this file needs."""
+    assembly = Assembly(
+        title=title,
+        question="?",
+        status=AssemblyStatus.ACTIVE,
+        allow_multiple_registration_pages=allow_multiple_registration_pages,
+    )
     uow.assemblies.add(assembly)
     return assembly
 
@@ -126,6 +134,90 @@ class TestCreateSeveralPages:
 
         page = service.create_registration_page(uow, admin.id, second.id, name="English")
         assert page.assembly_id == second.id
+
+
+class TestAllowMultipleRegistrationPages:
+    """A project is limited to one registration page until it is set to allow more."""
+
+    def test_a_new_assembly_does_not_allow_several_pages(self):
+        assert Assembly(title="Fresh").allow_multiple_registration_pages is False
+
+    def test_the_setting_survives_a_detached_copy(self):
+        assembly = Assembly(title="Fresh", allow_multiple_registration_pages=True)
+
+        assert assembly.create_detached_copy().allow_multiple_registration_pages is True
+
+    def test_the_first_page_needs_no_permission_from_the_setting(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        assert [p.id for p in uow.registration_pages.list_by_assembly_id(assembly.id)] == [page.id]
+
+    def test_a_second_page_is_refused_while_the_setting_is_off(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        with pytest.raises(ValueError, match="already has a registration page"):
+            service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+        with pytest.raises(ValueError, match="already has a registration page"):
+            service.create_registration_page_with_slugs(uow, admin.id, assembly.id, name="Español")
+
+        assert len(uow.registration_pages.list_by_assembly_id(assembly.id)) == 1
+
+    def test_duplicating_is_refused_while_the_setting_is_off(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+        source = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        with pytest.raises(ValueError, match="already has a registration page"):
+            service.duplicate_registration_page(uow, admin.id, source.id, name="Español")
+
+    def test_turning_the_setting_on_allows_a_second_page(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        updated = service.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, True)
+        service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+
+        assert updated.allow_multiple_registration_pages is True
+        assert len(uow.registration_pages.list_by_assembly_id(assembly.id)) == 2
+
+    def test_the_setting_can_be_turned_off_with_a_single_page(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        service.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, False)
+
+        assert assembly.allow_multiple_registration_pages is False
+
+    def test_the_setting_cannot_be_turned_off_with_several_pages(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+        service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+
+        with pytest.raises(ValueError, match="more than one registration page"):
+            service.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, False)
+
+        assert assembly.allow_multiple_registration_pages is True
+
+    def test_a_page_in_another_assembly_does_not_count(self, uow):
+        admin = _admin(uow)
+        first = _assembly(uow, "First", allow_multiple_registration_pages=False)
+        second = _assembly(uow, "Second", allow_multiple_registration_pages=False)
+        service.create_registration_page(uow, admin.id, first.id, name="English")
+
+        service.create_registration_page(uow, admin.id, second.id, name="English")
+
+        assert len(uow.registration_pages.list_by_assembly_id(second.id)) == 1
+
+    def test_viewer_cannot_change_the_setting(self, uow):
+        assembly = _assembly(uow, allow_multiple_registration_pages=False)
+        viewer = _viewer(uow, assembly)
+
+        with pytest.raises(InsufficientPermissions):
+            service.set_allow_multiple_registration_pages(uow, viewer.id, assembly.id, True)
+
+        assert assembly.allow_multiple_registration_pages is False
 
 
 class TestSlugGeneration:

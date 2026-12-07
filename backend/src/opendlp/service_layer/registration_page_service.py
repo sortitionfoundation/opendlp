@@ -13,6 +13,7 @@ from opendlp.config import (
     get_registration_intro_html_max_bytes,
     get_registration_thank_you_html_max_bytes,
 )
+from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_template import EmailTemplate
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_page import (
@@ -249,6 +250,41 @@ def _validated_name(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, name: str) 
     return cleaned
 
 
+def _refuse_unless_another_page_is_allowed(uow: AbstractUnitOfWork, assembly: Assembly) -> None:
+    """Refuse a second registration page unless the project allows more than one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    if assembly.allow_multiple_registration_pages:
+        return
+    if uow.registration_pages.list_by_assembly_id(assembly.id):
+        raise ValueError(
+            _(
+                "This project already has a registration page. "
+                "Allow more than one registration page on the Registration tab to create another."
+            )
+        )
+
+
+def set_allow_multiple_registration_pages(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, allow: bool
+) -> Assembly:
+    """Say whether the project may have more than one registration page.
+
+    It cannot be turned off while the project has more than one page: the
+    extra pages would be left in a state the setting says cannot exist.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
+    if not allow and len(uow.registration_pages.list_by_assembly_id(assembly_id)) > 1:
+        raise ValueError(
+            _("This project has more than one registration page. Delete the extra pages before turning this off.")
+        )
+    assembly.allow_multiple_registration_pages = allow
+    return assembly.create_detached_copy()
+
+
 def create_registration_page(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -263,6 +299,7 @@ def create_registration_page(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
+    _refuse_unless_another_page_is_allowed(uow, assembly)
 
     page = RegistrationPage(
         assembly_id=assembly_id,
@@ -322,6 +359,7 @@ def create_registration_page_with_slugs(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
+    _refuse_unless_another_page_is_allowed(uow, assembly)
     validated_name = _validated_name(uow, assembly_id, name)
 
     url_slug = generate_page_url_slug(uow, assembly.id, assembly.title, validated_name, language)
@@ -365,6 +403,7 @@ def duplicate_registration_page(
     assembly = uow.assemblies.get(source.assembly_id)
     if assembly is None:
         raise AssemblyNotFoundError(f"Assembly {source.assembly_id} not found")
+    _refuse_unless_another_page_is_allowed(uow, assembly)
     validated_name = _validated_name(uow, source.assembly_id, name)
 
     page = RegistrationPage(

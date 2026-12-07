@@ -18,6 +18,7 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
     publish_registration_page,
+    set_allow_multiple_registration_pages,
     update_registration_page_html,
 )
 from tests.component.conftest import _login
@@ -142,6 +143,7 @@ class TestAssetsAreSharedAcrossPages:
                 question="Test question?",
             )
             assembly_id = assembly.id
+            set_allow_multiple_registration_pages(uow, admin_user.id, assembly_id, True)
 
         slugs = []
         for name, language in (("English", "en"), ("Espanol", "es")):

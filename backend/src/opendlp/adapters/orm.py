@@ -318,6 +318,8 @@ assemblies = Table(
     Column("data_source", EnumAsString(DataSource, 20), nullable=False, server_default=""),
     Column("targets_source", EnumAsString(TargetsSource, 20), nullable=False, server_default=""),
     Column("respondents_source", EnumAsString(RespondentsSource, 20), nullable=False, server_default=""),
+    # Off until the organiser asks for more than one registration page.
+    Column("allow_multiple_registration_pages", Boolean, nullable=False, default=False, server_default=text("false")),
     # JSON column for flexible assembly configuration
     Column("config", JSON, nullable=True),
 )

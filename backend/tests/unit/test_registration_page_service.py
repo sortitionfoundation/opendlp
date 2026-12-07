@@ -184,6 +184,7 @@ class TestGetRegistrationPage:
 class TestGetRegistrationPageBySlug:
     def test_returns_the_assembly_page_with_that_slug(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
+        assembly.allow_multiple_registration_pages = True
         service.create_registration_page_with_slugs(uow, admin.id, assembly.id, name="English")
         spanish = service.create_registration_page_with_slugs(uow, admin.id, assembly.id, name="Spanish", language="es")
 
