@@ -255,9 +255,8 @@ def _refuse_unless_another_page_is_allowed(uow: AbstractUnitOfWork, assembly: As
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    if assembly.allow_multiple_registration_pages:
-        return
-    if uow.registration_pages.list_by_assembly_id(assembly.id):
+    has_page = bool(uow.registration_pages.list_by_assembly_id(assembly.id))
+    if has_page and not assembly.allow_multiple_registration_pages:
         raise ValueError(
             _(
                 "This project already has a registration page. "
