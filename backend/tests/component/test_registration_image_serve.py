@@ -19,6 +19,7 @@ from opendlp.service_layer.registration_page_service import (
     page_for_assembly,
     publish_registration_page,
     set_allow_multiple_registration_pages,
+    set_auto_generate_form,
     update_registration_page_html,
 )
 from tests.component.conftest import _login
@@ -62,6 +63,7 @@ def _seed_page_with_image(store: FakeStore, admin: User, *, status: str = "publi
         url_slug = page.url_slug
 
     with FakeUnitOfWork(store=store) as uow:
+        set_auto_generate_form(uow, admin.id, _page_id(uow, assembly_id), False)
         update_registration_page_html(uow, admin.id, _page_id(uow, assembly_id), MINIMAL_FORM_HTML)
 
     if status in ("published", "closed"):
@@ -153,6 +155,7 @@ class TestAssetsAreSharedAcrossPages:
                 )
                 slugs.append(page.url_slug)
             with FakeUnitOfWork(store=fake_store) as uow:
+                set_auto_generate_form(uow, admin_user.id, page.id, False)
                 update_registration_page_html(uow, admin_user.id, page.id, MINIMAL_FORM_HTML)
             with FakeUnitOfWork(store=fake_store) as uow:
                 publish_registration_page(uow, admin_user.id, page.id)
@@ -180,6 +183,7 @@ class TestAssetsAreSharedAcrossPages:
         with FakeUnitOfWork(store=fake_store) as uow:
             other_page = create_registration_page_with_slugs(uow, admin_user.id, other_id, name="Registration page")
         with FakeUnitOfWork(store=fake_store) as uow:
+            set_auto_generate_form(uow, admin_user.id, other_page.id, False)
             update_registration_page_html(uow, admin_user.id, other_page.id, MINIMAL_FORM_HTML)
         with FakeUnitOfWork(store=fake_store) as uow:
             publish_registration_page(uow, admin_user.id, other_page.id)

@@ -17,6 +17,7 @@ from opendlp.service_layer.registration_page_service import (
     get_registration_page,
     page_for_assembly,
     publish_registration_page,
+    set_auto_generate_form,
     update_registration_page,
     update_registration_page_html,
 )
@@ -74,6 +75,7 @@ def _seed_page(fake_store, admin_id, assembly_id, *, target_status: Registration
     with FakeUnitOfWork(store=fake_store) as uow:
         update_registration_page(uow, admin_id, page.id, url_slug="component-page")
     with FakeUnitOfWork(store=fake_store) as uow:
+        set_auto_generate_form(uow, admin_id, page.id, False)
         update_registration_page_html(uow, admin_id, page.id, _READY_HTML)
     if target_status == RegistrationPageStatus.TEST:
         return

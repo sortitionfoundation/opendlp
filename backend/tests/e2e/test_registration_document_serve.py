@@ -14,6 +14,7 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
     publish_registration_page,
+    set_auto_generate_form,
     update_registration_page_html,
 )
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
@@ -56,6 +57,7 @@ def _seed_published_page_with_document(session_factory, admin_user) -> tuple[str
         url_slug = page.url_slug
 
     with SqlAlchemyUnitOfWork(session_factory) as uow:
+        set_auto_generate_form(uow, admin_user.id, _page_id(uow, assembly_id), False)
         update_registration_page_html(uow, admin_user.id, _page_id(uow, assembly_id), MINIMAL_FORM_HTML)
 
     with SqlAlchemyUnitOfWork(session_factory) as uow:

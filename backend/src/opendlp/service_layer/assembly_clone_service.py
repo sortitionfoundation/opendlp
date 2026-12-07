@@ -381,6 +381,7 @@ def _clone_registration(
                     intro_html=rewrite_asset_urls(source_html.intro_html, image_ids, url_slugs),
                     content_style=source_html.content_style,
                     form_updated_at=source_html.form_updated_at,
+                    auto_generate_form=source_html.auto_generate_form,
                 )
             )
 

@@ -185,8 +185,10 @@ page whose switch is on. That is one page in one service call
 
 - **`set_auto_generate_form(uow, user_id, page_id, on: bool) -> RegistrationPageHtml`**
   in `registration_page_service`.
-  - Permission as for other page edits (`_load_manageable_page`); refuses a
-    CLOSED page as other edits do.
+  - Permission as for other page edits (`_load_manageable_page`). Like the
+    other page edits, the service does not refuse a CLOSED page - only the UI
+    does, by disabling the switch. (The first draft said "refuses a CLOSED
+    page as other edits do"; on reading the code, they don't.)
   - On → regenerate at once (the "discard edits and regenerate" path).
     Off → only clear the flag; the generated HTML is the starting point for
     editing.
@@ -205,8 +207,8 @@ page whose switch is on. That is one page in one service call
   handling in `_apply_posted_html`, `_posted_fill_style`, the two Fill buttons,
   and their tests. An organiser who turns the switch off and empties the
   textarea has "Show Form Skeleton" and its "Replace the form" button.
-  `generate_starter_form_html` (the single-flavour service function) - check
-  whether anything still calls it once the buttons go; remove if not.
+  `generate_starter_form_html` (the single-flavour service function) stays:
+  the dev service-docs page still calls it.
 - **`publish_registration_page`** and **`reopen_registration_page`**
   regenerate the form first when the switch is on (D15), before the readiness
   check. A direct call, not an event. It means a page cannot go live with a
@@ -378,7 +380,7 @@ Per the house rules, all three levels:
     nothing when no page has the switch on.
   - `build_event_handlers` lists the two handlers for the event, stamp first.
   - `set_auto_generate_form`: on regenerates, off leaves the HTML, both
-    logged, CLOSED refused, permission refused.
+    logged, a no-op logs nothing, permission refused.
   - `update_registration_page_html` refused while the switch is on.
   - `create_registration_page` starts with the switch on and a generated form;
     duplicate and clone copy the flag.
@@ -417,7 +419,7 @@ Per the house rules, all three levels:
    the registry; `TestQuestionsUpdatedAt` reworked. The app behaves exactly as
    before at the end of this step - a good commit boundary.
 4. [x] `registration_form_sync` handler + registration; unit and integration tests.
-5. [ ] Services: create/duplicate/clone, `set_auto_generate_form`, intro style
+5. [x] Services: create/duplicate/clone, `set_auto_generate_form`, intro style
    change, refusal in `update_registration_page_html`, regeneration on
    publish/reopen, `generated_form_pages`; remove the Fill path.
 6. [ ] Route, Form step template, JS component and dialog, Preview warning,

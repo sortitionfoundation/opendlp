@@ -17,7 +17,7 @@ from opendlp.entrypoints.blueprints import backoffice_registration as route_modu
 from opendlp.feature_flags import reload_flags
 from opendlp.service_layer.assembly_service import create_assembly, update_assembly
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
-from opendlp.service_layer.registration_page_service import page_for_assembly
+from opendlp.service_layer.registration_page_service import page_for_assembly, set_auto_generate_form
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 
 
@@ -126,7 +126,11 @@ def test_admin_walks_every_step_and_publishes(logged_in_admin, admin_user, postg
     assert response.status_code == 302
     assert "section=form" in response.location
 
-    # Step 3: save the form HTML with save_and_next. Redirects to the thank-you section.
+    # Step 3: turn off generating the form, then save hand-written form HTML with
+    # save_and_next. Redirects to the thank-you section.
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        set_auto_generate_form(uow, admin_user.id, page_for_assembly(uow, assembly_id).id, False)
+        uow.commit()
     response = logged_in_admin.post(
         f"/backoffice/project/{assembly_id}/registration/{slug}/save",
         data={"action": "save_and_next", "step": "form", "html_content": READY_FORM_HTML},

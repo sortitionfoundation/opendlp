@@ -15,6 +15,8 @@ from opendlp.domain.registration_page import (
     RegistrationPageSource,
     RegistrationPageStatus,
     generate_initial_intro_html,
+    generate_starter_form_html,
+    generate_starter_form_html_govuk,
 )
 from opendlp.domain.respondent_field_schema import (
     FieldType,
@@ -69,6 +71,7 @@ def _page_id(uow: FakeUnitOfWork, assembly: Assembly) -> uuid.UUID:
 
 def _create_published_page(uow: FakeUnitOfWork, user: User, assembly: Assembly) -> RegistrationPage:
     service.create_registration_page(uow, user.id, assembly.id, name="Registration page")
+    service.set_auto_generate_form(uow, user.id, _page_id(uow, assembly), False)
     service.update_registration_page_html(uow, user.id, _page_id(uow, assembly), READY_HTML)
     service.update_registration_page(uow, user.id, _page_id(uow, assembly), url_slug="a-page")
     return service.publish_registration_page(uow, user.id, _page_id(uow, assembly))
@@ -98,9 +101,29 @@ class TestCreateRegistrationPage:
 
         assert page.thank_you_use_default is True
         assert page.thank_you_html == ""
+
+    def test_create_generates_the_form_from_the_questions(self, uow):
+        """A new page has a form from the moment it exists, and it follows the questions."""
+        admin, assembly = _admin(uow), _assembly(uow)
+        field = RespondentFieldDefinition(
+            assembly_id=assembly.id, field_key="first_name", label="First name", sort_order=10
+        )
+        uow.respondent_field_definitions.add(field)
+
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+
         source = uow.registration_page_html_sources.get_by_page_id(page.id)
-        assert source is not None
-        assert source.form_html == ""
+        assert source.auto_generate_form is True
+        assert source.form_html == generate_starter_form_html_govuk([field])
+
+    def test_create_with_slugs_generates_the_form_from_the_questions(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+
+        page = service.create_registration_page_with_slugs(uow, admin.id, assembly.id, name="Registration page")
+
+        source = uow.registration_page_html_sources.get_by_page_id(page.id)
+        assert source.auto_generate_form is True
+        assert "{{ form_action }}" in source.form_html
 
     def test_create_seeds_the_intro_with_the_assembly_title_and_question(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
@@ -225,6 +248,7 @@ class TestGetRegistrationPageWithSource:
     def test_returns_page_and_source(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
 
         result = service.get_registration_page_with_source(uow, admin.id, _page_id(uow, assembly))
@@ -462,6 +486,7 @@ class TestUpdateRegistrationPageHtml:
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
 
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         source = service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
         assert source.form_html == READY_HTML
 
@@ -470,6 +495,7 @@ class TestUpdateRegistrationPageHtml:
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
 
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         with pytest.raises(ValueError, match="at most 1024 bytes"):
             service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML + "x" * 1100)
 
@@ -477,20 +503,21 @@ class TestUpdateRegistrationPageHtml:
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
 
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
         page = page_for_assembly(uow, assembly.id)
         edits = [a for a in page.activity if a.action is RegistrationPageAction.EDIT]
-        assert len(edits) == 1
-        assert "form HTML" in edits[0].text
+        assert edits[-1].text == "Updated form HTML"
 
     def test_no_op_no_activity(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
 
         service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
         page = page_for_assembly(uow, assembly.id)
-        edits = [a for a in page.activity if a.action is RegistrationPageAction.EDIT]
+        edits = [a for a in page.activity if a.text == "Updated form HTML"]
         assert len(edits) == 1
 
     def test_requires_manage_permission(self, uow):
@@ -498,6 +525,7 @@ class TestUpdateRegistrationPageHtml:
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
         viewer = _viewer(uow, assembly)
 
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         with pytest.raises(InsufficientPermissions):
             service.update_registration_page_html(uow, viewer.id, _page_id(uow, assembly), READY_HTML)
 
@@ -520,6 +548,7 @@ class TestPublishAndUnpublish:
     def test_publish_accepts_optional_text(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
         service.update_registration_page(uow, admin.id, _page_id(uow, assembly), url_slug="a-page")
 
@@ -532,7 +561,7 @@ class TestPublishAndUnpublish:
 
         with pytest.raises(RegistrationPageNotReady) as exc_info:
             service.publish_registration_page(uow, admin.id, _page_id(uow, assembly))
-        assert len(exc_info.value.problems) >= 2
+        assert exc_info.value.problems == ["The registration page needs a URL slug before it can be published"]
 
     def test_unpublish_happy_path(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
@@ -611,6 +640,7 @@ class TestCloseAndReopen:
         admin, assembly = _admin(uow), _assembly(uow)
         _create_published_page(uow, admin, assembly)
         service.close_registration_page(uow, admin.id, _page_id(uow, assembly))
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), "")
 
         with pytest.raises(RegistrationPageNotReady):
@@ -644,6 +674,7 @@ class TestArchivedProjectKeepsItsPagesShut:
 
     def _ready_test_page(self, uow, admin, assembly) -> uuid.UUID:
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(uow, admin.id, _page_id(uow, assembly), READY_HTML)
         service.update_registration_page(uow, admin.id, _page_id(uow, assembly), url_slug="a-page")
         return _page_id(uow, assembly)
@@ -790,6 +821,7 @@ class TestRenderRegistrationForm:
     def test_renders_with_assembly_and_form_context(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(
             uow,
             admin.id,
@@ -819,6 +851,7 @@ class TestRenderRegistrationForm:
         # the security boundary that stops author HTML whitelisting inline JS.
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, _page_id(uow, assembly), False)
         service.update_registration_page_html(
             uow,
             admin.id,
@@ -1035,10 +1068,11 @@ class TestUpdateRegistrationPageIntroHtml:
     def test_happy_path(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        form_before = uow.registration_page_html_sources.get_by_page_id(_page_id(uow, assembly)).form_html
 
         source = service.update_registration_page_intro_html(uow, admin.id, _page_id(uow, assembly), "<h1>Hi</h1>")
         assert source.intro_html == "<h1>Hi</h1>"
-        assert source.form_html == ""
+        assert source.form_html == form_before
 
     def test_rejects_oversized_html(self, uow, temp_env_vars):
         """The intro has its own limit, and the error names the intro."""
@@ -1139,63 +1173,6 @@ class TestUpdateRegistrationPageContentStyle:
         )
         page = page_for_assembly(uow, assembly.id)
         assert [a for a in page.activity if a.action is RegistrationPageAction.EDIT] == []
-
-
-class TestFillEmptyRegistrationFormHtml:
-    def test_fills_an_empty_form_with_the_accessible_starter_html(self, uow):
-        admin, assembly = _admin(uow), _assembly(uow)
-        _add_field(uow, assembly.id, "first_name")
-        service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
-
-        source = service.fill_empty_registration_form_html(uow, admin.id, _page_id(uow, assembly), ContentStyle.GOVUK)
-
-        assert 'name="first_name"' in source.form_html
-        assert 'class="govuk-input"' in source.form_html
-        page = page_for_assembly(uow, assembly.id)
-        assert [a.text for a in page.activity if a.action is RegistrationPageAction.EDIT] == ["Updated form HTML"]
-
-    def test_fills_an_empty_form_with_the_plain_starter_html(self, uow):
-        admin, assembly = _admin(uow), _assembly(uow)
-        _add_field(uow, assembly.id, "first_name")
-        service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
-
-        source = service.fill_empty_registration_form_html(uow, admin.id, _page_id(uow, assembly), ContentStyle.PLAIN)
-
-        assert 'name="first_name"' in source.form_html
-        assert "govuk-input" not in source.form_html
-
-    def test_the_fill_includes_the_headings(self, uow):
-        admin, assembly = _admin(uow), _assembly(uow)
-        _add_field(uow, assembly.id, "first_name")
-        uow.registration_content_blocks.add(
-            RegistrationContentBlock(assembly_id=assembly.id, sort_order=5, heading="Your name")
-        )
-        service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
-
-        source = service.fill_empty_registration_form_html(uow, admin.id, _page_id(uow, assembly), ContentStyle.GOVUK)
-
-        assert '<h2 class="govuk-heading-l">Your name</h2>' in source.form_html
-
-    def test_leaves_a_form_with_html_alone(self, uow):
-        admin, assembly = _admin(uow), _assembly(uow)
-        service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
-        page_id = _page_id(uow, assembly)
-        service.update_registration_page_html(uow, admin.id, page_id, READY_HTML)
-
-        with pytest.raises(ValueError, match="already has HTML"):
-            service.fill_empty_registration_form_html(uow, admin.id, page_id, ContentStyle.GOVUK)
-
-        source = uow.registration_page_html_sources.get_by_page_id(page_id)
-        assert source is not None
-        assert source.form_html == READY_HTML
-
-    def test_requires_manage_permission(self, uow):
-        admin, assembly = _admin(uow), _assembly(uow)
-        service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
-        viewer = _viewer(uow, assembly)
-
-        with pytest.raises(InsufficientPermissions):
-            service.fill_empty_registration_form_html(uow, viewer.id, _page_id(uow, assembly), ContentStyle.GOVUK)
 
 
 class TestGenerateStarterFormHtmlVariants:
@@ -1441,3 +1418,197 @@ class TestCreateRegistrationPageWithSlugs:
 
         assert len(page.activity) == 1
         assert page.activity[0].action is RegistrationPageAction.CREATE
+
+
+def _question(uow: FakeUnitOfWork, assembly: Assembly, key: str = "first_name") -> RespondentFieldDefinition:
+    field = RespondentFieldDefinition(assembly_id=assembly.id, field_key=key, label=key, sort_order=10)
+    uow.respondent_field_definitions.add(field)
+    return field
+
+
+def _source(uow: FakeUnitOfWork, page_id: uuid.UUID):
+    return uow.registration_page_html_sources.get_by_page_id(page_id)
+
+
+class TestSetAutoGenerateForm:
+    def test_turning_it_off_keeps_the_generated_html(self, uow):
+        """The generated form is where editing by hand starts."""
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        generated = _source(uow, page.id).form_html
+
+        source = service.set_auto_generate_form(uow, admin.id, page.id, False)
+
+        assert source.auto_generate_form is False
+        assert source.form_html == generated
+
+    def test_turning_it_on_discards_edits_and_regenerates(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, page.id, False)
+        service.update_registration_page_html(uow, admin.id, page.id, READY_HTML)
+        field = _question(uow, assembly)
+
+        source = service.set_auto_generate_form(uow, admin.id, page.id, True)
+
+        assert source.auto_generate_form is True
+        assert source.form_html == generate_starter_form_html_govuk([field])
+
+    def test_switching_is_logged(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+
+        service.set_auto_generate_form(uow, admin.id, page.id, False)
+        service.set_auto_generate_form(uow, admin.id, page.id, True)
+
+        texts = [a.text for a in page_for_assembly(uow, assembly.id).activity]
+        assert texts[-2:] == ["Form now edited by hand", "Form now generated from the questions"]
+
+    def test_setting_it_to_what_it_already_is_logs_nothing(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        before = len(page_for_assembly(uow, assembly.id).activity)
+
+        service.set_auto_generate_form(uow, admin.id, page.id, True)
+
+        assert len(page_for_assembly(uow, assembly.id).activity) == before
+
+    def test_requires_manage_permission(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        viewer = _viewer(uow, assembly)
+
+        with pytest.raises(InsufficientPermissions):
+            service.set_auto_generate_form(uow, viewer.id, page.id, False)
+
+    def test_raises_for_an_unknown_page(self, uow):
+        admin = _admin(uow)
+
+        with pytest.raises(RegistrationPageNotFoundError):
+            service.set_auto_generate_form(uow, admin.id, uuid.uuid4(), False)
+
+
+class TestUpdateRegistrationPageHtmlWhileGenerated:
+    def test_is_refused(self, uow):
+        """A stale tab must not save HTML that the next change to the questions would throw away."""
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        generated = _source(uow, page.id).form_html
+
+        with pytest.raises(ValueError, match="Turn off automatic generation"):
+            service.update_registration_page_html(uow, admin.id, page.id, READY_HTML)
+        assert _source(uow, page.id).form_html == generated
+
+
+class TestIntroStyleChangeRegeneratesTheForm:
+    def test_a_generated_form_follows_the_style(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        field = _question(uow, assembly)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+
+        source = service.update_registration_page_intro_html(
+            uow, admin.id, page.id, "<h1>Hi</h1>", content_style=ContentStyle.PLAIN
+        )
+
+        assert source.form_html == generate_starter_form_html([field])
+
+    def test_a_hand_edited_form_is_left_alone(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.set_auto_generate_form(uow, admin.id, page.id, False)
+        service.update_registration_page_html(uow, admin.id, page.id, READY_HTML)
+
+        source = service.update_registration_page_intro_html(
+            uow, admin.id, page.id, "<h1>Hi</h1>", content_style=ContentStyle.PLAIN
+        )
+
+        assert source.form_html == READY_HTML
+
+
+class TestGoingLiveRegeneratesTheForm:
+    """A generated form that missed a change to the questions is caught up before the page goes live."""
+
+    def _stale_page(self, uow, admin, assembly) -> uuid.UUID:
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Registration page")
+        service.update_registration_page(uow, admin.id, page.id, url_slug="a-page")
+        _question(uow, assembly)
+        return page.id
+
+    def test_publishing(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page_id = self._stale_page(uow, admin, assembly)
+
+        service.publish_registration_page(uow, admin.id, page_id)
+
+        assert 'name="first_name"' in _source(uow, page_id).form_html
+
+    def test_reopening(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page_id = self._stale_page(uow, admin, assembly)
+        service.publish_registration_page(uow, admin.id, page_id)
+        service.close_registration_page(uow, admin.id, page_id)
+        _question(uow, assembly, "last_name")
+
+        service.reopen_registration_page(uow, admin.id, page_id)
+
+        assert 'name="last_name"' in _source(uow, page_id).form_html
+
+    def test_bulk_publishing(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page_id = self._stale_page(uow, admin, assembly)
+
+        service.publish_all_registration_pages(uow, admin.id, assembly.id)
+
+        assert 'name="first_name"' in _source(uow, page_id).form_html
+
+    def test_a_hand_edited_form_is_left_alone(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page_id = self._stale_page(uow, admin, assembly)
+        service.set_auto_generate_form(uow, admin.id, page_id, False)
+        service.update_registration_page_html(uow, admin.id, page_id, READY_HTML)
+
+        service.publish_registration_page(uow, admin.id, page_id)
+
+        assert _source(uow, page_id).form_html == READY_HTML
+
+
+class TestDuplicateCopiesAutoGenerateForm:
+    @pytest.mark.parametrize("auto", [True, False])
+    def test_the_copy_keeps_the_switch(self, uow, auto):
+        admin, assembly = _admin(uow), _assembly(uow)
+        assembly.allow_multiple_registration_pages = True
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="Original")
+        service.set_auto_generate_form(uow, admin.id, page.id, auto)
+
+        copy = service.duplicate_registration_page(uow, admin.id, page.id, name="Copy")
+
+        assert _source(uow, copy.id).auto_generate_form is auto
+
+
+class TestGeneratedFormPages:
+    def test_no_pages(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+
+        assert service.generated_form_pages(uow, admin.id, assembly.id) == service.GeneratedFormPages(0, 0, 0)
+
+    def test_counts_pages_following_the_questions_and_the_published_ones(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        assembly.allow_multiple_registration_pages = True
+        published = service.create_registration_page(uow, admin.id, assembly.id, name="Published")
+        service.update_registration_page(uow, admin.id, published.id, url_slug="published")
+        service.publish_registration_page(uow, admin.id, published.id)
+        service.create_registration_page(uow, admin.id, assembly.id, name="Test")
+        manual = service.create_registration_page(uow, admin.id, assembly.id, name="Manual")
+        service.set_auto_generate_form(uow, admin.id, manual.id, False)
+
+        counts = service.generated_form_pages(uow, admin.id, assembly.id)
+
+        assert counts == service.GeneratedFormPages(pages_total=3, following=2, published_following=1)
+
+    def test_requires_view_permission(self, uow):
+        assembly = _assembly(uow)
+        outsider = User(email="outsider@example.com", global_role=GlobalRole.USER, password_hash="hash")
+        uow.users.add(outsider)
+
+        with pytest.raises(InsufficientPermissions):
+            service.generated_form_pages(uow, outsider.id, assembly.id)
