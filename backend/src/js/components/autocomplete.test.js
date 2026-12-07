@@ -278,3 +278,84 @@ describe("autocomplete close", () => {
     expect(state.results).toHaveLength(1);
   });
 });
+
+describe("autocomplete init", () => {
+  it("starts with the server-rendered selection", () => {
+    const state = makeComponent();
+    state.$root = {
+      dataset: { selectedId: "42", selectedLabel: "o'brien@example.org" },
+    };
+
+    state.init();
+
+    expect(state.selectedId).toBe("42");
+    expect(state.selectedLabel).toBe("o'brien@example.org");
+    expect(state.query).toBe("o'brien@example.org");
+    expect(state.isOpen).toBe(false);
+  });
+
+  it("starts empty when nothing is selected", () => {
+    const state = makeComponent();
+    state.$root = { dataset: {} };
+
+    state.init();
+
+    expect(state.selectedId).toBe("");
+    expect(state.query).toBe("");
+  });
+});
+
+describe("autocomplete clearSelection", () => {
+  function selectedComponent({ clearSubmits } = {}) {
+    const form = { requestSubmit: vi.fn() };
+    const state = makeComponent();
+    state.$root = { dataset: clearSubmits ? { clearSubmits: "true" } : {} };
+    state.$refs = {
+      search: { focus: vi.fn() },
+      selected: { value: "42", form },
+    };
+    state.selectItem({ id: "42", label: "ada@example.org" });
+    state.results = [{ id: "42", label: "ada@example.org" }];
+    state.isOpen = true;
+    return { state, form };
+  }
+
+  it("empties the field and the selection, and refocuses the input", () => {
+    const { state, form } = selectedComponent();
+
+    state.clearSelection();
+
+    expect(state.query).toBe("");
+    expect(state.selectedId).toBe("");
+    expect(state.selectedLabel).toBe("");
+    expect(state.results).toEqual([]);
+    expect(state.isOpen).toBe(false);
+    expect(state.$refs.search.focus).toHaveBeenCalled();
+    expect(form.requestSubmit).not.toHaveBeenCalled();
+  });
+
+  it("resubmits the form without the selection when clearing submits", () => {
+    const { state, form } = selectedComponent({ clearSubmits: true });
+
+    state.clearSelection();
+
+    expect(state.$refs.selected.value).toBe("");
+    expect(form.requestSubmit).toHaveBeenCalled();
+    expect(state.$refs.search.focus).not.toHaveBeenCalled();
+  });
+
+  it("cancels a search that has not been sent yet", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn());
+    const { state } = selectedComponent();
+    state.query = "ada";
+    state.onInput();
+
+    state.clearSelection();
+    vi.runAllTimers();
+
+    expect(fetch).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+});
