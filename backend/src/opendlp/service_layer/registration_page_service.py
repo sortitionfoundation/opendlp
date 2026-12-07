@@ -26,6 +26,7 @@ from opendlp.domain.registration_page import (
     RenderContext,
     ThankYouContext,
     find_thank_you_problems,
+    form_has_questions,
     generate_form_html,
     generate_initial_intro_html,
 )
@@ -526,6 +527,36 @@ def list_registration_pages(
     """
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     return [page.create_detached_copy() for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
+
+
+@dataclass(frozen=True)
+class FormGeneration:
+    """What the Form step needs to know about whether the page's form is generated from the questions.
+
+    ``has_edits`` is whether the form HTML differs from the form the questions
+    would generate now - so whether turning generation on would lose anything.
+    ``has_questions`` is whether any question is asked on the registration page.
+    """
+
+    auto_generate_form: bool
+    has_edits: bool
+    has_questions: bool
+
+
+def form_generation(uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID) -> FormGeneration:
+    """Describe how the page's form relates to the questions.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    _user, page = _load_viewable_page(uow, user_id, page_id)
+    source = _load_html_source(uow, page)
+    fields = uow.respondent_field_definitions.list_by_assembly(page.assembly_id)
+    blocks = uow.registration_content_blocks.list_by_assembly(page.assembly_id)
+    return FormGeneration(
+        auto_generate_form=source.auto_generate_form,
+        has_edits=source.form_differs_from_generated(fields, blocks),
+        has_questions=form_has_questions(fields),
+    )
 
 
 @dataclass(frozen=True)

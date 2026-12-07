@@ -103,6 +103,7 @@ from opendlp.service_layer.registration_page_service import (
     deletable_registration_page_ids,
     delete_registration_page,
     fill_empty_thank_you_html,
+    form_generation,
     generate_starter_form_html_variants,
     get_registration_page_by_slug,
     get_registration_page_with_source,
@@ -112,6 +113,7 @@ from opendlp.service_layer.registration_page_service import (
     render_registration_form,
     reopen_registration_page,
     set_allow_multiple_registration_pages,
+    set_auto_generate_form,
     set_auto_reply_enabled,
     unpublish_registration_page,
     update_registration_page,
@@ -338,6 +340,7 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             # HTML was last saved - a removal included, which leaves no row behind.
             questions_updated_at = nav.assembly.questions_updated_at if nav.assembly else None
             fields_changed_after_save = questions_updated_at is not None and questions_updated_at > html.form_updated_at
+            generation = form_generation(uow, current_user.id, page.id)
         page_rows = registration_page_rows(all_pages, assembly_id, deletable_ids, counts_by_page)
 
         # The HTML editor is read-only by default; ?edit=1 unlocks it. CLOSED pages
@@ -385,6 +388,9 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             page_rows=page_rows,
             page_takeover=True,
             fields_changed_after_save=fields_changed_after_save,
+            auto_generate_form=generation.auto_generate_form,
+            form_has_edits=generation.has_edits,
+            form_has_questions=generation.has_questions,
         ), 200
     except RegistrationPageNotFoundError:
         # An edited or removed slug: land the user on the list to pick a page.
@@ -982,6 +988,47 @@ def create_assembly_registration_page(assembly_id: uuid.UUID) -> ResponseReturnV
         logger.exception("Error creating registration page for assembly", assembly_id=str(assembly_id), error=str(e))
         flash(_("An error occurred while creating the registration page"), "error")
         return redirect(_list_url(assembly_id))
+
+
+@backoffice_registration_bp.route(
+    "/project/<uuid:assembly_id>/registration/<url_slug>/form-auto-generate", methods=["POST"]
+)
+@login_required
+def set_registration_form_auto_generate(assembly_id: uuid.UUID, url_slug: str) -> ResponseReturnValue:
+    """Turn generating the page's form from the questions on or off, landing on the read-only Form step.
+
+    A switch that is off is not submitted, so its absence means off.
+    """
+    on = request.form.get("auto_generate_form") == "1"
+    form_step_url = editor_url(assembly_id, url_slug, section="form")
+    try:
+        uow = bootstrap.get_flask_uow()
+        with uow:
+            page = _page_by_slug(uow, assembly_id, url_slug)
+            set_auto_generate_form(uow, current_user.id, page.id, on)
+        if on:
+            flash(_("The form is now generated from the questions."), "success")
+        else:
+            flash(_("The form is no longer generated from the questions. You can now edit its HTML."), "success")
+        return redirect_preserving_scroll(form_step_url)
+    except RegistrationPageNotFoundError:
+        flash(_("That registration page could not be found"), "warning")
+        return redirect(_list_url(assembly_id))
+    except InsufficientPermissions:
+        flash(_("You don't have permission to modify this project"), "error")
+        return redirect(url_for("backoffice.dashboard"))
+    except NotFoundError:
+        flash(_("Project not found"), "error")
+        return redirect(url_for("backoffice.dashboard"))
+    except Exception as e:
+        logger.exception(
+            "Error changing whether a registration form is generated",
+            assembly_id=str(assembly_id),
+            url_slug=url_slug,
+            error=str(e),
+        )
+        flash(_("An error occurred while saving the form setting"), "error")
+        return redirect_preserving_scroll(form_step_url)
 
 
 @backoffice_registration_bp.route("/project/<uuid:assembly_id>/registration/allow-multiple", methods=["POST"])

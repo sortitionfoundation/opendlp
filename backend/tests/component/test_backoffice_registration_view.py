@@ -39,6 +39,7 @@ def _seed_page(
     language="",
     thank_you_html="",
     thank_you_use_default=True,
+    auto_generate_form=False,
 ):
     page = RegistrationPage(
         assembly_id=assembly_id,
@@ -49,7 +50,12 @@ def _seed_page(
         thank_you_html=thank_you_html,
         thank_you_use_default=thank_you_use_default,
     )
-    html = RegistrationPageHtml(registration_page_id=page.id, form_html=form_html, intro_html=intro_html)
+    html = RegistrationPageHtml(
+        registration_page_id=page.id,
+        form_html=form_html,
+        intro_html=intro_html,
+        auto_generate_form=auto_generate_form,
+    )
     with FakeUnitOfWork(store=fake_store) as uow:
         uow.registration_pages.add(page)
         uow.registration_page_html_sources.add(html)
@@ -2201,3 +2207,153 @@ class TestAllowMultipleRegistrationPagesRoute:
         assert pages_after_refusal == 1
         with FakeUnitOfWork(store=fake_store) as uow:
             assert len(uow.registration_pages.list_by_assembly_id(assembly_id)) == 2
+
+
+class TestFormAutoGenerate:
+    """The Form step's switch for generating the form from the questions."""
+
+    def _form_step(self, client, assembly_id, edit=""):
+        return client.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=form{edit}").get_data(
+            as_text=True
+        )
+
+    def test_switched_on_hides_the_html_and_the_edit_button(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+
+        assert 'name="html_content"' not in body
+        assert not re.search(r"section=form&(amp;)?edit=1", body)
+        assert "This form is generated from the questions in the Accessible (recommended) style." in body
+        assert re.search(r'name="auto_generate_form"[^>]*\bchecked\b', body)
+
+    def test_switched_off_shows_the_html_and_the_edit_button(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+
+        assert 'name="html_content"' in body
+        assert re.search(r"section=form&(amp;)?edit=1", body)
+        assert not re.search(r'name="auto_generate_form"[^>]*\bchecked\b', body)
+
+    def test_no_fill_buttons_either_way(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, form_html="")
+
+        assert 'name="fill_form"' not in self._form_step(logged_in_admin, assembly_id)
+
+    @pytest.mark.parametrize(
+        ("status", "edit"),
+        [(RegistrationPageStatus.TEST, "&edit=1"), (RegistrationPageStatus.CLOSED, "")],
+        ids=["editing", "closed"],
+    )
+    def test_the_switch_is_disabled(self, logged_in_admin, fake_store, assembly_id, status, edit):
+        _seed_page(fake_store, assembly_id, status)
+
+        body = self._form_step(logged_in_admin, assembly_id, edit)
+
+        assert re.search(r'name="auto_generate_form"[^>]*\bdisabled\b', body)
+
+    def test_the_questions_changed_warning_is_hidden_while_generated(
+        self, logged_in_admin, fake_store, assembly_id, admin_user
+    ):
+        """The generated form follows the questions, so it can never be behind them."""
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.assemblies.get(assembly_id).mark_questions_changed()
+            uow.commit()
+
+        assert "registration questions have changed" not in self._form_step(logged_in_admin, assembly_id)
+
+    def test_warns_when_there_are_no_questions(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+        preview = logged_in_admin.get(
+            f"/backoffice/project/{assembly_id}/registration/my-slug?section=preview"
+        ).get_data(as_text=True)
+
+        assert "The form has no questions yet." in body
+        assert "The form has no questions yet." in preview
+
+    def test_no_warning_once_there_is_a_question(self, logged_in_admin, fake_store, assembly_id, admin_user):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            respondent_field_schema_service.add_field(uow, admin_user.id, assembly_id, "first_name")
+            uow.commit()
+
+        assert "The form has no questions yet." not in self._form_step(logged_in_admin, assembly_id)
+
+    def test_the_confirmation_renders_on_the_read_only_form_step(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+
+        assert "Discard edits and regenerate HTML" in body
+        assert "Keep HTML as it is" in body
+
+
+class TestFormAutoGenerateRoute:
+    def _post(self, client, assembly_id, data):
+        return client.post(f"/backoffice/project/{assembly_id}/registration/my-slug/form-auto-generate", data=data)
+
+    def _source(self, fake_store, page):
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return uow.registration_page_html_sources.get_by_page_id(page.id)
+
+    def test_turning_it_on_regenerates_and_lands_on_the_read_only_form_step(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, form_html="<p>mine</p>")
+
+        response = self._post(logged_in_admin, assembly_id, {"auto_generate_form": "1"})
+
+        assert response.status_code == 302
+        assert "section=form" in response.location
+        assert "edit=1" not in response.location
+        source = self._source(fake_store, page)
+        assert source.auto_generate_form is True
+        assert "{{ form_action }}" in source.form_html
+
+    def test_turning_it_off_keeps_the_html(self, logged_in_admin, fake_store, assembly_id):
+        """A switch that is off is not submitted, so its absence means off."""
+        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        response = self._post(logged_in_admin, assembly_id, {})
+
+        assert response.status_code == 302
+        assert "edit=1" not in response.location
+        source = self._source(fake_store, page)
+        assert source.auto_generate_form is False
+        assert source.form_html == "<p>hi</p>"
+
+    def test_flashes_what_happened(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/form-auto-generate",
+            data={"auto_generate_form": "1"},
+            follow_redirects=True,
+        )
+
+        assert "The form is now generated from the questions." in response.get_data(as_text=True)
+
+    def test_an_unknown_page_lands_on_the_list(self, logged_in_admin, assembly_id):
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/no-such-page/form-auto-generate",
+            data={"auto_generate_form": "1"},
+        )
+
+        assert response.status_code == 302
+        assert response.location.endswith(f"/backoffice/project/{assembly_id}/registration")
+
+    def test_saving_html_while_generated_is_refused(self, logged_in_admin, fake_store, assembly_id):
+        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/save",
+            data={"action": "save", "step": "form", "html_content": "<p>stale tab</p>"},
+            follow_redirects=True,
+        )
+
+        assert "Turn off automatic generation to edit the form HTML" in response.get_data(as_text=True)
+        assert self._source(fake_store, page).form_html == "<p>hi</p>"

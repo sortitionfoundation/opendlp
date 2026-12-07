@@ -98,6 +98,7 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
    in place while the (otherwise empty) response body clears #field-modal-container,
    closing whichever modal triggered the mutation. #}
 <div id="schema-editor" {% if oob | default(false) %}hx-swap-oob="true"{% endif %}>
+    {% include "backoffice/respondent_field_schema/_generated_form_notice.html" %}
     {% if show_guess_button %}
         <section class="mb-6">
             <form method="post"

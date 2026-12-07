@@ -1,7 +1,8 @@
 // ABOUTME: The Alpine component driving the backoffice registration page
-// ABOUTME: Composes the toast, edit-guard, skeleton-preview, asset and editor-dialog slices into one state
+// ABOUTME: Composes the toast, edit-guard, auto-generate, skeleton-preview, asset and editor-dialog slices into one state
 
 import { formatBytes } from "../lib/format-bytes.js";
+import { registrationAutoGenerate } from "./registration-auto-generate.js";
 import { registrationDocuments } from "./registration-documents.js";
 import { registrationEditGuard } from "./registration-edit-guard.js";
 import { registrationImages } from "./registration-images.js";
@@ -25,6 +26,7 @@ import { richEditorLinkDialog } from "./rich-editor-link-dialog.js";
  *
  * @param {Object} config - the page configuration
  * @param {boolean} [config.editMode=false] - whether the HTML editor is unlocked
+ * @param {boolean} [config.formHasEdits=false] - whether the form HTML differs from the generated form
  * @param {string} [config.csrfToken=""] - the CSRF token for the session
  * @param {Array} [config.images=[]] - the images already on the page
  * @param {Array} [config.documents=[]] - the documents already on the page
@@ -45,6 +47,7 @@ export function registrationPageController(config) {
     },
     registrationToast(messages),
     registrationEditGuard({ editMode: config.editMode, listUrl: urls.list }),
+    registrationAutoGenerate({ formHasEdits: config.formHasEdits }),
     registrationSkeleton({
       csrfToken: csrfToken,
       skeletonUrl: urls.skeleton,

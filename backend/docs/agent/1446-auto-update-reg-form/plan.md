@@ -422,7 +422,7 @@ Per the house rules, all three levels:
 5. [x] Services: create/duplicate/clone, `set_auto_generate_form`, intro style
    change, refusal in `update_registration_page_html`, regeneration on
    publish/reopen, `generated_form_pages`; remove the Fill path.
-6. [ ] Route, Form step template, JS component and dialog, Preview warning,
+6. [x] Route, Form step template, JS component and dialog, Preview warning,
    questions-list indicator; component and vitest tests; catalogues via
    `translate-catalogues`.
 7. [ ] BDD scenario. Docs, including the `sf-code-review` bullet.

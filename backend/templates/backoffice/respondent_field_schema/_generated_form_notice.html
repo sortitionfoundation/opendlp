@@ -1,0 +1,28 @@
+{#
+ABOUTME: The notice on the questions list that registration pages generate their form from these questions
+ABOUTME: A warning when any such page is published, since changes then go live at once; otherwise an info line
+#}
+{% from "backoffice/components/alert.html" import alert %}
+{% if generated_form_pages and generated_form_pages.following %}
+    {% set registration_url = url_for("backoffice_registration.view_assembly_registration", assembly_id=assembly.id) %}
+    {% set single_page = generated_form_pages.pages_total == 1 %}
+    {% if generated_form_pages.published_following %}
+        {% call alert(variant="warning", id="generated-form-notice", use_caller=true) %}
+            {% if single_page %}
+                {{ _("Changes here go live immediately on the published registration page. Form HTML is generated from these questions.") }}
+            {% else %}
+                {{ ngettext("Changes here go live immediately on %(num)d published registration page. Form HTML is generated from these questions.", "Changes here go live immediately on %(num)d published registration pages. Form HTML is generated from these questions.", generated_form_pages.published_following) }}
+            {% endif %}
+            <a href="{{ registration_url }}" class="underline">{{ _("See the registration pages") }}</a>
+        {% endcall %}
+    {% else %}
+        {% call alert(variant="info", id="generated-form-notice", use_caller=true) %}
+            {% if single_page %}
+                {{ _("The registration page is generated from these questions and it will update when you change them.") }}
+            {% else %}
+                {{ ngettext("%(num)d registration page is generated from these questions, and updates when you change them.", "%(num)d registration pages are generated from these questions, and update when you change them.", generated_form_pages.following) }}
+            {% endif %}
+            <a href="{{ registration_url }}" class="underline">{{ _("See the registration pages") }}</a>
+        {% endcall %}
+    {% endif %}
+{% endif %}

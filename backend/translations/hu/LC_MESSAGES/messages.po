@@ -2081,6 +2081,20 @@ msgid "An error occurred while creating the registration page"
 msgstr "Hiba történt a regisztrációs oldal létrehozása közben"
 
 #: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid "The form is now generated from the questions."
+msgstr ""
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid ""
+"The form is no longer generated from the questions. You can now edit its "
+"HTML."
+msgstr ""
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid "An error occurred while saving the form setting"
+msgstr ""
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
 msgid "This project can now have more than one registration page."
 msgstr ""
 
@@ -3711,8 +3725,8 @@ msgid "form HTML"
 msgstr "űrlap HTML"
 
 #: src/opendlp/service_layer/registration_page_service.py
-msgid "The form already has HTML, so it was left as it is"
-msgstr "Az űrlapban már van HTML, ezért változatlan maradt"
+msgid "Turn off automatic generation to edit the form HTML"
+msgstr ""
 
 #: src/opendlp/service_layer/registration_page_service.py
 msgid "intro HTML"
@@ -7102,6 +7116,7 @@ msgid ""
 msgstr ""
 
 #: templates/backoffice/components/registration_page_list.html
+#: templates/backoffice/registration/_step_form.html
 msgid "Save setting"
 msgstr ""
 
@@ -8665,6 +8680,24 @@ msgid "Keep it open"
 msgstr "Maradjon nyitva"
 
 #: templates/backoffice/registration/_modals.html
+msgid "Discard your edits to the form?"
+msgstr ""
+
+#: templates/backoffice/registration/_modals.html
+msgid ""
+"All edits made to the form HTML will be lost, and the form will be "
+"generated from the questions."
+msgstr ""
+
+#: templates/backoffice/registration/_modals.html
+msgid "Discard edits and regenerate HTML"
+msgstr ""
+
+#: templates/backoffice/registration/_modals.html
+msgid "Keep HTML as it is"
+msgstr ""
+
+#: templates/backoffice/registration/_modals.html
 msgid "Width in pixels"
 msgstr "Szélesség pixelben"
 
@@ -9000,8 +9033,40 @@ msgstr ""
 " a jelenlegi kérdéseket tükrözi."
 
 #: templates/backoffice/registration/_step_form.html
+msgid "Automatically generate the form from the questions"
+msgstr ""
+
+#: templates/backoffice/registration/_step_form.html
+msgid ""
+"The form is rebuilt whenever the questions change. Turn this off to edit "
+"the HTML yourself."
+msgstr ""
+
+#: templates/backoffice/registration/_step_form.html
 msgid "Registration form"
 msgstr "Regisztrációs űrlap"
+
+#: templates/backoffice/registration/_step_form.html
+#: templates/backoffice/registration/_step_preview.html
+msgid "The form has no questions yet. Add them on the questions list."
+msgstr ""
+
+#: templates/backoffice/registration/_step_form.html
+#, python-format
+msgid "This form is generated from the questions in the %(style)s style."
+msgstr ""
+
+#: templates/backoffice/registration/_step_form.html
+msgid "See the form on Preview and publish"
+msgstr ""
+
+#: templates/backoffice/registration/_step_form.html
+msgid "Change the questions"
+msgstr ""
+
+#: templates/backoffice/registration/_step_form.html
+msgid "Change the style on the Intro step"
+msgstr ""
 
 #: templates/backoffice/registration/_step_form.html
 msgid "Show Form Skeleton"
@@ -9024,14 +9089,6 @@ msgstr ""
 #: templates/backoffice/registration/_step_form.html
 msgid "The HTML for the form on the registration page."
 msgstr "A regisztrációs oldalon megjelenő űrlap HTML-je."
-
-#: templates/backoffice/registration/_step_form.html
-msgid "Fill with accessible HTML"
-msgstr "Kitöltés akadálymentes HTML-lel"
-
-#: templates/backoffice/registration/_step_form.html
-msgid "Fill with plain HTML"
-msgstr "Kitöltés egyszerű HTML-lel"
 
 #: templates/backoffice/registration/_step_form.html
 #: templates/backoffice/registration/_step_intro.html
@@ -9479,6 +9536,44 @@ msgid ""
 "Left blank, it is generated from the question — lowercase letters, "
 "numbers and underscores."
 msgstr "Ha üresen hagyod, a kérdésből készül – kisbetűk, számok és aláhúzásjelek."
+
+#: templates/backoffice/respondent_field_schema/_generated_form_notice.html
+msgid ""
+"Changes here go live immediately on the published registration page. Form"
+" HTML is generated from these questions."
+msgstr ""
+
+#: templates/backoffice/respondent_field_schema/_generated_form_notice.html
+#, python-format
+msgid ""
+"Changes here go live immediately on %(num)d published registration page. "
+"Form HTML is generated from these questions."
+msgid_plural ""
+"Changes here go live immediately on %(num)d published registration pages."
+" Form HTML is generated from these questions."
+msgstr[0] ""
+msgstr[1] ""
+
+#: templates/backoffice/respondent_field_schema/_generated_form_notice.html
+msgid "See the registration pages"
+msgstr ""
+
+#: templates/backoffice/respondent_field_schema/_generated_form_notice.html
+msgid ""
+"The registration page is generated from these questions and it will "
+"update when you change them."
+msgstr ""
+
+#: templates/backoffice/respondent_field_schema/_generated_form_notice.html
+#, python-format
+msgid ""
+"%(num)d registration page is generated from these questions, and updates "
+"when you change them."
+msgid_plural ""
+"%(num)d registration pages are generated from these questions, and update"
+" when you change them."
+msgstr[0] ""
+msgstr[1] ""
 
 #: templates/backoffice/respondent_field_schema/view.html
 msgid "Fields are defined by your Google Sheets spreadsheet"

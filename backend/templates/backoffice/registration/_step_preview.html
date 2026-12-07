@@ -2,6 +2,7 @@
 ABOUTME: Step 6 of the registration editor - form preview, sharing links and QR code
 ABOUTME: Included by assembly_registration.html when ?section=preview
 #}
+{% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/icons.html" import icon_download %}
 {% from "backoffice/components/url_display.html" import readonly_url_display %}
@@ -20,6 +21,9 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                 <p class="text-body-sm mb-4" style="color: var(--color-secondary-text);">
                     {{ _("This is the last saved version of your registration page, shown exactly as visitors will see it. You can try the fields and dropdowns, but the form cannot be submitted from here.") }}
                 </p>
+                {% if auto_generate_form and not form_has_questions %}
+                    {{ alert(_("The form has no questions yet. Add them on the questions list."), variant="warning") }}
+                {% endif %}
                 {% if registration_page %}
                                     {# The preview is a same-origin iframe of a dedicated backoffice route that
                                        renders the saved form through the public pipeline with submission
