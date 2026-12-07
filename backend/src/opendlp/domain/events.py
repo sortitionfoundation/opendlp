@@ -27,3 +27,14 @@ class RespondentSchemaChanged(Event):
     """The fields that make up a respondent of an assembly changed: added, renamed, reordered or removed."""
 
     assembly_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class RegistrationQuestionsChanged(Event):
+    """The questions on an assembly's registration form, or the headings and text among them, changed.
+
+    Recorded by every write to them, deletes and reorders included, after the
+    change is made: a handler reads the questions as they now stand.
+    """
+
+    assembly_id: uuid.UUID
