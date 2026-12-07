@@ -27,6 +27,17 @@
  *   </div>
  *
  * The fetch URL should return JSON array: [{ id, label, sublabel? }, ...]
+ *
+ * To start with an item already selected - a filter the page was loaded with,
+ * say - put data-selected-id and data-selected-label on the x-data element.
+ * They are data attributes rather than options so that a label holding a quote
+ * cannot break out of the x-data expression.
+ *
+ * For a clear button, call clearSelection() from its @click, with x-ref="search"
+ * on the text input and x-ref="selected" on the hidden one. With
+ * data-clear-submits="true" on the x-data element, clearing resubmits the
+ * form - for a filter form, where an empty field means "no filter". Otherwise
+ * clearing moves focus back to the now-empty input.
  */
 
 /**
@@ -57,6 +68,16 @@ export function autocomplete(options) {
     highlightedIndex: -1,
     debounceTimer: null,
     statusMessage: "",
+
+    // Pick up a server-rendered selection, such as a filter the page was loaded with
+    init: function () {
+      var initial = this.$root.dataset;
+      if (initial.selectedId) {
+        this.selectedId = initial.selectedId;
+        this.selectedLabel = initial.selectedLabel || "";
+        this.query = this.selectedLabel;
+      }
+    },
 
     // Computed property for aria-activedescendant
     get activeDescendantId() {
@@ -187,6 +208,26 @@ export function autocomplete(options) {
     close: function () {
       this.isOpen = false;
       this.highlightedIndex = -1;
+    },
+
+    clearSelection: function () {
+      if (this.debounceTimer) {
+        clearTimeout(this.debounceTimer);
+      }
+      this.query = "";
+      this.selectedId = "";
+      this.selectedLabel = "";
+      this.results = [];
+      this.close();
+
+      var hidden = this.$refs.selected;
+      if (this.$root.dataset.clearSubmits === "true" && hidden && hidden.form) {
+        // Alpine has not yet copied the empty selectedId to the hidden input
+        hidden.value = "";
+        hidden.form.requestSubmit();
+        return;
+      }
+      this.$refs.search.focus();
     },
   };
 }
