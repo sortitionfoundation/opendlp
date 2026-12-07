@@ -416,7 +416,7 @@ Per the house rules, all three levels:
 3. [x] The event; call sites switched to record it; `mark_questions_changed` and
    the registry; `TestQuestionsUpdatedAt` reworked. The app behaves exactly as
    before at the end of this step - a good commit boundary.
-4. [ ] `registration_form_sync` handler + registration; unit and integration tests.
+4. [x] `registration_form_sync` handler + registration; unit and integration tests.
 5. [ ] Services: create/duplicate/clone, `set_auto_generate_form`, intro style
    change, refusal in `update_registration_page_html`, regeneration on
    publish/reopen, `generated_form_pages`; remove the Fill path.
