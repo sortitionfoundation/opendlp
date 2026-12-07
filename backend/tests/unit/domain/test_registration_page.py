@@ -26,6 +26,8 @@ from opendlp.domain.registration_page import (
     RenderContext,
     ThankYouContext,
     find_thank_you_problems,
+    form_has_questions,
+    generate_form_html,
     generate_initial_intro_html,
     generate_starter_form_html,
     generate_starter_form_html_govuk,
@@ -2347,3 +2349,89 @@ class TestAutoReplyEnabled:
     def test_detached_copy_keeps_the_flag(self):
         page = RegistrationPage(assembly_id=uuid.uuid4(), auto_reply_enabled=False)
         assert page.create_detached_copy().auto_reply_enabled is False
+
+
+class TestGenerateFormHtml:
+    def test_accessible_style_uses_the_govuk_generator(self):
+        """The accessible style gets the GOV.UK form."""
+        fields = [_field("first_name", 10)]
+        assert generate_form_html(ContentStyle.GOVUK, fields) == generate_starter_form_html_govuk(fields)
+
+    def test_plain_style_uses_the_plain_generator(self):
+        """The plain style gets the unstyled form."""
+        fields = [_field("first_name", 10)]
+        assert generate_form_html(ContentStyle.PLAIN, fields) == generate_starter_form_html(fields)
+
+    def test_blocks_are_included(self):
+        """Headings among the questions reach the generated form."""
+        html = generate_form_html(ContentStyle.PLAIN, [], [_block(10, heading="About you")])
+        assert "About you" in html
+
+
+class TestFormHasQuestions:
+    def test_no_fields(self):
+        assert form_has_questions([]) is False
+
+    def test_only_fields_off_the_page(self):
+        """A field not asked on the registration page is not a question on the form."""
+        assert form_has_questions([_field("notes", 10, on_registration_page=FieldOnRegistrationPage.NO)]) is False
+
+    def test_a_field_on_the_page(self):
+        assert form_has_questions([_field("first_name", 10)]) is True
+
+
+class TestAutoGenerateForm:
+    def test_off_by_default(self):
+        """A source built without saying so keeps hand-edited behaviour."""
+        assert RegistrationPageHtml(registration_page_id=uuid.uuid4()).auto_generate_form is False
+
+    def test_set_auto_generate_form(self):
+        source = RegistrationPageHtml(registration_page_id=uuid.uuid4())
+        source.set_auto_generate_form(True)
+        assert source.auto_generate_form is True
+        source.set_auto_generate_form(False)
+        assert source.auto_generate_form is False
+
+    def test_regenerate_form_uses_the_page_style(self):
+        """A plain-style page gets the plain form."""
+        fields = [_field("first_name", 10)]
+        source = RegistrationPageHtml(registration_page_id=uuid.uuid4(), content_style=ContentStyle.PLAIN)
+        assert source.regenerate_form(fields, []) is True
+        assert source.form_html == generate_starter_form_html(fields)
+
+    def test_regenerate_form_moves_form_updated_at(self):
+        """Regenerating counts as the form changing, so the "form is behind" warning stays quiet."""
+        old = datetime(2020, 1, 1, tzinfo=UTC)
+        source = RegistrationPageHtml(registration_page_id=uuid.uuid4(), form_updated_at=old)
+        source.regenerate_form([_field("first_name", 10)], [])
+        assert source.form_updated_at > old
+
+    def test_regenerate_form_leaves_unchanged_html_alone(self):
+        """No change, no new form_updated_at."""
+        fields = [_field("first_name", 10)]
+        old = datetime(2020, 1, 1, tzinfo=UTC)
+        source = RegistrationPageHtml(
+            registration_page_id=uuid.uuid4(),
+            form_html=generate_starter_form_html_govuk(fields),
+            form_updated_at=old,
+        )
+        assert source.regenerate_form(fields, []) is False
+        assert source.form_updated_at == old
+
+    def test_form_differs_from_generated_when_edited(self):
+        fields = [_field("first_name", 10)]
+        source = RegistrationPageHtml(
+            registration_page_id=uuid.uuid4(), form_html=generate_starter_form_html_govuk(fields) + "<p>Mine</p>"
+        )
+        assert source.form_differs_from_generated(fields, []) is True
+
+    def test_form_matches_generated(self):
+        fields = [_field("first_name", 10)]
+        source = RegistrationPageHtml(
+            registration_page_id=uuid.uuid4(), form_html=generate_starter_form_html_govuk(fields)
+        )
+        assert source.form_differs_from_generated(fields, []) is False
+
+    def test_detached_copy_keeps_the_flag(self):
+        source = RegistrationPageHtml(registration_page_id=uuid.uuid4(), auto_generate_form=True)
+        assert source.create_detached_copy().auto_generate_form is True
