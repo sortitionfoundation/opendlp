@@ -353,7 +353,7 @@ ABOUTME: Documents the registration page lifecycle, the Jinja form helpers, and 
     {% endcall %}
 
     {# create_registration_page #}
-    {% call doc_card(name="create_registration_page()", code_ref="registration_page_service.py:56", permission="🔒 EDIT_REGISTRATION", copy_click="copyRegistrationServiceRef()", description=_("Create a new registration page and its HTML source for an assembly. An assembly can have many registration pages (language variants, A/B tests); page names must be unique within the assembly.")) %}
+    {% call doc_card(name="create_registration_page()", code_ref="registration_page_service.py:56", permission="🔒 EDIT_REGISTRATION", copy_click="copyRegistrationServiceRef()", description=_("Create a new registration page and its HTML source for an assembly. A second page (language variants, A/B tests) is refused unless the assembly allows more than one registration page; page names must be unique within the assembly.")) %}
         {{ param_table([
         ("assembly_id", "UUID", true, "Target assembly ID"),
         ("name", "str", true, 'Page name, unique within the assembly (e.g. "English", "Variant B")'),

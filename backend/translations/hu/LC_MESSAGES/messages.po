@@ -2081,6 +2081,18 @@ msgid "An error occurred while creating the registration page"
 msgstr "Hiba történt a regisztrációs oldal létrehozása közben"
 
 #: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid "This project can now have more than one registration page."
+msgstr ""
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid "This project is now limited to one registration page."
+msgstr ""
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid "An error occurred while saving the registration page setting"
+msgstr ""
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
 #, python-format
 msgid "Registration page '%(name)s' deleted"
 msgstr "'%(name)s' regisztrációs oldal törölve"
@@ -3647,6 +3659,18 @@ msgstr "A regisztrációs oldal nevét meg kell adni"
 #, python-format
 msgid "This project already has a registration page named '%(name)s'"
 msgstr "Ennek a projektnek már van '%(name)s' nevű regisztrációs oldala"
+
+#: src/opendlp/service_layer/registration_page_service.py
+msgid ""
+"This project already has a registration page. Allow more than one "
+"registration page on the Registration tab to create another."
+msgstr ""
+
+#: src/opendlp/service_layer/registration_page_service.py
+msgid ""
+"This project has more than one registration page. Delete the extra pages "
+"before turning this off."
+msgstr ""
 
 #: src/opendlp/service_layer/registration_page_service.py
 msgid ""
@@ -7019,6 +7043,26 @@ msgstr "Oldal törlése"
 #: templates/backoffice/components/registration_page_list.html
 msgid "Keep it"
 msgstr "Maradjon meg"
+
+#: templates/backoffice/components/registration_page_list.html
+msgid "Allow more than one registration page"
+msgstr ""
+
+#: templates/backoffice/components/registration_page_list.html
+msgid ""
+"This project has more than one registration page, so this cannot be "
+"turned off."
+msgstr ""
+
+#: templates/backoffice/components/registration_page_list.html
+msgid ""
+"Most projects need only one. Turn this on for extra pages, such as one in"
+" another language."
+msgstr ""
+
+#: templates/backoffice/components/registration_page_list.html
+msgid "Save setting"
+msgstr ""
 
 #: templates/backoffice/components/registration_page_list.html
 msgid "No registration page created yet"

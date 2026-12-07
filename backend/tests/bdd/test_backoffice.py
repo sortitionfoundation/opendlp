@@ -436,9 +436,36 @@ def visit_registration_tab(page: Page, title: str, test_database):
 
 @then("I should see the registration page list")
 def see_registration_page_list(page: Page):
-    """The list shows the table headers and the create CTA."""
+    """The list shows the table headers and the setting that allows more than one page."""
     expect(page.get_by_role("columnheader", name="Status")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
-    expect(page.get_by_role("button", name="Create registration page")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.get_by_label("Allow more than one registration page")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@then("I should not be offered another registration page")
+def not_offered_another_registration_page(page: Page):
+    expect(page.get_by_role("columnheader", name="Status")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.get_by_role("button", name="Create registration page")).to_be_hidden(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@when("I allow more than one registration page")
+def allow_more_than_one_registration_page(page: Page):
+    form = page.locator('[data-form="allow-multiple-registration-pages"]')
+    form.get_by_label("Allow more than one registration page").check()
+    form.get_by_role("button", name="Save setting", exact=True).click()
+
+
+@when("I create another registration page")
+def create_another_registration_page(page: Page):
+    page.get_by_role("button", name="Create registration page").click()
+
+
+@then(parsers.parse('the assembly "{title}" should have {count:d} registration pages'))
+def assembly_has_registration_pages(page: Page, title: str, count: int, test_database):
+    """Creating a page lands in its editor, so wait for that before checking the database."""
+    expect(page.locator("#registration-editor-title")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        assert len(uow.registration_pages.list_by_assembly_id(assembly_id)) == count
 
 
 @when("I open the first registration page from the list")

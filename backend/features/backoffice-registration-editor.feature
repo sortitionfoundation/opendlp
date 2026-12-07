@@ -167,6 +167,15 @@ Feature: Backoffice registration HTML editor
     When I open the first registration page from the list
     Then I should be on the read-only name and URLs view
 
+  Scenario: A second registration page has to be allowed before it can be created
+    Given I am logged in as an admin user
+    And there is an assembly called "One Page Assembly" with a registration page
+    When I visit the registration tab for "One Page Assembly"
+    Then I should not be offered another registration page
+    When I allow more than one registration page
+    And I create another registration page
+    Then the assembly "One Page Assembly" should have 2 registration pages
+
   Scenario: A registration page's Edit button opens its editor
     Given I am logged in as an admin user
     And there is an assembly called "List Edit Button Assembly" with a registration page

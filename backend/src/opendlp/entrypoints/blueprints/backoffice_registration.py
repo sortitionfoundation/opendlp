@@ -99,6 +99,7 @@ from opendlp.service_layer.registration_page_service import (
     rename_registration_page,
     render_registration_form,
     reopen_registration_page,
+    set_allow_multiple_registration_pages,
     set_auto_reply_enabled,
     unpublish_registration_page,
     update_registration_page,
@@ -956,6 +957,47 @@ def create_assembly_registration_page(assembly_id: uuid.UUID) -> ResponseReturnV
     except Exception as e:
         logger.exception("Error creating registration page for assembly", assembly_id=str(assembly_id), error=str(e))
         flash(_("An error occurred while creating the registration page"), "error")
+        return redirect(_list_url(assembly_id))
+
+
+@backoffice_registration_bp.route("/project/<uuid:assembly_id>/registration/allow-multiple", methods=["POST"])
+@login_required
+def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> ResponseReturnValue:
+    """Turn on or off whether the project may have more than one registration page.
+
+    An unticked checkbox is not submitted, so its absence means off.
+    """
+    allow = request.form.get("allow_multiple_registration_pages") == "1"
+    try:
+        uow = bootstrap.get_flask_uow()
+        with uow:
+            set_allow_multiple_registration_pages(uow, current_user.id, assembly_id, allow)
+        if allow:
+            flash(_("This project can now have more than one registration page."), "success")
+        else:
+            flash(_("This project is now limited to one registration page."), "success")
+        return redirect(_list_url(assembly_id))
+    except InsufficientPermissions:
+        flash(_("You don't have permission to modify this project"), "error")
+        return redirect(url_for("backoffice.dashboard"))
+    except NotFoundError:
+        flash(_("Project not found"), "error")
+        return redirect(url_for("backoffice.dashboard"))
+    except ValueError as e:
+        logger.warning(
+            "Cannot change whether assembly allows multiple registration pages",
+            assembly_id=str(assembly_id),
+            error=str(e),
+        )
+        flash(str(e), "error")
+        return redirect(_list_url(assembly_id))
+    except Exception as e:
+        logger.exception(
+            "Error changing whether assembly allows multiple registration pages",
+            assembly_id=str(assembly_id),
+            error=str(e),
+        )
+        flash(_("An error occurred while saving the registration page setting"), "error")
         return redirect(_list_url(assembly_id))
 
 

@@ -6,16 +6,23 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
 {% from "backoffice/components/url_display.html" import compact_url_display %}
 {% from "backoffice/components/icons.html" import icon_edit, icon_more_vert %}
 {% from "backoffice/components/info_icon.html" import info_icon %}
+{% from "backoffice/components/input.html" import checkbox %}
 {% macro registration_page_list(assembly, page_rows) %}
+    {# Most projects want exactly one registration page, so once it exists the create
+       button goes away until the project is set to allow more than one (the checkbox
+       under the list). #}
+    {% set can_create_page = assembly.allow_multiple_registration_pages or not page_rows %}
     <div>
         {# Header row: section title + create CTA, per the Figma list view #}
         <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
             <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Registration page") }}</h2>
-            <form method="post"
-                  action="{{ url_for('backoffice_registration.create_assembly_registration_page', assembly_id=assembly.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                {{ button(_("Create registration page"), type="submit", variant="primary") }}
-            </form>
+            {% if can_create_page %}
+                <form method="post"
+                      action="{{ url_for('backoffice_registration.create_assembly_registration_page', assembly_id=assembly.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    {{ button(_("Create registration page"), type="submit", variant="primary") }}
+                </form>
+            {% endif %}
         </div>
 
         {% if page_rows %}
@@ -233,6 +240,33 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
                     </tbody>
                 </table>
             </div>
+            {# The setting cannot be turned off while there are extra pages for it to
+               contradict, so the checkbox is disabled then and the hint says why. #}
+            {% set multiple_locked = assembly.allow_multiple_registration_pages and page_rows|length > 1 %}
+            <form method="post"
+                  class="flex flex-wrap items-start gap-6 mt-6"
+                  data-form="allow-multiple-registration-pages"
+                  action="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                {% if multiple_locked %}
+                    {{ checkbox(name="allow_multiple_registration_pages",
+                    label=_("Allow more than one registration page"),
+                    hint=_("This project has more than one registration page, so this cannot be turned off."),
+                    checked=true,
+                    disabled=true,
+                    dim=false,
+                    value="1") }}
+                {% else %}
+                    {{ checkbox(name="allow_multiple_registration_pages",
+                    label=_("Allow more than one registration page"),
+                    hint=_("Most projects need only one. Turn this on for extra pages, such as one in another language."),
+                    checked=assembly.allow_multiple_registration_pages,
+                    value="1") }}
+                    {# Not plain "Save": this list is also painted behind the page editor,
+                       whose own Save button must stay the only one of that name. #}
+                    {{ button(_("Save setting"), type="submit", variant="secondary") }}
+                {% endif %}
+            </form>
         {% else %}
             {# Decorative illustration: the text below says everything it does, so alt is empty. #}
             <div class="flex flex-col items-center gap-4 py-6 text-center">

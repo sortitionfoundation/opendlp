@@ -68,6 +68,19 @@ def assembly_id(existing_assembly):
     return existing_assembly.id
 
 
+def _allow_multiple_pages(fake_store, assembly_id: uuid.UUID) -> None:
+    with FakeUnitOfWork(store=fake_store) as uow:
+        uow.assemblies.get(assembly_id).allow_multiple_registration_pages = True
+        uow.commit()
+
+
+def _allow_multiple_checkbox(body: str) -> str:
+    """The checkbox's <input> tag, so a test can look for its checked and disabled attributes."""
+    match = re.search(r'<input\s[^>]*name="allow_multiple_registration_pages"[^>]*>', body)
+    assert match is not None, "expected the allow-multiple checkbox on the page"
+    return match.group(0)
+
+
 def _seed_respondents(
     fake_store, assembly_id: uuid.UUID, page_id: uuid.UUID | None, statuses: list[RespondentStatus]
 ) -> None:
@@ -1594,6 +1607,7 @@ class TestRegistrationListView:
         assert f"/backoffice/project/{assembly_id}/registration/draft-slug/save" not in body
 
     def test_create_button_label_is_the_same_whether_or_not_pages_exist(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
         empty_body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
         populated_body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
@@ -1602,6 +1616,45 @@ class TestRegistrationListView:
         assert "Create registration page" in populated_body
         assert "Create another registration page" not in populated_body
         assert "Create HTML page" not in populated_body
+
+    def test_create_button_goes_once_a_page_exists_unless_several_are_allowed(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        create_url = f"/backoffice/project/{assembly_id}/registration/create"
+        list_url = f"/backoffice/project/{assembly_id}/registration"
+        assert create_url in logged_in_admin.get(list_url).get_data(as_text=True)
+
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+        assert create_url not in logged_in_admin.get(list_url).get_data(as_text=True)
+
+        _allow_multiple_pages(fake_store, assembly_id)
+        assert create_url in logged_in_admin.get(list_url).get_data(as_text=True)
+
+    def test_allow_multiple_checkbox_appears_once_a_page_exists(self, logged_in_admin, fake_store, assembly_id):
+        list_url = f"/backoffice/project/{assembly_id}/registration"
+        assert "Allow more than one registration page" not in logged_in_admin.get(list_url).get_data(as_text=True)
+
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+        body = logged_in_admin.get(list_url).get_data(as_text=True)
+
+        assert "Allow more than one registration page" in body
+        assert f"/backoffice/project/{assembly_id}/registration/allow-multiple" in body
+        assert "checked" not in _allow_multiple_checkbox(body)
+
+    def test_allow_multiple_checkbox_is_locked_while_several_pages_exist(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+        list_url = f"/backoffice/project/{assembly_id}/registration"
+        one_page_checkbox = _allow_multiple_checkbox(logged_in_admin.get(list_url).get_data(as_text=True))
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
+        body = logged_in_admin.get(list_url).get_data(as_text=True)
+
+        assert "checked" in one_page_checkbox
+        assert "disabled" not in one_page_checkbox
+        assert "disabled" in _allow_multiple_checkbox(body)
+        assert "so this cannot be turned off" in body
 
     def test_each_row_shows_the_full_and_short_urls(self, logged_in_admin, fake_store, assembly_id):
         page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="climate-en", name="English")
@@ -2055,3 +2108,70 @@ class TestFieldsChangedWarning:
         response = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=intro")
 
         assert b"registration questions have changed" not in response.data
+
+
+class TestAllowMultipleRegistrationPagesRoute:
+    """The checkbox under the pages list, and the create route it gates."""
+
+    def _post(self, client, assembly_id, *, allow: bool, follow_redirects: bool = False):
+        data = {"allow_multiple_registration_pages": "1"} if allow else {}
+        return client.post(
+            f"/backoffice/project/{assembly_id}/registration/allow-multiple",
+            data=data,
+            follow_redirects=follow_redirects,
+        )
+
+    def _allows_multiple(self, fake_store, assembly_id) -> bool:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return uow.assemblies.get(assembly_id).allow_multiple_registration_pages
+
+    def test_ticking_the_checkbox_allows_several_pages(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        response = self._post(logged_in_admin, assembly_id, allow=True)
+
+        assert response.status_code == 302
+        assert response.location.endswith(f"/backoffice/project/{assembly_id}/registration")
+        assert self._allows_multiple(fake_store, assembly_id) is True
+
+    def test_unticking_it_limits_the_project_to_one_page_again(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        body = self._post(logged_in_admin, assembly_id, allow=False, follow_redirects=True).get_data(as_text=True)
+
+        assert self._allows_multiple(fake_store, assembly_id) is False
+        assert "This project is now limited to one registration page." in body
+
+    def test_unticking_it_is_refused_while_several_pages_exist(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
+
+        body = self._post(logged_in_admin, assembly_id, allow=False, follow_redirects=True).get_data(as_text=True)
+
+        assert self._allows_multiple(fake_store, assembly_id) is True
+        assert "Delete the extra pages before turning this off." in body
+
+    def test_an_unknown_project_goes_back_to_the_dashboard(self, logged_in_admin):
+        response = self._post(logged_in_admin, uuid.uuid4(), allow=True)
+
+        assert response.status_code == 302
+        assert response.location.endswith("/backoffice/dashboard")
+
+    def test_creating_a_second_page_is_refused_until_several_are_allowed(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        create_url = f"/backoffice/project/{assembly_id}/registration/create"
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        refused = logged_in_admin.post(create_url, follow_redirects=True).get_data(as_text=True)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            pages_after_refusal = len(uow.registration_pages.list_by_assembly_id(assembly_id))
+        self._post(logged_in_admin, assembly_id, allow=True)
+        logged_in_admin.post(create_url)
+
+        assert "This project already has a registration page." in refused
+        assert pages_after_refusal == 1
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert len(uow.registration_pages.list_by_assembly_id(assembly_id)) == 2
