@@ -22,6 +22,7 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
     publish_registration_page,
+    set_auto_generate_form,
     update_registration_page_html,
     update_registration_page_intro_html,
     update_thank_you_html,
@@ -685,6 +686,7 @@ def _create_assembly_with_saved_form(title: str, admin_user, session_factory):
             name="Registration page",
         )
     with SqlAlchemyUnitOfWork(session_factory) as uow:
+        set_auto_generate_form(uow, admin_user.id, registration_page.id, False)
         update_registration_page_html(
             uow=uow,
             user_id=admin_user.id,

@@ -17,6 +17,7 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
     publish_registration_page,
+    set_auto_generate_form,
     update_registration_page,
     update_registration_page_html,
 )
@@ -62,6 +63,7 @@ def _seed_page_with_image(session_factory, admin_user, *, status: str = "publish
         url_slug = page.url_slug
 
     with SqlAlchemyUnitOfWork(session_factory) as uow:
+        set_auto_generate_form(uow, admin_user.id, _page_id(uow, assembly_id), False)
         update_registration_page_html(uow, admin_user.id, _page_id(uow, assembly_id), MINIMAL_FORM_HTML)
 
     if status in ("published", "closed"):

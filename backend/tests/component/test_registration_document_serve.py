@@ -14,6 +14,7 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
     publish_registration_page,
+    set_auto_generate_form,
     update_registration_page_html,
 )
 from tests.fakes import FakeStore, FakeUnitOfWork
@@ -56,6 +57,7 @@ def _seed_page_with_document(
         url_slug = page.url_slug
 
     with FakeUnitOfWork(store=store) as uow:
+        set_auto_generate_form(uow, admin.id, _page_id(uow, assembly_id), False)
         update_registration_page_html(uow, admin.id, _page_id(uow, assembly_id), MINIMAL_FORM_HTML)
 
     if status in ("published", "closed"):

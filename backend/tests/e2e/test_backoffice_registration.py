@@ -32,10 +32,10 @@ def test_create_assembly_registration_page_success(
         assert page.url_slug
 
 
-def test_create_seeds_the_intro_and_a_fill_starts_the_form(
+def test_create_seeds_the_intro_and_generates_the_form(
     logged_in_admin: FlaskClient, existing_assembly, postgres_session_factory
 ):
-    """A new page's intro carries the assembly title; the empty form's fill button saves starter HTML."""
+    """A new page's intro carries the assembly title, and its form is generated from the questions."""
     logged_in_admin.post(
         _registration_url(existing_assembly.id, "/create"),
         data={"csrf_token": get_csrf_token(logged_in_admin, _registration_url(existing_assembly.id))},
@@ -46,24 +46,7 @@ def test_create_seeds_the_intro_and_a_fill_starts_the_form(
         source = uow.registration_page_html_sources.get_by_page_id(page.id)
         assert source is not None
         assert f"<h1>{existing_assembly.title}</h1>" in source.intro_html
-        assert source.form_html == ""
-        url_slug, page_id = page.url_slug, page.id
-
-    response = logged_in_admin.post(
-        _registration_url(existing_assembly.id, f"/{url_slug}/save"),
-        data={
-            "csrf_token": get_csrf_token(logged_in_admin, _registration_url(existing_assembly.id)),
-            "action": "save",
-            "step": "form",
-            "html_content": "",
-            "fill_form": "govuk",
-        },
-    )
-
-    assert response.status_code == 302
-    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
-        source = uow.registration_page_html_sources.get_by_page_id(page_id)
-        assert source is not None
+        assert source.auto_generate_form is True
         assert "{{ form_action }}" in source.form_html
         assert "govuk-button" in source.form_html
 

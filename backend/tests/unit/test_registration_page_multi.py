@@ -63,6 +63,7 @@ def _stranger(uow: FakeUnitOfWork) -> User:
 def _ready_page(uow: FakeUnitOfWork, user: User, assembly: Assembly, name: str, slug: str):  # type: ignore[no-untyped-def]
     """A page with valid HTML and a slug, so it is publishable."""
     page = service.create_registration_page(uow, user.id, assembly.id, name=name)
+    service.set_auto_generate_form(uow, user.id, page.id, False)
     service.update_registration_page_html(uow, user.id, page.id, READY_HTML)
     return service.update_registration_page(uow, user.id, page.id, url_slug=slug)
 
@@ -267,6 +268,7 @@ class TestPageIdAddressing:
     def test_get_with_source_by_page_id(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         created = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+        service.set_auto_generate_form(uow, admin.id, created.id, False)
         service.update_registration_page_html(uow, admin.id, created.id, READY_HTML)
 
         result = service.get_registration_page_with_source(uow, admin.id, created.id)
@@ -280,12 +282,15 @@ class TestPageIdAddressing:
         admin, assembly = _admin(uow), _assembly(uow)
         english = service.create_registration_page(uow, admin.id, assembly.id, name="English")
         spanish = service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+        english_form = uow.registration_page_html_sources.get_by_page_id(english.id).form_html
 
+        service.set_auto_generate_form(uow, admin.id, spanish.id, False)
         service.update_registration_page_html(uow, admin.id, spanish.id, "<p>hola</p>")
 
         english_result = service.get_registration_page_with_source(uow, admin.id, english.id)
         assert english_result is not None
-        assert english_result[1].form_html == ""
+        assert english_result[1].form_html == english_form
+        assert english_result[1].auto_generate_form is True
 
     def test_publishing_one_page_leaves_its_sibling_alone(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
@@ -317,6 +322,7 @@ class TestDuplicateRegistrationPage:
     def test_copies_the_html_and_thank_you_content(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         source = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+        service.set_auto_generate_form(uow, admin.id, source.id, False)
         service.update_registration_page_html(uow, admin.id, source.id, READY_HTML)
         service.update_registration_page_intro_html(
             uow, admin.id, source.id, "<h1>Welcome</h1>", content_style=ContentStyle.PLAIN
