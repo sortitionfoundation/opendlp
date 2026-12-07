@@ -27,6 +27,7 @@ from opendlp.service_layer.registration_page_service import (
     update_registration_page_intro_html,
     update_thank_you_html,
 )
+from opendlp.service_layer.respondent_field_schema_service import add_field
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from opendlp.service_layer.user_service import grant_user_assembly_role
 
@@ -405,20 +406,45 @@ def create_test_assembly_with_number_to_select(title: str, number: int, admin_us
     _assembly_name_id_cache.add_existing(title, assembly)
 
 
-@given(parsers.parse('there is an assembly called "{title}" with a registration page'))
-def create_test_assembly_with_registration_page(title: str, admin_user, test_database):
-    """Create a test assembly that already has a registration page (in TEST status)."""
-    session_factory = test_database
+def _assembly_with_registration_page(title: str, admin_user, session_factory, *, generates_form: bool) -> None:
     with SqlAlchemyUnitOfWork(session_factory) as uow:
         assembly = create_assembly(uow=uow, title=title, created_by_user_id=admin_user.id)
     _assembly_name_id_cache.add_existing(title, assembly)
     with SqlAlchemyUnitOfWork(session_factory) as uow:
-        create_registration_page_with_slugs(
+        registration_page = create_registration_page_with_slugs(
             uow=uow,
             user_id=admin_user.id,
             assembly_id=assembly.id,
             name="Registration page",
         )
+        if not generates_form:
+            set_auto_generate_form(uow, admin_user.id, registration_page.id, False)
+
+
+@given(parsers.parse('there is an assembly called "{title}" with a registration page'))
+def create_test_assembly_with_registration_page(title: str, admin_user, test_database):
+    """Create a test assembly that already has a registration page (in TEST status).
+
+    Its form is edited by hand, so the form step shows the HTML editor these
+    scenarios exercise.
+    """
+    _assembly_with_registration_page(title, admin_user, test_database, generates_form=False)
+
+
+@given(parsers.parse('there is an assembly called "{title}" with a registration page whose form is empty'))
+def create_test_assembly_with_empty_registration_form(title: str, admin_user, test_database):
+    """A page whose organiser has turned off generating the form and cleared its HTML."""
+    _assembly_with_registration_page(title, admin_user, test_database, generates_form=False)
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        update_registration_page_html(uow, admin_user.id, page_for_assembly(uow, assembly_id).id, "")
+        uow.commit()
+
+
+@given(parsers.parse('there is an assembly called "{title}" with a registration page that generates its form'))
+def create_test_assembly_with_generated_registration_page(title: str, admin_user, test_database):
+    """Create a test assembly with a registration page as it is when first created: its form follows the questions."""
+    _assembly_with_registration_page(title, admin_user, test_database, generates_form=True)
 
 
 def _page_slug(assembly_id, test_database) -> str:
@@ -908,6 +934,88 @@ def discard_confirmation_closed(page: Page):
 @when("I choose to discard my changes")
 def choose_discard_changes(page: Page):
     page.get_by_role("button", name="Discard changes").click()
+
+
+@when(parsers.parse('I visit the registration form step for "{title}"'))
+def visit_registration_form_step(page: Page, title: str, test_database):
+    """Open the registration form step, read-only."""
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    slug = _page_slug(assembly_id, test_database)
+    page.goto(f"{Urls.base}/backoffice/project/{assembly_id}/registration/{slug}?section=form")
+
+
+def _auto_generate_switch(page: Page):
+    return page.get_by_role("switch", name="Automatically generate the form from the questions")
+
+
+@then(parsers.parse("generating the form from the questions should be {state}"))
+def auto_generate_switch_state(page: Page, state: str):
+    if state == "on":
+        expect(_auto_generate_switch(page)).to_be_checked(timeout=PLAYWRIGHT_TIMEOUT)
+    else:
+        expect(_auto_generate_switch(page)).not_to_be_checked(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@then("the form HTML should not be shown")
+def form_html_not_shown(page: Page):
+    expect(page.get_by_text("This form is generated from the questions")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.locator("textarea[name='html_content']")).to_have_count(0)
+
+
+@when(parsers.parse('the question "{label}" is added to "{title}"'))
+def add_question(label: str, title: str, admin_user, test_database):
+    """Added through the questions service, so the application's event handlers run as they do for the questions list."""
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        add_field(uow, admin_user.id, assembly_id, label.lower().replace(" ", "_"), label=label)
+        uow.commit()
+
+
+@then(parsers.parse('the embedded registration form preview should ask "{label}"'))
+def preview_asks(page: Page, label: str):
+    frame = page.frame_locator('iframe[title="Registration page preview"]')
+    expect(frame.get_by_text(label)).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@when(parsers.parse("I turn generating the form from the questions {state}"))
+def turn_auto_generate(page: Page, state: str):
+    """The switch saves itself; turning it off reloads the page, turning it on may ask first."""
+    switch = _auto_generate_switch(page)
+    expect(switch).to_be_enabled(timeout=PLAYWRIGHT_TIMEOUT)
+    if state == "off":
+        with page.expect_navigation():
+            switch.uncheck()
+    else:
+        switch.click()
+
+
+@then("I should be asked before my edits to the form are discarded")
+def asked_before_discarding_edits(page: Page):
+    dialog = page.get_by_role("alertdialog", name="Discard your edits to the form?")
+    expect(dialog).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(dialog.get_by_role("button", name="Keep HTML as it is")).to_be_focused()
+
+
+@when("I keep the form HTML as it is")
+def keep_form_html(page: Page):
+    page.get_by_role("button", name="Keep HTML as it is").click()
+    expect(page.get_by_role("alertdialog")).to_have_count(0)
+
+
+@when("I discard my edits and regenerate the form")
+def discard_edits_and_regenerate(page: Page):
+    with page.expect_navigation():
+        page.get_by_role("button", name="Discard edits and regenerate HTML").click()
+
+
+@then(parsers.parse('the form of "{title}" should ask "{label}" and not contain "{text}"'))
+def stored_form_asks(title: str, label: str, text: str, test_database):
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        registration_page = page_for_assembly(uow, assembly_id)
+        form_html = uow.registration_page_html_sources.get_by_page_id(registration_page.id).form_html
+    assert label in form_html
+    assert text not in form_html
 
 
 @then("I should be on the read-only registration form view")

@@ -1,6 +1,6 @@
 # 1446 - Keep the registration form HTML in step with the questions
 
-Status: **plan agreed, pending sign-off** (2026-12-07). Three rounds of
+Status: **implemented** (2026-12-07) on branch `1446-auto-update-reg-form`. Three rounds of
 questions are answered and folded in - see [Decisions](#decisions). No open
 questions.
 
@@ -425,4 +425,4 @@ Per the house rules, all three levels:
 6. [x] Route, Form step template, JS component and dialog, Preview warning,
    questions-list indicator; component and vitest tests; catalogues via
    `translate-catalogues`.
-7. [ ] BDD scenario. Docs, including the `sf-code-review` bullet.
+7. [x] BDD scenario. Docs, including the `sf-code-review` bullet.
