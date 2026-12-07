@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import JSON, and_, cast, delete, distinct, func, insert, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Query
 from sqlalchemy.orm.util import identity_key
 
 from opendlp.adapters import orm
@@ -215,20 +216,27 @@ class SqlAlchemyUserRepository(SqlAlchemyRepository, UserRepository):
         (AND logic between fragments, OR logic within a fragment's field matches).
         Example: "gm to" matches "tom.jones@gmail.com" (gm matches email, to matches name).
         """
-        # Return empty list if search term is empty
-        if not search_term:
-            return []
-
         # Query for users who do NOT have roles in this assembly
         user_ids_with_roles = select(orm.user_assembly_roles.c.user_id).where(
             orm.user_assembly_roles.c.assembly_id == assembly_id
         )
 
+        # Build query with user base filter
+        query = self.session.query(User).filter(~orm.users.c.id.in_(user_ids_with_roles))
+        return self._matching_search_term(query, search_term)
+
+    def search_users(self, search_term: str) -> Iterable[User]:
+        """Search every user by email (prioritized) and name fields, as search_users_not_in_assembly matches them."""
+        return self._matching_search_term(self.session.query(User), search_term)
+
+    def _matching_search_term(self, query: Query[User], search_term: str) -> list[User]:
+        """The users of `query` matching every fragment of the search term, email matches first."""
         # Split search term into fragments (space-separated)
         search_fragments = search_term.strip().split()
 
-        # Build query with user base filter
-        query = self.session.query(User).filter(~orm.users.c.id.in_(user_ids_with_roles))
+        # Return empty list if search term is empty
+        if not search_fragments:
+            return []
 
         # Each fragment must match (AND logic between fragments)
         for fragment in search_fragments:

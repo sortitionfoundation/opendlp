@@ -10,6 +10,7 @@ from flask import (
     abort,
     current_app,
     flash,
+    jsonify,
     make_response,
     redirect,
     render_template,
@@ -61,6 +62,7 @@ from opendlp.service_layer.user_service import (
     get_user_by_id,
     get_user_stats,
     list_users_paginated,
+    search_all_users,
     send_account_reenabled_email,
     totp_cleared_by_lockout,
     update_user,
@@ -641,6 +643,23 @@ def list_projects() -> ResponseReturnValue:
         params=params,
         return_query=request.query_string.decode(),
     ), 200
+
+
+@admin_bp.route("/users/search")
+@login_required
+@require_global_permission(GlobalPermission.MANAGE_USERS)
+def search_users() -> ResponseReturnValue:
+    """Search every user by partial email or name, for the Projects tab's team member filter.
+
+    Returns the JSON array the autocomplete component expects.
+    """
+    search_term = request.args.get("q", "").strip()
+    uow = bootstrap.get_flask_uow()
+    with uow:
+        matching_users = search_all_users(uow, search_term, current_user)
+    return jsonify([
+        {"id": str(user.id), "label": user.email, "sublabel": user.display_name} for user in matching_users
+    ]), 200
 
 
 @admin_bp.route("/invites")

@@ -126,15 +126,20 @@ class FakeUserRepository(FakeRepository, UserRepository):
         (AND logic between fragments, OR logic within a fragment's field matches).
         Example: "gm to" matches "tom.jones@gmail.com" (gm matches email, to matches name).
         """
-        # Return empty list if search term is empty
-        if not search_term:
-            return []
+        return self._matching_search_term(self.get_users_not_in_assembly(assembly_id), search_term)
 
-        # Get users not in assembly
-        users = self.get_users_not_in_assembly(assembly_id)
+    def search_users(self, search_term: str) -> Iterable[User]:
+        """Search every user by email (prioritized) and name fields, as search_users_not_in_assembly matches them."""
+        return self._matching_search_term(self._items, search_term)
 
+    def _matching_search_term(self, users: Iterable[User], search_term: str) -> list[User]:
+        """The users matching every fragment of the search term, email matches first."""
         # Split search term into fragments (space-separated)
         search_fragments = search_term.strip().split()
+
+        # Return empty list if search term is empty
+        if not search_fragments:
+            return []
 
         # Filter: all fragments must match (AND logic between fragments)
         matching_users = []

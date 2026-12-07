@@ -132,6 +132,20 @@ class UserRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def search_users(self, search_term: str) -> Iterable[User]:
+        """Search every user by email (prioritized) and display_name.
+
+        Matches and orders as search_users_not_in_assembly does, without leaving anyone out.
+
+        Args:
+            search_term: The search term to match against email and display_name (case-insensitive)
+
+        Returns:
+            List of matching users, ordered by relevance; empty for a blank search term
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def get_by_oauth_credentials(self, provider: str, oauth_id: str) -> User | None:
         """Get a user by their OAuth provider and ID."""
         raise NotImplementedError
