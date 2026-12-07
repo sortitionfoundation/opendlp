@@ -19,7 +19,7 @@ from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, DataSource, GlobalRole, RespondentStatus
 from opendlp.entrypoints.all_projects_params import AllProjectsParams
 from opendlp.service_layer.exceptions import InsufficientPermissions, UserNotFoundError
-from opendlp.service_layer.project_listing import DEFAULT_PER_PAGE, list_all_projects
+from opendlp.service_layer.project_listing import DEFAULT_PER_PAGE, list_all_projects, list_your_projects
 from opendlp.service_layer.repositories import AssemblyListQuery, AssemblySort
 
 GSHEET_URL = "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit"
@@ -187,3 +187,73 @@ class TestAllProjectsParams:
         params = AllProjectsParams.from_query_string("status=archived&sort=updated&dir=asc&page=3&evil=https://x.test")
 
         assert params.url_args() == {"status": "archived", "sort": "updated", "dir": "asc", "page": 3}
+
+
+class TestListYourProjects:
+    def _member(self, user: User, assembly: Assembly, role: AssemblyRole) -> None:
+        user.assembly_roles.append(UserAssemblyRole(user_id=user.id, assembly_id=assembly.id, role=role))
+
+    def test_the_cards_are_the_users_own_projects_newest_first(self, uow):
+        user = _user(uow, GlobalRole.USER)
+        older = _assembly(uow, "Older", day=1)
+        newer = _assembly(uow, "Newer", day=5)
+        _assembly(uow, "Someone else's", day=3)
+        for assembly in (older, newer):
+            self._member(user, assembly, AssemblyRole.READ_ONLY)
+
+        cards = list_your_projects(uow, user.id)
+
+        assert [card.assembly.title for card in cards] == ["Newer", "Older"]
+
+    def test_archived_ones_come_on_request(self, uow):
+        user = _user(uow, GlobalRole.USER)
+        active = _assembly(uow, "Active one")
+        archived = _assembly(uow, "Archived one", status=AssemblyStatus.ARCHIVED)
+        for assembly in (active, archived):
+            self._member(user, assembly, AssemblyRole.READ_ONLY)
+
+        assert [c.assembly.title for c in list_your_projects(uow, user.id)] == ["Active one"]
+        assert [c.assembly.title for c in list_your_projects(uow, user.id, AssemblyStatus.ARCHIVED)] == ["Archived one"]
+
+    def test_only_who_may_archive_gets_a_cards_menu(self, uow):
+        user = _user(uow, GlobalRole.USER)
+        managed = _assembly(uow, "Managed", day=2)
+        read = _assembly(uow, "Read only", day=1)
+        self._member(user, managed, AssemblyRole.ASSEMBLY_MANAGER)
+        self._member(user, read, AssemblyRole.READ_ONLY)
+
+        cards = {card.assembly.title: card for card in list_your_projects(uow, user.id)}
+
+        assert cards["Managed"].can_archive is True
+        assert cards["Read only"].can_archive is False
+
+    def test_an_admin_may_archive_every_card_they_hold_a_role_on(self, uow):
+        admin = _user(uow, GlobalRole.ADMIN)
+        assembly = _assembly(uow, "Theirs")
+        self._member(admin, assembly, AssemblyRole.READ_ONLY)
+
+        [card] = list_your_projects(uow, admin.id)
+
+        assert card.can_archive is True
+
+    def test_each_card_counts_its_published_pages(self, uow):
+        user = _user(uow, GlobalRole.USER)
+        assembly = _assembly(uow, "Panel")
+        self._member(user, assembly, AssemblyRole.ASSEMBLY_MANAGER)
+        for name, status in [
+            ("English", RegistrationPageStatus.PUBLISHED),
+            ("Welsh", RegistrationPageStatus.PUBLISHED),
+            ("Draft", RegistrationPageStatus.TEST),
+            ("Old", RegistrationPageStatus.CLOSED),
+        ]:
+            uow.registration_pages.add(
+                RegistrationPage(assembly_id=assembly.id, name=name, url_slug=name.lower(), status=status)
+            )
+
+        [card] = list_your_projects(uow, user.id)
+
+        assert card.published_pages_count == 2
+
+    def test_user_not_found(self, uow):
+        with pytest.raises(UserNotFoundError):
+            list_your_projects(uow, uuid.uuid4())

@@ -224,18 +224,6 @@ def get_user_member_assemblies(
     return list(uow.assemblies.get_assemblies_for_user(user_id, status=status))
 
 
-def get_user_archived_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) -> list[Assembly]:
-    """The archived assemblies the user holds a role on, newest first.
-
-    The archived side of Your projects, so it lists the user's own projects as
-    that page does, admins included. An admin finds every archived project
-    under All projects.
-
-    The caller is expected to manage the `uow` context (`with uow: ...`).
-    """
-    return get_user_member_assemblies(uow, user_id, status=AssemblyStatus.ARCHIVED)
-
-
 def assign_assembly_role(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

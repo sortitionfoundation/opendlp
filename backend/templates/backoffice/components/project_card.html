@@ -1,33 +1,128 @@
 {#
-ABOUTME: The card for one project in a list of projects: Your projects and Archived projects
-ABOUTME: Links to the project, with its framing question, its first event date and, when asked, its status
+ABOUTME: The card for one project on Your projects, in its Active and Archived views
+ABOUTME: The title links to the project and covers the card; its managers get a menu to archive or unarchive it
 #}
-{% from "backoffice/components/card.html" import link_card %}
 {% from "backoffice/components/tag.html" import tag %}
-{% macro project_card(assembly, show_status=false) %}
+{% from "backoffice/components/icons.html" import icon_more_vert %}
+{% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
+{% from "backoffice/project_details/_unarchive_dialog.html" import unarchive_dialog %}
+{% macro project_card(assembly, show_status=false, can_archive=false, published_pages_count=0, return_query="") %}
     {#
     Args:
         assembly: The project
         show_status: Show the project's status tag, as a list that is not all
             active projects does
+        can_archive: The viewer may archive the project, and so gets the menu:
+            Archive project on an active one, Unarchive project on an archived one
+        published_pages_count: How many of its registration pages are
+            published, which the archive confirmation says it will close
+        return_query: The Your projects view the menu's actions come back to,
+            "show=archived" or ""
+
+    A stretched link: a link cannot hold a button, so the title is the card's
+    only link and its ::after covers the card (.project-card__link in
+    main.css), while the menu sits above it. Tab reaches the title, then the
+    menu button. The confirmations are drawn outside the menu's layer, so they
+    open over the whole page.
 
     Usage:
         {{ project_card(assembly) }}
-        {{ project_card(assembly, show_status=true) }}
+        {{ project_card(assembly, show_status=true, can_archive=true, return_query="show=archived") }}
     #}
-    {% call link_card(href=url_for('backoffice.view_assembly', assembly_id=assembly.id), title=assembly.title, subtitle=_("Created: %(date)s", date=assembly.created_at|dateformat('medium')), id="assembly-" ~ assembly.id, classes="assembly-card") %}
-        {% if show_status %}
-            <p class="mb-4">{{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}</p>
-        {% endif %}
-        {% if assembly.question %}
-            <p style="color: var(--color-body-text);" class="text-body-md mb-4">
-                {{ assembly.question[:100] }}{% if assembly.question|length > 100 %}…{% endif %}
+    {% set menu_id = "project-actions-" ~ assembly.id %}
+    <div id="assembly-{{ assembly.id }}"
+         class="assembly-card project-card rounded-lg shadow-md"
+         {% if can_archive %}x-data="projectRow"{% endif %}>
+        <div style="border-bottom: 1px solid var(--color-borders-dividers)"
+             class="px-6 py-4">
+            <div class="flex items-start justify-between gap-2">
+                <h3 style="color: var(--color-headings);"
+                    class="text-heading-lg min-w-0 break-words">
+                    <a href="{{ url_for('backoffice.view_assembly', assembly_id=assembly.id) }}"
+                       class="project-card__link">{{ assembly.title }}</a>
+                </h3>
+                {% if can_archive %}
+                    {# A WAI-ARIA menu button, as dropdown_button draws it, with a
+                       kebab for a trigger, as on All projects. #}
+                    <div class="project-card__menu shrink-0"
+                         @keydown.escape="closeOnEscape"
+                         @focusout="closeOnFocusOut">
+                        <button type="button"
+                                id="{{ menu_id }}-toggle"
+                                x-ref="menuToggle"
+                                class="icon-button"
+                                @click="toggleMenu()"
+                                @keydown="onToggleKeydown"
+                                @click.outside="closeMenu()"
+                                aria-haspopup="menu"
+                                x-bind:aria-expanded="open ? 'true' : 'false'"
+                                aria-controls="{{ menu_id }}-menu"
+                                aria-label="{{ _('Actions for %(title)s', title=assembly.title) }}">
+                            {{ icon_more_vert(classes="w-5 h-5") }}
+                        </button>
+                        <div x-show="open"
+                             x-cloak
+                             id="{{ menu_id }}-menu"
+                             role="menu"
+                             x-ref="menu"
+                             @keydown="onMenuKeydown"
+                             aria-labelledby="{{ menu_id }}-toggle"
+                             class="menu menu--right"
+                             style="min-width: 14rem;">
+                            {% if assembly.is_active() %}
+                                <button type="button"
+                                        role="menuitem"
+                                        tabindex="-1"
+                                        aria-haspopup="dialog"
+                                        class="menu-item"
+                                        @click="openArchive()">{{ _("Archive project") }}</button>
+                            {% else %}
+                                <button type="button"
+                                        role="menuitem"
+                                        tabindex="-1"
+                                        aria-haspopup="dialog"
+                                        class="menu-item"
+                                        @click="openUnarchive()">{{ _("Unarchive project") }}</button>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+            <p style="color: var(--color-secondary-text);" class="text-body-sm mt-1">
+                {{ _("Created: %(date)s", date=assembly.created_at|dateformat('medium')) }}
             </p>
+        </div>
+        <div class="px-6 py-4">
+            {% if show_status %}
+                <p class="mb-4">{{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}</p>
+            {% endif %}
+            {% if assembly.question %}
+                <p style="color: var(--color-body-text);" class="text-body-md mb-4">
+                    {{ assembly.question[:100] }}{% if assembly.question|length > 100 %}…{% endif %}
+                </p>
+            {% endif %}
+            {% if assembly.first_assembly_date %}
+                <p style="color: var(--color-secondary-text);" class="text-body-sm">
+                    {{ _("Starts: %(date)s", date=assembly.first_assembly_date|dateformat('medium')) }}
+                </p>
+            {% endif %}
+        </div>
+        {% if can_archive %}
+            {% if assembly.is_active() %}
+                {{ archive_dialog(assembly.id, published_pages_count,
+                id="archive-dialog-" ~ assembly.id,
+                open_expr="archiveOpen",
+                close_expr="cancelArchive()",
+                return_to="dashboard",
+                return_query=return_query) }}
+            {% else %}
+                {{ unarchive_dialog(assembly.id,
+                id="unarchive-dialog-" ~ assembly.id,
+                open_expr="unarchiveOpen",
+                close_expr="cancelUnarchive()",
+                return_to="dashboard",
+                return_query=return_query) }}
+            {% endif %}
         {% endif %}
-        {% if assembly.first_assembly_date %}
-            <p style="color: var(--color-secondary-text);" class="text-body-sm">
-                {{ _("Starts: %(date)s", date=assembly.first_assembly_date|dateformat('medium')) }}
-            </p>
-        {% endif %}
-    {% endcall %}
+    </div>
 {% endmacro %}

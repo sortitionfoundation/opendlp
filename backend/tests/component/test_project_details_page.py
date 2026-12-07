@@ -601,6 +601,59 @@ class TestRegistrationLinkCard:
         assert "old-closed" not in card
         assert "See all (2)" in card
 
+    def test_a_closed_page_is_said_to_be_closed(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        self._seed_page(
+            fake_store, existing_assembly, name="English", url_slug="closed-en", status=RegistrationPageStatus.CLOSED
+        )
+
+        card = self._card(logged_in_admin.get(_details(existing_assembly)).data.decode())
+
+        assert 'id="registration-link-closed"' in card
+        assert ">Closed</strong>" in card
+        assert "Registration is closed. These links tell visitors so." in card
+        # Said ahead of the links.
+        assert card.index("registration-link-closed") < card.index("/register/closed-en")
+
+    @pytest.mark.parametrize("status", [RegistrationPageStatus.PUBLISHED, RegistrationPageStatus.TEST])
+    def test_a_live_or_test_page_of_an_active_project_says_nothing_more(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly, status
+    ) -> None:
+        self._seed_page(fake_store, existing_assembly, name="English", url_slug="live-en", status=status)
+
+        card = self._card(logged_in_admin.get(_details(existing_assembly)).data.decode())
+
+        assert "registration-link-closed" not in card
+        assert ">Closed</strong>" not in card
+
+    def test_an_archived_projects_card_says_why_it_is_shut(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        self._seed_page(
+            fake_store, existing_assembly, name="English", url_slug="closed-en", status=RegistrationPageStatus.CLOSED
+        )
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.assemblies.get(existing_assembly.id).archive()
+            uow.commit()
+
+        card = self._card(logged_in_admin.get(_details(existing_assembly)).data.decode())
+
+        assert ">Closed</strong>" in card
+        assert "This project is archived. Unarchive it to publish or reopen its registration pages." in card
+        assert "These links tell visitors so." not in card
+
+    def test_with_no_page_there_is_nothing_to_say_closed(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.assemblies.get(existing_assembly.id).archive()
+            uow.commit()
+
+        card = self._card(logged_in_admin.get(_details(existing_assembly)).data.decode())
+
+        assert "registration-link-closed" not in card
+
     def test_the_card_has_no_form_to_create_a_page(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:

@@ -12,6 +12,7 @@
 {% from "backoffice/showcase/checkbox_component.html" import checkbox_section %}
 {% from "backoffice/showcase/radio_component.html" import radio_section %}
 {% from "backoffice/showcase/switch_component.html" import switch_section %}
+{% from "backoffice/showcase/toggle_group_component.html" import toggle_group_section %}
 {% from "backoffice/showcase/card_component.html" import card_section %}
 {% from "backoffice/showcase/section_component.html" import section_section %}
 {% from "backoffice/showcase/stat_tile_component.html" import stat_tile_section %}
@@ -105,6 +106,7 @@
                                 <option value="components:checkbox">Checkbox</option>
                                 <option value="components:radio">Radio Button</option>
                                 <option value="components:switch">Switch</option>
+                                <option value="components:toggle-group">Toggle Group</option>
                                 <option value="components:search-dropdown">Search Dropdown</option>
                                 <option value="components:select-dropdown">Select Dropdown</option>
                                 <option value="components:card">Card</option>
@@ -171,6 +173,9 @@
                         <div id="checkbox" data-tab="components" style="scroll-margin-top: 6rem;">{{ checkbox_section() }}</div>
                         <div id="radio" data-tab="components" style="scroll-margin-top: 6rem;">{{ radio_section() }}</div>
                         <div id="switch" data-tab="components" style="scroll-margin-top: 6rem;">{{ switch_section() }}</div>
+                        <div id="toggle-group"
+                             data-tab="components"
+                             style="scroll-margin-top: 6rem">{{ toggle_group_section() }}</div>
                         <div id="search-dropdown"
                              data-tab="components"
                              style="scroll-margin-top: 6rem">{{ search_dropdown_section() }}</div>

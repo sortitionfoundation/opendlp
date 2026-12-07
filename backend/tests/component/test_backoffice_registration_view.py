@@ -1386,6 +1386,67 @@ class TestLifecycleFooterControls:
         assert stored.status == RegistrationPageStatus.PUBLISHED
 
 
+class TestArchivedProjectLifecycle:
+    """An archived project's pages are not put live: the footer does not offer it, and a post is refused."""
+
+    READY_FORM = "<form>{{ csrf_form_element }}{{ form_action }}</form>"
+
+    def _archive(self, fake_store, assembly_id) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.assemblies.get(assembly_id).archive()
+            uow.commit()
+
+    def _status(self, fake_store, page) -> RegistrationPageStatus:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return uow.registration_pages.get(page.id).status
+
+    @pytest.mark.parametrize("status", [RegistrationPageStatus.TEST, RegistrationPageStatus.CLOSED])
+    def test_the_footer_says_why_instead_of_offering_publish_or_reopen(
+        self, logged_in_admin, fake_store, assembly_id, status
+    ):
+        _seed_page(fake_store, assembly_id, status)
+        self._archive(fake_store, assembly_id)
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=preview").get_data(
+            as_text=True
+        )
+
+        assert 'value="publish"' not in body
+        assert 'value="reopen"' not in body
+        assert 'id="archived-publish-note"' in body
+        assert "This project is archived. Unarchive it to publish or reopen its registration pages." in body
+
+    @pytest.mark.parametrize(
+        ("status", "action"),
+        [(RegistrationPageStatus.TEST, "publish"), (RegistrationPageStatus.CLOSED, "reopen")],
+    )
+    def test_a_post_is_refused_with_the_reason(self, logged_in_admin, fake_store, assembly_id, status, action):
+        page = _seed_page(fake_store, assembly_id, status, form_html=self.READY_FORM)
+        self._archive(fake_store, assembly_id)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/save",
+            data={"action": action},
+            follow_redirects=True,
+        )
+
+        assert "section=preview" in response.request.full_path
+        assert "This project is archived. Unarchive it to publish or reopen its registration pages." in (
+            response.get_data(as_text=True)
+        )
+        assert self._status(fake_store, page) == status
+
+    def test_an_active_project_still_offers_publish(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=preview").get_data(
+            as_text=True
+        )
+
+        assert 'value="publish"' in body
+        assert 'id="archived-publish-note"' not in body
+
+
 class TestRegistrationListView:
     def test_lists_every_page_with_links_to_their_editors(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.PUBLISHED, url_slug="my-slug", name="English")

@@ -16,6 +16,7 @@ from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, ContentStyle, GlobalRole
 from opendlp.service_layer import registration_page_service as service
 from opendlp.service_layer.exceptions import (
+    CannotPublishWhileArchived,
     InsufficientPermissions,
     RegistrationPageNotFoundError,
 )
@@ -502,6 +503,17 @@ class TestBulkStatusChanges:
         assert [r.outcome for r in results] == [service.BulkStatusOutcome.MOVED] * 2
         pages = service.list_registration_pages(uow, admin.id, assembly.id)
         assert all(p.status is RegistrationPageStatus.PUBLISHED for p in pages)
+
+    def test_publish_all_is_refused_while_the_project_is_archived(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        _ready_page(uow, admin, assembly, "English", "climate-en")
+        assembly.archive()
+
+        with pytest.raises(CannotPublishWhileArchived):
+            service.publish_all_registration_pages(uow, admin.id, assembly.id)
+
+        pages = service.list_registration_pages(uow, admin.id, assembly.id)
+        assert all(p.status is RegistrationPageStatus.TEST for p in pages)
 
     def test_publish_all_is_best_effort_over_a_mixed_set(self, uow):
         """One unfinished draft must not stop its siblings going live."""

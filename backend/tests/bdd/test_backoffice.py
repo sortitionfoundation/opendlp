@@ -1225,8 +1225,8 @@ def assign_user_to_assembly(email: str, title: str, role: str, admin_user, norma
 
 @when("I archive the project")
 def archive_the_project(page: Page):
-    """Archive from the Status row, through the confirmation dialog."""
-    page.get_by_role("button", name="Archive project", exact=True).click()
+    """Archive from the Status row's pencil, through the confirmation dialog."""
+    page.get_by_role("button", name="Change status", exact=True).click()
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     expect(dialog).to_be_visible()
     # Archiving can be undone, so the action takes the focus and Enter archives.
@@ -1240,10 +1240,10 @@ def archive_the_project_closing_its_published_page(page: Page):
     """Archive through the confirmation dialog, whose action closes the published page as well.
 
     Keep it active, chosen first, closes the dialog with nothing changed and
-    gives the focus back to Archive project. Opened again, the dialog puts the
-    focus on the action that closes the page and archives.
+    gives the focus back to the Status row's pencil. Opened again, the dialog
+    puts the focus on the action that closes the page and archives.
     """
-    opener = page.get_by_role("button", name="Archive project", exact=True)
+    opener = page.get_by_role("button", name="Change status", exact=True)
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     close_and_archive = dialog.get_by_role("button", name="Close page and archive")
 
@@ -2604,3 +2604,56 @@ def confirm_archiving(page: Page):
 def filter_archived(page: Page):
     page.locator("#filter-status").select_option("archived")
     page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+# Your projects: the cards' menu and the Active / Archived toggle
+
+
+def _project_card(page: Page, title: str) -> Locator:
+    return page.locator(".assembly-card").filter(has=page.get_by_role("link", name=title, exact=True))
+
+
+@when(parsers.parse('I choose "{action}" in the card menu of "{title}"'))
+def choose_card_action(page: Page, action: str, title: str):
+    """Open the card's menu from the keyboard, as its WAI-ARIA menu button allows, and pick the item."""
+    card = _project_card(page, title)
+    kebab = card.get_by_role("button", name=f"Actions for {title}")
+    kebab.focus()
+    page.keyboard.press("Enter")
+    item = card.get_by_role("menuitem", name=action)
+    expect(item).to_be_focused()
+    page.keyboard.press("Enter")
+
+
+@when("I confirm unarchiving the project")
+def confirm_unarchiving(page: Page):
+    dialog = page.get_by_role("alertdialog", name="Unarchive this project?")
+    expect(dialog).to_be_visible()
+    # Unarchiving can be undone too, so the action takes the focus.
+    expect(dialog.get_by_role("button", name="Unarchive project", exact=True)).to_be_focused()
+    dialog.get_by_role("button", name="Unarchive project", exact=True).click()
+    page.wait_for_load_state("networkidle")
+
+
+@when(parsers.parse('I choose the "{view}" view of Your projects'))
+def choose_your_projects_view(page: Page, view: str):
+    page.get_by_role("navigation", name="Show projects").get_by_role("link", name=view, exact=True).click()
+    page.wait_for_load_state("networkidle")
+
+
+@then(parsers.parse('the "{view}" view of Your projects is selected'))
+def your_projects_view_selected(page: Page, view: str):
+    link = page.get_by_role("navigation", name="Show projects").get_by_role("link", name=view, exact=True)
+    expect(link).to_have_attribute("aria-current", "page")
+
+
+@then(parsers.parse('I should not see an assembly card with title "{title}"'))
+def no_assembly_card_with_title(page: Page, title: str):
+    expect(_project_card(page, title)).to_have_count(0)
+
+
+@then(parsers.parse('the card of "{title}" has no menu'))
+def card_has_no_menu(page: Page, title: str):
+    card = _project_card(page, title)
+    expect(card).to_have_count(1)
+    expect(card.get_by_role("button", name=f"Actions for {title}")).to_have_count(0)
