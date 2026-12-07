@@ -104,7 +104,7 @@ Counts from five recent jobs:
 | UHD     | 98          | 16      | 1     | 16%           | 6%                     |
 | All     | 1,260       | 245     | 37    | 19%           | 15%                    |
 
-(I have read `CHECK` as the number the formula flagged before review, and every `BAD` as one of those — to confirm, §12.)
+`CHECK` is the number the formula flagged before review; `BAD` is the number left after the review.
 
 What follows from them:
 
@@ -570,10 +570,9 @@ Proposals of mine, not yet agreed. The first three are from the first review; th
 6. **Database top-ups**: give the top-up group a bulk `OK`, so the check still applies to this round's invitees, instead of switching the check off (§6).
 7. **When the postcode is not on the list**, the matcher searches the whole list for suggestions but never says `OK` across postcodes (§3).
 
-Two things in your notes I was not sure I had read correctly:
+One thing in your notes I was not sure I had read correctly:
 
-8. In the table of five jobs, I took `check` to be the number the formula flagged before anyone reviewed them, and every `bad` to be one of those. (The note says four jobs and the table has five; I used all five.)
-9. "Typos in postcode" is listed under what `BAD` is, and also as something reviewers correct. I have read that as: a postcode typo is fixed when the reviewer can find the address it should have been, and ends `BAD` when they cannot. If postcode typos are instead `BAD` as a matter of course, the whole-list search in §3 matters less and the bulk reject matters more.
+8. "Typos in postcode" is listed under what `BAD` is, and also as something reviewers correct. I have read that as: a postcode typo is fixed when the reviewer can find the address it should have been, and ends `BAD` when they cannot. If postcode typos are instead `BAD` as a matter of course, the whole-list search in §3 matters less and the bulk reject matters more.
 
 ### Still to ask the team
 
