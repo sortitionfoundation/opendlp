@@ -53,6 +53,7 @@ from opendlp.service_layer.exceptions import (
     ServiceLayerError,
 )
 from opendlp.service_layer.permissions import project_permissions_for
+from opendlp.service_layer.registration_page_service import generated_form_pages
 from opendlp.service_layer.respondent_field_schema_service import (
     FieldDefinitionConflictError,
     FieldDefinitionNotFoundError,
@@ -579,6 +580,7 @@ def _schema_page_context(
         "respondents_enabled": respondents_enabled,
         "selection_enabled": selection_enabled,
         "project_perms": project_perms,
+        "generated_form_pages": generated_form_pages(uow, current_user.id, assembly_id),
     }
 
 

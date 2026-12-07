@@ -236,6 +236,19 @@ save_disabled_expr="!editingDocumentLabel.trim() || documentEditing") %}
     {{ button(_("Keep it open"), variant="primary", attrs='type="button" x-ref="keepOpenBtn" @click="cancelConfirmClose()"') }}
 {% endcall %}
 {% endif %}
+{# Asked before turning on generating the form from the questions would throw away HTML
+   edited by hand. Keeping the HTML is the safe action, so it is the primary button and
+   takes the initial focus. Rendered only where its opener exists: the read-only Form step. #}
+{% if active_section == "form" and not edit_mode %}
+    {% call controlled_alert_dialog(id="auto-generate-form-modal",
+    title=_("Discard your edits to the form?"),
+    description=_("All edits made to the form HTML will be lost, and the form will be generated from the questions."),
+    open_expr="autoGenerateConfirmOpen",
+    close_expr="keepFormHtml()") %}
+    {{ button(_("Discard edits and regenerate HTML"), variant="danger", attrs='type="button" @click="discardEditsAndRegenerate()"') }}
+    {{ button(_("Keep HTML as it is"), variant="primary", attrs='type="button" x-ref="keepFormHtmlBtn" @click="keepFormHtml()"') }}
+{% endcall %}
+{% endif %}
 {# Discard-changes confirmation — opened by guardLeave() when the user cancels
    edit mode with unsaved changes. Only edit mode can be dirty, so this is the
    single home of the "was leaving intentional?" decision. #}

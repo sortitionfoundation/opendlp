@@ -32,6 +32,10 @@ BOUND_NAMES = [
     "guardLeave($event)",
     "openConfirmClose()",
     "cancelConfirmClose()",
+    "autoGenerateChanged($event)",
+    "autoGenerateConfirmOpen",
+    "keepFormHtml()",
+    "discardEditsAndRegenerate()",
     "closeLeaveModal()",
     "discardAndLeave()",
     "fetchFormSkeleton()",
@@ -143,6 +147,13 @@ def every_view_html(logged_in_admin, fake_store, registration_page, existing_ass
         return response.get_data(as_text=True)
 
     pages = [render(url) for url in views]
+
+    # A new page generates its form, so the hand-editing form step renders only
+    # once that is turned off.
+    with FakeUnitOfWork(store=fake_store) as uow:
+        uow.registration_page_html_sources.get_by_page_id(registration_page.id).auto_generate_form = False
+        uow.commit()
+    pages.append(render(f"{base}?section=form&edit=1"))
 
     # Closing a registration is only offered once it is published, so its
     # confirmation renders nowhere above.
@@ -264,6 +275,21 @@ class TestTheDataBlock:
 
         assert _page_data(read_only)["editMode"] is False
         assert _page_data(editing)["editMode"] is True
+
+    def test_says_whether_the_form_has_edits_to_lose(
+        self, logged_in_admin, fake_store, registration_page, existing_assembly
+    ):
+        """Turning generation on asks first only when the form HTML differs from the generated form."""
+        url = f"/backoffice/project/{existing_assembly.id}/registration/{registration_page.url_slug}?section=form"
+        assert _page_data(logged_in_admin.get(url).get_data(as_text=True))["formHasEdits"] is False
+
+        with FakeUnitOfWork(store=fake_store) as uow:
+            source = uow.registration_page_html_sources.get_by_page_id(registration_page.id)
+            source.auto_generate_form = False
+            source.form_html = source.form_html + "<p>Mine</p>"
+            uow.commit()
+
+        assert _page_data(logged_in_admin.get(url).get_data(as_text=True))["formHasEdits"] is True
 
     def test_seeds_the_assets_already_on_the_page(
         self, logged_in_admin, fake_store, registration_page, existing_assembly
