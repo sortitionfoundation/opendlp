@@ -35,6 +35,12 @@ def _pencil(row: str) -> str:
     return match.group(0) if match else ""
 
 
+def _tick(row: str) -> str:
+    """The opening tag of the Status row's tick, which confirms a changed status."""
+    match = re.search(r'<button[^>]*aria-label="Save status"[^>]*>', row)
+    return match.group(0) if match else ""
+
+
 def _stored(fake_store: FakeStore, assembly: Assembly) -> Assembly:
     with FakeUnitOfWork(store=fake_store) as uow:
         return uow.assemblies.get(assembly.id).create_detached_copy()
@@ -94,17 +100,28 @@ class TestStatusRow:
 
         row = _status_row(client.get(_details(existing_assembly)).data.decode())
 
+        # The pencil opens the row as the rows above it open: a status dropdown,
+        # with a tick that takes a change to its confirmation and an X.
         opener = _pencil(row)
-        assert 'aria-haspopup="dialog"' in opener
         assert 'aria-label="Change status"' in opener
-        assert 'x-ref="opener"' in opener
+        assert 'x-ref="edit"' in opener
+        assert '@click="startEditing()"' in opener
         assert "disabled" not in opener
+        assert 'x-data="statusEdit"' in row
+        assert 'data-status="active"' in row
+        assert 'aria-haspopup="menu"' in row
+        assert 'aria-label="Status"' in row
+        items = re.findall(r'<button[^>]*role="menuitemradio"[^>]*>.*?</button>', row, re.DOTALL)
+        assert [re.search(r">(\w+)</strong>", item).group(1) for item in items] == ["Active", "Archived"]
+        assert "@click=\"choose('archived')\"" in items[1]
+        assert 'aria-haspopup="dialog"' in _tick(row)
+        assert '@click="save()"' in _tick(row)
+        assert 'aria-label="Cancel changing status"' in row
         [confirm] = _button_tags(row, "Archive project")
         # Archiving can be undone, so it is the primary and takes the focus.
         assert 'type="submit"' in confirm
         assert "btn--primary" in confirm
         assert 'x-ref="initialFocus"' in confirm
-        assert 'x-data="confirmDialog"' in row
         assert f'action="{_details(existing_assembly)}/archive"' in row
         assert 'name="csrf_token"' in row
         assert "Archive this project?" in row
@@ -138,10 +155,9 @@ class TestStatusRow:
 
         row = _status_row(logged_in_admin.get(_details(existing_assembly)).data.decode())
 
-        # The pencil opens the confirmation, as it does with nothing published.
-        opener = _pencil(row)
-        assert "disabled" not in opener
-        assert 'aria-haspopup="dialog"' in opener
+        # The tick opens the confirmation, as it does with nothing published.
+        assert "disabled" not in _pencil(row)
+        assert 'aria-haspopup="dialog"' in _tick(row)
         assert not _button_tags(row, "Archive project")
         assert f'action="{_details(existing_assembly)}/archive"' in row
         # The form posts force=1, and the dialog says what that does.
@@ -215,9 +231,11 @@ class TestStatusRow:
 
         row = _status_row(logged_in_admin.get(_details(existing_assembly)).data.decode())
 
-        assert ">Archived</strong>" in row
-        assert "var(--color-subtle-background-panels)" in row
-        assert "var(--color-success-background)" not in row
+        # At rest the row reads Archived in grey; the dropdown starts on it.
+        badge = re.search(r"<strong[^>]*>.*?</strong>", row, re.DOTALL).group(0)
+        assert badge.endswith(">Archived</strong>")
+        assert "var(--color-subtle-background-panels)" in badge
+        assert 'data-status="archived"' in row
         assert "Archive project" not in row
         assert 'aria-label="Change status"' in _pencil(row)
         assert "Unarchive this project?" in row

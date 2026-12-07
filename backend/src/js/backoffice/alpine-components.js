@@ -25,6 +25,7 @@ import {
   progressModalDemo,
 } from "../components/showcase-demos.js";
 import { showcaseNav } from "../components/showcase-nav.js";
+import { statusEdit } from "../components/status-edit.js";
 import { sortableRows } from "../components/sortable-rows.js";
 import { stickyBelowHeader } from "../components/sticky-below-header.js";
 import { suggestionRow } from "../components/suggestion-row.js";
@@ -64,6 +65,7 @@ document.addEventListener("alpine:init", function () {
   Alpine.data("menuButton", menuButton);
   Alpine.data("showcaseNav", showcaseNav);
   Alpine.data("sortableRows", sortableRows);
+  Alpine.data("statusEdit", statusEdit);
   Alpine.data("stickyBelowHeader", stickyBelowHeader);
   Alpine.data("suggestionRow", suggestionRow);
   Alpine.data("tabsKeyboard", tabsKeyboard);

@@ -1,27 +1,97 @@
 {#
-ABOUTME: The pencil at the end of the Status row on the project details page, for the project's managers
-ABOUTME: Opens the Archive confirmation on an active project and the Unarchive one on an archived project
+ABOUTME: The Status row's value on the project details page, for the project's managers: the badge with a pencil
+ABOUTME: The pencil opens a status dropdown with a tick and an X; the tick confirms a change in the archive or unarchive dialog
 #}
 {% from "backoffice/components/button.html" import button %}
-{% from "backoffice/components/icons.html" import icon_pencil %}
+{% from "backoffice/components/icons.html" import icon_check, icon_chevron_down, icon_close, icon_pencil %}
+{% from "backoffice/components/tag.html" import tag %}
 {% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
 {% from "backoffice/project_details/_unarchive_dialog.html" import unarchive_dialog %}
 {#
-    Included in the Status row of the project details page.
+    Included in the Status row of the project details page, as its <dd>
+    content. The row works like the rows edited in place above it
+    (components/inline_edit_row.html), as the design draws it (Figma
+    7247-10446 at rest, 7247-10658 editing): the pencil turns the badge into a
+    dropdown holding the status as a badge, with a tick and a red X beside it.
+    The dropdown is a menu button whose items are the statuses. The tick takes
+    a changed status to its confirmation, which archives or unarchives; the X
+    or Escape puts the stored status back. The behaviour is the statusEdit
+    component (src/js/components/status-edit.js).
 
     Context:
         assembly: a project the viewer manages
         published_pages: its published registration pages. Archiving closes
             them as well, so the archive confirmation says how many.
 #}
-<div x-data="confirmDialog" class="shrink-0">
-    {# The same icon button as the pencils that edit the rows above it. #}
-    {{ button(variant="icon",
-    icon=icon_pencil(),
-    id="change-status-button",
-    aria_label=_("Change status"),
-    aria_haspopup="dialog",
-    attrs='x-ref="opener" @click="open()"') }}
+{% set stored = assembly.status.value %}
+<div x-data="statusEdit"
+     data-status="{{ stored }}"
+     @keydown.escape="onEscape"
+     class="flex-1 flex items-center justify-between gap-4">
+    {# At rest: the badge, and the pencil at the end of the row. #}
+    <span x-show="!editing">{{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey", dot=true) }}</span>
+    {# Editing: the dropdown takes the room the badge leaves, as the fields above do. #}
+    <div x-show="editing"
+         x-cloak
+         class="relative flex-1 min-w-0"
+         @keydown.escape="closeOnEscape"
+         @focusout="closeOnFocusOut">
+        <button type="button"
+                id="change-status-toggle"
+                class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left"
+                style="background-color: var(--color-page-background);
+                       border: 1px solid var(--color-borders-dividers)"
+                x-ref="menuToggle"
+                @click="toggleMenu()"
+                @keydown="onToggleKeydown"
+                @click.outside="closeMenu()"
+                aria-haspopup="menu"
+                x-bind:aria-expanded="open ? 'true' : 'false'"
+                aria-controls="change-status-menu"
+                aria-label="{{ _('Status') }}">
+            {% for status, label in assembly_status_labels.items() %}
+                <span x-show="isChosen('{{ status.value }}')" {% if status.value != stored %}x-cloak{% endif %}>{{ tag(label, colour="green" if status.value == "active" else "grey", dot=true) }}</span>
+            {% endfor %}
+            <span aria-hidden="true" style="color: var(--color-secondary-text);">{{ icon_chevron_down() }}</span>
+        </button>
+        <div x-show="open"
+             x-cloak
+             id="change-status-menu"
+             role="menu"
+             x-ref="menu"
+             @keydown="onMenuKeydown"
+             aria-labelledby="change-status-toggle"
+             class="menu menu--left"
+             style="min-width: 100%">
+            {% for status, label in assembly_status_labels.items() %}
+                <button type="button"
+                        role="menuitemradio"
+                        tabindex="-1"
+                        class="menu-item"
+                        x-bind:aria-checked="isChosen('{{ status.value }}') ? 'true' : 'false'"
+                        @click="choose('{{ status.value }}')">
+                    {{ tag(label, colour="green" if status.value == "active" else "grey", dot=true) }}
+                </button>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+        {# The same icon buttons as the rows edited in place above it. #}
+        {{ button(variant="icon",
+        icon=icon_pencil(),
+        id="change-status-button",
+        aria_label=_("Change status"),
+        attrs='x-show="!editing" x-ref="edit" @click="startEditing()"') }}
+        {{ button(variant="icon",
+        icon=icon_check(classes="", style="color: var(--color-success-text);"),
+        aria_label=_("Save status"),
+        aria_haspopup="dialog",
+        attrs='x-show="editing" x-cloak @click="save()"') }}
+        {{ button(variant="icon",
+        icon=icon_close(style="color: var(--color-error-text);"),
+        aria_label=_("Cancel changing status"),
+        attrs='x-show="editing" x-cloak @click="cancel()"') }}
+    </div>
     {% if assembly.is_active() %}
         {{ archive_dialog(assembly.id, published_pages | length) }}
     {% else %}

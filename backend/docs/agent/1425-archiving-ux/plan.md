@@ -86,10 +86,15 @@ separately, once the rules for what stays editable are settled.
   progress, so it was not reused.
 - **The pencil** (`icon_pencil`, accessible name "Change status") sits at the
   end of the row for managers only (`project_details/_status_control.html`,
-  which replaces `_archive_control.html`). On an active project it opens the
-  Archive confirmation, on an archived one the Unarchive confirmation. The
-  banner on an archived project keeps its own Unarchive button, which acts at
-  once, as before.
+  which replaces `_archive_control.html`). It opens the row the way the rows
+  edited in place above it open (Figma 7247-10658): a status dropdown holding
+  the status as a badge, with a tick and a red X. The dropdown is a menu
+  button whose items, Active and Archived, are `menuitemradio`s. The tick takes
+  a changed status to its confirmation (Archive on an active project, Unarchive
+  on an archived one); an unchanged status, the X or Escape close the row. The
+  behaviour is the `statusEdit` Alpine component (`status-edit.js`), which
+  carries `menuButton`'s state. The banner on an archived project keeps its
+  own Unarchive button, which acts at once, as before.
 
 ### Project details: the Registration link card
 
@@ -106,8 +111,10 @@ separately, once the rules for what stays editable are settled.
   confirmation like archiving's.
 - One dashboard address with `?show=archived`; the old Archived projects
   address redirects there.
-- The Status row's pencil opens the same Archive / Unarchive confirmation as
-  the card, replacing the Archive project button there.
+- The Status row's pencil opens a status dropdown, as the design draws it
+  (7247-10658); the tick then opens the same Archive / Unarchive confirmation
+  as the card, replacing the Archive project button there. (The first version
+  opened the confirmation straight from the pencil.)
 - The registration-status chips drawn on the cards in the design (open, test
   mode, closed…) are not part of this change.
 
@@ -121,10 +128,12 @@ separately, once the rules for what stays editable are settled.
   (`TestArchivedProjectLifecycle`), `test_archive_project.py` (the Status row,
   the archived view, the toggle, the redirect, the card and its menu, coming
   back to the same view), `test_project_details_page.py` (the closed note).
-- JS: `project-row.test.js` (the unarchive confirmation's focus handling).
+- JS: `project-row.test.js` (the unarchive confirmation's focus handling),
+  `status-edit.test.js` (the status dropdown, the tick, the X and Escape).
 - BDD: `backoffice-assembly.feature` — archiving from a card's menu and
   unarchiving from the Archived view, with the toggle; no menu for a reader.
-  The existing archive scenarios now open the confirmation from the pencil.
+  The existing archive scenarios go through the Status row: the pencil, the
+  dropdown, Archived and the tick, once with the keyboard alone.
 
 ## 4. Follow-up
 

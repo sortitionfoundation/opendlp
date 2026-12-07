@@ -1225,8 +1225,11 @@ def assign_user_to_assembly(email: str, title: str, role: str, admin_user, norma
 
 @when("I archive the project")
 def archive_the_project(page: Page):
-    """Archive from the Status row's pencil, through the confirmation dialog."""
+    """Archive from the Status row: the pencil opens the status dropdown, Archived and the tick confirm."""
     page.get_by_role("button", name="Change status", exact=True).click()
+    page.get_by_role("button", name="Status", exact=True).click()
+    page.get_by_role("menuitemradio", name="Archived").click()
+    page.get_by_role("button", name="Save status", exact=True).click()
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     expect(dialog).to_be_visible()
     # Archiving can be undone, so the action takes the focus and Enter archives.
@@ -1240,20 +1243,39 @@ def archive_the_project_closing_its_published_page(page: Page):
     """Archive through the confirmation dialog, whose action closes the published page as well.
 
     Keep it active, chosen first, closes the dialog with nothing changed and
-    gives the focus back to the Status row's pencil. Opened again, the dialog
-    puts the focus on the action that closes the page and archives.
+    gives the focus back to the Status row's pencil. The second time round is
+    the keyboard alone: the pencil opens the dropdown, the arrow keys pick
+    Archived, and the tick puts the focus on the action that closes the page
+    and archives.
     """
     opener = page.get_by_role("button", name="Change status", exact=True)
+    status = page.get_by_role("button", name="Status", exact=True)
+    archived = page.get_by_role("menuitemradio", name="Archived")
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     close_and_archive = dialog.get_by_role("button", name="Close page and archive")
 
     opener.click()
+    expect(status).to_be_focused()
+    status.click()
+    archived.click()
+    page.get_by_role("button", name="Save status", exact=True).click()
     expect(dialog).to_contain_text("Archiving will also close its published registration page")
     expect(close_and_archive).to_be_focused()
     dialog.get_by_role("button", name="Keep it active").click()
     expect(dialog).to_have_count(0)
     expect(opener).to_be_focused()
 
+    page.keyboard.press("Enter")
+    expect(status).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(page.get_by_role("menuitemradio", name="Active")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(archived).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(status).to_be_focused()
+    expect(archived).to_have_attribute("aria-checked", "true")
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Save status", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
     expect(close_and_archive).to_be_focused()
     page.keyboard.press("Enter")

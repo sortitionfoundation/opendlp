@@ -47,9 +47,10 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
                 {{ project_field_row(assembly, "question", ProjectPermission.EDIT_PROJECT_DETAILS in project_perms) }}
                 {% call plain_row(_("Status")) %}
                     <dd class="flex-1 flex items-center justify-between gap-4">
-                        {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey", dot=true) }}
                         {% if ProjectPermission.ARCHIVE_PROJECT in project_perms %}
                             {% include "backoffice/project_details/_status_control.html" %}
+                        {% else %}
+                            {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey", dot=true) }}
                         {% endif %}
                     </dd>
                 {% endcall %}
