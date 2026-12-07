@@ -1273,7 +1273,9 @@ def archive_the_project_closing_its_published_page(page: Page):
     expect(archived).to_be_focused()
     page.keyboard.press("Enter")
     expect(status).to_be_focused()
-    expect(archived).to_have_attribute("aria-checked", "true")
+    # The menu has closed, so the field shows the pick: the Archived badge, not the Active one.
+    expect(status.locator("strong", has_text="Archived")).to_be_visible()
+    expect(status.locator("strong", has_text="Active")).to_be_hidden()
     page.keyboard.press("Tab")
     expect(page.get_by_role("button", name="Save status", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
