@@ -1,6 +1,7 @@
 """ABOUTME: Reads the All projects page's filters and sort from its query string, and writes them back
 ABOUTME: Unknown or stale values fall back to the defaults, so a shared or bookmarked URL never fails"""
 
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -32,6 +33,7 @@ class AllProjectsParams:
 
     status: str = "active"
     registration: str = ""
+    # The id of the user whose projects these are, as the URL carries it; empty for no such filter.
     member: str = ""
     sort: str = AssemblySort.CREATED.value
     direction: str = "desc"
@@ -51,7 +53,7 @@ class AllProjectsParams:
         return cls(
             status=status if status in STATUS_CHOICES else "active",
             registration=registration if registration in REGISTRATION_CHOICES else "",
-            member=args.get("member", "").strip()[:255],
+            member=_user_id(args.get("member")),
             sort=sort,
             direction=direction,
             page=_positive_int(args.get("page"), 1),
@@ -71,7 +73,7 @@ class AllProjectsParams:
         return AssemblyListQuery(
             status=STATUS_CHOICES[self.status],
             registration_published=REGISTRATION_CHOICES[self.registration],
-            member_email=self.member,
+            member_user_id=uuid.UUID(self.member) if self.member else None,
             sort=SORT_CHOICES[self.sort],
             descending=self.direction == "desc",
         )
@@ -93,6 +95,14 @@ class AllProjectsParams:
         if with_page and self.page != 1:
             url_args["page"] = self.page
         return url_args
+
+
+def _user_id(value: str | None) -> str:
+    """The user id in its canonical form, or empty if it is not one - an email from an old link, say."""
+    try:
+        return str(uuid.UUID((value or "").strip()))
+    except ValueError:
+        return ""
 
 
 def _positive_int(value: str | None, default: int) -> int:

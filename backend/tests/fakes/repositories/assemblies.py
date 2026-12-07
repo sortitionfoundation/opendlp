@@ -87,14 +87,9 @@ class FakeAssemblyRepository(FakeRepository, AssemblyRepository):
                 if page.status == RegistrationPageStatus.PUBLISHED
             }
             assemblies = [a for a in assemblies if (a.id in published_ids) == query.registration_published]
-        if query.member_email:
-            wanted = query.member_email.strip().lower()
-            member_ids = {
-                role.assembly_id
-                for user in self._users.all()
-                if user.email.lower() == wanted
-                for role in user.assembly_roles
-            }
+        if query.member_user_id is not None:
+            member = self._users.get(query.member_user_id)
+            member_ids = {role.assembly_id for role in member.assembly_roles} if member else set()
             assemblies = [a for a in assemblies if a.id in member_ids]
 
         sort_keys: dict[AssemblySort, Any] = {

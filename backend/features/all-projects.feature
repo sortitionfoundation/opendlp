@@ -32,6 +32,20 @@ Feature: All projects
     When I filter All projects to archived projects
     Then the All projects table lists "Porto Housing Jury" with the member tag
 
+  Scenario: An admin filters All projects to one team member's projects
+    Given I am logged in as an admin user
+    And there is an assembly called "Braga Transport Panel" created by the organiser
+    And there is an assembly called "Faro Energy Jury" created by admin
+    When I open All projects from the dashboard
+    And I filter All projects to the team member "organiser@opendlp.example"
+    Then the All projects table lists "Braga Transport Panel" without the member tag
+    And the All projects table does not list "Faro Energy Jury"
+    And the team member filter shows "organiser@opendlp.example"
+    And the page address does not contain "organiser@opendlp.example"
+    When I clear the team member filter
+    Then the All projects table lists "Faro Energy Jury" with the member tag
+    And the All projects table lists "Braga Transport Panel" without the member tag
+
   Scenario: An organiser cannot open All projects
     Given I am logged in as an organiser
     When I visit the backoffice dashboard

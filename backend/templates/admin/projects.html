@@ -5,7 +5,8 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
 {% extends "backoffice/base_page.html" %}
 {% from "admin/_header.html" import admin_header, admin_tab_panel %}
 {% from "backoffice/components/section.html" import section %}
-{% from "backoffice/components/input.html" import input, select %}
+{% from "backoffice/components/input.html" import select %}
+{% from "backoffice/components/search_dropdown.html" import search_dropdown %}
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/table.html" import table, table_head, table_body, table_row, table_cell, table_cell_custom %}
 {% from "backoffice/components/pagination.html" import pagination %}
@@ -44,11 +45,13 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
                     ], value=params.registration) }}
                 </div>
                 <div class="flex-1 min-w-64">
-                    {{ input("member",
+                    {{ search_dropdown("member",
                     label=_("Team member's email"),
                     id="filter-member",
-                    value=params.member,
+                    fetch_url=url_for('admin.search_users'),
                     placeholder=_("name@example.com"),
+                    selected_id=params.member,
+                    selected_label=member_email,
                     clear_label=_("Clear email"),
                     clear_submits=true) }}
                 </div>
