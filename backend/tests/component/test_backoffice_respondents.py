@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 
+import pytest
 from flask.testing import FlaskClient
 
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
@@ -1239,6 +1240,25 @@ class TestDeleteRespondentRoute:
         assert any("Respondent not found" in msg for msg in flash_messages)
 
 
+def _status_menu_items(body: str) -> list[tuple[str, str]]:
+    """The Change status menu's items as (status value, label), in order; empty when there is no menu."""
+    menu = re.search(r'<div[^>]*id="change-status-menu".*?</div>\s*</div>', body, re.DOTALL)
+    if menu is None:
+        return []
+    items = re.findall(
+        r'<button[^>]*role="menuitem"[^>]*x-on:click="pick\(\'(\w+)\'\)"[^>]*>.*?<span[^>]*>([^<]+)</span>\s*</span>',
+        menu.group(0),
+        re.DOTALL,
+    )
+    return [(value, label.strip()) for value, label in items]
+
+
+def _selection_status_block(body: str) -> str:
+    block = re.search(r'<details id="selection-status-details".*?</details>', body, re.DOTALL)
+    assert block is not None
+    return block.group(0)
+
+
 class TestSelectionStatusTransition:
     """Transition button render + POST validation branches."""
 
@@ -1284,7 +1304,7 @@ class TestSelectionStatusTransition:
         response = logged_in_admin.get(self._view_url(existing_assembly.id, resp.id))
         assert response.status_code == 200
         assert b'name="new_status" value="TEST_SUBMISSION"' in response.data
-        assert b"Change to Test submission" in response.data
+        assert ("TEST_SUBMISSION", "Test submission") in _status_menu_items(_text(response))
         assert b"Test_Submission" not in response.data
 
     def test_view_page_labels_a_test_submission_and_offers_only_pool(
@@ -1305,8 +1325,7 @@ class TestSelectionStatusTransition:
         assert response.status_code == 200
         assert b"Test submission" in response.data
         assert b"Test_Submission" not in response.data
-        assert b"Change to Pool" in response.data
-        assert b"Change to Selected" not in response.data
+        assert _status_menu_items(_text(response)) == [("POOL", "Pool")]
 
     def test_view_page_hides_buttons_on_terminal_status(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
@@ -1324,7 +1343,8 @@ class TestSelectionStatusTransition:
 
         response = logged_in_admin.get(self._view_url(existing_assembly.id, resp.id))
         assert response.status_code == 200
-        assert b"Change to" not in response.data
+        assert b"Change status" not in response.data
+        assert _status_menu_items(_text(response)) == []
 
     def test_post_blank_comment_rejected(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
@@ -1371,6 +1391,176 @@ class TestSelectionStatusTransition:
         assert response.status_code == 302
         with FakeUnitOfWork(store=fake_store) as uow:
             assert uow.respondents.get(resp.id).selection_status == RespondentStatus.SELECTED
+
+
+class TestSelectionStatusBlock:
+    """The Selection status block: the status badge, the round that picked them, the Change status menu."""
+
+    def _respondent_id(self, fake_store: FakeStore, assembly_id: uuid.UUID, external_id: str) -> uuid.UUID:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return next(r.id for r in uow.respondents.get_by_assembly_id(assembly_id) if r.external_id == external_id)
+
+    def _block(self, client: FlaskClient, assembly_id: uuid.UUID, respondent_id: uuid.UUID, edit: bool = False) -> str:
+        url = f"/backoffice/project/{assembly_id}/respondents/{respondent_id}" + ("/edit" if edit else "")
+        response = client.get(url)
+        assert response.status_code == 200
+        return _selection_status_block(_text(response))
+
+    @pytest.mark.parametrize(
+        ("external_id", "round_name"),
+        [
+            ("R-INIT-1", "Initial selection"),
+            ("R-INIT-2", "Initial selection"),
+            ("R-REPL-1", "Replacement selection (round 1)"),
+        ],
+    )
+    def test_names_the_round_that_picked_the_respondent(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore, external_id, round_name
+    ) -> None:
+        """Confirmed, withdrawn and selected people all came from a round, and the page says which."""
+        _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._respondent_id(fake_store, existing_assembly.id, external_id)
+
+        block = self._block(logged_in_admin, existing_assembly.id, respondent_id)
+
+        assert "Selected in:" in block
+        assert round_name in block
+        assert "Selection run ID" not in block
+
+    def test_the_edit_page_names_the_round_too(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._respondent_id(fake_store, existing_assembly.id, "R-REPL-1")
+
+        block = self._block(logged_in_admin, existing_assembly.id, respondent_id, edit=True)
+
+        assert "Selected in:" in block
+        assert "Replacement selection (round 1)" in block
+
+    def test_no_round_for_someone_in_the_pool(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._respondent_id(fake_store, existing_assembly.id, "R-POOL-1")
+
+        assert "Selected in:" not in self._block(logged_in_admin, existing_assembly.id, respondent_id)
+
+    def test_no_round_for_someone_picked_by_hand(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        """A status set by hand out of the pool records no run, so no round is named."""
+        with FakeUnitOfWork(store=fake_store) as uow:
+            resp = create_respondent(
+                uow,
+                admin_user.id,
+                existing_assembly.id,
+                external_id="R-HAND",
+                attributes={},
+                selection_status=RespondentStatus.SELECTED,
+            )
+
+        block = self._block(logged_in_admin, existing_assembly.id, resp.id)
+
+        assert "Selected in:" not in block
+
+    @pytest.mark.parametrize(
+        ("status", "colour_token"),
+        [
+            (RespondentStatus.SELECTED, "--color-warning"),
+            (RespondentStatus.CONFIRMED, "--color-success"),
+            (RespondentStatus.WITHDRAWN, "--color-error"),
+        ],
+    )
+    def test_the_status_is_a_dot_badge_in_the_design_colours(
+        self,
+        logged_in_admin: FlaskClient,
+        existing_assembly: Assembly,
+        admin_user,
+        fake_store: FakeStore,
+        status,
+        colour_token,
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            resp = create_respondent(
+                uow, admin_user.id, existing_assembly.id, external_id="R-BADGE", attributes={}, selection_status=status
+            )
+
+        block = self._block(logged_in_admin, existing_assembly.id, resp.id)
+
+        status_row = re.search(r"Status:</dt>\s*<dd>(.*?)</dd>", block, re.DOTALL)
+        assert status_row is not None
+        assert colour_token in status_row.group(1)
+        assert "rounded-full" in status_row.group(1)  # the dot
+
+    def test_the_menu_offers_the_allowed_moves_with_their_dots(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            resp = create_respondent(
+                uow,
+                admin_user.id,
+                existing_assembly.id,
+                external_id="R-MENU",
+                attributes={},
+                selection_status=RespondentStatus.SELECTED,
+            )
+
+        body = _text(logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents/{resp.id}"))
+
+        assert _status_menu_items(body) == [("POOL", "Pool"), ("CONFIRMED", "Confirmed"), ("WITHDRAWN", "Withdrawn")]
+        menu = re.search(r'id="change-status-menu".*?</div>\s*</div>', body, re.DOTALL)
+        assert menu is not None
+        assert "var(--color-success-400)" in menu.group(0)
+        assert "var(--color-error-400)" in menu.group(0)
+        assert 'aria-haspopup="menu"' in body
+        assert "menu--right" in menu.group(0)
+        # a reason form waits behind each item
+        for value in ("POOL", "CONFIRMED", "WITHDRAWN"):
+            assert f'id="transition-comment-{value}"' in body
+
+    def test_a_reader_sees_the_status_but_no_menu(
+        self, logged_in_user: FlaskClient, regular_user, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assign_assembly_role(uow, regular_user.id, existing_assembly.id, AssemblyRole.READ_ONLY)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            resp = create_respondent(
+                uow,
+                admin_user.id,
+                existing_assembly.id,
+                external_id="R-READ",
+                attributes={},
+                selection_status=RespondentStatus.SELECTED,
+            )
+
+        response = logged_in_user.get(f"/backoffice/project/{existing_assembly.id}/respondents/{resp.id}")
+
+        assert response.status_code == 200
+        body = _text(response)
+        assert "Selected" in _selection_status_block(body)
+        assert "Change status" not in body
+        assert "transition-comment-" not in body
+
+    def test_every_section_folds_under_a_chevron(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            resp = create_respondent(
+                uow,
+                admin_user.id,
+                existing_assembly.id,
+                external_id="R-FOLD",
+                attributes={},
+                selection_status=RespondentStatus.SELECTED,
+            )
+
+        body = _text(logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents/{resp.id}"))
+
+        summaries = re.findall(r"<summary[^>]*>.*?</summary>", body, re.DOTALL)
+        assert summaries
+        assert all("collapsible-summary__chevron" in s for s in summaries)
+        assert "Selection status" in summaries[0]
 
 
 class TestEditRespondentPage:
@@ -1454,7 +1644,7 @@ class TestEditRespondentPage:
         assert b"Change note" in response.data
         assert b"first_name" in response.data or b"First name" in response.data
         assert b"Selection status" in response.data
-        assert b"Change to" in response.data
+        assert b"Change status" in response.data
 
     def _make_respondent_with_date_of_birth(self, fake_store: FakeStore, admin_user, assembly_id, date_of_birth):
         with FakeUnitOfWork(store=fake_store) as uow:
