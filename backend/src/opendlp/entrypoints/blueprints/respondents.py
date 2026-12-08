@@ -78,6 +78,7 @@ from opendlp.service_layer.respondent_service import (
     get_respondent,
     get_respondent_with_comment_authors,
     get_respondents_for_assembly_paginated,
+    get_selection_round_name,
     get_selection_rounds,
     import_respondents_from_csv,
     status_transitions_open_to,
@@ -844,6 +845,7 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
 
             # The fields in sections at each heading on the questions list.
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
+            selected_in = get_selection_round_name(uow, assembly_id, respondent.selection_run_id)
 
         allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
@@ -855,6 +857,7 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             project_perms=project_perms,
             comment_authors=comment_authors,
             allowed_transitions=allowed_transitions,
+            selected_in=selected_in,
         ), 200
     except RespondentNotFoundError as e:
         logger.warning(
@@ -988,6 +991,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             respondent = get_respondent(uow, current_user.id, assembly_id, respondent_id)
             schema = get_schema(uow, current_user.id, assembly_id)
             ordered_sections = get_respondent_sections(uow, current_user.id, assembly_id)
+            selected_in = get_selection_round_name(uow, assembly_id, respondent.selection_run_id)
 
         if respondent.selection_status == RespondentStatus.DELETED:
             flash(_("Cannot edit a deleted respondent"), "error")
@@ -1024,6 +1028,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             ordered_sections=ordered_sections,
             attr_prefix=ATTR_FIELD_PREFIX,
             allowed_transitions=allowed_transitions,
+            selected_in=selected_in,
             error_summary=error_summary,
         ), status_code
     except RespondentNotFoundError:
