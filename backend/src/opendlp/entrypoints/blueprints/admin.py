@@ -11,7 +11,6 @@ from flask import (
     current_app,
     flash,
     jsonify,
-    make_response,
     redirect,
     render_template,
     render_template_string,
@@ -32,7 +31,7 @@ from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.decorators import require_global_permission
 from opendlp.entrypoints.forms import CreateInviteForm, EditUserNamesForm, EditUserRoleForm
 from opendlp.entrypoints.gsheet_export_flow import run_gsheet_export_flow
-from opendlp.entrypoints.htmx import is_htmx
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import (
     CannotDisableSelf,
@@ -310,7 +309,7 @@ def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
             stored = get_user_by_id(uow, user_id, current_user.id)
     except UserNotFoundError:
         flash(_("User not found"), "error")
-        return _redirect(url_for("admin.list_users"))
+        return htmx_redirect(url_for("admin.list_users"))
 
     # Built over the stored user, so the name this row did not post keeps its stored value.
     form = EditUserNamesForm(obj=stored)
@@ -327,7 +326,7 @@ def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
                 )
         except UserNotFoundError:
             flash(_("User not found"), "error")
-            return _redirect(url_for("admin.list_users"))
+            return htmx_redirect(url_for("admin.list_users"))
         except Exception as e:
             logger.exception(
                 "Error updating user name", user_id=str(user_id), admin_user_id=str(current_user.id), error=str(e)
@@ -386,15 +385,6 @@ def edit_user_role(user_id: uuid.UUID) -> ResponseReturnValue:
     else:
         flash(_("User '%(email)s' updated successfully", email=user.email), "success")
     return redirect(url_for("admin.view_user", user_id=user_id))
-
-
-def _redirect(location: str) -> ResponseReturnValue:
-    """Redirect, telling htmx to load the page rather than swap it into the row."""
-    if is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = location
-        return response
-    return redirect(location)
 
 
 def _name_row_response(

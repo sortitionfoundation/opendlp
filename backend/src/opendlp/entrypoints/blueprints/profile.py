@@ -8,7 +8,6 @@ from flask import (
     Blueprint,
     abort,
     flash,
-    make_response,
     redirect,
     render_template,
     render_template_string,
@@ -24,7 +23,7 @@ from opendlp import bootstrap
 from opendlp.domain.value_objects import global_role_descriptions, global_role_labels
 from opendlp.entrypoints.extensions import oauth
 from opendlp.entrypoints.forms import ChangeOwnPasswordForm, EditUserNamesForm, SetPasswordForm
-from opendlp.entrypoints.htmx import is_htmx
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import CannotRemoveLastAuthMethod, InvalidCredentials, PasswordTooWeak
 from opendlp.service_layer.security import (
@@ -65,15 +64,6 @@ _NAME_ROW_RESPONSE = (
 _DIALOG_CLOSED_RESPONSE = (
     '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}{{ floating_alerts(oob=true) }}'
 )
-
-
-def _redirect(location: str) -> ResponseReturnValue:
-    """Redirect, telling htmx to load the page rather than swap it into the dialog host."""
-    if is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = location
-        return response
-    return redirect(location)
 
 
 def _view_context() -> dict[str, Any]:
@@ -425,7 +415,7 @@ def set_password() -> ResponseReturnValue:
     # Require OAuth provider (can't have no auth methods)
     if not current_user.oauth_provider:
         flash(_("Cannot set password without another authentication method"), "error")
-        return _redirect(url_for("profile.view"))
+        return htmx_redirect(url_for("profile.view"))
 
     form = SetPasswordForm()
     form_error = ""
@@ -460,7 +450,7 @@ def set_password() -> ResponseReturnValue:
             form_error = _("An error occurred while setting your password")
         else:
             flash(_("Password set successfully"), "success")
-            return _redirect(url_for("profile.view", _anchor="focus=change-password"))
+            return htmx_redirect(url_for("profile.view", _anchor="focus=change-password"))
 
     return _password_dialog_response(form, form_error=form_error, refused=request.method == "POST")
 

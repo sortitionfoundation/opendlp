@@ -11,7 +11,7 @@ from itertools import zip_longest
 from typing import Any
 
 import structlog
-from flask import Blueprint, flash, jsonify, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required
 
@@ -35,7 +35,7 @@ from opendlp.domain.respondent_field_schema import (
     duplicate_option_value,
     normalise_field_key,
 )
-from opendlp.entrypoints.htmx import is_htmx
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
 from opendlp.entrypoints.registration_hub import registration_hub_context
 from opendlp.entrypoints.scroll_utils import redirect_preserving_scroll
 from opendlp.service_layer.assembly_service import (
@@ -772,11 +772,7 @@ def _target_sources_redirect(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """
     flash(_("Computed questions are set up on the 'Link targets to questions' step"), "info")
     target_url = url_for("target_sources.view_sources", assembly_id=assembly_id)
-    if is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = target_url
-        return response
-    return redirect(target_url)
+    return htmx_redirect(target_url)
 
 
 def _modal_response(

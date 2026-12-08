@@ -11,7 +11,6 @@ from flask import (
     abort,
     flash,
     jsonify,
-    make_response,
     redirect,
     render_template,
     render_template_string,
@@ -53,7 +52,7 @@ from opendlp.entrypoints.blueprints.registration import (
     short_url_prefix,
 )
 from opendlp.entrypoints.extensions import get_locale
-from opendlp.entrypoints.htmx import is_htmx
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
 from opendlp.entrypoints.registration_hub import (
     editor_url,
     load_registration_page_rows,
@@ -153,15 +152,6 @@ _PAGE_LIST_RESPONSE = (
     "{{ registration_page_list(assembly, page_rows) }}"
     "{{ floating_alerts(oob=true) }}"
 )
-
-
-def _redirect(location: str) -> ResponseReturnValue:
-    """Redirect, telling htmx to load the page rather than swap it into the list."""
-    if is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = location
-        return response
-    return redirect(location)
 
 
 def _image_to_dict(image: RegistrationImage) -> dict[str, Any]:
@@ -1055,10 +1045,10 @@ def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> Re
         return redirect(_list_url(assembly_id))
     except InsufficientPermissions:
         flash(_("You don't have permission to modify this project"), "error")
-        return _redirect(url_for("backoffice.dashboard"))
+        return htmx_redirect(url_for("backoffice.dashboard"))
     except NotFoundError:
         flash(_("Project not found"), "error")
-        return _redirect(url_for("backoffice.dashboard"))
+        return htmx_redirect(url_for("backoffice.dashboard"))
     except ValueError as e:
         logger.warning(
             "Cannot change whether assembly allows multiple registration pages",
@@ -1066,7 +1056,7 @@ def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> Re
             error=str(e),
         )
         flash(str(e), "error")
-        return _redirect(_list_url(assembly_id))
+        return htmx_redirect(_list_url(assembly_id))
     except Exception as e:
         logger.exception(
             "Error changing whether assembly allows multiple registration pages",
@@ -1074,7 +1064,7 @@ def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> Re
             error=str(e),
         )
         flash(_("An error occurred while saving the registration page setting"), "error")
-        return _redirect(_list_url(assembly_id))
+        return htmx_redirect(_list_url(assembly_id))
 
 
 @backoffice_registration_bp.route("/project/<uuid:assembly_id>/registration/<url_slug>/delete", methods=["POST"])
