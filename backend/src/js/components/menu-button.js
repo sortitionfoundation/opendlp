@@ -1,7 +1,8 @@
 // ABOUTME: Alpine component for a menu behind a button - a row's kebab, or the dropdown_button macro
 // ABOUTME: A WAI-ARIA menu button: arrow keys move between items, Escape closes just the menu
 
-var ITEM_SELECTOR = '[role="menuitem"]:not([disabled])';
+var ITEM_SELECTOR =
+  '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])';
 
 /**
  * Build the state for a menu behind a button, following the WAI-ARIA menu button

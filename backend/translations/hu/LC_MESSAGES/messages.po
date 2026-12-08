@@ -4924,6 +4924,7 @@ msgstr "Szerepkör"
 #: templates/backoffice/components/db_selection_progress_modal.html
 #: templates/backoffice/components/registration_page_list.html
 #: templates/backoffice/components/selection_progress_modal.html
+#: templates/backoffice/project_details/_status_control.html
 #: templates/backoffice/respondents/export_modal.html
 #: templates/public/_hero_demo.html
 msgid "Status"
@@ -8227,6 +8228,14 @@ msgstr ""
 
 #: templates/backoffice/project_details/_status_control.html
 msgid "Change status"
+msgstr ""
+
+#: templates/backoffice/project_details/_status_control.html
+msgid "Save status"
+msgstr ""
+
+#: templates/backoffice/project_details/_status_control.html
+msgid "Cancel changing status"
 msgstr ""
 
 #: templates/backoffice/project_details/_team_add_dialog.html
