@@ -176,6 +176,15 @@ Feature: Backoffice registration HTML editor
     And I create another registration page
     Then the assembly "One Page Assembly" should have 2 registration pages
 
+  Scenario: Allowing more than one registration page changes the list without reloading it
+    Given I am logged in as an admin user
+    And there is an assembly called "In Place Switch Assembly" with a registration page
+    When I visit the registration tab for "In Place Switch Assembly"
+    And I turn on the switch to allow more than one registration page from the keyboard
+    Then I should be offered another registration page
+    And the registration tab should not have reloaded
+    And the switch to allow more than one registration page should still have focus
+
   Scenario: A registration page's Edit button opens its editor
     Given I am logged in as an admin user
     And there is an assembly called "List Edit Button Assembly" with a registration page

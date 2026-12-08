@@ -116,6 +116,16 @@ def registration_counts_by_page(
     return uow.respondents.count_by_registration_page_and_status(assembly_id)
 
 
+def load_registration_page_rows(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, project_perms: frozenset[ProjectPermission]
+) -> list[dict[str, Any]]:
+    """Load the pages list rows on their own, for a response that redraws only the list."""
+    pages = list_registration_pages(uow, current_user.id, assembly_id)
+    deletable_ids = deletable_registration_page_ids(uow, current_user.id, assembly_id)
+    counts_by_page = registration_counts_by_page(uow, assembly_id, project_perms)
+    return registration_page_rows(pages, assembly_id, deletable_ids, counts_by_page)
+
+
 def registration_hub_context(
     uow: AbstractUnitOfWork,
     assembly_id: uuid.UUID,

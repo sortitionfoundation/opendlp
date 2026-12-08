@@ -12,7 +12,8 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
        button goes away until the project is set to allow more than one (the switch
        under the list). #}
     {% set can_create_page = assembly.allow_multiple_registration_pages or not page_rows %}
-    <div>
+    {# The id is the switch's htmx target: toggling it redraws this whole list. #}
+    <div id="registration-page-list">
         {# Header row: section title + create CTA, per the Figma list view #}
         <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
             <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Registration page") }}</h2>
@@ -243,13 +244,18 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
             {# The setting cannot be turned off while there are extra pages for it to
                contradict, so the switch is disabled then and the hint says why.
                A switch takes effect at once, so toggling it submits the form; the
-               button is only for a browser without JavaScript. #}
+               button is only for a browser without JavaScript. htmx sends the form
+               and swaps in the redrawn list, so the page neither reloads nor jumps
+               to the top, and htmx puts focus back on the switch by its id. #}
             {% set multiple_locked = assembly.allow_multiple_registration_pages and page_rows|length > 1 %}
             <form method="post"
                   class="flex flex-wrap items-start gap-6 mt-6"
                   data-form="allow-multiple-registration-pages"
                   x-data="submitOnChange"
                   @change="submit()"
+                  hx-post="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}"
+                  hx-target="#registration-page-list"
+                  hx-swap="outerHTML"
                   action="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 {% if multiple_locked %}

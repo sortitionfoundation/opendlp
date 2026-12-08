@@ -1657,6 +1657,18 @@ class TestRegistrationListView:
             r"<noscript>\s*<button[^>]*>.*?Save setting.*?</button>\s*</noscript>", form.group(0), re.DOTALL
         )
 
+    def test_allow_multiple_switch_redraws_the_list_in_place(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
+        form = re.search(r'<form[^>]*data-form="allow-multiple-registration-pages"[^>]*>', body)
+
+        assert form is not None
+        assert f'hx-post="/backoffice/project/{assembly_id}/registration/allow-multiple"' in form.group(0)
+        assert 'hx-target="#registration-page-list"' in form.group(0)
+        assert 'hx-swap="outerHTML"' in form.group(0)
+        assert body.count('id="registration-page-list"') == 1
+
     def test_allow_multiple_switch_is_locked_while_several_pages_exist(self, logged_in_admin, fake_store, assembly_id):
         _allow_multiple_pages(fake_store, assembly_id)
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
@@ -2172,6 +2184,64 @@ class TestAllowMultipleRegistrationPagesRoute:
 
         assert response.status_code == 302
         assert response.location.endswith("/backoffice/dashboard")
+
+    def _post_htmx(self, client, assembly_id, *, allow: bool):
+        data = {"allow_multiple_registration_pages": "1"} if allow else {}
+        return client.post(
+            f"/backoffice/project/{assembly_id}/registration/allow-multiple",
+            data=data,
+            headers={"HX-Request": "true"},
+        )
+
+    def test_over_htmx_turning_it_on_returns_the_redrawn_list(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        response = self._post_htmx(logged_in_admin, assembly_id, allow=True)
+        body = response.get_data(as_text=True)
+
+        assert response.status_code == 200
+        assert self._allows_multiple(fake_store, assembly_id) is True
+        # Just the list, not a whole page, with the create button back now that more pages are allowed.
+        assert "<html" not in body
+        assert body.lstrip().startswith('<div id="registration-page-list"')
+        assert "Create registration page" in body
+        assert "checked" in _allow_multiple_switch(body)
+        # The confirmation joins the page's floating alerts out-of-band.
+        assert 'id="floating-alerts"' in body
+        assert 'hx-swap-oob="beforeend"' in body
+        assert "This project can now have more than one registration page." in body
+
+    def test_over_htmx_turning_it_off_hides_the_create_button(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        response = self._post_htmx(logged_in_admin, assembly_id, allow=False)
+        body = response.get_data(as_text=True)
+
+        assert response.status_code == 200
+        assert self._allows_multiple(fake_store, assembly_id) is False
+        assert "Create registration page" not in body
+        assert "checked" not in _allow_multiple_switch(body)
+        assert "This project is now limited to one registration page." in body
+
+    def test_over_htmx_a_refusal_reloads_the_list(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
+
+        response = self._post_htmx(logged_in_admin, assembly_id, allow=False)
+        reloaded = logged_in_admin.get(response.headers["HX-Redirect"]).get_data(as_text=True)
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"].endswith(f"/backoffice/project/{assembly_id}/registration")
+        assert self._allows_multiple(fake_store, assembly_id) is True
+        assert "Delete the extra pages before turning this off." in reloaded
+
+    def test_over_htmx_an_unknown_project_loads_the_dashboard(self, logged_in_admin):
+        response = self._post_htmx(logged_in_admin, uuid.uuid4(), allow=True)
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"].endswith("/backoffice/dashboard")
 
     def test_creating_a_second_page_is_refused_until_several_are_allowed(
         self, logged_in_admin, fake_store, assembly_id

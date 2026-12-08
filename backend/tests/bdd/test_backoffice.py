@@ -452,11 +452,40 @@ def not_offered_another_registration_page(page: Page):
 
 @when("I allow more than one registration page")
 def allow_more_than_one_registration_page(page: Page):
-    """The switch saves itself, so wait for the reloaded page to say so."""
+    """The switch saves itself, so wait for the confirmation it shows."""
     page.get_by_role("switch", name="Allow more than one registration page").check()
     expect(page.get_by_text("This project can now have more than one registration page.")).to_be_visible(
         timeout=PLAYWRIGHT_TIMEOUT
     )
+
+
+@when("I turn on the switch to allow more than one registration page from the keyboard")
+def turn_on_allow_multiple_from_keyboard(page: Page):
+    """Mark the window first: a full reload would drop the mark, an in-place swap keeps it."""
+    page.evaluate("window.__registrationTabNotReloaded = true")
+    switch = page.get_by_role("switch", name="Allow more than one registration page")
+    switch.focus()
+    page.keyboard.press("Space")
+    expect(page.get_by_text("This project can now have more than one registration page.")).to_be_visible(
+        timeout=PLAYWRIGHT_TIMEOUT
+    )
+
+
+@then("I should be offered another registration page")
+def offered_another_registration_page(page: Page):
+    expect(page.get_by_role("button", name="Create registration page")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@then("the registration tab should not have reloaded")
+def registration_tab_not_reloaded(page: Page):
+    assert page.evaluate("window.__registrationTabNotReloaded") is True
+
+
+@then("the switch to allow more than one registration page should still have focus")
+def allow_multiple_switch_keeps_focus(page: Page):
+    switch = page.get_by_role("switch", name="Allow more than one registration page")
+    expect(switch).to_be_checked(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(switch).to_be_focused(timeout=PLAYWRIGHT_TIMEOUT)
 
 
 @when("I create another registration page")
