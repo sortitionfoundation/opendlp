@@ -7,6 +7,7 @@ ABOUTME: Renders a grouped detail page driven by RespondentFieldDefinition schem
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/table.html" import table, table_head, table_body, table_row, table_cell, table_cell_custom %}
 {% from "backoffice/components/input.html" import input, textarea, radio_group %}
+{% from "backoffice/components/collapsible_summary.html" import collapsible_summary %}
 {% from "backoffice/components/section.html" import section %}
 {% from "backoffice/components/respondent_status_form.html" import respondent_status_form %}
 {% set respondent_name = respondent.display_name(assembly.name_fields) %}
@@ -125,7 +126,8 @@ becomes a disabled input/textarea so the page reads as a read-only form.
         {{ respondent_status_form(
         assembly,
         respondent,
-        allowed_transitions if (ProjectPermission.EDIT_RESPONDENTS in project_perms and not is_deleted) else []
+        allowed_transitions if (ProjectPermission.EDIT_RESPONDENTS in project_perms and not is_deleted) else [],
+        selected_in
         ) }}
     {% endcall %}
     {# Schema-driven middle — one collapsible per populated group, rendered as a disabled form. #}
@@ -133,11 +135,7 @@ becomes a disabled input/textarea so the page reads as a read-only form.
         {% for schema_section in schema_sections %}
             {% call section(classes="mb-6") %}
                 <details x-data="{ open: true }" open>
-                    <summary class="text-display-sm mb-4 cursor-pointer"
-                             style="color: var(--color-display-text);"
-                             @click="open = !open">
-                        {{ schema_section.label }}
-                    </summary>
+                    {{ collapsible_summary(schema_section.label, attrs='@click="open = !open"') }}
                     <div x-show="open" x-cloak class="flex flex-col gap-4">
                         {% for field in schema_section.fields %}
                             {{ render_view_field(field, respondent, "attr_") }}
@@ -155,11 +153,7 @@ becomes a disabled input/textarea so the page reads as a read-only form.
         #}
         {% call section(classes="mb-6") %}
             <details x-data="{ open: true }" open>
-                <summary class="text-display-sm mb-4 cursor-pointer"
-                         style="color: var(--color-display-text);"
-                         @click="open = !open">
-                    {{ _("Contact and eligibility") }}
-                </summary>
+                {{ collapsible_summary(_("Contact and eligibility"), attrs='@click="open = !open"') }}
                 <div x-show="open" x-cloak class="flex flex-col gap-4">
                     {{ input(name="email", label=_("Email") , type="email", value=respondent.email or "", disabled=true, dim=false) }}
                     {% set bool_options_3 = [
@@ -194,11 +188,7 @@ becomes a disabled input/textarea so the page reads as a read-only form.
     {% endcall %}
     {% call section(classes="mb-6") %}
         <details x-data="{ open: true }" open>
-            <summary class="text-display-sm mb-4 cursor-pointer"
-                     style="color: var(--color-display-text);"
-                     @click="open = !open">
-                {{ _("Attributes") }}
-            </summary>
+            {{ collapsible_summary(_("Attributes"), attrs='@click="open = !open"') }}
             <div x-show="open" x-cloak class="flex flex-col gap-4">
                 {% if respondent.attributes %}
                     {% for key, value in respondent.attributes.items() %}
@@ -213,11 +203,7 @@ becomes a disabled input/textarea so the page reads as a read-only form.
 {% endif %}
 {% call section(classes="mb-6") %}
     <details x-data="{ open: true }" open>
-        <summary class="text-display-sm mb-4 cursor-pointer"
-                 style="color: var(--color-display-text);"
-                 @click="open = !open">
-            {{ _("Activity") }}
-        </summary>
+        {{ collapsible_summary(_("Activity"), attrs='@click="open = !open"') }}
         <div x-show="open" x-cloak>
             {# Reverse-chronological. A synthesised Created row is appended at the
                end when the respondent has no CREATE comment (pre-existing data). #}

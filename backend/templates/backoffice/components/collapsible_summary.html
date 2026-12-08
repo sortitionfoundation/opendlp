@@ -1,0 +1,30 @@
+{#
+ABOUTME: Collapsible summary component - a section heading with a chevron that opens and closes its <details>
+ABOUTME: Used on the respondent pages, where each section can be folded away
+#}
+{% from "backoffice/components/icons.html" import icon_chevron_down %}
+{% macro collapsible_summary(title, classes="mb-4", attrs="") %}
+    {#
+    The <summary> of a collapsible section, as the respondent details design
+    draws it (Figma 6378-8948): a chevron, then the title. The chevron points
+    down while the section is open and right while it is closed (the
+    .collapsible-summary rules in main.css), in place of the browser's marker.
+
+    Args:
+        title: The section title.
+        classes: Extra classes for the summary (default "mb-4").
+        attrs: Extra attributes, raw (e.g. an Alpine @click).
+
+    Usage:
+        <details open>
+            {{ collapsible_summary(_("Activity")) }}
+            ...
+        </details>
+    #}
+    <summary class="collapsible-summary text-display-sm {{ classes }}"
+             style="color: var(--color-display-text);"
+             {{ attrs | safe }}>
+        <span class="collapsible-summary__chevron" aria-hidden="true">{{ icon_chevron_down(classes="w-6 h-6") }}</span>
+        <span>{{ title }}</span>
+    </summary>
+{% endmacro %}
