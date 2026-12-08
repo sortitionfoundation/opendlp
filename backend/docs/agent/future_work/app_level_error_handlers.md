@@ -79,6 +79,8 @@ uncurated and must not have its message shown.
   plain redirect whether or not the request is HTMX, and so do its siblings in
   other blueprints. If so, a shared `dashboard_redirect()` helper that is
   HTMX-aware is part of this work, and the handlers should use it.
+  Build it on `htmx_redirect()` in `entrypoints/htmx.py`, which already does
+  the HTMX/plain split.
 
 ## Tests
 

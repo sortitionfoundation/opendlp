@@ -24,8 +24,8 @@ A quick inventory, because the argument rests on it:
 - **The `targets` blueprint is the reference pattern.** Forms carry *both* a
   plain `action`/`method="post"` *and* `hx-post`, e.g.
   `templates/backoffice/targets/add_category_form.html`. The route
-  (`src/opendlp/entrypoints/blueprints/targets.py`) branches on a one-line
-  `_is_htmx()` header check: HTMX requests get an HTML *fragment* back
+  (`src/opendlp/entrypoints/blueprints/targets.py`) branches on the shared
+  `is_htmx()` header check from `entrypoints/htmx.py`: HTMX requests get an HTML *fragment* back
   (optionally with an `HX-Trigger` header like `categoriesChanged`), everything
   else gets a `redirect` + `flash`. Validation failures return the fragment with
   status `422`. This works with JavaScript switched off.
@@ -233,9 +233,9 @@ order:
 
 **Conventions to write down (cheap, do first)**
 
-1. **Promote `_is_htmx()` to a shared helper.** It's currently duplicated in
-   several blueprints (see `future_work/blueprint_shared_helpers.md`). One `is_htmx()` in a shared
-   entrypoints util, used everywhere.
+1. **One shared `is_htmx()`.** Done: `entrypoints/htmx.py` holds `is_htmx()`,
+   `htmx_redirect(location)` and `render_flashes_oob()`, and every blueprint
+   uses them rather than a local copy.
 2. **House style for interactive forms:** always carry both `action`/`method`
    *and* `hx-*`. Public flows must keep the plain fallback; admin flows may
    omit it only when a JS requirement is acceptable and documented.
@@ -246,7 +246,8 @@ order:
 4. **Response conventions:** `422` for validation fragments (the existing
    `htmx-422-swap.js` already supports this); `HX-Trigger` for "something
    changed, refresh siblings" events; `HX-Redirect` for server-driven
-   navigation (already used in `data_source.py`).
+   navigation, through `htmx_redirect()` in `entrypoints/htmx.py` - a plain
+   302 to an htmx request swaps the whole target page into the fragment.
 
 **Modals**
 
