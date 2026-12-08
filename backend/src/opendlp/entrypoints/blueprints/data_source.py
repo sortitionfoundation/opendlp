@@ -24,6 +24,7 @@ from opendlp.entrypoints.forms import (
     ProjectDetailsStepForm,
     UploadTargetsCsvForm,
 )
+from opendlp.entrypoints.htmx import is_htmx
 from opendlp.service_layer.assembly_service import (
     GSHEET_SOURCE,
     OPENDLP_SOURCE,
@@ -89,13 +90,9 @@ _GSHEET_FIELDS = (
 _STORED_LOCATION = {GSHEET_SOURCE: DataSource.GSHEET, OPENDLP_SOURCE: DataSource.OPENDLP}
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
 def _redirect(location: str) -> ResponseReturnValue:
     """Redirect, telling htmx to load the page rather than swap it into the dialog host."""
-    if _is_htmx():
+    if is_htmx():
         response = make_response("", 200)
         response.headers["HX-Redirect"] = location
         return response
@@ -397,7 +394,7 @@ def new_project() -> ResponseReturnValue:
     the dashboard with the dialog open, so the address works as a link.
     """
     context = new_project_dialog_context(1, ProjectDetailsStepForm(formdata=None))
-    if _is_htmx():
+    if is_htmx():
         return render_template(DIALOG_TEMPLATE, ds=context), 200
     uow = bootstrap.get_flask_uow()
     with uow:
@@ -592,7 +589,7 @@ def new_project_upload_respondents() -> ResponseReturnValue:
 @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
 def settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """The data source settings dialog, for the project details page's dialog host."""
-    if not _is_htmx():
+    if not is_htmx():
         return redirect(_details_url(assembly_id, data_source=1))
     uow = bootstrap.get_flask_uow()
     with uow:
@@ -844,7 +841,7 @@ def check_gsheet_access_route(assembly_id: uuid.UUID) -> ResponseReturnValue:
     )
     store_cached_result(assembly_id, result)
 
-    if request.headers.get("HX-Request") != "true":
+    if not is_htmx():
         return redirect(url_for("backoffice.view_assembly", assembly_id=assembly_id))
     return render_template(
         "backoffice/components/gsheet_access_status.html",

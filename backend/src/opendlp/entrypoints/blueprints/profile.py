@@ -24,6 +24,7 @@ from opendlp import bootstrap
 from opendlp.domain.value_objects import global_role_descriptions, global_role_labels
 from opendlp.entrypoints.extensions import oauth
 from opendlp.entrypoints.forms import ChangeOwnPasswordForm, EditUserNamesForm, SetPasswordForm
+from opendlp.entrypoints.htmx import is_htmx
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import CannotRemoveLastAuthMethod, InvalidCredentials, PasswordTooWeak
 from opendlp.service_layer.security import (
@@ -66,13 +67,9 @@ _DIALOG_CLOSED_RESPONSE = (
 )
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
 def _redirect(location: str) -> ResponseReturnValue:
     """Redirect, telling htmx to load the page rather than swap it into the dialog host."""
-    if _is_htmx():
+    if is_htmx():
         response = make_response("", 200)
         response.headers["HX-Redirect"] = location
         return response
@@ -131,7 +128,7 @@ def edit() -> ResponseReturnValue:
             error = _("An error occurred while updating your profile")
         else:
             flash(_("Profile updated successfully"), "success")
-            if _is_htmx():
+            if is_htmx():
                 return _name_row_response(
                     field, getattr(user, field), return_focus=request.form.get("return_focus") == "1"
                 ), 200
@@ -140,7 +137,7 @@ def edit() -> ResponseReturnValue:
         error = "\n".join(form[field].errors) or _("An error occurred while updating your profile")
 
     submitted = request.form.get(field, "")
-    if _is_htmx():
+    if is_htmx():
         return _name_row_response(field, getattr(current_user, field), submitted=submitted, error=error), 422
     return render_template(
         "backoffice/profile/view.html",
@@ -172,7 +169,7 @@ def _password_dialog_response(
         "password_help": password_validators_help_text_html(),
         "form_error": form_error,
     }
-    if _is_htmx():
+    if is_htmx():
         status = 422 if refused else 200
         return render_template("backoffice/profile/_password_dialog.html", form=form, **dialog_context), status
     return render_template(
@@ -236,7 +233,7 @@ def change_password() -> ResponseReturnValue:
             form_error = _("An error occurred while changing your password")
         else:
             flash(_("Password changed successfully"), "success")
-            if _is_htmx():
+            if is_htmx():
                 return render_template_string(_DIALOG_CLOSED_RESPONSE), 200
             return redirect(url_for("profile.view"))
 

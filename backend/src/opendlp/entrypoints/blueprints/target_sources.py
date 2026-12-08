@@ -30,6 +30,7 @@ from opendlp.entrypoints.derivation_form_parser import (
     parse_as_of_date,
     parse_small_mapping_rule,
 )
+from opendlp.entrypoints.htmx import is_htmx
 from opendlp.entrypoints.registration_hub import registration_hub_context
 from opendlp.service_layer.assembly_service import (
     determine_data_source,
@@ -85,10 +86,6 @@ logger = structlog.get_logger(__name__)
 _METHOD_EXACT = "exact"
 
 _SOURCE_TYPE_FOR_AGE = {"date": FieldType.DATE, "year": FieldType.INTEGER}
-
-
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
 
 
 def _method_options() -> list[dict[str, str]]:
@@ -224,7 +221,7 @@ def _page_context(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, with_hub: boo
     the request: a full page gets the hub, an HTMX fragment does not.
     """
     if with_hub is None:
-        with_hub = not _is_htmx()
+        with_hub = not is_htmx()
     gsheet = None
     csv_status = None
     hub_context: dict[str, Any] = {}
@@ -461,7 +458,7 @@ def _render_checklist_fragment(page_ctx: dict[str, Any], oob: bool = False) -> s
 
 
 def _render_setup_modal(page_ctx: dict[str, Any], modal_ctx: dict[str, Any], status: int = 200) -> ResponseReturnValue:
-    if _is_htmx():
+    if is_htmx():
         return render_template("backoffice/target_sources/_setup_modal.html", modal_ctx=modal_ctx, **page_ctx), status
     return _render_page(page_ctx, modal_ctx={"mode": "setup", "setup_ctx": modal_ctx}, status=status)
 
@@ -481,7 +478,7 @@ def _report_response(
         "close_url": _sources_url(assembly_id),
         "sample_size": UNMATCHED_SAMPLE_SIZE,
     }
-    if _is_htmx():
+    if is_htmx():
         report_html = render_template(
             "backoffice/respondent_field_schema/_derivation_report_modal.html", report_ctx=report_ctx, **page_ctx
         )
@@ -524,7 +521,7 @@ def _toast_response(
 ) -> ResponseReturnValue:
     """Close the modal, refresh the checklist and say what happened in a toast."""
     flash(message, category)
-    if _is_htmx():
+    if is_htmx():
         toasts = render_template_string(
             '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}'
             "{{ floating_alerts(oob=true) }}"
@@ -548,7 +545,7 @@ def _saved_response(
 
 def _close_modal_response(assembly_id: uuid.UUID, page_ctx: dict[str, Any], message: str) -> ResponseReturnValue:
     """Success without a report: refresh the checklist, close the modal."""
-    if _is_htmx():
+    if is_htmx():
         return _render_checklist_fragment(page_ctx, oob=True), 200
     flash(message, "success")
     return redirect(_sources_url(assembly_id))
@@ -747,7 +744,7 @@ def configure_view(assembly_id: uuid.UUID, category_id: uuid.UUID) -> ResponseRe
     if source_status is not None and source_status.mapping_row_count == 0:
         # A lookup table with no rows maps everyone to the fallback, so the
         # dialog moves straight on to uploading it rather than closing.
-        if _is_htmx():
+        if is_htmx():
             return _render_upload_modal(page_ctx, assembly_id, category_id, setup_step=True, refresh_checklist=True)
         return redirect(
             url_for("target_sources.upload_modal", assembly_id=assembly_id, category_id=category_id, step="setup")
@@ -903,7 +900,7 @@ def _render_upload_modal(
         "defer_upload": request.form.get("defer_upload") == "1",
         "fallback": LargeMappingRule.from_config(source_status.field.derivation_config or {}).fallback,
     }
-    if _is_htmx():
+    if is_htmx():
         dialog_html = render_template("backoffice/target_sources/_upload_modal.html", modal_ctx=modal_ctx, **page_ctx)
         if refresh_checklist:
             dialog_html += _render_checklist_fragment(page_ctx, oob=True)

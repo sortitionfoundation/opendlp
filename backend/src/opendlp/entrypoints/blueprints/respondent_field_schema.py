@@ -35,6 +35,7 @@ from opendlp.domain.respondent_field_schema import (
     duplicate_option_value,
     normalise_field_key,
 )
+from opendlp.entrypoints.htmx import is_htmx
 from opendlp.entrypoints.registration_hub import registration_hub_context
 from opendlp.entrypoints.scroll_utils import redirect_preserving_scroll
 from opendlp.service_layer.assembly_service import (
@@ -109,10 +110,6 @@ def _refusals_go_to_the_dashboard(view: Callable[..., ResponseReturnValue]) -> C
             return redirect(url_for("backoffice.dashboard"))
 
     return guarded
-
-
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
 
 
 def _schema_page_redirect(assembly_id: uuid.UUID) -> ResponseReturnValue:
@@ -528,7 +525,7 @@ def _schema_page_context(
     the request: a full page gets the hub, an HTMX fragment does not.
     """
     if with_hub is None:
-        with_hub = not _is_htmx()
+        with_hub = not is_htmx()
     gsheet = None
     csv_status = None
     assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
@@ -630,7 +627,7 @@ def _render_editor_fragment(page_ctx: dict[str, Any], oob: bool = False) -> Resp
 
 def _render_modal(page_ctx: dict[str, Any], modal_ctx: dict[str, Any], status: int = 200) -> ResponseReturnValue:
     """Render the dialog — HTMX gets the fragment, no-JS the full page with it open."""
-    if _is_htmx():
+    if is_htmx():
         return render_template(modal_ctx["template"], modal_ctx=modal_ctx, **page_ctx), status
     return _render_schema_page(page_ctx, modal_ctx=modal_ctx, status=status)
 
@@ -775,7 +772,7 @@ def _target_sources_redirect(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """
     flash(_("Computed questions are set up on the 'Link targets to questions' step"), "info")
     target_url = url_for("target_sources.view_sources", assembly_id=assembly_id)
-    if _is_htmx():
+    if is_htmx():
         response = make_response("", 200)
         response.headers["HX-Redirect"] = target_url
         return response
@@ -851,7 +848,7 @@ def _try_add_field(assembly_id: uuid.UUID, add_kwargs: dict[str, Any]) -> tuple[
         uow = bootstrap.get_flask_uow()
         with uow:
             add_field(uow, current_user.id, assembly_id, **add_kwargs)
-            if _is_htmx():
+            if is_htmx():
                 page_ctx = _schema_page_context(uow, assembly_id)
     except FieldDefinitionConflictError as e:
         return {}, e.user_msg()
@@ -899,7 +896,7 @@ def add_field_view(assembly_id: uuid.UUID) -> ResponseReturnValue:
             )
         return _flash_failure_response(assembly_id, error)
 
-    if _is_htmx():
+    if is_htmx():
         return _render_editor_fragment(page_ctx, oob=True)
     flash(_("Question added"), "success")
     return _schema_page_redirect(assembly_id)
@@ -953,7 +950,7 @@ def update_field_view(assembly_id: uuid.UUID, field_id: uuid.UUID) -> ResponseRe
     if attempt.nothing_submitted:
         return _nothing_submitted_response(assembly_id, attempt.page_ctx)
 
-    if _is_htmx():
+    if is_htmx():
         # A modal save clears the modal via the out-of-band swap; a plain HTMX
         # post targets #schema-editor directly, so no OOB there.
         return _render_editor_fragment(attempt.page_ctx, oob=is_modal)
@@ -962,14 +959,14 @@ def update_field_view(assembly_id: uuid.UUID, field_id: uuid.UUID) -> ResponseRe
 
 
 def _field_missing_response(assembly_id: uuid.UUID, page_ctx: dict[str, Any], oob: bool) -> ResponseReturnValue:
-    if _is_htmx():
+    if is_htmx():
         return _render_editor_fragment(page_ctx, oob=oob)
     flash(_("Field not found"), "error")
     return _schema_page_redirect(assembly_id)
 
 
 def _nothing_submitted_response(assembly_id: uuid.UUID, page_ctx: dict[str, Any]) -> ResponseReturnValue:
-    if _is_htmx():
+    if is_htmx():
         return _render_editor_fragment(page_ctx)
     flash(_("No changes submitted"), "info")
     return _schema_page_redirect(assembly_id)
@@ -1046,7 +1043,7 @@ def _try_update_field(
                 attempt.nothing_submitted = not update_kwargs and not attempt.error
                 if update_kwargs:
                     update_field(uow, current_user.id, assembly_id, field_id, **update_kwargs)
-            if _is_htmx() and not attempt.error:
+            if is_htmx() and not attempt.error:
                 attempt.page_ctx = _schema_page_context(uow, assembly_id)
     except FieldDefinitionConflictError as e:
         attempt.error = e.user_msg()
@@ -1242,13 +1239,13 @@ def reorder_items(assembly_id: uuid.UUID) -> ResponseReturnValue:
             if any(ref is None for ref in refs):
                 raise FieldDefinitionConflictError(_l("The questions list could not be read. Reload the page."))
             reorder_form_items(uow, current_user.id, assembly_id, [ref for ref in refs if ref is not None])
-            if _is_htmx():
+            if is_htmx():
                 page_ctx = _schema_page_context(uow, assembly_id)
     except FieldDefinitionConflictError as e:
         error, status = e.user_msg(), 422
     except InsufficientPermissions:
         error, status = _("You don't have permission to reorder fields"), 422
-    if not _is_htmx():
+    if not is_htmx():
         flash(error or _("Order saved"), "error" if error else "success")
         return _schema_page_redirect(assembly_id)
     if error:
@@ -1352,7 +1349,7 @@ def edit_block_modal(assembly_id: uuid.UUID, block_id: uuid.UUID) -> ResponseRet
 
 
 def _block_saved_response(assembly_id: uuid.UUID, page_ctx: dict[str, Any], message: str) -> ResponseReturnValue:
-    if _is_htmx():
+    if is_htmx():
         return _render_editor_fragment(page_ctx, oob=True)
     flash(message, "success")
     return _schema_page_redirect(assembly_id)
@@ -1377,7 +1374,7 @@ def add_block_view(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 body_html=values["body_html"],
                 after=FormItemRef.parse(values["after"]),
             )
-            if _is_htmx():
+            if is_htmx():
                 page_ctx = _schema_page_context(uow, assembly_id)
     except ContentBlockInvalidError as e:
         error = e.user_msg()
@@ -1411,7 +1408,7 @@ def update_block_view(assembly_id: uuid.UUID, block_id: uuid.UUID) -> ResponseRe
                 heading=values["heading"],
                 body_html=values["body_html"],
             )
-            if _is_htmx():
+            if is_htmx():
                 page_ctx = _schema_page_context(uow, assembly_id)
     except ContentBlockNotFoundError:
         return _block_missing_response(assembly_id)
@@ -1431,7 +1428,7 @@ def update_block_view(assembly_id: uuid.UUID, block_id: uuid.UUID) -> ResponseRe
 
 def _block_missing_response(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """The block went while its dialog was open: show the list as it now is."""
-    if _is_htmx():
+    if is_htmx():
         uow = bootstrap.get_flask_uow()
         with uow:
             page_ctx = _schema_page_context(uow, assembly_id)

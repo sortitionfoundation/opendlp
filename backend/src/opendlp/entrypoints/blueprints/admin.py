@@ -32,6 +32,7 @@ from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.decorators import require_global_permission
 from opendlp.entrypoints.forms import CreateInviteForm, EditUserNamesForm, EditUserRoleForm
 from opendlp.entrypoints.gsheet_export_flow import run_gsheet_export_flow
+from opendlp.entrypoints.htmx import is_htmx
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import (
     CannotDisableSelf,
@@ -334,14 +335,14 @@ def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
             error = _("An error occurred while updating the user")
         else:
             flash(_("User '%(email)s' updated successfully", email=user.email), "success")
-            if _is_htmx():
+            if is_htmx():
                 return _name_row_response(user, field, return_focus=request.form.get("return_focus") == "1"), 200
             return redirect(url_for("admin.view_user", user_id=user_id))
     else:
         error = "\n".join(form[field].errors) or _("An error occurred while updating the user")
 
     submitted = request.form.get(field, "")
-    if _is_htmx():
+    if is_htmx():
         return _name_row_response(stored, field, submitted=submitted, error=error), 422
     return _user_page(user_id, name_errors={field: error}, name_submitted={field: submitted}), 422
 
@@ -387,13 +388,9 @@ def edit_user_role(user_id: uuid.UUID) -> ResponseReturnValue:
     return redirect(url_for("admin.view_user", user_id=user_id))
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
 def _redirect(location: str) -> ResponseReturnValue:
     """Redirect, telling htmx to load the page rather than swap it into the row."""
-    if _is_htmx():
+    if is_htmx():
         response = make_response("", 200)
         response.headers["HX-Redirect"] = location
         return response

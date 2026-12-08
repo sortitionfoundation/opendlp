@@ -53,6 +53,7 @@ from opendlp.entrypoints.blueprints.registration import (
     short_url_prefix,
 )
 from opendlp.entrypoints.extensions import get_locale
+from opendlp.entrypoints.htmx import is_htmx
 from opendlp.entrypoints.registration_hub import (
     editor_url,
     load_registration_page_rows,
@@ -154,13 +155,9 @@ _PAGE_LIST_RESPONSE = (
 )
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
 def _redirect(location: str) -> ResponseReturnValue:
     """Redirect, telling htmx to load the page rather than swap it into the list."""
-    if _is_htmx():
+    if is_htmx():
         response = make_response("", 200)
         response.headers["HX-Redirect"] = location
         return response
@@ -1053,7 +1050,7 @@ def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> Re
             flash(_("This project can now have more than one registration page."), "success")
         else:
             flash(_("This project is now limited to one registration page."), "success")
-        if _is_htmx():
+        if is_htmx():
             return render_template_string(_PAGE_LIST_RESPONSE, assembly=assembly, page_rows=page_rows), 200
         return redirect(_list_url(assembly_id))
     except InsufficientPermissions:
