@@ -1,6 +1,7 @@
 """ABOUTME: Names an assembly's selection runs by their place in its history
-ABOUTME: Groups runs into eras started by a completed initial selection or a reset, and numbers replacement rounds"""
+ABOUTME: Groups runs into eras started by a completed initial selection or a reset, numbers replacement rounds, and lists the rounds that hold respondents"""
 
+import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -8,7 +9,6 @@ from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType, 
 from opendlp.translations import gettext as _
 
 if TYPE_CHECKING:
-    import uuid
     from datetime import datetime
 
     from opendlp.domain.assembly import RunSummary
@@ -98,3 +98,37 @@ def name_history(summaries: list[RunSummary]) -> HistoryNaming:
         for summary, run_era, round_number in placed
     }
     return HistoryNaming(names=names, current_era_start=current_era_start)
+
+
+@dataclass(frozen=True)
+class SelectionRound:
+    """A selection run that respondents are currently selected in, for the Respondents tab.
+
+    ``name`` is the run's name in the history ("Replacement selection (round 2)")
+    and ``count`` how many respondents point at it, whatever their status now.
+    """
+
+    run_id: uuid.UUID
+    name: str
+    count: int
+
+
+def unknown_round_name() -> str:
+    """The name for a run id that has no record in the history, which should not happen."""
+    return _("Unknown selection")
+
+
+def selection_rounds(summaries: list[RunSummary], counts: dict[uuid.UUID, int]) -> list[SelectionRound]:
+    """The runs that hold respondents, oldest first, each named as on the selection page.
+
+    ``counts`` maps a run id to how many respondents that run selected and still
+    hold its id. Runs nobody points at are left out. A run id with no summary
+    is kept, under ``unknown_round_name()``, after the known runs.
+    """
+    names = name_history(summaries).names
+    ordered = [s.task_id for s in sorted(summaries, key=lambda s: s.created_at) if counts.get(s.task_id)]
+    unknown = sorted((run_id for run_id in counts if run_id not in names), key=str)
+    return [
+        SelectionRound(run_id=run_id, name=names.get(run_id, unknown_round_name()), count=counts[run_id])
+        for run_id in [*ordered, *unknown]
+    ]

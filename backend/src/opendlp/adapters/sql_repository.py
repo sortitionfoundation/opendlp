@@ -1397,12 +1397,15 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
         self,
         assembly_id: uuid.UUID,
         statuses: list[RespondentStatus] | None = None,
+        selection_run_id: uuid.UUID | None = None,
     ) -> list[Respondent]:
         query = self.session.query(Respondent).filter(orm.respondents.c.assembly_id == assembly_id)
         if statuses is None:
             query = query.filter(orm.respondents.c.selection_status != RespondentStatus.DELETED)
         else:
             query = query.filter(orm.respondents.c.selection_status.in_(statuses))
+        if selection_run_id is not None:
+            query = query.filter(orm.respondents.c.selection_run_id == selection_run_id)
         return query.order_by(orm.respondents.c.created_at.asc()).all()
 
     def count_by_assembly_id(self, assembly_id: uuid.UUID, include_deleted: bool = False) -> int:
@@ -1432,6 +1435,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
         status: RespondentStatus | None = None,
         eligible_only: bool = False,
         include_deleted: bool = False,
+        selection_run_id: uuid.UUID | None = None,
     ) -> tuple[list[Respondent], int]:
         """Get paginated respondents for an assembly. Returns (respondents, total_count)."""
         query = self.session.query(Respondent).filter(orm.respondents.c.assembly_id == assembly_id)
@@ -1440,6 +1444,9 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
             query = query.filter(orm.respondents.c.selection_status == status)
         elif not include_deleted:
             query = query.filter(orm.respondents.c.selection_status != RespondentStatus.DELETED)
+
+        if selection_run_id is not None:
+            query = query.filter(orm.respondents.c.selection_run_id == selection_run_id)
 
         if eligible_only:
             # These are three-way states: True=yes, False=no, None=not yet set.
@@ -1508,6 +1515,17 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
             .group_by(orm.respondents.c.selection_status)
         ).all()
         return {row.selection_status: row.cnt for row in rows}
+
+    def count_by_selection_run(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        rows = self.session.execute(
+            select(orm.respondents.c.selection_run_id, func.count().label("cnt"))
+            .where(
+                orm.respondents.c.assembly_id == assembly_id,
+                orm.respondents.c.selection_run_id.is_not(None),
+            )
+            .group_by(orm.respondents.c.selection_run_id)
+        ).all()
+        return {row.selection_run_id: row.cnt for row in rows}
 
     def delete(self, item: Respondent) -> None:
         self.session.delete(item)

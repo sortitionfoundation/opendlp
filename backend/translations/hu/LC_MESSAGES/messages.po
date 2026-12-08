@@ -2851,6 +2851,11 @@ msgid "You don't have permission to export respondents"
 msgstr "Nincs jogosultságod jelentkezők exportálásához"
 
 #: src/opendlp/entrypoints/blueprints/respondents.py
+#, python-format
+msgid "Invalid selection round filter: %(value)s"
+msgstr ""
+
+#: src/opendlp/entrypoints/blueprints/respondents.py
 #: src/opendlp/service_layer/selection_report.py
 msgid "All respondents"
 msgstr "Összes jelentkező"
@@ -2858,6 +2863,12 @@ msgstr "Összes jelentkező"
 #: src/opendlp/entrypoints/blueprints/respondents.py
 msgid "Selected or confirmed"
 msgstr "Kiválasztva vagy megerősítve"
+
+#: src/opendlp/entrypoints/blueprints/respondents.py
+msgid ""
+"The automatic export always includes every selection round. Choose all "
+"respondents, or untick it."
+msgstr ""
 
 #: src/opendlp/entrypoints/blueprints/respondents.py
 msgid ""
@@ -3798,6 +3809,10 @@ msgstr[1] ""
 msgid "Invalid respondent status filter: %(value)s"
 msgstr "Érvénytelen jelentkezői állapotszűrő: %(value)s"
 
+#: src/opendlp/service_layer/respondent_export_service.py
+msgid "The automatic export always includes every selection round."
+msgstr ""
+
 #: src/opendlp/service_layer/respondent_field_schema_service.py
 #, python-format
 msgid "You can't change the type of '%(key)s' — it is used to derive: %(deps)s"
@@ -3999,6 +4014,11 @@ msgstr "%(name)s (%(round)s. kör)"
 #, python-format
 msgid "%(name)s (previous)"
 msgstr "%(name)s (korábbi)"
+
+#: src/opendlp/service_layer/selection_history.py
+#: templates/backoffice/assembly_respondents.html
+msgid "Unknown selection"
+msgstr ""
 
 #: src/opendlp/service_layer/selection_report.py
 msgid "Project"
@@ -5765,6 +5785,22 @@ msgid "Stop automatic export"
 msgstr "Automatikus exportálás leállítása"
 
 #: templates/backoffice/assembly_respondents.html
+msgid "Selected in:"
+msgstr ""
+
+#: templates/backoffice/assembly_respondents.html
+msgid ""
+"The selection that picked each respondent, named as in the selection "
+"history. Moving someone back to the pool, or resetting the pool, clears "
+"it."
+msgstr ""
+
+#: templates/backoffice/assembly_respondents.html
+#: templates/backoffice/respondents/export_modal.html
+msgid "Selected in"
+msgstr ""
+
+#: templates/backoffice/assembly_respondents.html
 #: templates/backoffice/components/manage_tabs_progress_modal.html
 #: templates/backoffice/components/replacement_modal.html
 msgid "Status:"
@@ -5801,6 +5837,10 @@ msgstr "Szerkesztés"
 #: templates/backoffice/assembly_respondents.html
 msgid "respondents"
 msgstr "jelentkező"
+
+#: templates/backoffice/assembly_respondents.html
+msgid "No respondents match the selected filters."
+msgstr ""
 
 #: templates/backoffice/assembly_respondents.html
 msgid "No respondents match the selected status filter."
@@ -9565,6 +9605,12 @@ msgstr "Célhely"
 #: templates/backoffice/respondents/export_modal.html
 msgid "CSV download"
 msgstr "CSV letöltés"
+
+#: templates/backoffice/respondents/export_modal.html
+msgid ""
+"Export only the respondents one selection picked, such as a replacement "
+"round. The automatic export always includes every round."
+msgstr ""
 
 #: templates/backoffice/respondents/export_modal.html
 msgid "Automatically export when respondents change"

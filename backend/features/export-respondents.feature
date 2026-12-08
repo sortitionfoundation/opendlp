@@ -42,3 +42,14 @@ Feature: Export respondents
     When I press the button to stop the automatic export
     Then the page says the automatic export has stopped
     And the page no longer offers to stop the automatic export
+
+  Scenario: Organiser finds and downloads the people one replacement round picked
+    Given there is an assembly with an initial selection and a replacement round called "Rounds Demo"
+    And I am signed in as an admin user
+    When I open the respondents page for "Rounds Demo"
+    Then each row says which selection picked the respondent
+    When I choose "Replacement selection (round 1)" in the Selected in filter
+    Then only the respondents of the replacement round are listed
+    When I open the export modal
+    Then a CSV download starts when I run the export
+    And the downloaded CSV holds only the replacement round, with its name
