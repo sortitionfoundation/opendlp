@@ -4,7 +4,7 @@ ABOUTME: Composes .btn / .btn--{variant} + .menu / .menu-item atoms
 #}
 
 {% from "backoffice/components/icons.html" import icon_chevron_down %}
-{% macro dropdown_button(label="", items=None, variant="secondary", id="", aria_label="", disabled=false) %}
+{% macro dropdown_button(label="", items=None, variant="secondary", id="", aria_label="", disabled=false, align="left") %}
     {#
     Dropdown button: a single button that opens a menu of related actions. Unlike
     split_button, no action is elevated outside the menu — every option lives in
@@ -20,6 +20,8 @@ ABOUTME: Composes .btn / .btn--{variant} + .menu / .menu-item atoms
         id: Optional id prefix used for the toggle and menu (defaults to "dropdown-btn").
         aria_label: aria-label for the trigger (defaults to the label).
         disabled: When true, renders the trigger disabled — menu cannot open.
+        align: "left" (default) anchors the menu to the trigger's left edge;
+            "right" to its right edge, for a trigger at the right of its row.
 
     Accessibility:
         - A WAI-ARIA menu button, driven by the menuButton Alpine component.
@@ -71,7 +73,7 @@ ABOUTME: Composes .btn / .btn--{variant} + .menu / .menu-item atoms
             </span>
         </button>
 
-        {# Dropdown menu — anchored to the left edge of the trigger #}
+        {# Dropdown menu — anchored to the trigger's left edge, or its right one #}
         <div x-show="open"
              x-cloak
              id="{{ menu_id }}"
@@ -79,7 +81,7 @@ ABOUTME: Composes .btn / .btn--{variant} + .menu / .menu-item atoms
              x-ref="menu"
              @keydown="onMenuKeydown"
              aria-labelledby="{{ toggle_id }}"
-             class="menu menu--left"
+             class="menu menu--{{ 'right' if align == 'right' else 'left' }}"
              style="min-width: max(100%, 20rem); max-width: 26rem;">
             {% for item in items %}
                 <button type="{{ item.type if item.type else 'submit' }}"

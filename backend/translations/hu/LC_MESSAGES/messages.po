@@ -5827,6 +5827,7 @@ msgid "Stop automatic export"
 msgstr "Automatikus exportálás leállítása"
 
 #: templates/backoffice/assembly_respondents.html
+#: templates/backoffice/components/respondent_status_form.html
 msgid "Selected in:"
 msgstr ""
 
@@ -5845,6 +5846,7 @@ msgstr ""
 #: templates/backoffice/assembly_respondents.html
 #: templates/backoffice/components/manage_tabs_progress_modal.html
 #: templates/backoffice/components/replacement_modal.html
+#: templates/backoffice/components/respondent_status_form.html
 msgid "Status:"
 msgstr "Állapot:"
 
@@ -7209,19 +7211,6 @@ msgid "Selection status"
 msgstr "Kiválasztási állapot"
 
 #: templates/backoffice/components/respondent_status_form.html
-msgid "Current status:"
-msgstr "Jelenlegi állapot:"
-
-#: templates/backoffice/components/respondent_status_form.html
-msgid "Selection run ID:"
-msgstr "Kiválasztási futtatás azonosítója:"
-
-#: templates/backoffice/components/respondent_status_form.html
-#, python-format
-msgid "Change to %(status)s"
-msgstr "Módosítás erre: %(status)s"
-
-#: templates/backoffice/components/respondent_status_form.html
 #, python-format
 msgid ""
 "This will mark the respondent as <strong>%(status)s</strong>. The change "
@@ -7237,6 +7226,11 @@ msgstr "például: telefonon megerősítette a résztvevő"
 #: templates/backoffice/components/respondent_status_form.html
 msgid "Confirm"
 msgstr "Megerősítés"
+
+#: templates/backoffice/components/respondent_status_form.html
+#: templates/backoffice/project_details/_status_control.html
+msgid "Change status"
+msgstr ""
 
 #: templates/backoffice/components/rich_editor.html
 msgid ""
@@ -8313,10 +8307,6 @@ msgstr ""
 
 #: templates/backoffice/project_details/_selection_settings_card.html
 msgid "Not reviewed"
-msgstr ""
-
-#: templates/backoffice/project_details/_status_control.html
-msgid "Change status"
 msgstr ""
 
 #: templates/backoffice/project_details/_status_control.html

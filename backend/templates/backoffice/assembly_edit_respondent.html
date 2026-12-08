@@ -39,7 +39,7 @@ ABOUTME: Dynamic form in sections at the questions list's headings, with a requi
 
     {# Selection status — its own form, visually separated from the attribute edit form below. #}
     {% call section(classes="mb-8") %}
-        {{ respondent_status_form(assembly, respondent, allowed_transitions) }}
+        {{ respondent_status_form(assembly, respondent, allowed_transitions, selected_in) }}
     {% endcall %}
 
     {% if not ordered_sections %}

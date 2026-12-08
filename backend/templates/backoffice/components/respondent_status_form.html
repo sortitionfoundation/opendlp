@@ -1,11 +1,21 @@
 {#
-ABOUTME: Selection-status block for a respondent — current status + transition controls
+ABOUTME: Selection-status block for a respondent — the status, the round that picked them, and a Change status menu
 ABOUTME: Shared between the view-respondent and edit-respondent pages
 #}
 {% from "backoffice/components/button.html" import button %}
+{% from "backoffice/components/collapsible_summary.html" import collapsible_summary %}
+{% from "backoffice/components/dropdown_button.html" import dropdown_button %}
 {% from "backoffice/components/tag.html" import tag %}
-{# Selection status block: current value, optional run id, and per-target
-   collapsible transition forms.
+{# Selection status block, as the respondent details design draws it (Figma
+   6378-8948): a collapsible section with the status as a dot badge, the
+   selection round that picked the respondent, and a "Change status" menu at
+   the top right. Picking a status from the menu opens the reason form for it;
+   the change is only made once the form is sent with a reason.
+
+   The badge and the menu dots use the colours the Respondents table gives the
+   statuses (table_cell_status): Selected amber, Confirmed green, Withdrawn
+   red, Pool grey. The behaviour is the statusTransition component
+   (src/js/components/status-transition.js).
 
 Args:
   assembly: Assembly the respondent belongs to (used for url_for).
@@ -13,87 +23,86 @@ Args:
   allowed_transitions: List of RespondentStatus members the current user
                       may transition this respondent to. Pass
                       an empty list to show only the read-only status block.
+  selected_in: The name of the selection run that picked the respondent
+               ("Replacement selection (round 2)"), or None when no run did.
 #}
-{% macro respondent_status_form(assembly, respondent, allowed_transitions) %}
-    {% set selection_status_colours = {"POOL": "grey", "SELECTED": "blue", "CONFIRMED": "green", "WITHDRAWN": "yellow"} %}
+{% macro respondent_status_form(assembly, respondent, allowed_transitions, selected_in=none) %}
+    {% set selection_status_colours = {"POOL": "grey", "SELECTED": "yellow", "CONFIRMED": "green", "WITHDRAWN": "red", "TEST_SUBMISSION": "blue"} %}
+    {% set selection_status_dots = {
+    "POOL": "var(--color-secondary-text)",
+    "SELECTED": "var(--color-warning-400)",
+    "CONFIRMED": "var(--color-success-400)",
+    "WITHDRAWN": "var(--color-error-400)",
+    "TEST_SUBMISSION": "var(--color-info-400)",
+    } %}
     {% set status_key = respondent.selection_status.value %}
     {% set status_colour = selection_status_colours.get(status_key, "grey") %}
-    <h2 class="text-display-sm mb-4" style="color: var(--color-display-text);">{{ _("Selection status") }}</h2>
-    <dl class="flex flex-col gap-2 mb-4">
-        <div class="flex items-baseline gap-3">
-            <dt class="text-label-lg">{{ _("Current status:") }}</dt>
-            <dd>
-                {{ tag(respondent_status_labels[respondent.selection_status], colour=status_colour) }}
-            </dd>
-        </div>
-        {% if respondent.selection_run_id %}
-            <div class="flex items-baseline gap-3">
-                <dt class="text-label-lg">{{ _("Selection run ID:") }}</dt>
-                <dd class="text-body-md">
-                    {{ respondent.selection_run_id }}
-                </dd>
-            </div>
-        {% endif %}
-    </dl>
-    {% if allowed_transitions %}
-        {#
-        Buttons and per-target panels live in one Alpine scope. Each target
-        renders twice — once secondary (shown when inactive) and once primary
-        (shown when active, with aria-pressed) — so the chosen target stays
-        visually highlighted while the reason panel is open. Clicking the
-        active (primary) button toggles the selection off again.
-
-        The reason panels are *siblings* of the button row, not flex children,
-        so the buttons keep their natural height even when a panel is open.
-        #}
-        <div x-data="{ open_target: '' }">
-            <div class="flex flex-wrap gap-3 items-start">
+    <div x-data="statusTransition" class="relative">
+        <details id="selection-status-details" open>
+            {{ collapsible_summary(_("Selection status"), classes="mb-4 pr-48") }}
+            <dl class="flex flex-col gap-3 mb-2">
+                <div class="flex items-center gap-3">
+                    <dt class="text-body-md">{{ _("Status:") }}</dt>
+                    <dd>
+                        {{ tag(respondent_status_labels[respondent.selection_status], colour=status_colour, dot=true) }}
+                    </dd>
+                </div>
+                {% if selected_in %}
+                    <div class="flex items-center gap-3">
+                        <dt class="text-body-md">{{ _("Selected in:") }}</dt>
+                        <dd class="text-body-lg">{{ selected_in }}</dd>
+                    </div>
+                {% endif %}
+            </dl>
+            {% if allowed_transitions %}
+                {# One reason form per status in the menu; the menu shows the one picked. #}
                 {% for target_status in allowed_transitions %}
                     {% set target = target_status.value %}
                     {% set target_label = respondent_status_labels[target_status] %}
-                    {{ button(
-                    _("Change to %(status)s", status=target_label),
-                    variant="secondary",
-                    aria_pressed="false",
-                    attrs='x-show="open_target !== \'' + target + '\'" @click="open_target = \'' + target + '\'"'
-                    ) }}
-                    {{ button(
-                    _("Change to %(status)s", status=target_label),
-                    variant="primary",
-                    aria_pressed="true",
-                    attrs='x-cloak x-show="open_target === \'' + target + '\'" @click="open_target = \'\'"'
-                    ) }}
+                    <div x-cloak
+                         x-show="isTarget('{{ target }}')"
+                         class="mt-4 p-4 rounded bg-white"
+                         style="max-width: 36rem;
+                                border: 1px solid var(--color-borders-dividers)">
+                        <p class="text-body-md mb-3">
+                            {{ _("This will mark the respondent as <strong>%(status)s</strong>. The change is logged with your comment.", status=target_label) }}
+                        </p>
+                        <form method="post"
+                              action="{{ url_for('respondents.transition_status', assembly_id=assembly.id, respondent_id=respondent.id) }}"
+                              class="flex flex-col gap-3">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                            <input type="hidden" name="new_status" value="{{ target }}" />
+                            <label class="text-label-md" for="transition-comment-{{ target }}">{{ _("Reason (required)") }}</label>
+                            <textarea id="transition-comment-{{ target }}"
+                                      name="comment"
+                                      rows="3"
+                                      required
+                                      class="rounded p-2"
+                                      style="border: 1px solid var(--color-borders-dividers)"
+                                      placeholder="{{ _('e.g. confirmed on call with participant') }}"></textarea>
+                            <div class="flex gap-3">
+                                {{ button(_("Confirm") , type="submit", variant="primary") }}
+                                {{ button(_("Cancel") , variant="outline", attrs='@click="cancel()"') }}
+                            </div>
+                        </form>
+                    </div>
                 {% endfor %}
+            {% endif %}
+        </details>
+        {% if allowed_transitions %}
+            {# Outside the <summary>, so that using the menu does not fold the section. #}
+            <div class="absolute top-0 right-0">
+                {% set items = [] %}
+                {% for target_status in allowed_transitions %}
+                    {% set _ignored = items.append({
+                    "text": respondent_status_labels[target_status],
+                    "dot_color": selection_status_dots.get(target_status.value, "var(--color-borders-dividers)"),
+                    "type": "button",
+                    "attrs": 'x-on:click="pick(\'' ~ target_status.value ~ '\')"',
+                    }) %}
+                {% endfor %}
+                {{ dropdown_button(label=_("Change status"), items=items, variant="primary", id="change-status", align="right") }}
             </div>
-            {% for target_status in allowed_transitions %}
-                {% set target = target_status.value %}
-                {% set target_label = respondent_status_labels[target_status] %}
-                <div x-cloak
-                     x-show="open_target === '{{ target }}'"
-                     class="mt-4 p-4 border border-gray-300 rounded bg-white"
-                     style="max-width: 36rem">
-                    <p class="text-body-md mb-3">
-                        {{ _("This will mark the respondent as <strong>%(status)s</strong>. The change is logged with your comment.", status=target_label) }}
-                    </p>
-                    <form method="post"
-                          action="{{ url_for('respondents.transition_status', assembly_id=assembly.id, respondent_id=respondent.id) }}"
-                          class="flex flex-col gap-3">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                        <input type="hidden" name="new_status" value="{{ target }}" />
-                        <label class="text-label-md" for="transition-comment-{{ target }}">{{ _("Reason (required)") }}</label>
-                        <textarea id="transition-comment-{{ target }}"
-                                  name="comment"
-                                  rows="3"
-                                  required
-                                  class="border border-gray-300 rounded p-2"
-                                  placeholder="{{ _('e.g. confirmed on call with participant') }}"></textarea>
-                        <div class="flex gap-3">
-                            {{ button(_("Confirm") , type="submit", variant="primary") }}
-                            {{ button(_("Cancel") , variant="outline", attrs='@click="open_target = \'\'"') }}
-                        </div>
-                    </form>
-                </div>
-            {% endfor %}
-        </div>
-    {% endif %}
+        {% endif %}
+    </div>
 {% endmacro %}
