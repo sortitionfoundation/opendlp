@@ -7,7 +7,7 @@ from itertools import zip_longest
 from typing import Any
 
 import structlog
-from flask import Blueprint, flash, redirect, render_template, render_template_string, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required
 
@@ -30,7 +30,7 @@ from opendlp.entrypoints.derivation_form_parser import (
     parse_as_of_date,
     parse_small_mapping_rule,
 )
-from opendlp.entrypoints.htmx import is_htmx
+from opendlp.entrypoints.htmx import is_htmx, render_flashes_oob
 from opendlp.entrypoints.registration_hub import registration_hub_context
 from opendlp.service_layer.assembly_service import (
     determine_data_source,
@@ -522,11 +522,7 @@ def _toast_response(
     """Close the modal, refresh the checklist and say what happened in a toast."""
     flash(message, category)
     if is_htmx():
-        toasts = render_template_string(
-            '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}'
-            "{{ floating_alerts(oob=true) }}"
-        )
-        return _render_checklist_fragment(page_ctx, oob=True) + toasts, 200
+        return _render_checklist_fragment(page_ctx, oob=True) + render_flashes_oob(), 200
     return redirect(_sources_url(assembly_id))
 
 

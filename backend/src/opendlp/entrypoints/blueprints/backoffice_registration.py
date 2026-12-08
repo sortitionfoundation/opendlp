@@ -52,7 +52,7 @@ from opendlp.entrypoints.blueprints.registration import (
     short_url_prefix,
 )
 from opendlp.entrypoints.extensions import get_locale
-from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx, render_flashes_oob
 from opendlp.entrypoints.registration_hub import (
     editor_url,
     load_registration_page_rows,
@@ -144,13 +144,11 @@ def _list_url(assembly_id: uuid.UUID) -> str:
     return url_for("backoffice_registration.view_assembly_registration", assembly_id=assembly_id)
 
 
-# The pages list alone, plus the flash message appended out-of-band to the
-# page's floating alerts, for an htmx request that redraws only the list.
+# The pages list alone, for an htmx request that redraws only the list. The
+# flash message is appended after it, out of band, by render_flashes_oob.
 _PAGE_LIST_RESPONSE = (
     '{% from "backoffice/components/registration_page_list.html" import registration_page_list %}'
-    '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}'
     "{{ registration_page_list(assembly, page_rows) }}"
-    "{{ floating_alerts(oob=true) }}"
 )
 
 
@@ -1041,7 +1039,10 @@ def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> Re
         else:
             flash(_("This project is now limited to one registration page."), "success")
         if is_htmx():
-            return render_template_string(_PAGE_LIST_RESPONSE, assembly=assembly, page_rows=page_rows), 200
+            return (
+                render_template_string(_PAGE_LIST_RESPONSE, assembly=assembly, page_rows=page_rows)
+                + render_flashes_oob()
+            ), 200
         return redirect(_list_url(assembly_id))
     except InsufficientPermissions:
         flash(_("You don't have permission to modify this project"), "error")

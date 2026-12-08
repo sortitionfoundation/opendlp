@@ -23,7 +23,7 @@ from opendlp import bootstrap
 from opendlp.domain.value_objects import global_role_descriptions, global_role_labels
 from opendlp.entrypoints.extensions import oauth
 from opendlp.entrypoints.forms import ChangeOwnPasswordForm, EditUserNamesForm, SetPasswordForm
-from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx, render_flashes_oob
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import CannotRemoveLastAuthMethod, InvalidCredentials, PasswordTooWeak
 from opendlp.service_layer.security import (
@@ -50,19 +50,11 @@ logger = structlog.get_logger(__name__)
 # (templates/backoffice/profile/_name_row.html).
 NAME_FIELDS = ("first_name", "last_name")
 
-# One name's row on its own, as htmx swaps it in for the row on the page, with
-# any flash appended out of band to the page's floating alerts.
+# One name's row on its own, as htmx swaps it in for the row on the page. Any
+# flash is appended after it, out of band, by render_flashes_oob.
 _NAME_ROW_RESPONSE = (
     '{% from "backoffice/profile/_name_row.html" import name_row %}'
-    '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}'
     "{{ name_row(field, value, submitted=submitted, error=error, return_focus=return_focus) }}"
-    "{{ floating_alerts(oob=true) }}"
-)
-
-# Nothing for the dialog host, which closes the dialog, and the flash appended
-# out of band to the page's floating alerts.
-_DIALOG_CLOSED_RESPONSE = (
-    '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}{{ floating_alerts(oob=true) }}'
 )
 
 
@@ -140,8 +132,11 @@ def edit() -> ResponseReturnValue:
 def _name_row_response(
     field: str, value: str, submitted: str | None = None, error: str = "", return_focus: bool = False
 ) -> str:
-    return render_template_string(
-        _NAME_ROW_RESPONSE, field=field, value=value, submitted=submitted, error=error, return_focus=return_focus
+    return (
+        render_template_string(
+            _NAME_ROW_RESPONSE, field=field, value=value, submitted=submitted, error=error, return_focus=return_focus
+        )
+        + render_flashes_oob()
     )
 
 
@@ -224,7 +219,9 @@ def change_password() -> ResponseReturnValue:
         else:
             flash(_("Password changed successfully"), "success")
             if is_htmx():
-                return render_template_string(_DIALOG_CLOSED_RESPONSE), 200
+                # Nothing for the dialog host, which closes the dialog, and the
+                # flash appended out of band to the page's floating alerts.
+                return render_flashes_oob(), 200
             return redirect(url_for("profile.view"))
 
     return _password_dialog_response(form, form_error=form_error, refused=request.method == "POST")

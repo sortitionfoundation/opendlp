@@ -31,7 +31,7 @@ from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.decorators import require_global_permission
 from opendlp.entrypoints.forms import CreateInviteForm, EditUserNamesForm, EditUserRoleForm
 from opendlp.entrypoints.gsheet_export_flow import run_gsheet_export_flow
-from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx, render_flashes_oob
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import (
     CannotDisableSelf,
@@ -77,13 +77,11 @@ logger = structlog.get_logger(__name__)
 # (templates/admin/_name_row.html).
 NAME_FIELDS = ("first_name", "last_name")
 
-# One name's row on its own, as htmx swaps it in for the row on the page, with
-# any flash appended out of band to the page's floating alerts.
+# One name's row on its own, as htmx swaps it in for the row on the page. Any
+# flash is appended after it, out of band, by render_flashes_oob.
 _NAME_ROW_RESPONSE = (
     '{% from "admin/_name_row.html" import name_row %}'
-    '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}'
     "{{ name_row(user, field, submitted=submitted, error=error, return_focus=return_focus) }}"
-    "{{ floating_alerts(oob=true) }}"
 )
 
 
@@ -390,8 +388,11 @@ def edit_user_role(user_id: uuid.UUID) -> ResponseReturnValue:
 def _name_row_response(
     user: User, field: str, submitted: str | None = None, error: str = "", return_focus: bool = False
 ) -> str:
-    return render_template_string(
-        _NAME_ROW_RESPONSE, user=user, field=field, submitted=submitted, error=error, return_focus=return_focus
+    return (
+        render_template_string(
+            _NAME_ROW_RESPONSE, user=user, field=field, submitted=submitted, error=error, return_focus=return_focus
+        )
+        + render_flashes_oob()
     )
 
 
