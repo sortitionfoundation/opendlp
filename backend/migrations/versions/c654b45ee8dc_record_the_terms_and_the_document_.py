@@ -1,7 +1,7 @@
 """record the terms and the document versions agreed at sign-up
 
 Revision ID: c654b45ee8dc
-Revises: bb3237d4dfc8
+Revises: 217e189e79ea
 Create Date: 2026-11-25 16:18:09.480753
 
 Sign-up now agrees to the Terms and Conditions together with the data
@@ -20,7 +20,7 @@ import opendlp.adapters.orm
 
 # revision identifiers, used by Alembic.
 revision: str = "c654b45ee8dc"
-down_revision: str | Sequence[str] | None = "bb3237d4dfc8"
+down_revision: str | Sequence[str] | None = "217e189e79ea"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
