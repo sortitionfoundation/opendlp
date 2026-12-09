@@ -976,6 +976,15 @@ msgstr ""
 "adatkezelési megállapodást"
 
 #: src/opendlp/entrypoints/forms.py
+msgid "I agree to the data agreement"
+msgstr "Elfogadom az adatkezelési megállapodást"
+
+#: src/opendlp/entrypoints/forms.py
+#, fuzzy
+msgid "You must accept the data agreement to register"
+msgstr "A regisztrációhoz el kell fogadnod az adatkezelési megállapodást"
+
+#: src/opendlp/entrypoints/forms.py
 msgid "Enter your email address to receive a password reset link"
 msgstr "Add meg az e-mail címed, hogy megkapd a jelszó-visszaállító linket"
 
@@ -11225,11 +11234,22 @@ msgid "Terms and data agreement"
 msgstr "Felhasználási feltételek és adatkezelési megállapodás"
 
 #: templates/public/register.html
+msgid "Data Agreement"
+msgstr "Adatkezelési Megállapodás"
+
+#: templates/public/register.html
 #, fuzzy
 msgid "Please read and accept our terms and our data agreement to proceed."
 msgstr ""
 "A folytatáshoz kérjük, olvasd el és fogadd el a felhasználási "
 "feltételeinket és az adatkezelési megállapodásunkat."
+
+#: templates/public/register.html
+#, fuzzy
+msgid "Please read and accept our data agreement to proceed."
+msgstr ""
+"A folytatáshoz kérjük, olvasd el és fogadd el az adatkezelési "
+"megállapodásunkat."
 
 #: templates/public/register.html
 #, fuzzy
@@ -11244,6 +11264,15 @@ msgstr "Adatkezelési megállapodás megtekintése"
 #, fuzzy
 msgid "We'll email you about important changes to OpenDLP and to these documents."
 msgstr "Az OpenDLP és e dokumentumok fontos változásairól e-mailben értesítünk."
+
+#: templates/public/register.html
+#, fuzzy
+msgid ""
+"We'll email you about important changes to OpenDLP and to the data "
+"agreement."
+msgstr ""
+"Az OpenDLP és az adatkezelési megállapodás fontos változásairól e-mailben"
+" értesítünk."
 
 #: templates/public/register.html
 msgid "Beta disclaimer"

@@ -6,11 +6,14 @@ user row records the time and the version of each, and a sentence says that
 account holders are emailed about important changes. Three questions are still
 open and are not built here: see [Open decisions](#open-decisions).
 
-**Before this merges, the Terms and Conditions page has to exist** at
-`HELP_SITE_TERMS` (by default
-<https://docs.democraticlottery.org/data-and-legal/terms/>). Its text is
-sc-1304's, being drafted. Until it is published, the sign-up page links to a
-page that is not there, and asks people to agree to it.
+**The terms switch on with their page.** Their text is sc-1304's, still being
+drafted, so this can merge before it is published: the terms are asked for only
+while `HELP_SITE_TERMS` is set and `TERMS_VERSION` is not `0`
+(`config.terms_in_force()`). `HELP_SITE_TERMS` has no default. Until it is set,
+sign-up asks for the data agreement alone, as on main, records its version, and
+records no agreement to the terms; the Site Admin user page shows no terms row
+unless the user agreed to terms. Publishing the page and setting
+`HELP_SITE_TERMS` switches the terms on, with no further release.
 
 ## The story
 
@@ -49,8 +52,11 @@ At sign-up a user agrees to:
 - `create_user()` takes `accept_terms` beside `accept_data_agreement` and records
   each document with its version. `find_or_create_oauth_user()` passes both on
   to a new account only; signing in to an existing account records nothing.
-- `HELP_SITE_TERMS` is configured beside `HELP_SITE_DATA_AGREEMENT`, and given to
-  every template as `help_site_terms`.
+- `HELP_SITE_TERMS` is configured beside `HELP_SITE_DATA_AGREEMENT`, empty by
+  default, and given to every template as `help_site_terms`, with
+  `terms_in_force` beside it. The sign-up form's label and error, the page's
+  block, the account callbacks and the Site Admin row all follow
+  `terms_in_force()`.
 
 ## 2. The sign-up page
 
@@ -121,6 +127,12 @@ Not built here, each waiting for a decision:
 - e2e: the record in PostgreSQL after an email, a Google and a Microsoft sign-up.
 - BDD (`features/login.feature`): the page asks for the agreement, a sign-up
   without it is refused, and a sign-up records it.
+
+- Before there are terms: the unit rule (`TestTermsInForce`), the page asking
+  for the data agreement alone, version 0 hiding the terms, the error, and the
+  record without terms (`TestDataAgreementAloneUntilThereAreTerms`); the same
+  record from Google and Microsoft; no terms row on the Site Admin page. The
+  BDD server runs with `HELP_SITE_TERMS` set, so its scenarios cover the terms.
 
 ## Translations
 
