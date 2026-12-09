@@ -921,7 +921,9 @@ def publish_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     _refuse_if_archived(uow, page.assembly_id)
     page.publish(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
@@ -934,7 +936,10 @@ def unpublish_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    # allowed on an archived project too: taking a page down changes nothing that is kept
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     page.unpublish(author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -947,7 +952,10 @@ def close_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    # allowed on an archived project too, and archiving itself closes pages this way
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     page.close(author_id=user.id, text=text, from_test=from_test)
     return page.create_detached_copy()
 
@@ -960,7 +968,9 @@ def reopen_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     _refuse_if_archived(uow, page.assembly_id)
     page.reopen(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
@@ -1038,7 +1048,11 @@ def _bulk_status_change(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION)
+    # Publishing is withheld from an archived project, but taking pages down is not: so the permission is asked
+    # regardless, and publishing all is refused with its own message.
+    user, assembly = require_project_permission_for(
+        uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     if refuse_while_archived and not assembly.is_active():
         raise CannotPublishWhileArchived()
 

@@ -153,8 +153,11 @@ class InvalidInvite(CuratedMessage, ServiceLayerError):
 class InsufficientPermissions(CuratedMessage, ServiceLayerError):
     """Raised when a user lacks permissions for an operation."""
 
-    def __init__(self, action: str = "", required_role: str = "") -> None:
-        if action and required_role:
+    def __init__(self, action: str = "", required_role: str = "", message: str = "") -> None:
+        # A subclass with a message of its own (ProjectArchived) passes it whole.
+        if message:
+            pass
+        elif action and required_role:
             message = _(
                 "Insufficient permissions for action: %(action)s (requires role: %(required_role)s)",
                 action=action,
@@ -181,11 +184,9 @@ class ProjectArchived(InsufficientPermissions):
     """
 
     def __init__(self) -> None:
-        # Not the parent's __init__, which builds a generic message from an
-        # action and a role; this refusal has a message of its own.
-        ServiceLayerError.__init__(self, _("This project is archived, so it can't be changed. Unarchive it first."))
-        self.action = ""
-        self.required_role = ""
+        # The parent's generic message is built from an action and a role; this
+        # refusal has a message of its own.
+        super().__init__(message=_("This project is archived, so it can't be changed. Unarchive it first."))
 
 
 class InvalidResetToken(CuratedMessage, ServiceLayerError):

@@ -208,10 +208,13 @@ The Team card hides the bin and the pencil that would be refused.
 `WITHHELD_WHILE_ARCHIVED` (`domain/permissions.py`) from everyone, admins
 included: `EDIT_PROJECT_DETAILS`, `EDIT_TARGETS`, `EDIT_RESPONDENT_FIELDS`,
 `EDIT_RESPONDENTS`, `ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`,
-`RECORD_CONFIRMATIONS`, `RUN_SELECTION` and `EDIT_REGISTRATION`. What stays is
-looking, every export, deleting respondents (an erasure request must still be
-honoured), closing and unpublishing registration pages, the team, and
-`ARCHIVE_PROJECT` itself, which archiving and unarchiving ask.
+`RECORD_CONFIRMATIONS`, `RUN_SELECTION`, `EDIT_REGISTRATION` and
+`PUBLISH_REGISTRATION`. What stays is looking, every export, deleting
+respondents (an erasure request must still be honoured), the team, and
+`ARCHIVE_PROJECT` itself, which archiving and unarchiving ask. Closing and
+unpublishing registration pages stay allowed too: they ask
+`PUBLISH_REGISTRATION` with `even_if_archived`, while publishing, reopening and
+publishing all are refused with `CannotPublishWhileArchived`.
 
 `project_permissions_for()` leaves the withheld ones out, so every check and
 every page built from `project_perms` follows without asking about the status.

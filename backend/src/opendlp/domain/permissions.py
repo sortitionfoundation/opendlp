@@ -83,6 +83,7 @@ WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.RECORD_CONFIRMATIONS,
     P.RUN_SELECTION,
     P.EDIT_REGISTRATION,
+    P.PUBLISH_REGISTRATION,
 })
 
 GLOBAL_ROLE_GRANTS: Mapping[GlobalRole, GlobalRoleGrants] = {
