@@ -7,12 +7,18 @@ from datetime import date, timedelta
 import pytest
 
 from opendlp.domain.assembly import Assembly
-from opendlp.domain.permissions import GlobalPermission, ProjectPermission
+from opendlp.domain.permissions import WITHHELD_WHILE_ARCHIVED, GlobalPermission, ProjectPermission
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole
-from opendlp.service_layer.exceptions import AssemblyNotFoundError, InsufficientPermissions, UserNotFoundError
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GlobalRole
+from opendlp.service_layer.exceptions import (
+    AssemblyNotFoundError,
+    InsufficientPermissions,
+    ProjectArchived,
+    UserNotFoundError,
+)
 from opendlp.service_layer.permissions import (
     check_global_permission,
+    check_project_permission,
     global_permissions_for,
     has_global_permission,
     has_project_permission,
@@ -84,6 +90,96 @@ class TestProjectPermissionsFor:
 
         assert has_project_permission(user, assembly, ProjectPermission.EDIT_RESPONDENTS) is True
         assert has_project_permission(user, assembly, ProjectPermission.DELETE_RESPONDENTS) is False
+
+
+def _archived_assembly() -> Assembly:
+    assembly = _assembly()
+    assembly.archive()
+    return assembly
+
+
+class TestAnArchivedProject:
+    """An archived project withholds what would change it, from everyone; looking, exporting,
+    deleting respondents, closing pages, the team and unarchiving stay."""
+
+    # What stays on an archived project. Listed rather than derived, so a new
+    # permission has to be placed on one side or the other on purpose.
+    STILL_HELD = frozenset({
+        ProjectPermission.VIEW_PROJECT,
+        ProjectPermission.VIEW_RESPONDENT_STATISTICS,
+        ProjectPermission.VIEW_RESPONDENTS,
+        ProjectPermission.ARCHIVE_PROJECT,
+        ProjectPermission.MANAGE_TEAM,
+        ProjectPermission.EXPORT_TARGETS,
+        ProjectPermission.EXPORT_RESPONDENTS,
+        ProjectPermission.EXPORT_REPORTS,
+        ProjectPermission.DELETE_RESPONDENTS,
+        ProjectPermission.PUBLISH_REGISTRATION,
+    })
+
+    def test_every_permission_is_either_withheld_or_still_held(self):
+        assert frozenset(ProjectPermission) == self.STILL_HELD | WITHHELD_WHILE_ARCHIVED
+        assert not self.STILL_HELD & WITHHELD_WHILE_ARCHIVED
+
+    def test_an_admin_keeps_only_what_does_not_change_it(self):
+        assert project_permissions_for(_user(GlobalRole.ADMIN), _archived_assembly()) == self.STILL_HELD
+
+    def test_a_manager_keeps_only_what_does_not_change_it(self):
+        user, assembly = _user(GlobalRole.USER), _archived_assembly()
+        _give_role(user, assembly.id, AssemblyRole.ASSEMBLY_MANAGER)
+
+        assert project_permissions_for(user, assembly) == self.STILL_HELD
+
+    def test_even_if_archived_asks_what_the_roles_grant(self):
+        assert project_permissions_for(
+            _user(GlobalRole.ADMIN), _archived_assembly(), even_if_archived=True
+        ) == frozenset(ProjectPermission)
+
+    def test_an_active_project_withholds_nothing(self):
+        assembly = _archived_assembly()
+        assembly.reactivate()
+
+        assert project_permissions_for(_user(GlobalRole.ADMIN), assembly) == frozenset(ProjectPermission)
+
+    @pytest.mark.parametrize("permission", sorted(WITHHELD_WHILE_ARCHIVED, key=lambda p: p.value))
+    def test_a_withheld_permission_is_refused_saying_the_project_is_archived(self, permission):
+        with pytest.raises(ProjectArchived) as exc_info:
+            check_project_permission(_user(GlobalRole.ADMIN), _archived_assembly(), permission)
+
+        assert exc_info.value.user_msg() == "This project is archived, so it can't be changed. Unarchive it first."
+        assert isinstance(exc_info.value, InsufficientPermissions)
+
+    def test_someone_who_never_held_it_gets_the_plain_refusal(self):
+        user, assembly = _user(GlobalRole.USER), _archived_assembly()
+        _give_role(user, assembly.id, AssemblyRole.READ_ONLY)
+
+        with pytest.raises(InsufficientPermissions) as exc_info:
+            check_project_permission(user, assembly, ProjectPermission.EDIT_RESPONDENTS)
+
+        assert not isinstance(exc_info.value, ProjectArchived)
+
+    def test_even_if_archived_lets_it_through(self):
+        check_project_permission(
+            _user(GlobalRole.ADMIN), _archived_assembly(), ProjectPermission.EDIT_REGISTRATION, even_if_archived=True
+        )
+
+    def test_the_decorator_refuses_and_can_be_told_otherwise(self, uow):
+        user, assembly = _user(GlobalRole.ADMIN), _archived_assembly()
+        uow.users.add(user)
+        uow.assemblies.add(assembly)
+
+        @require_project_permission(ProjectPermission.RUN_SELECTION)
+        def start(uow, user_id, assembly_id):
+            return "ran"  # pragma: no cover
+
+        @require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
+        def cancel(uow, user_id, assembly_id):
+            return "ran"
+
+        with pytest.raises(ProjectArchived):
+            start(uow, user.id, assembly.id)
+        assert cancel(uow, user.id, assembly.id) == "ran"
+        assert assembly.status == AssemblyStatus.ARCHIVED
 
 
 class TestHoldsEverywhere:

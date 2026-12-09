@@ -320,9 +320,17 @@ class RegistrationPage:
         the original slug to keep working."""
         return self.status != RegistrationPageStatus.TEST
 
-    def update_slugs(self, url_slug: str | None = None, short_url_slug: str | None = None) -> None:
-        """Update the URL slugs. Raises while the page is published or closed."""
-        if self.slugs_frozen:
+    def update_slugs(
+        self, url_slug: str | None = None, short_url_slug: str | None = None, *, project_archived: bool = False
+    ) -> None:
+        """Update the URL slugs. Raises while the page is published or closed.
+
+        Except while its project is archived: every page is closed then, and
+        changing an address is how an organiser gives it up, or moves it out of
+        the way of one another project has taken. They do so knowing that old
+        links stop leading here.
+        """
+        if self.slugs_frozen and not project_archived:
             raise ValueError("Cannot change slugs while the registration page is published or closed")
         if url_slug is not None:
             self.url_slug = _validated_slug(url_slug, field="url_slug")
@@ -418,15 +426,57 @@ class RegistrationPage:
         self.status = RegistrationPageStatus.TEST
         self._append_activity(RegistrationPageAction.UNPUBLISH, author_id, text)
 
-    def close(self, author_id: uuid.UUID, text: str = "") -> None:
-        if self.status != RegistrationPageStatus.PUBLISHED:
+    def close(self, author_id: uuid.UUID, text: str = "", *, from_test: bool = False) -> None:
+        """Close the page. Only a published page is closed, unless `from_test` is set.
+
+        `from_test` is for archiving, which closes every page of the project,
+        test pages included, so none is left taking test submissions. Reopening
+        such a page takes it back to test, not live (see reopen()).
+        """
+        allowed = {RegistrationPageStatus.PUBLISHED}
+        if from_test:
+            allowed.add(RegistrationPageStatus.TEST)
+        if self.status not in allowed:
             raise ValueError(f"Cannot close a registration page in status {self.status.value}")
         self.status = RegistrationPageStatus.CLOSED
         self._append_activity(RegistrationPageAction.CLOSE, author_id, text)
 
+    def was_closed_from_test(self) -> bool:
+        """True if the page was in test, not live, when it was last closed.
+
+        Read from the activity: the lifecycle entry before the last CLOSE. A
+        page with no CLOSE recorded (one imported as closed, say) counts as
+        closed from live, as every closed page did before test pages could be.
+        A CLOSE with nothing recorded before it, as on a page older than the
+        activity log, counts as closed from test: reopening it then lands in
+        test, where it can be published again, rather than live by surprise.
+        """
+        lifecycle = [
+            entry.action
+            for entry in self.activity
+            if entry.action
+            in (
+                RegistrationPageAction.CREATE,
+                RegistrationPageAction.PUBLISH,
+                RegistrationPageAction.UNPUBLISH,
+                RegistrationPageAction.CLOSE,
+                RegistrationPageAction.REOPEN,
+            )
+        ]
+        if RegistrationPageAction.CLOSE not in lifecycle:
+            return False
+        last_close = len(lifecycle) - 1 - lifecycle[::-1].index(RegistrationPageAction.CLOSE)
+        before = lifecycle[:last_close]
+        return not before or before[-1] in (RegistrationPageAction.CREATE, RegistrationPageAction.UNPUBLISH)
+
     def reopen(self, source: HtmlSource, author_id: uuid.UUID, text: str = "") -> None:
+        """Reopen a closed page: live again, or back to test if it was closed from test."""
         if self.status != RegistrationPageStatus.CLOSED:
             raise ValueError(f"Cannot reopen a registration page in status {self.status.value}")
+        if self.was_closed_from_test():
+            self.status = RegistrationPageStatus.TEST
+            self._append_activity(RegistrationPageAction.REOPEN, author_id, text)
+            return
         problems = self.readiness_problems(source)
         if problems:
             raise RegistrationPageNotReady(problems)

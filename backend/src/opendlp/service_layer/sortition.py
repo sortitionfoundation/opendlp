@@ -839,7 +839,7 @@ def get_selection_run_status(uow: AbstractUnitOfWork, task_id: uuid.UUID, *, tas
     return result
 
 
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
 def cancel_task(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,

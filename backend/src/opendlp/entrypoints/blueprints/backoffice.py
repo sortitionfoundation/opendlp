@@ -47,6 +47,7 @@ from opendlp.service_layer.dashboard_stats import (
 )
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
+    CannotArchiveWhileTaskRunning,
     CannotArchiveWithPublishedPages,
     CannotRemoveLastAssemblyManager,
     InsufficientPermissions,
@@ -696,7 +697,8 @@ def archive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
     Nothing is deleted: the project only leaves the project lists. force=1,
     posted by the dialog's checkbox, closes its published registration pages
     as well, and the flash says whether it closed one or several. Without it,
-    a published page refuses archiving, and the refusal comes back as a flash.
+    a published page refuses archiving, and the refusal comes back as a flash,
+    as does the refusal while a selection or another writing task is unfinished.
     """
     project_url = _list_return_url() or url_for("backoffice.view_assembly", assembly_id=assembly_id)
     force = request.form.get("force") == "1"
@@ -723,6 +725,9 @@ def archive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
             flash(_("Project archived"), "success")
     except CannotArchiveWithPublishedPages as e:
         logger.info("Refused to archive assembly with a published page", assembly_id=str(assembly_id))
+        flash(e.user_msg(), "error")
+    except CannotArchiveWhileTaskRunning as e:
+        logger.info("Refused to archive assembly while a task writes to it", assembly_id=str(assembly_id))
         flash(e.user_msg(), "error")
     except InsufficientPermissions as e:
         logger.warning(

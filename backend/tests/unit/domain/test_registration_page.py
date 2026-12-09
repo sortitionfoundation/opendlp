@@ -834,6 +834,12 @@ class TestUpdateSlugs:
         with pytest.raises(ValueError, match="published or closed"):
             page.update_slugs(url_slug="changed")
 
+    def test_update_slugs_allowed_on_a_closed_page_while_its_project_is_archived(self):
+        page = _published_page("a-page")
+        page.close(author_id=uuid.uuid4())
+        page.update_slugs(url_slug="a-page-2025", short_url_slug="old123", project_archived=True)
+        assert (page.url_slug, page.short_url_slug) == ("a-page-2025", "old123")
+
     def test_update_slugs_allowed_after_unpublish_back_to_test(self):
         page = _published_page("a-page")
         page.unpublish(author_id=uuid.uuid4())
@@ -1098,6 +1104,13 @@ class TestCloseAndReopen:
         with pytest.raises(ValueError, match="TEST"):
             page.close(author_id=uuid.uuid4())
 
+    def test_close_from_test_is_allowed_when_asked_for(self):
+        """Archiving closes test pages too."""
+        page = RegistrationPage(assembly_id=uuid.uuid4(), url_slug="a-page")
+        page.close(author_id=uuid.uuid4(), text="archived", from_test=True)
+        assert page.status is RegistrationPageStatus.CLOSED
+        assert page.activity[-1].action is RegistrationPageAction.CLOSE
+
     def test_close_from_closed_raises(self):
         page = _published_page()
         page.close(author_id=uuid.uuid4())
@@ -1126,6 +1139,32 @@ class TestCloseAndReopen:
         with pytest.raises(RegistrationPageNotReady):
             page.reopen(_StubSource(["bad html"]), author_id=uuid.uuid4())
         assert page.status is RegistrationPageStatus.CLOSED
+
+    def test_reopen_of_a_page_closed_from_test_goes_back_to_test(self):
+        """Not live: it never was. No readiness check, as nothing goes live."""
+        page = RegistrationPage(assembly_id=uuid.uuid4(), url_slug="a-page")
+        page.record_create(uuid.uuid4())
+        page.close(author_id=uuid.uuid4(), from_test=True)
+        page.reopen(_StubSource(["bad html"]), author_id=uuid.uuid4())
+        assert page.status is RegistrationPageStatus.TEST
+        assert page.activity[-1].action is RegistrationPageAction.REOPEN
+
+    def test_reopen_after_unpublish_then_close_from_test_goes_back_to_test(self):
+        page = _published_page()
+        page.unpublish(author_id=uuid.uuid4())
+        page.close(author_id=uuid.uuid4(), from_test=True)
+        page.reopen(_StubSource(), author_id=uuid.uuid4())
+        assert page.status is RegistrationPageStatus.TEST
+
+    def test_a_page_closed_with_nothing_recorded_before_reopens_to_test(self):
+        """Older than the activity log: test is the safe side, it can be published from there."""
+        page = RegistrationPage(assembly_id=uuid.uuid4(), url_slug="a-page")
+        page.close(author_id=uuid.uuid4(), from_test=True)
+        assert page.was_closed_from_test() is True
+
+    def test_a_page_closed_with_no_close_recorded_reopens_live(self):
+        page = RegistrationPage(assembly_id=uuid.uuid4(), url_slug="a-page", status=RegistrationPageStatus.CLOSED)
+        assert page.was_closed_from_test() is False
 
     def test_reopen_from_test_raises(self):
         page = RegistrationPage(assembly_id=uuid.uuid4(), url_slug="a-page")
