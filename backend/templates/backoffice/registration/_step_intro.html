@@ -36,7 +36,7 @@ ABOUTME: Included by assembly_registration.html when ?section=intro
                             {% if edit_mode %}
                                 {{ button(_("Cancel"), variant="secondary", href=view_url, attrs='@click="guardLeave($event)"') }}
                                 {{ button(save_label, type="submit", variant="primary", attrs='name="action" value="save"') }}
-                            {% elif registration_status != "CLOSED" %}
+                            {% elif registration_status != "CLOSED" and not urls_only %}
                                 {{ button(_("Edit"), variant="secondary", href=edit_url) }}
                             {% endif %}
                         </div>

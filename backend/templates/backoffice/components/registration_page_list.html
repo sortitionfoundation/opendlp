@@ -11,7 +11,9 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
     {# Most projects want exactly one registration page, so once it exists the create
        button goes away until the project is set to allow more than one (the switch
        under the list). #}
-    {% set can_create_page = assembly.allow_multiple_registration_pages or not page_rows %}
+    {# An archived project can't be changed, so it gets neither the button nor the switch. #}
+    {% set editable = assembly.is_active() %}
+    {% set can_create_page = editable and (assembly.allow_multiple_registration_pages or not page_rows) %}
     {# The id is the switch's htmx target: toggling it redraws this whole list. #}
     <div id="registration-page-list">
         {# Header row: section title + create CTA, per the Figma list view #}
@@ -248,34 +250,36 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
                and swaps in the redrawn list, so the page neither reloads nor jumps
                to the top, and htmx puts focus back on the switch by its id. #}
             {% set multiple_locked = assembly.allow_multiple_registration_pages and page_rows|length > 1 %}
-            <form method="post"
-                  class="flex flex-wrap items-start gap-6 mt-6"
-                  data-form="allow-multiple-registration-pages"
-                  x-data="submitOnChange"
-                  @change="submit()"
-                  hx-post="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}"
-                  hx-target="#registration-page-list"
-                  hx-swap="outerHTML"
-                  action="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                {% if multiple_locked %}
-                    {{ switch(name="allow_multiple_registration_pages",
-                    label=_("Allow more than one registration page"),
-                    hint=_("This project has more than one registration page, so this cannot be turned off."),
-                    checked=true,
-                    disabled=true,
-                    attrs='value="1"') }}
-                {% else %}
-                    {{ switch(name="allow_multiple_registration_pages",
-                    label=_("Allow more than one registration page"),
-                    hint=_("Most projects need only one. Turn this on for extra pages, such as one in another language."),
-                    checked=assembly.allow_multiple_registration_pages,
-                    attrs='value="1"') }}
-                    {# Not plain "Save": this list is also painted behind the page editor,
-                       whose own Save button must stay the only one of that name. #}
-                    <noscript>{{ button(_("Save setting"), type="submit", variant="secondary") }}</noscript>
-                {% endif %}
-            </form>
+            {% if editable %}
+                <form method="post"
+                      class="flex flex-wrap items-start gap-6 mt-6"
+                      data-form="allow-multiple-registration-pages"
+                      x-data="submitOnChange"
+                      @change="submit()"
+                      hx-post="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}"
+                      hx-target="#registration-page-list"
+                      hx-swap="outerHTML"
+                      action="{{ url_for('backoffice_registration.set_assembly_allow_multiple_registration_pages', assembly_id=assembly.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                    {% if multiple_locked %}
+                        {{ switch(name="allow_multiple_registration_pages",
+                        label=_("Allow more than one registration page"),
+                        hint=_("This project has more than one registration page, so this cannot be turned off."),
+                        checked=true,
+                        disabled=true,
+                        attrs='value="1"') }}
+                    {% else %}
+                        {{ switch(name="allow_multiple_registration_pages",
+                        label=_("Allow more than one registration page"),
+                        hint=_("Most projects need only one. Turn this on for extra pages, such as one in another language."),
+                        checked=assembly.allow_multiple_registration_pages,
+                        attrs='value="1"') }}
+                        {# Not plain "Save": this list is also painted behind the page editor,
+                           whose own Save button must stay the only one of that name. #}
+                        <noscript>{{ button(_("Save setting"), type="submit", variant="secondary") }}</noscript>
+                    {% endif %}
+                </form>
+            {% endif %}
         {% else %}
             {# Decorative illustration: the text below says everything it does, so alt is empty. #}
             <div class="flex flex-col items-center gap-4 py-6 text-center">
@@ -285,7 +289,9 @@ ABOUTME: Rendered by the list page, and again behind the editor's takeover modal
                      height="150" />
                 <div class="flex flex-col gap-1.5" style="color: var(--color-headings);">
                     <p class="text-heading-lg">{{ _("No registration page created yet") }}</p>
-                    <p class="text-body-sm">{{ _("Use the button above to create one.") }}</p>
+                    {% if editable %}
+                        <p class="text-body-sm">{{ _("Use the button above to create one.") }}</p>
+                    {% endif %}
                 </div>
             </div>
         {% endif %}

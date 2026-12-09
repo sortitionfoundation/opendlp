@@ -3517,6 +3517,10 @@ msgid "Insufficient permissions"
 msgstr "Nincsenek megfelelő jogosultságok"
 
 #: src/opendlp/service_layer/exceptions.py
+msgid "This project is archived, so it can't be changed. Unarchive it first."
+msgstr ""
+
+#: src/opendlp/service_layer/exceptions.py
 #, python-format
 msgid "Invalid password reset token: %(reason)s"
 msgstr "Érvénytelen jelszó-visszaállító token: %(reason)s"
@@ -3630,6 +3634,13 @@ msgstr[0] ""
 msgstr[1] ""
 "%(names)s regisztrációs oldalak közzé vannak téve. Zárd le őket, mielőtt "
 "archiválod a projektet."
+
+#: src/opendlp/service_layer/exceptions.py
+#, python-format
+msgid ""
+"%(task)s is still running on this project. Wait for it to finish before "
+"archiving."
+msgstr ""
 
 #: src/opendlp/service_layer/exceptions.py
 #: templates/backoffice/project_details/_registration_card.html
@@ -6440,6 +6451,12 @@ msgstr "Bezárás"
 msgid "This project is archived. It doesn't appear in project lists."
 msgstr "Ez a projekt archiválva van. Nem jelenik meg a projektlistákban."
 
+#: templates/backoffice/components/archived_banner.html
+msgid ""
+"It can't be changed. You can still look through it, export from it, "
+"delete respondents, and change its registration pages' URLs."
+msgstr ""
+
 #: templates/backoffice/components/assembly_tabs.html
 msgid "Project Details"
 msgstr "Projekt részletei"
@@ -9154,6 +9171,17 @@ msgstr "Használhatsz osztályokat és inline stílust."
 #: templates/backoffice/registration/_step_intro.html
 msgid "Intro style"
 msgstr "Bevezető stílusa"
+
+#: templates/backoffice/registration/_step_page.html
+msgid "Edit URLs"
+msgstr ""
+
+#: templates/backoffice/registration/_step_page.html
+msgid ""
+"This project is archived, so only this page's URLs can be changed, to "
+"free them for another project. Links already shared, in invites and QR "
+"codes, stop leading here once you change them."
+msgstr ""
 
 #: templates/backoffice/registration/_step_page.html
 msgid ""

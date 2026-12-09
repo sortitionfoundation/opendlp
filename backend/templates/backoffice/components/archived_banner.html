@@ -10,8 +10,10 @@ ABOUTME: Says the project is archived, and gives its managers the Unarchive butt
 
     It sits at the top of the tab's content rather than in assembly_tabs: the
     page header that holds the tabs is sticky, and a banner there would stay
-    pinned over every scroll. An archived project is still fully editable, so
-    this is information rather than a warning, and uses the info variant.
+    pinned over every scroll. An archived project can't be changed (the
+    permissions in WITHHELD_WHILE_ARCHIVED), so the banner says what can still
+    be done there. It is information rather than a warning, and uses the info
+    variant.
 
     Args:
         assembly: The project the tab shows
@@ -24,7 +26,10 @@ ABOUTME: Says the project is archived, and gives its managers the Unarchive butt
     {% if not assembly.is_active() %}
         {% call alert(variant="info", id="archived-banner", use_caller=true) %}
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <p>{{ _("This project is archived. It doesn't appear in project lists.") }}</p>
+                <div>
+                    <p>{{ _("This project is archived. It doesn't appear in project lists.") }}</p>
+                    <p>{{ _("It can't be changed. You can still look through it, export from it, delete respondents, and change its registration pages' URLs.") }}</p>
+                </div>
                 {% if can_unarchive %}
                     <form method="post"
                           action="{{ url_for('backoffice.unarchive_project', assembly_id=assembly.id) }}">

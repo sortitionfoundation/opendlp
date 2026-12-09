@@ -94,12 +94,15 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
     <span class="drag-handle" data-drag-handle aria-hidden="true">{{ icon_grip_vertical(classes="w-4 h-4") }}</span>
     <input type="hidden" name="item" value="{{ row['ref'] }}" form="reorder-form">
 {% endmacro %}
+{# An archived project can't be changed: its list shows the questions with no way to
+   edit, move, add or remove them. #}
+{% set editable = assembly.is_active() %}
 {# oob=true marks the fragment for an out-of-band swap: HTMX replaces #schema-editor
    in place while the (otherwise empty) response body clears #field-modal-container,
    closing whichever modal triggered the mutation. #}
 <div id="schema-editor" {% if oob | default(false) %}hx-swap-oob="true"{% endif %}>
     {% include "backoffice/respondent_field_schema/_generated_form_notice.html" %}
-    {% if show_guess_button %}
+    {% if show_guess_button and editable %}
         <section class="mb-6">
             <form method="post"
                   action="{{ url_for('respondent_field_schema.guess_types_view', assembly_id=assembly.id) }}"
@@ -156,7 +159,7 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
                     </th>
                 </tr>
             </thead>
-            <tbody x-data="sortableRows">
+            <tbody {% if editable %}x-data="sortableRows"{% endif %}>
                 {% for row in rows %}
                     {% set item = row["item"] %}
                     {% set edit_icon %}{{ icon_edit(classes="w-4 h-4") }}{% endset %}
@@ -165,7 +168,7 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
                         <tr class="content-block-row" data-focus-row>
                             <th scope="row">
                                 <div class="question-row__name">
-                                    {{ drag_handle(row) }}
+                                    {% if editable %}{{ drag_handle(row) }}{% endif %}
                                     <div>
                                         {% if item.heading %}
                                             <div class="content-block-row__heading">{{ item.heading }}</div>
@@ -182,17 +185,19 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
                             <td></td>
                             <td>
                                 <div class="question-row__actions">
-                                    {{ button(_("Edit"),
-                                    variant="tertiary",
-                                    href=edit_url,
-                                    leading_icon=edit_icon,
-                                    aria_label=_("Edit %(name)s", name=row["name"]),
-                                    attrs='data-focus-id="block-' ~ item.id ~ '" hx-get="' ~ edit_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
-                                    {{ row_menu(row, loop.first, loop.last,
-                                    move_url=url_for('respondent_field_schema.move_block', assembly_id=assembly.id, block_id=item.id),
-                                    delete_url=url_for('respondent_field_schema.delete_block_view', assembly_id=assembly.id, block_id=item.id),
-                                    delete_confirm=_("Remove this heading or text from the list?"),
-                                    removable=true) }}
+                                    {% if editable %}
+                                        {{ button(_("Edit"),
+                                        variant="tertiary",
+                                        href=edit_url,
+                                        leading_icon=edit_icon,
+                                        aria_label=_("Edit %(name)s", name=row["name"]),
+                                        attrs='data-focus-id="block-' ~ item.id ~ '" hx-get="' ~ edit_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
+                                        {{ row_menu(row, loop.first, loop.last,
+                                        move_url=url_for('respondent_field_schema.move_block', assembly_id=assembly.id, block_id=item.id),
+                                        delete_url=url_for('respondent_field_schema.delete_block_view', assembly_id=assembly.id, block_id=item.id),
+                                        delete_confirm=_("Remove this heading or text from the list?"),
+                                        removable=true) }}
+                                    {% endif %}
                                 </div>
                             </td>
                         </tr>
@@ -202,7 +207,7 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
                         <tr class="question-row" data-focus-row>
                             <th scope="row">
                                 <div class="question-row__name">
-                                    {{ drag_handle(row) }}
+                                    {% if editable %}{{ drag_handle(row) }}{% endif %}
                                     <div>
                                         <div class="text-body-md" style="color: var(--color-headings);">{{ field.label }}</div>
                                         <code class="text-body-sm" style="color: var(--color-body-text);">{{ field.field_key }}</code>
@@ -237,17 +242,19 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
                             </td>
                             <td>
                                 <div class="question-row__actions">
-                                    {{ button(_("Edit"),
-                                    variant="tertiary",
-                                    href=edit_url,
-                                    leading_icon=edit_icon,
-                                    aria_label=_("Edit %(question)s", question=field.label),
-                                    attrs='data-focus-id="question-' ~ field.id ~ '" hx-get="' ~ edit_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
-                                    {{ row_menu(row, loop.first, loop.last,
-                                    move_url=url_for('respondent_field_schema.move_field', assembly_id=assembly.id, field_id=field.id),
-                                    delete_url=url_for('respondent_field_schema.delete_field_view', assembly_id=assembly.id, field_id=field.id),
-                                    delete_confirm=_("Remove this question? Respondent data keeps its values; they just stop being rendered."),
-                                    removable=not field.is_fixed) }}
+                                    {% if editable %}
+                                        {{ button(_("Edit"),
+                                        variant="tertiary",
+                                        href=edit_url,
+                                        leading_icon=edit_icon,
+                                        aria_label=_("Edit %(question)s", question=field.label),
+                                        attrs='data-focus-id="question-' ~ field.id ~ '" hx-get="' ~ edit_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
+                                        {{ row_menu(row, loop.first, loop.last,
+                                        move_url=url_for('respondent_field_schema.move_field', assembly_id=assembly.id, field_id=field.id),
+                                        delete_url=url_for('respondent_field_schema.delete_field_view', assembly_id=assembly.id, field_id=field.id),
+                                        delete_confirm=_("Remove this question? Respondent data keeps its values; they just stop being rendered."),
+                                        removable=not field.is_fixed) }}
+                                    {% endif %}
                                 </div>
                             </td>
                         </tr>
@@ -255,18 +262,20 @@ ABOUTME: Swapped wholesale over HTMX after dialog saves; included by view.html
                 {% endfor %}
             </tbody>
         </table>
-        <div class="flex flex-wrap gap-2">
-            {% set add_question_url = url_for('respondent_field_schema.new_field_modal', assembly_id=assembly.id) %}
-            {% set add_block_url = url_for('respondent_field_schema.new_block_modal', assembly_id=assembly.id) %}
-            {{ button(_("Add a question") ,
-            variant="secondary",
-            href=add_question_url,
-            attrs='data-focus-id="add-question" hx-get="' ~ add_question_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
-            {{ button(_("Add a heading or text") ,
-            variant="secondary",
-            href=add_block_url,
-            attrs='data-focus-id="add-block" hx-get="' ~ add_block_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
-        </div>
+        {% if editable %}
+            <div class="flex flex-wrap gap-2">
+                {% set add_question_url = url_for('respondent_field_schema.new_field_modal', assembly_id=assembly.id) %}
+                {% set add_block_url = url_for('respondent_field_schema.new_block_modal', assembly_id=assembly.id) %}
+                {{ button(_("Add a question") ,
+                variant="secondary",
+                href=add_question_url,
+                attrs='data-focus-id="add-question" hx-get="' ~ add_question_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
+                {{ button(_("Add a heading or text") ,
+                variant="secondary",
+                href=add_block_url,
+                attrs='data-focus-id="add-block" hx-get="' ~ add_block_url ~ '" hx-target="#field-modal-container" hx-swap="innerHTML"') }}
+            </div>
+        {% endif %}
     </section>
 </div>
 {# The step dialog's live region, outside this fragment so it survives the swap and

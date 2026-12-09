@@ -30,3 +30,13 @@ Feature: Edit a respondent
     And I am not offered "Delete personal data"
     When I open the respondents list of that assembly
     Then I am not offered "Export"
+
+  Scenario: An archived project offers deleting a respondent's details, and no changes
+    Given there is an assembly with a respondent who answered yes to "Attending"
+    And I am signed in as a project manager on that assembly
+    And that assembly is archived
+    When I open the page for that respondent
+    Then I am offered "Delete personal data"
+    And I am not offered "Edit"
+    When I open the selection tab of that assembly
+    Then I am not offered "Selection settings"
