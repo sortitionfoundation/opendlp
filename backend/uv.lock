@@ -1484,7 +1484,7 @@ dev = [
     { name = "tenacity", specifier = ">=9.2.1" },
     { name = "time-machine", specifier = ">=2.19.0" },
     { name = "types-authlib", specifier = ">=1.8.0.20261106" },
-    { name = "types-gunicorn", specifier = ">=23.0.0.20251001" },
+    { name = "types-gunicorn", specifier = ">=27.0.1.20261122" },
     { name = "types-qrcode", specifier = ">=8.2.0.20250914" },
     { name = "types-wtforms", specifier = ">=3.3.0.20261103" },
 ]
@@ -2438,11 +2438,11 @@ wheels = [
 
 [[package]]
 name = "types-gunicorn"
-version = "26.2.0.20261008"
+version = "27.0.1.20261122"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ef/f6/6a7e21a80514e7ea5a1b218cfdcf4088a292a9a2d52a7ae92c2973064cbc/types_gunicorn-26.2.0.20261008.tar.gz", hash = "sha256:8472f71129be5b90527b948cfbff643a6e8f887ea5b5dffacc446df0ba664ccb", size = 36182, upload-time = "2026-10-08T08:06:26.782Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4f/f6/2b240bdc720c2eabdbda7461f7bada021838d59aae75fc61c57f1ef808f1/types_gunicorn-27.0.1.20261122.tar.gz", hash = "sha256:afc938016ad51dc278c05e3d8ddbb5b37599bd98f4831eed1f2f233132b34fde", size = 37503, upload-time = "2026-11-22T08:59:30.651Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/14/78e2b07d1e30402f355e90f92c1d704212a76c08b6e372bf1b36a37075e4/types_gunicorn-26.2.0.20261008-py3-none-any.whl", hash = "sha256:88f43f742983c259ad0be5505f8c2778feaeae25a4824efc9069b83fc056f672", size = 54422, upload-time = "2026-10-08T08:06:25.857Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/b2/d52802cd4325a3026e3a926167f9b9c140fe8e0446b26b00e85871da4661/types_gunicorn-27.0.1.20261122-py3-none-any.whl", hash = "sha256:b449862ad37015d74c32075d6ea55d034583868562e45f77cd5cbf1442cc410d", size = 56398, upload-time = "2026-11-22T08:59:29.846Z" },
 ]
 
 [[package]]
