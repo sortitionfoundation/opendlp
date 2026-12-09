@@ -118,17 +118,28 @@ opendlp projects list --member user@example.com --include-archived
 # Clone a project for a demo or training session
 opendlp projects clone PROJECT_ID --user-email admin@example.com
 
-# Clone with respondents and team members, choosing the title
+# Clone a demo or training project with its respondents and team members, choosing the title
 opendlp projects clone PROJECT_ID --user-email admin@example.com --title "Training day" \
-    --respondents --for-training-or-demo --team
+    --respondents --team
+
+# Save a live project as a template
+opendlp projects clone PROJECT_ID --user-email admin@example.com --as-template
+
+# Mark a demo project made before there were project types
+opendlp projects set-type PROJECT_ID dummy --user-email admin@example.com --confirm-no-real-personal-data
 ```
 
 **Available commands:**
-- `list` - One project per line, so it pipes into `grep`, `cut` and `sort`. The data source is
+- `list` - One project per line, so it pipes into `grep`, `cut` and `sort`: id, status, type
+  (`live`, `template` or `dummy`), data source and title. The data source is
   `gsheet` or `csv` (held in OpenDLP, which is also what a project nobody has chosen for
   reads as); a project with a Google Sheet attached cannot be cloned.
 - `clone` - Copy a project whose data is held in OpenDLP. `--user-email` must name an active
   admin, who becomes the copy's manager.
+- `set-type` - Change a project's type, with the rules of the Project details page (see
+  [Project types](roles-and-permissions.md#project-types)). Only here may a live project become a
+  demo or training project, with `--confirm-no-real-personal-data`: the way to mark the demo
+  projects that were made before there were types, which all became live.
 
 **What `clone` copies.** Always: the title, question, first date, number to select,
 selection settings, and the choices of where the data, targets and respondents come from.
@@ -150,9 +161,15 @@ reply-to names and addresses, respondent comments, and deleted respondents.
 - Respondents go back into the pool - Selected, Confirmed and Withdrawn alike - unless
   `--preserve-respondent-status` is given. Test submissions stay test submissions.
 
-**Respondents and personal data.** Cloning respondents needs `--for-training-or-demo`, stating
-that they hold no real personal data, and then a confirmation that names how many will be
-copied. `--yes` skips the confirmation, for scripts. See [Personal Data](personal-data.md).
+**The copy's type.** A live project or a template clones into a live project, a demo or
+training project into another one. `--as-template` makes the copy a template instead, from a
+live project or a template.
+
+**Respondents and personal data.** Respondents are cloned only out of a demo or training project
+(type `dummy`), whose respondents are made up, and then after a confirmation that names how many
+will be copied. `--yes` skips the confirmation, for scripts. `--for-training-or-demo`, which used
+to state that the respondents held no real personal data, is still accepted and changes nothing:
+the project's type says it now. See [Personal Data](personal-data.md).
 
 `--no-questions` needs `--no-registration` too, and `--respondents` needs the questions, since
 both are built on them.

@@ -175,8 +175,8 @@ not blank them; like a name typed into an email body, they have to be found and 
 
 `opendlp projects clone --respondents` copies respondents into a new project, as separate rows
 with their own IDs. Erasing someone from one project does not touch the other. That is why the
-command is for training and demo data only: it refuses to copy respondents without
-`--for-training-or-demo`, and asks for confirmation before it does. Deleted respondents are never
+command copies respondents only out of a demo or training project (a project type that never
+holds real personal data, and warns so on every page), and asks for confirmation before it does. Deleted respondents are never
 copied. See [Command Line Interface](cli.md#projects).
 
 When adding a table that holds personal data, add a corresponding `DELETE` to
