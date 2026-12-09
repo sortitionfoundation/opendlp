@@ -130,12 +130,14 @@ def title_reads(page: Page, title: str) -> None:
 
 @when(parsers.parse('I choose the data location "{label}"'))
 def choose_location(page: Page, label: str) -> None:
-    _dialog(page).get_by_label("Where will you manage your data?").select_option(label=label)
+    _dialog(page).get_by_label("Where will you manage your data?", exact=True).select_option(label=label)
 
 
 @then(parsers.parse('the data location is "{label}"'))
 def location_is(page: Page, label: str) -> None:
-    expect(_dialog(page).get_by_label("Where will you manage your data?").locator("option:checked")).to_have_text(label)
+    expect(
+        _dialog(page).get_by_label("Where will you manage your data?", exact=True).locator("option:checked")
+    ).to_have_text(label)
 
 
 @when(parsers.parse('I choose the target data source "{label}"'))

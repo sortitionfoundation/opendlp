@@ -109,6 +109,10 @@ See [docs/configuration.md](docs/configuration.md) for complete configuration re
 - Creating an assembly makes you its assembly manager
 - Ask a permission, not a role - see [Roles and permissions](docs/roles-and-permissions.md). `just check` fails on comparing `global_role` or an `AssemblyRole` outside the permission tables
 - OAuth and password authentication both supported
+- A project has one registration page unless its `allow_multiple_registration_pages`
+  is on (the switch under the pages list on the Registration tab); it cannot be
+  turned off while the project has more than one page. Enforced in
+  `registration_page_service`
 - Only one task that writes to an assembly (a selection, deleting old tabs,
   reset to pool) may be unfinished at a time; reads never block. See
   [Background Tasks](docs/background_tasks.md#one-writing-task-per-assembly)
@@ -196,6 +200,11 @@ the request.
   `events.RespondentsChanged(assembly_id)`; one that changes the respondent
   fields must record `events.RespondentSchemaChanged(assembly_id)`. The
   automatic Google Sheets export depends on it.
+- A new function that changes the registration questions, or the headings and
+  text among them, must record `events.RegistrationQuestionsChanged(assembly_id)`
+  after making its change. The "form is behind" timestamp and the registration
+  forms generated from the questions depend on it. See
+  [docs/registration-questions-list.md](docs/registration-questions-list.md#keeping-the-form-in-step-with-the-list).
 - Anything outside the database (queueing a background task, a Redis key) goes
   in `uow.after_commit(callback)`, so it only happens if the change commits. A
   callback must not touch the database. The exception is a task a user started

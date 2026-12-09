@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from opendlp.domain.assembly import RunSummary
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
-from opendlp.service_layer.selection_history import name_history
+from opendlp.service_layer.selection_history import name_history, selection_rounds
 
 _BASE = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
 
@@ -190,3 +190,36 @@ class TestCurrentEraStart:
         replacement = _run(SelectionTaskType.SELECT_REPLACEMENT_FROM_DB, hours=2)
         naming = name_history([replacement, first, second])
         assert naming.current_era_start == second.created_at
+
+
+class TestSelectionRounds:
+    def test_lists_runs_that_hold_respondents_oldest_first(self):
+        initial = _run(SelectionTaskType.SELECT_FROM_DB)
+        first = _run(SelectionTaskType.SELECT_REPLACEMENT_FROM_DB, hours=1)
+        empty = _run(SelectionTaskType.SELECT_REPLACEMENT_FROM_DB, hours=2)
+        third = _run(SelectionTaskType.SELECT_REPLACEMENT_FROM_DB, hours=3)
+
+        rounds = selection_rounds(
+            [third, empty, first, initial],
+            {third.task_id: 1, initial.task_id: 20, first.task_id: 2},
+        )
+
+        assert [(r.run_id, r.name, r.count) for r in rounds] == [
+            (initial.task_id, "Initial selection", 20),
+            (first.task_id, "Replacement selection (round 1)", 2),
+            (third.task_id, "Replacement selection (round 3)", 1),
+        ]
+
+    def test_a_run_with_no_record_comes_last_under_a_placeholder_name(self):
+        initial = _run(SelectionTaskType.SELECT_FROM_DB)
+        missing = uuid.uuid4()
+
+        rounds = selection_rounds([initial], {missing: 1, initial.task_id: 5})
+
+        assert [(r.run_id, r.name) for r in rounds] == [
+            (initial.task_id, "Initial selection"),
+            (missing, "Unknown selection"),
+        ]
+
+    def test_no_counts_gives_no_rounds(self):
+        assert selection_rounds([_run(SelectionTaskType.SELECT_FROM_DB)], {}) == []

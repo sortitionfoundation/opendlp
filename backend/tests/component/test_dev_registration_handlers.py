@@ -34,7 +34,9 @@ def _seed_admin(store: FakeStore) -> User:
 
 
 def _seed_assembly(store: FakeStore) -> Assembly:
-    assembly = Assembly(title="Test Assembly", question="?", status=AssemblyStatus.ACTIVE)
+    assembly = Assembly(
+        title="Test Assembly", question="?", status=AssemblyStatus.ACTIVE, allow_multiple_registration_pages=True
+    )
     with FakeUnitOfWork(store=store) as uow:
         uow.assemblies.add(assembly)
         uow.commit()

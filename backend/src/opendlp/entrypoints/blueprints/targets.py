@@ -85,10 +85,6 @@ def _percentage_from(form: TargetValueForm) -> float | None:
     return None if form.percentage.data is None else float(form.percentage.data)
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
 def _target_counts(
     project_perms: frozenset[ProjectPermission],
     assembly_id: uuid.UUID,

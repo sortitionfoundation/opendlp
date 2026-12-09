@@ -210,6 +210,15 @@ describe("closePageGuarded - Esc closes the editor modal", () => {
     expect(state.leaveModalOpen).toBe(true);
   });
 
+  it("yields while the auto-generate confirmation is open", () => {
+    const state = guard(false, LIST_URL);
+    state.autoGenerateConfirmOpen = true;
+
+    state.closePageGuarded();
+
+    expect(window.location.assign).not.toHaveBeenCalled();
+  });
+
   it("yields while an asset or skeleton dialog is open", () => {
     [
       "skeletonModalOpen",

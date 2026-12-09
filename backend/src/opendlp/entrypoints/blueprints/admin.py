@@ -1,5 +1,5 @@
 """ABOUTME: Admin routes for user management and system administration
-ABOUTME: Handles admin-only features like viewing and editing users, requires admin role"""
+ABOUTME: Handles admin-only features: every project, viewing and editing users, and invites"""
 
 import uuid
 
@@ -10,7 +10,7 @@ from flask import (
     abort,
     current_app,
     flash,
-    make_response,
+    jsonify,
     redirect,
     render_template,
     render_template_string,
@@ -26,10 +26,12 @@ from opendlp.bootstrap import get_email_adapter, get_template_renderer, get_url_
 from opendlp.domain.permissions import GlobalPermission
 from opendlp.domain.user_signup_surveys import SIGNUP_SURVEY_QUESTIONS, leftover_answer_keys
 from opendlp.domain.users import User
+from opendlp.entrypoints.all_projects_params import AllProjectsParams
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.decorators import require_global_permission
 from opendlp.entrypoints.forms import CreateInviteForm, EditUserNamesForm, EditUserRoleForm
 from opendlp.entrypoints.gsheet_export_flow import run_gsheet_export_flow
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx, render_flashes_oob
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import (
     CannotDisableSelf,
@@ -45,6 +47,7 @@ from opendlp.service_layer.invite_service import (
     list_invites,
     revoke_invite,
 )
+from opendlp.service_layer.project_listing import list_all_projects
 from opendlp.service_layer.signup_survey_service import (
     USERS_WORKSHEET_NAME,
     export_users,
@@ -59,6 +62,7 @@ from opendlp.service_layer.user_service import (
     get_user_by_id,
     get_user_stats,
     list_users_paginated,
+    search_all_users,
     send_account_reenabled_email,
     totp_cleared_by_lockout,
     update_user,
@@ -73,13 +77,11 @@ logger = structlog.get_logger(__name__)
 # (templates/admin/_name_row.html).
 NAME_FIELDS = ("first_name", "last_name")
 
-# One name's row on its own, as htmx swaps it in for the row on the page, with
-# any flash appended out of band to the page's floating alerts.
+# One name's row on its own, as htmx swaps it in for the row on the page. Any
+# flash is appended after it, out of band, by render_flashes_oob.
 _NAME_ROW_RESPONSE = (
     '{% from "admin/_name_row.html" import name_row %}'
-    '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}'
     "{{ name_row(user, field, submitted=submitted, error=error, return_focus=return_focus) }}"
-    "{{ floating_alerts(oob=true) }}"
 )
 
 
@@ -87,8 +89,8 @@ _NAME_ROW_RESPONSE = (
 @login_required
 @require_global_permission(GlobalPermission.MANAGE_USERS)
 def index() -> ResponseReturnValue:
-    """Site Admin opens on its first tab, the users list."""
-    return redirect(url_for("admin.list_users"))
+    """Site Admin opens on its first tab, the projects list."""
+    return redirect(url_for("admin.list_projects"))
 
 
 @admin_bp.route("/users")
@@ -305,7 +307,7 @@ def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
             stored = get_user_by_id(uow, user_id, current_user.id)
     except UserNotFoundError:
         flash(_("User not found"), "error")
-        return _redirect(url_for("admin.list_users"))
+        return htmx_redirect(url_for("admin.list_users"))
 
     # Built over the stored user, so the name this row did not post keeps its stored value.
     form = EditUserNamesForm(obj=stored)
@@ -322,7 +324,7 @@ def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
                 )
         except UserNotFoundError:
             flash(_("User not found"), "error")
-            return _redirect(url_for("admin.list_users"))
+            return htmx_redirect(url_for("admin.list_users"))
         except Exception as e:
             logger.exception(
                 "Error updating user name", user_id=str(user_id), admin_user_id=str(current_user.id), error=str(e)
@@ -330,14 +332,14 @@ def edit_user_name(user_id: uuid.UUID) -> ResponseReturnValue:
             error = _("An error occurred while updating the user")
         else:
             flash(_("User '%(email)s' updated successfully", email=user.email), "success")
-            if _is_htmx():
+            if is_htmx():
                 return _name_row_response(user, field, return_focus=request.form.get("return_focus") == "1"), 200
             return redirect(url_for("admin.view_user", user_id=user_id))
     else:
         error = "\n".join(form[field].errors) or _("An error occurred while updating the user")
 
     submitted = request.form.get(field, "")
-    if _is_htmx():
+    if is_htmx():
         return _name_row_response(stored, field, submitted=submitted, error=error), 422
     return _user_page(user_id, name_errors={field: error}, name_submitted={field: submitted}), 422
 
@@ -383,24 +385,14 @@ def edit_user_role(user_id: uuid.UUID) -> ResponseReturnValue:
     return redirect(url_for("admin.view_user", user_id=user_id))
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
-def _redirect(location: str) -> ResponseReturnValue:
-    """Redirect, telling htmx to load the page rather than swap it into the row."""
-    if _is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = location
-        return response
-    return redirect(location)
-
-
 def _name_row_response(
     user: User, field: str, submitted: str | None = None, error: str = "", return_focus: bool = False
 ) -> str:
-    return render_template_string(
-        _NAME_ROW_RESPONSE, user=user, field=field, submitted=submitted, error=error, return_focus=return_focus
+    return (
+        render_template_string(
+            _NAME_ROW_RESPONSE, user=user, field=field, submitted=submitted, error=error, return_focus=return_focus
+        )
+        + render_flashes_oob()
     )
 
 
@@ -614,6 +606,59 @@ def view_user_2fa_audit_log(user_id: uuid.UUID) -> ResponseReturnValue:
         )
         flash(_("An error occurred while loading the audit log"), "error")
         return redirect(url_for("admin.view_user", user_id=user_id))
+
+
+@admin_bp.route("/projects")
+@login_required
+@require_global_permission(GlobalPermission.SEE_ALL_PROJECTS)
+def list_projects() -> ResponseReturnValue:
+    """Every project on the site: a filtered, sorted, paginated table.
+
+    The filters and the sort live in the query string, so a view can be
+    bookmarked or shared. Values it does not know fall back to the defaults.
+    The row actions (archive, unarchive, add me) are project routes in the
+    backoffice blueprint, and come back here.
+
+    The team member filter is a user id in the URL, so that no email address
+    ends up in a query string; the page shows that user's email in its place.
+    """
+    params = AllProjectsParams.from_args(request.args)
+    member_email = ""
+    uow = bootstrap.get_flask_uow()
+    with uow:
+        listing = list_all_projects(
+            uow, current_user.id, params.list_query(), page=params.page, per_page=params.per_page
+        )
+        if params.member:
+            try:
+                member_email = get_user_by_id(uow, uuid.UUID(params.member), current_user.id).email
+            except UserNotFoundError:
+                # An id that names nobody matches no projects, and the page says so.
+                logger.info("All projects filtered by a user that does not exist", member_user_id=params.member)
+    return render_template(
+        "admin/projects.html",
+        listing=listing,
+        params=params,
+        member_email=member_email,
+        return_query=request.query_string.decode(),
+    ), 200
+
+
+@admin_bp.route("/users/search")
+@login_required
+@require_global_permission(GlobalPermission.MANAGE_USERS)
+def search_users() -> ResponseReturnValue:
+    """Search every user by partial email or name, for the Projects tab's team member filter.
+
+    Returns the JSON array the autocomplete component expects.
+    """
+    search_term = request.args.get("q", "").strip()
+    uow = bootstrap.get_flask_uow()
+    with uow:
+        matching_users = search_all_users(uow, search_term, current_user)
+    return jsonify([
+        {"id": str(user.id), "label": user.email, "sublabel": user.display_name} for user in matching_users
+    ]), 200
 
 
 @admin_bp.route("/invites")

@@ -16,6 +16,7 @@ from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, ContentStyle, GlobalRole
 from opendlp.service_layer import registration_page_service as service
 from opendlp.service_layer.exceptions import (
+    CannotPublishWhileArchived,
     InsufficientPermissions,
     RegistrationPageNotFoundError,
 )
@@ -30,8 +31,16 @@ def _admin(uow: FakeUnitOfWork) -> User:
     return user
 
 
-def _assembly(uow: FakeUnitOfWork, title: str = "Climate Assembly") -> Assembly:
-    assembly = Assembly(title=title, question="?", status=AssemblyStatus.ACTIVE)
+def _assembly(
+    uow: FakeUnitOfWork, title: str = "Climate Assembly", allow_multiple_registration_pages: bool = True
+) -> Assembly:
+    """An assembly that allows several registration pages, which most of this file needs."""
+    assembly = Assembly(
+        title=title,
+        question="?",
+        status=AssemblyStatus.ACTIVE,
+        allow_multiple_registration_pages=allow_multiple_registration_pages,
+    )
     uow.assemblies.add(assembly)
     return assembly
 
@@ -54,6 +63,7 @@ def _stranger(uow: FakeUnitOfWork) -> User:
 def _ready_page(uow: FakeUnitOfWork, user: User, assembly: Assembly, name: str, slug: str):  # type: ignore[no-untyped-def]
     """A page with valid HTML and a slug, so it is publishable."""
     page = service.create_registration_page(uow, user.id, assembly.id, name=name)
+    service.set_auto_generate_form(uow, user.id, page.id, False)
     service.update_registration_page_html(uow, user.id, page.id, READY_HTML)
     return service.update_registration_page(uow, user.id, page.id, url_slug=slug)
 
@@ -127,6 +137,90 @@ class TestCreateSeveralPages:
         assert page.assembly_id == second.id
 
 
+class TestAllowMultipleRegistrationPages:
+    """A project is limited to one registration page until it is set to allow more."""
+
+    def test_a_new_assembly_does_not_allow_several_pages(self):
+        assert Assembly(title="Fresh").allow_multiple_registration_pages is False
+
+    def test_the_setting_survives_a_detached_copy(self):
+        assembly = Assembly(title="Fresh", allow_multiple_registration_pages=True)
+
+        assert assembly.create_detached_copy().allow_multiple_registration_pages is True
+
+    def test_the_first_page_needs_no_permission_from_the_setting(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+
+        page = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        assert [p.id for p in uow.registration_pages.list_by_assembly_id(assembly.id)] == [page.id]
+
+    def test_a_second_page_is_refused_while_the_setting_is_off(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        with pytest.raises(ValueError, match="already has a registration page"):
+            service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+        with pytest.raises(ValueError, match="already has a registration page"):
+            service.create_registration_page_with_slugs(uow, admin.id, assembly.id, name="Español")
+
+        assert len(uow.registration_pages.list_by_assembly_id(assembly.id)) == 1
+
+    def test_duplicating_is_refused_while_the_setting_is_off(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+        source = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        with pytest.raises(ValueError, match="already has a registration page"):
+            service.duplicate_registration_page(uow, admin.id, source.id, name="Español")
+
+    def test_turning_the_setting_on_allows_a_second_page(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow, allow_multiple_registration_pages=False)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        updated = service.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, True)
+        service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+
+        assert updated.allow_multiple_registration_pages is True
+        assert len(uow.registration_pages.list_by_assembly_id(assembly.id)) == 2
+
+    def test_the_setting_can_be_turned_off_with_a_single_page(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+
+        service.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, False)
+
+        assert assembly.allow_multiple_registration_pages is False
+
+    def test_the_setting_cannot_be_turned_off_with_several_pages(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        service.create_registration_page(uow, admin.id, assembly.id, name="English")
+        service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+
+        with pytest.raises(ValueError, match="more than one registration page"):
+            service.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, False)
+
+        assert assembly.allow_multiple_registration_pages is True
+
+    def test_a_page_in_another_assembly_does_not_count(self, uow):
+        admin = _admin(uow)
+        first = _assembly(uow, "First", allow_multiple_registration_pages=False)
+        second = _assembly(uow, "Second", allow_multiple_registration_pages=False)
+        service.create_registration_page(uow, admin.id, first.id, name="English")
+
+        service.create_registration_page(uow, admin.id, second.id, name="English")
+
+        assert len(uow.registration_pages.list_by_assembly_id(second.id)) == 1
+
+    def test_viewer_cannot_change_the_setting(self, uow):
+        assembly = _assembly(uow, allow_multiple_registration_pages=False)
+        viewer = _viewer(uow, assembly)
+
+        with pytest.raises(InsufficientPermissions):
+            service.set_allow_multiple_registration_pages(uow, viewer.id, assembly.id, True)
+
+        assert assembly.allow_multiple_registration_pages is False
+
+
 class TestSlugGeneration:
     def test_slug_uses_the_language_code_as_suffix(self, uow):
         """Non-ASCII page names mangle badly, so a language code is preferred."""
@@ -174,6 +268,7 @@ class TestPageIdAddressing:
     def test_get_with_source_by_page_id(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         created = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+        service.set_auto_generate_form(uow, admin.id, created.id, False)
         service.update_registration_page_html(uow, admin.id, created.id, READY_HTML)
 
         result = service.get_registration_page_with_source(uow, admin.id, created.id)
@@ -187,12 +282,15 @@ class TestPageIdAddressing:
         admin, assembly = _admin(uow), _assembly(uow)
         english = service.create_registration_page(uow, admin.id, assembly.id, name="English")
         spanish = service.create_registration_page(uow, admin.id, assembly.id, name="Español")
+        english_form = uow.registration_page_html_sources.get_by_page_id(english.id).form_html
 
+        service.set_auto_generate_form(uow, admin.id, spanish.id, False)
         service.update_registration_page_html(uow, admin.id, spanish.id, "<p>hola</p>")
 
         english_result = service.get_registration_page_with_source(uow, admin.id, english.id)
         assert english_result is not None
-        assert english_result[1].form_html == ""
+        assert english_result[1].form_html == english_form
+        assert english_result[1].auto_generate_form is True
 
     def test_publishing_one_page_leaves_its_sibling_alone(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
@@ -224,6 +322,7 @@ class TestDuplicateRegistrationPage:
     def test_copies_the_html_and_thank_you_content(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
         source = service.create_registration_page(uow, admin.id, assembly.id, name="English")
+        service.set_auto_generate_form(uow, admin.id, source.id, False)
         service.update_registration_page_html(uow, admin.id, source.id, READY_HTML)
         service.update_registration_page_intro_html(
             uow, admin.id, source.id, "<h1>Welcome</h1>", content_style=ContentStyle.PLAIN
@@ -502,6 +601,17 @@ class TestBulkStatusChanges:
         assert [r.outcome for r in results] == [service.BulkStatusOutcome.MOVED] * 2
         pages = service.list_registration_pages(uow, admin.id, assembly.id)
         assert all(p.status is RegistrationPageStatus.PUBLISHED for p in pages)
+
+    def test_publish_all_is_refused_while_the_project_is_archived(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        _ready_page(uow, admin, assembly, "English", "climate-en")
+        assembly.archive()
+
+        with pytest.raises(CannotPublishWhileArchived):
+            service.publish_all_registration_pages(uow, admin.id, assembly.id)
+
+        pages = service.list_registration_pages(uow, admin.id, assembly.id)
+        assert all(p.status is RegistrationPageStatus.TEST for p in pages)
 
     def test_publish_all_is_best_effort_over_a_mixed_set(self, uow):
         """One unfinished draft must not stop its siblings going live."""

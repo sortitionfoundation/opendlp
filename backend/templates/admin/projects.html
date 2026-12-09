@@ -1,0 +1,226 @@
+{#
+ABOUTME: Site Admin projects list - every project in a filtered, sorted, paginated table
+ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, each row has a menu of actions
+#}
+{% extends "backoffice/base_page.html" %}
+{% from "admin/_header.html" import admin_header, admin_tab_panel %}
+{% from "backoffice/components/section.html" import section %}
+{% from "backoffice/components/input.html" import select %}
+{% from "backoffice/components/search_dropdown.html" import search_dropdown %}
+{% from "backoffice/components/button.html" import button %}
+{% from "backoffice/components/table.html" import table, table_head, table_body, table_row, table_cell, table_cell_custom %}
+{% from "backoffice/components/pagination.html" import pagination %}
+{% from "backoffice/components/tag.html" import tag %}
+{% from "backoffice/components/alert.html" import alert %}
+{% from "backoffice/components/icons.html" import icon_more_vert %}
+{% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
+
+{% block title %}{{ _("Projects") }} - {{ _("Site Admin") }}{% endblock %}
+
+{% block page_header %}{{ admin_header("projects") }}{% endblock %}
+
+{% block page_content %}
+    {% call admin_tab_panel("projects") %}
+        <p style="color: var(--color-secondary-text);" class="text-body-md">
+            {{ _("Every project on this site, including the ones you are not a member of.") }}
+        </p>
+
+        {% call section() %}
+            <form method="get"
+                  action="{{ url_for('admin.list_projects') }}"
+                  class="flex flex-wrap items-end gap-4"
+                  aria-label="{{ _('Filter and sort projects') }}">
+                <div>
+                    {{ select("status", label=_("Status"), id="filter-status", options=[
+                    {"value": "active", "label": _("Active")},
+                    {"value": "archived", "label": _("Archived")},
+                    {"value": "all", "label": _("All statuses")}
+                    ], value=params.status) }}
+                </div>
+                <div>
+                    {{ select("registration", label=_("Registration"), id="filter-registration", options=[
+                    {"value": "", "label": _("Any")},
+                    {"value": "published", "label": _("Published")},
+                    {"value": "unpublished", "label": _("Not published")}
+                    ], value=params.registration) }}
+                </div>
+                <div class="flex-1 min-w-64">
+                    {{ search_dropdown("member",
+                    label=_("Team member's email"),
+                    id="filter-member",
+                    fetch_url=url_for('admin.search_users'),
+                    placeholder=_("name@example.com"),
+                    selected_id=params.member,
+                    selected_label=member_email,
+                    clear_label=_("Clear email"),
+                    clear_submits=true) }}
+                </div>
+                <div>
+                    {{ select("sort", label=_("Sort by"), id="sort-by", options=[
+                    {"value": "created", "label": _("Created")},
+                    {"value": "updated", "label": _("Last updated")},
+                    {"value": "title", "label": _("Title")}
+                    ], value=params.sort) }}
+                </div>
+                <div>
+                    {{ select("dir", label=_("Order"), id="sort-dir", options=[
+                    {"value": "desc", "label": _("Descending")},
+                    {"value": "asc", "label": _("Ascending")}
+                    ], value=params.direction) }}
+                </div>
+                <div class="flex items-center gap-4">
+                    {{ button(_("Apply filters"), type="submit") }}
+                    {{ button(_("Clear all"), variant="tertiary", href=url_for('admin.list_projects')) }}
+                </div>
+            </form>
+        {% endcall %}
+
+        <p class="text-body-md" style="color: var(--color-secondary-text);" id="projects-count">
+            {{ ngettext("%(num)d project", "%(num)d projects", listing.total_count) }}
+        </p>
+
+        {% if listing.rows %}
+            <div>
+                {% call table(id="projects-table") %}
+                    {{ table_head([
+                    {"label": _("Title")},
+                    {"label": _("Status")},
+                    {"label": _("Registration")},
+                    {"label": _("Data source")},
+                    {"label": _("Respondents"), "align": "right"},
+                    {"label": _("Created")},
+                    {"label": _("Actions"), "align": "right"}
+                    ]) }}
+                    {% call table_body() %}
+                        {% for row in listing.rows %}
+                            {% call table_row() %}
+                                {% call table_cell_custom(nowrap=false) %}
+                                    <span class="inline-flex flex-wrap items-center gap-2">
+                                        <a href="{{ url_for('backoffice.view_assembly', assembly_id=row.assembly_id) }}"
+                                           class="text-label-md hover:underline"
+                                           style="color: var(--color-links);">{{ row.title }}</a>
+                                        {% if row.is_member %}{{ tag(_("Member"), colour="blue") }}{% endif %}
+                                    </span>
+                                {% endcall %}
+                                {% call table_cell_custom() %}
+                                    {{ tag(assembly_status_labels[row.status], colour="grey" if row.is_archived else "green") }}
+                                {% endcall %}
+                                {{ table_cell(registration_summary_labels[row.registration]) }}
+                                {{ table_cell(_("Google Sheets") if row.data_source == "gsheet" else _("OpenDLP")) }}
+                                {{ table_cell(row.respondents_count, align="right") }}
+                                {{ table_cell(row.created_at|dateformat('medium')) }}
+                                {% call table_cell_custom(align="right") %}
+                                    {% set menu_id = "project-actions-" ~ loop.index %}
+                                    {# A WAI-ARIA menu button, as dropdown_button draws it, but with a
+                                       kebab for a trigger and form items. Archive opens the same
+                                       confirmation as the project's own page. #}
+                                    <div class="relative inline-flex"
+                                         x-data="projectRow"
+                                         @keydown.escape="closeOnEscape"
+                                         @focusout="closeOnFocusOut">
+                                        <button type="button"
+                                                id="{{ menu_id }}-toggle"
+                                                x-ref="menuToggle"
+                                                class="p-2 rounded hover:bg-black/5"
+                                                @click="toggleMenu()"
+                                                @keydown="onToggleKeydown"
+                                                @click.outside="closeMenu()"
+                                                aria-haspopup="menu"
+                                                x-bind:aria-expanded="open ? 'true' : 'false'"
+                                                aria-controls="{{ menu_id }}-menu"
+                                                aria-label="{{ _('Actions for %(title)s', title=row.title) }}">
+                                            {{ icon_more_vert(style="color: var(--color-secondary-text);") }}
+                                        </button>
+                                        <div x-show="open"
+                                             x-cloak
+                                             id="{{ menu_id }}-menu"
+                                             role="menu"
+                                             x-ref="menu"
+                                             @keydown="onMenuKeydown"
+                                             aria-labelledby="{{ menu_id }}-toggle"
+                                             class="menu menu--right text-left"
+                                             style="min-width: 16rem;">
+                                            {% if row.is_archived %}
+                                                {# role="none": a form is not a valid child of role="menu" - the
+                                                   menuitem is the submit button inside it #}
+                                                <form method="post"
+                                                      action="{{ url_for('backoffice.unarchive_project', assembly_id=row.assembly_id) }}"
+                                                      role="none">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                                    <input type="hidden" name="return_to" value="projects" />
+                                                    <input type="hidden" name="return_query" value="{{ return_query }}" />
+                                                    <button type="submit" role="menuitem" tabindex="-1" class="menu-item w-full text-left">
+                                                        {{ _("Unarchive project") }}
+                                                    </button>
+                                                </form>
+                                            {% else %}
+                                                <button type="button"
+                                                        role="menuitem"
+                                                        tabindex="-1"
+                                                        aria-haspopup="dialog"
+                                                        class="menu-item w-full text-left"
+                                                        @click="openArchive()">{{ _("Archive project") }}</button>
+                                            {% endif %}
+                                            {% if not row.is_member %}
+                                                <form method="post"
+                                                      action="{{ url_for('backoffice.add_me_as_project_manager', assembly_id=row.assembly_id) }}"
+                                                      role="none">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                                    <input type="hidden" name="return_to" value="projects" />
+                                                    <input type="hidden" name="return_query" value="{{ return_query }}" />
+                                                    <button type="submit" role="menuitem" tabindex="-1" class="menu-item w-full text-left">
+                                                        {{ _("Add me as Project Manager") }}
+                                                    </button>
+                                                </form>
+                                            {% endif %}
+                                        </div>
+                                        {% if not row.is_archived %}
+                                            {# The cell is right-aligned and does not wrap; the dialog
+                                               must do neither. #}
+                                            <div style="text-align: left; white-space: normal;">
+                                                {{ archive_dialog(row.assembly_id, row.published_pages_count,
+                                                id="archive-dialog-" ~ loop.index,
+                                                open_expr="archiveOpen",
+                                                close_expr="cancelArchive()",
+                                                return_to="projects",
+                                                return_query=return_query) }}
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                {% endcall %}
+                            {% endcall %}
+                        {% endfor %}
+                    {% endcall %}
+                {% endcall %}
+                {{ pagination(
+                page=listing.page,
+                total_pages=listing.total_pages,
+                per_page=listing.per_page,
+                total_count=listing.total_count,
+                base_url=url_for('admin.list_projects', **params.url_args(with_page=False)),
+                item_name=_("projects")
+                ) }}
+            </div>
+        {% else %}
+            <div id="no-projects">
+                {% if params.is_filtered %}
+                    {{ alert(_("No projects match these filters."), variant="info") }}
+                    <p class="text-body-md mt-4">
+                        <a href="{{ url_for('admin.list_projects') }}"
+                           class="underline"
+                           style="color: var(--color-links);">{{ _("Show every active project") }}</a>
+                    </p>
+                {% elif listing.page > 1 %}
+                    {{ alert(_("There are no projects on this page."), variant="info") }}
+                    <p class="text-body-md mt-4">
+                        <a href="{{ url_for('admin.list_projects', **params.url_args(with_page=False)) }}"
+                           class="underline"
+                           style="color: var(--color-links);">{{ _("Go to the first page") }}</a>
+                    </p>
+                {% else %}
+                    {{ alert(_("There are no active projects yet."), variant="info") }}
+                {% endif %}
+            </div>
+        {% endif %}
+    {% endcall %}
+{% endblock %}

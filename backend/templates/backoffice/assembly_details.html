@@ -46,11 +46,11 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
                 {{ project_field_row(assembly, "title", ProjectPermission.EDIT_PROJECT_DETAILS in project_perms) }}
                 {{ project_field_row(assembly, "question", ProjectPermission.EDIT_PROJECT_DETAILS in project_perms) }}
                 {% call plain_row(_("Status")) %}
-                    <dd class="flex-1 flex flex-wrap items-center gap-x-4 gap-y-2">
-                        {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}
-                        {# An archived project is unarchived from the banner above the cards. #}
-                        {% if ProjectPermission.ARCHIVE_PROJECT in project_perms and assembly.is_active() %}
-                            {% include "backoffice/project_details/_archive_control.html" %}
+                    <dd class="flex-1 flex items-center justify-between gap-4">
+                        {% if ProjectPermission.ARCHIVE_PROJECT in project_perms %}
+                            {% include "backoffice/project_details/_status_control.html" %}
+                        {% else %}
+                            {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey", dot=true) }}
                         {% endif %}
                     </dd>
                 {% endcall %}

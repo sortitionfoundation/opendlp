@@ -21,6 +21,7 @@
     "internal_columns_ignored_on_import": [
       "selection_status",
       "selection_run_id",
+      "selection_round",
       "source_type",
       "registration_page",
       "created_at",

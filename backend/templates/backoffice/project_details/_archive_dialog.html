@@ -1,0 +1,57 @@
+{#
+ABOUTME: The Archive this project? confirmation, shared by the project details page, the project cards and All projects
+ABOUTME: While a registration page is published, it says archiving closes it as well and posts force=1
+#}
+{% from "backoffice/components/button.html" import button %}
+{% from "backoffice/components/modal.html" import controlled_alert_dialog %}
+{% macro archive_dialog(assembly_id, published_count, id="archive-project-dialog", open_expr="isOpen", close_expr="cancel()", return_to="", return_query="") %}
+    {#
+    Args:
+        assembly_id: the active project to archive
+        published_count: how many of its registration pages are published.
+            Archiving is refused while one is, so the dialog says how many it
+            will close, and the form posts force=1 to close them as well.
+        id: element id stem, unique on the page
+        open_expr, close_expr: the Alpine state that opens and dismisses it. The
+            archive button carries x-ref="initialFocus" for the opener to focus.
+        return_to, return_query: when set, the action comes back to that list,
+            "projects" (All projects) or "dashboard" (Your projects), in the view
+            this query string names, rather than to the project.
+    #}
+    {# Archiving takes the project out of every list, so it is confirmed first. It
+       can be undone, so the action is the primary on the right and takes the
+       focus. It is red only while it closes registration pages too. #}
+    {% call controlled_alert_dialog(id=id,
+    title=_("Archive this project?"),
+    description=_("It will no longer appear in project lists. Nothing is deleted, and you can unarchive it at any time."),
+    open_expr=open_expr,
+    close_expr=close_expr) %}
+    {# Gives the number of published pages rather than their names: a project
+       can have one per language, and twenty names would bury the question. #}
+    <form method="post"
+          action="{{ url_for('backoffice.archive_project', assembly_id=assembly_id) }}"
+          class="flex flex-col gap-4 w-full">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        {% if return_to %}
+            <input type="hidden" name="return_to" value="{{ return_to }}" />
+            <input type="hidden" name="return_query" value="{{ return_query }}" />
+        {% endif %}
+        {% if published_count %}
+            <input type="hidden" name="force" value="1" />
+            <p id="{{ id }}-closes-pages" class="dialog-text-stack__description">
+                {{ ngettext("Archiving will also close its published registration page, so it stops taking new registrations.", "Archiving will also close the %(num)d published registration pages, so they stop taking new registrations.", published_count) }}
+            </p>
+        {% endif %}
+        <div class="flex justify-end gap-2">
+            {{ button(_("Keep it active"), variant="secondary", attrs='@click="' ~ close_expr ~ '"') }}
+            {% if published_count %}
+                {{ button(ngettext("Close page and archive", "Close pages and archive", published_count), type="submit", variant="danger",
+                aria_describedby=id ~ "-closes-pages",
+                attrs='x-ref="initialFocus"') }}
+            {% else %}
+                {{ button(_("Archive project"), type="submit", variant="primary", attrs='x-ref="initialFocus"') }}
+            {% endif %}
+        </div>
+    </form>
+{% endcall %}
+{% endmacro %}

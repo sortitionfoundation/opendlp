@@ -47,6 +47,7 @@ export function registrationEditGuard(options) {
       if (
         this.leaveModalOpen ||
         this.confirmCloseOpen ||
+        this.autoGenerateConfirmOpen ||
         this.skeletonModalOpen ||
         this.imageUploadModalOpen ||
         this.imageDetailsModalOpen ||

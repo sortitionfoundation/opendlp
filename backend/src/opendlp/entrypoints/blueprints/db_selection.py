@@ -18,6 +18,7 @@ from opendlp.entrypoints.blueprints.selection import (
 )
 from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.entrypoints.forms import DbSelectionSettingsForm
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
 from opendlp.service_layer.assembly_service import (
     get_assembly_with_permissions,
     get_csv_upload_status,
@@ -361,24 +362,11 @@ SETTINGS_DIALOG_TEMPLATE = "backoffice/components/selection_settings_dialog.html
 SETTINGS_FROM_DETAILS = "details"
 
 
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
 def _settings_return_url(assembly_id: uuid.UUID, came_from: str) -> str:
     """The page the settings dialog was opened from. A token picks it, never an address from the request."""
     if came_from == SETTINGS_FROM_DETAILS:
         return url_for("backoffice.view_assembly", assembly_id=assembly_id, _anchor="selection-settings")
     return url_for("selection.view_assembly_selection", assembly_id=assembly_id)
-
-
-def _settings_redirect(location: str) -> ResponseReturnValue:
-    """Redirect, telling htmx to load the page rather than swap it into the dialog host."""
-    if _is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = location
-        return response
-    return redirect(location)
 
 
 def _render_settings_dialog(
@@ -412,16 +400,16 @@ def db_settings_dialog(assembly_id: uuid.UUID) -> ResponseReturnValue:
     Over htmx the dialog alone. Without htmx the Select and Replace tab with
     the dialog open, so the address works as a link.
     """
-    if not _is_htmx():
+    if not is_htmx():
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id, settings=1))
     try:
         return _render_settings_dialog(assembly_id, request.args.get("from", ""))
     except NotFoundError:
         flash(_("Project not found"), "error")
-        return _settings_redirect(url_for("backoffice.dashboard"))
+        return htmx_redirect(url_for("backoffice.dashboard"))
     except InsufficientPermissions:
         flash(_("You don't have permission to manage this project"), "error")
-        return _settings_redirect(url_for("backoffice.dashboard"))
+        return htmx_redirect(url_for("backoffice.dashboard"))
 
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/data/csv/settings", methods=["POST"])
@@ -445,7 +433,7 @@ def save_db_settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
         form = DbSelectionSettingsForm(available_columns=available_columns)
 
         if not form.validate_on_submit():
-            if _is_htmx():
+            if is_htmx():
                 return _render_settings_dialog(assembly_id, came_from, form=form, status=422)
             return render_selection_page(assembly_id, selection_settings_form=form)
 
@@ -479,25 +467,25 @@ def save_db_settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
             )
 
         flash(_("Selection settings saved successfully"), "success")
-        if _is_htmx() and came_from == SETTINGS_FROM_DETAILS:
+        if is_htmx() and came_from == SETTINGS_FROM_DETAILS:
             # The dialog is open over the page to go back to. An address that
             # differs from the current one only after the # loads nothing, so
             # the page is told to reload instead.
             response = make_response("", 200)
             response.headers["HX-Refresh"] = "true"
             return response
-        return _settings_redirect(_settings_return_url(assembly_id, came_from))
+        return htmx_redirect(_settings_return_url(assembly_id, came_from))
 
     except NotFoundError:
         flash(_("Project not found"), "error")
-        return _settings_redirect(url_for("backoffice.dashboard"))
+        return htmx_redirect(url_for("backoffice.dashboard"))
     except InsufficientPermissions:
         flash(_("You don't have permission to manage this project"), "error")
-        return _settings_redirect(url_for("backoffice.dashboard"))
+        return htmx_redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.exception("Save DB settings error", assembly_id=str(assembly_id), error=str(e))
         flash(_("An error occurred while saving settings"), "error")
-        return _settings_redirect(_settings_return_url(assembly_id, came_from))
+        return htmx_redirect(_settings_return_url(assembly_id, came_from))
 
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/reset", methods=["POST"])

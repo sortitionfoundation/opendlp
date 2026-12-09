@@ -126,7 +126,13 @@ def test_admin_walks_every_step_and_publishes(logged_in_admin, admin_user, postg
     assert response.status_code == 302
     assert "section=form" in response.location
 
-    # Step 3: save the form HTML with save_and_next. Redirects to the thank-you section.
+    # Step 3: turn off generating the form, then save hand-written form HTML with
+    # save_and_next. Redirects to the thank-you section.
+    # The switch is off when it is not submitted, and lands on the read-only form step.
+    response = logged_in_admin.post(f"/backoffice/project/{assembly_id}/registration/{slug}/form-auto-generate")
+    assert response.status_code == 302
+    assert "section=form" in response.location
+    assert "edit=1" not in response.location
     response = logged_in_admin.post(
         f"/backoffice/project/{assembly_id}/registration/{slug}/save",
         data={"action": "save_and_next", "step": "form", "html_content": READY_FORM_HTML},

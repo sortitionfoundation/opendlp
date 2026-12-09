@@ -597,8 +597,49 @@ class TestGetUserAssemblies:
             user_service.get_user_assemblies(uow=uow, user_id=uuid.uuid4())
 
 
-class TestGetUserArchivedAssemblies:
-    """The Archived projects page: admins find every archived project, everyone else their own."""
+class TestGetUserMemberAssemblies:
+    """The Your projects page lists the projects the user holds a role on, whatever their global role."""
+
+    @staticmethod
+    def _user(uow, role: GlobalRole) -> User:
+        user = User(
+            email=f"{role.value}@example.com",
+            global_role=role,
+            password_hash="hash",  # pragma: allowlist secret
+        )
+        uow.users.add(user)
+        return user
+
+    @pytest.mark.parametrize("role", [GlobalRole.ADMIN, GlobalRole.ORGANISER, GlobalRole.USER])
+    def test_lists_only_the_active_projects_the_user_holds_a_role_on(self, uow, role):
+        user = self._user(uow, role)
+        theirs = Assembly(title="Theirs", created_at=datetime(2026, 6, 1, tzinfo=UTC))
+        newer = Assembly(title="Theirs, newer", created_at=datetime(2026, 6, 2, tzinfo=UTC))
+        archived = Assembly(title="Theirs, archived", status=AssemblyStatus.ARCHIVED)
+        for assembly in (theirs, newer, archived, Assembly(title="Someone else's")):
+            uow.assemblies.add(assembly)
+        for assembly in (theirs, newer, archived):
+            user.assembly_roles.append(
+                UserAssemblyRole(user_id=user.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
+            )
+
+        assemblies = user_service.get_user_member_assemblies(uow, user.id)
+
+        assert [a.title for a in assemblies] == ["Theirs, newer", "Theirs"]
+
+    def test_an_admin_with_no_roles_has_no_projects_there(self, uow):
+        admin = self._user(uow, GlobalRole.ADMIN)
+        uow.assemblies.add(Assembly(title="Someone else's"))
+
+        assert user_service.get_user_member_assemblies(uow, admin.id) == []
+
+    def test_user_not_found(self, uow):
+        with pytest.raises(UserNotFoundError):
+            user_service.get_user_member_assemblies(uow, uuid.uuid4())
+
+
+class TestGetUserMemberArchivedAssemblies:
+    """Your projects' Archived view: everyone, admins included, finds the archived projects they hold a role on."""
 
     @staticmethod
     def _user(uow, role: GlobalRole) -> User:
@@ -620,13 +661,18 @@ class TestGetUserArchivedAssemblies:
         uow.assemblies.add(assembly)
         return assembly
 
-    def test_an_admin_sees_every_archived_project_newest_first(self, uow):
+    def test_an_admin_sees_only_their_own_archived_projects_newest_first(self, uow):
         admin = self._user(uow, GlobalRole.ADMIN)
-        self._assembly(uow, "Older archive", days_ago=10)
-        self._assembly(uow, "Newer archive", days_ago=1)
+        older = self._assembly(uow, "Older archive", days_ago=10)
+        newer = self._assembly(uow, "Newer archive", days_ago=1)
+        self._assembly(uow, "Someone else's archive", days_ago=5)
         self._assembly(uow, "Still active", status=AssemblyStatus.ACTIVE)
+        for assembly in (older, newer):
+            admin.assembly_roles.append(
+                UserAssemblyRole(user_id=admin.id, assembly_id=assembly.id, role=AssemblyRole.ASSEMBLY_MANAGER)
+            )
 
-        assemblies = user_service.get_user_archived_assemblies(uow, admin.id)
+        assemblies = user_service.get_user_member_assemblies(uow, admin.id, status=AssemblyStatus.ARCHIVED)
 
         assert [a.title for a in assemblies] == ["Newer archive", "Older archive"]
 
@@ -640,13 +686,13 @@ class TestGetUserArchivedAssemblies:
                 UserAssemblyRole(user_id=organiser.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
             )
 
-        assemblies = user_service.get_user_archived_assemblies(uow, organiser.id)
+        assemblies = user_service.get_user_member_assemblies(uow, organiser.id, status=AssemblyStatus.ARCHIVED)
 
         assert [a.title for a in assemblies] == ["Theirs"]
 
     def test_user_not_found(self, uow):
         with pytest.raises(UserNotFoundError):
-            user_service.get_user_archived_assemblies(uow, uuid.uuid4())
+            user_service.get_user_member_assemblies(uow, uuid.uuid4(), status=AssemblyStatus.ARCHIVED)
 
 
 class TestAssignAssemblyRole:
@@ -1786,6 +1832,29 @@ class TestSearchAssemblyCandidateUsers:
         assembly, manager, _ = self._setup(uow, GlobalRole.USER, AssemblyRole.ASSEMBLY_MANAGER)
 
         assert user_service.search_assembly_candidate_users(uow, assembly.id, "Casey", manager) == []
+
+    def test_an_admin_searches_every_user_members_included(self, uow):
+        assembly, admin, candidate = self._setup(uow, GlobalRole.ADMIN)
+        candidate.assembly_roles.append(
+            UserAssemblyRole(user_id=candidate.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
+        )
+
+        results = user_service.search_all_users(uow, "colle", admin)
+
+        assert [u.id for u in results] == [candidate.id]
+
+    def test_a_blank_search_of_every_user_finds_nobody(self, uow):
+        _, admin, _ = self._setup(uow, GlobalRole.ADMIN)
+
+        assert user_service.search_all_users(uow, "", admin) == []
+
+    @pytest.mark.parametrize("role", [GlobalRole.ORGANISER, GlobalRole.USER])
+    def test_no_one_else_may_search_every_user(self, uow, role):
+        """Partial search over every account is enumeration for anyone who does not manage users."""
+        _, searcher, _ = self._setup(uow, role, AssemblyRole.ASSEMBLY_MANAGER)
+
+        with pytest.raises(InsufficientPermissions):
+            user_service.search_all_users(uow, "colleague@example.com", searcher)
 
     def test_an_organiser_managing_the_assembly_may_search(self, uow):
         """An organiser can add colleagues to the assemblies they created."""

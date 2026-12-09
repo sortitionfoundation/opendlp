@@ -87,7 +87,8 @@ class FakeStore:
 
     def __init__(self) -> None:
         self.users = FakeUserRepository()
-        self.assemblies = FakeAssemblyRepository(users=self.users)
+        self.registration_pages = FakeRegistrationPageRepository()
+        self.assemblies = FakeAssemblyRepository(users=self.users, registration_pages=self.registration_pages)
         self.assembly_gsheets = FakeAssemblyGSheetRepository()
         self.assembly_export_gsheets = FakeAssemblyExportGSheetRepository()
         self.user_invites = FakeUserInviteRepository()
@@ -104,7 +105,6 @@ class FakeStore:
         self.respondent_field_definitions = FakeRespondentFieldDefinitionRepository()
         self.respondent_field_mapping_entries = FakeRespondentFieldMappingEntryRepository()
         self.registration_content_blocks = FakeRegistrationContentBlockRepository()
-        self.registration_pages = FakeRegistrationPageRepository()
         self.registration_page_html_sources = FakeRegistrationPageHtmlRepository()
         self.registration_images = FakeRegistrationImageRepository()
         self.registration_documents = FakeRegistrationDocumentRepository()

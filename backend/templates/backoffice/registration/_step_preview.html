@@ -2,6 +2,7 @@
 ABOUTME: Step 6 of the registration editor - form preview, sharing links and QR code
 ABOUTME: Included by assembly_registration.html when ?section=preview
 #}
+{% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/icons.html" import icon_download %}
 {% from "backoffice/components/url_display.html" import readonly_url_display %}
@@ -20,6 +21,9 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                 <p class="text-body-sm mb-4" style="color: var(--color-secondary-text);">
                     {{ _("This is the last saved version of your registration page, shown exactly as visitors will see it. You can try the fields and dropdowns, but the form cannot be submitted from here.") }}
                 </p>
+                {% if auto_generate_form and not form_has_questions %}
+                    {{ alert(_("The form has no questions yet. Add them on the questions list."), variant="warning") }}
+                {% endif %}
                 {% if registration_page %}
                                     {# The preview is a same-origin iframe of a dedicated backoffice route that
                                        renders the saved form through the public pipeline with submission
@@ -95,13 +99,22 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                     {# Bottom CTAs — Back on the left is always available. TEST offers Publish;
                        PUBLISHED offers Unpublish (tertiary, reversible — back to test mode) and
                        Close registration (secondary — goes through a confirmation dialog, as it
-                       turns visitors away at once). CLOSED offers Re-open, back to PUBLISHED. #}
+                       turns visitors away at once). CLOSED offers Re-open, back to PUBLISHED.
+                       While the project is archived, neither Publish nor Re-open is offered. #}
     {% set registration_save_url = url_for('backoffice_registration.save_assembly_registration', assembly_id=assembly.id, url_slug=registration_page.url_slug) %}
     {% set back_to_email_url = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug, section='email') %}
     <div class="wizard-footer" x-scroll-preserve-links>
         <div class="wizard-footer-box">
             <span class="mr-auto">{{ button(_("← Back"), variant="tertiary", href=back_to_email_url) }}</span>
-            {% if registration_status == "TEST" and registration_page %}
+            {% if not assembly.is_active() and registration_status in ("TEST", "CLOSED") and registration_page %}
+                {# An archived project's pages are not put live: the service
+                   refuses, so the button is not offered. #}
+                <p id="archived-publish-note"
+                   class="text-body-md"
+                   style="color: var(--color-secondary-text);">
+                    {{ _("This project is archived. Unarchive it to publish or reopen its registration pages.") }}
+                </p>
+            {% elif registration_status == "TEST" and registration_page %}
                 <form method="post"
                       action="{{ registration_save_url }}"
                       x-data

@@ -45,7 +45,6 @@ from opendlp.service_layer.exceptions import (
 from opendlp.service_layer.form_order import (
     current_form_items,
     next_form_sort_order,
-    record_questions_changed,
     renumber,
 )
 from opendlp.service_layer.permissions import require_project_permission_for
@@ -188,7 +187,7 @@ def populate_schema_from_headers(
         )
 
     uow.respondent_field_definitions.bulk_add(rows)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     return len(rows)
 
@@ -210,7 +209,7 @@ def initialise_empty_schema(
         return 0
     rows = _build_fixed_rows(assembly_id)
     uow.respondent_field_definitions.bulk_add(rows)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     return len(rows)
 
@@ -280,7 +279,7 @@ def add_field(
     )
     _place_after(uow, assembly_id, field, after)
     uow.respondent_field_definitions.add(field)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     return field.create_detached_copy()
 
@@ -396,7 +395,7 @@ def update_field(
         # Options replaced wholesale drop mapping keys the same way removing
         # them one at a time does; a key that can never match again is stale.
         _drop_small_mapping_keys(uow, assembly_id, field.field_key, removed_values)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
@@ -490,7 +489,7 @@ def guess_field_types(
             continue
 
     if changed:
-        record_questions_changed(uow, assembly_id)
+        uow.record(events.RegistrationQuestionsChanged(assembly_id))
     return changed
 
 
@@ -520,7 +519,7 @@ def add_choice_option(
         raise FieldDefinitionConflictError(_l("Option '%(value)s' already exists", value=value))
     new_options.append(ChoiceOption(value=value, help_text=help_text))
     field.update(options=new_options)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
@@ -561,7 +560,7 @@ def update_choice_option(
         # A small mapping keyed on the old option value would go silently stale,
         # producing wrong derived data with no visible symptom — rename in step.
         _rename_small_mapping_keys(uow, assembly_id, field.field_key, old_value, new_value)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
@@ -660,7 +659,7 @@ def remove_choice_option(
     # A mapping entry keyed on the removed option can never match again; drop
     # it so the config mirrors the source's real option set.
     _drop_small_mapping_keys(uow, assembly_id, field.field_key, {value})
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
@@ -709,7 +708,7 @@ def reorder_form_items(
     if len(ordered) != len(set(ordered)) or set(ordered) != set(by_ref):
         raise _list_changed_error()
     renumber([by_ref[ref] for ref in ordered])
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
 
 
@@ -744,7 +743,7 @@ def move_form_item(
     items.insert(destination, item)
     if destination != index:
         renumber(items)
-        record_questions_changed(uow, assembly_id)
+        uow.record(events.RegistrationQuestionsChanged(assembly_id))
         uow.record(events.RespondentSchemaChanged(assembly_id))
     return destination + 1, len(items)
 
@@ -786,7 +785,7 @@ def add_content_block(
         raise _block_invalid_error() from exc
     _place_after(uow, assembly_id, block, after)
     uow.registration_content_blocks.add(block)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     return block.create_detached_copy()
 
 
@@ -808,7 +807,7 @@ def update_content_block(
         block.update(heading=heading, body_html=body_html)
     except ValueError as exc:
         raise _block_invalid_error() from exc
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     return block.create_detached_copy()
 
 
@@ -825,7 +824,7 @@ def delete_content_block(
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     block = _load_block(uow, assembly_id, block_id)
     uow.registration_content_blocks.delete(block)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
 
 
 def delete_derived_field(
@@ -913,7 +912,7 @@ def delete_field(
             )
         )
     uow.respondent_field_definitions.delete(field)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
 
 
@@ -1019,7 +1018,7 @@ def apply_reconciliation(
         for i, key in enumerate(diff.new_keys)
     ]
     uow.respondent_field_definitions.bulk_add(new_rows)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     uow.record(events.RespondentSchemaChanged(assembly_id))
     return len(new_rows)
 

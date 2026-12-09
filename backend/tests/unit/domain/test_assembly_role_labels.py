@@ -23,14 +23,8 @@ class TestAssemblyRoleLabels:
     def test_every_role_has_a_long_label_for_choosing_it(self):
         assert set(assembly_role_descriptions) == set(AssemblyRole)
 
-    def test_the_forms_offer_every_role_but_read_only_without_personal_data(self):
-        """Not yet offered: a release that writes the new value must follow one that can read it.
-
-        Remove this test, on purpose, in the release that offers the role (718 Phase 5b).
-        """
-        assert set(assembly_role_options) == {role.name for role in AssemblyRole} - {
-            AssemblyRole.READ_ONLY_NO_PERSONAL_DATA.name
-        }
+    def test_the_forms_offer_every_role(self):
+        assert set(assembly_role_options) == {role.name for role in AssemblyRole}
 
     def test_the_forms_describe_each_role_they_offer_as_it_is_described_everywhere(self):
         for name, option in assembly_role_options.items():

@@ -2,6 +2,7 @@
 ABOUTME: Part of the tests.fakes package of in-memory test doubles"""
 
 import uuid
+from collections.abc import Collection
 from typing import Any
 
 from opendlp.domain.respondent_field_schema import (
@@ -86,12 +87,15 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         self,
         assembly_id: uuid.UUID,
         statuses: list[RespondentStatus] | None = None,
+        selection_run_id: uuid.UUID | None = None,
     ) -> list[Respondent]:
         results = [r for r in self._items if r.assembly_id == assembly_id]
         if statuses is None:
             results = [r for r in results if r.selection_status != RespondentStatus.DELETED]
         else:
             results = [r for r in results if r.selection_status in statuses]
+        if selection_run_id is not None:
+            results = [r for r in results if r.selection_run_id == selection_run_id]
         return sorted(results, key=lambda r: r.created_at)
 
     def get_by_assembly_id_paginated(
@@ -102,12 +106,15 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         status: RespondentStatus | None = None,
         eligible_only: bool = False,
         include_deleted: bool = False,
+        selection_run_id: uuid.UUID | None = None,
     ) -> tuple[list[Respondent], int]:
         results = [r for r in self._items if r.assembly_id == assembly_id]
         if status:
             results = [r for r in results if r.selection_status == status]
         elif not include_deleted:
             results = [r for r in results if r.selection_status != RespondentStatus.DELETED]
+        if selection_run_id is not None:
+            results = [r for r in results if r.selection_run_id == selection_run_id]
         if eligible_only:
             results = [r for r in results if r.eligible is not False and r.can_attend is not False]
         total_count = len(results)
@@ -133,6 +140,13 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             if r.assembly_id == assembly_id and (include_deleted or r.selection_status != RespondentStatus.DELETED)
         )
 
+    def count_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        counts: dict[uuid.UUID, int] = {}
+        for r in self._items:
+            if r.assembly_id in assembly_ids and r.selection_status != RespondentStatus.DELETED:
+                counts[r.assembly_id] = counts.get(r.assembly_id, 0) + 1
+        return counts
+
     def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
         return sum(
             1
@@ -142,6 +156,14 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             and r.eligible is not False
             and r.can_attend is not False
         )
+
+    def count_by_selection_run(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        counts: dict[uuid.UUID, int] = {}
+        for item in self._items:
+            if item.assembly_id != assembly_id or item.selection_run_id is None:
+                continue
+            counts[item.selection_run_id] = counts.get(item.selection_run_id, 0) + 1
+        return counts
 
     def delete(self, item: Respondent) -> None:
         self._items = [r for r in self._items if r.id != item.id]

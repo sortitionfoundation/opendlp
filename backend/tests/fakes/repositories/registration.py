@@ -2,13 +2,14 @@
 ABOUTME: Part of the tests.fakes package of in-memory test doubles"""
 
 import uuid
+from collections.abc import Collection
 
 from opendlp.domain.email_send_record import RespondentEmailSendRecord
 from opendlp.domain.email_template import EmailTemplate
 from opendlp.domain.registration_content_block import RegistrationContentBlock
 from opendlp.domain.registration_document import RegistrationDocument
 from opendlp.domain.registration_image import RegistrationImage
-from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml
+from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml, RegistrationPageStatus
 from opendlp.service_layer.repositories import (
     EmailTemplateRepository,
     RegistrationContentBlockRepository,
@@ -28,6 +29,16 @@ class FakeRegistrationPageRepository(FakeRepository, RegistrationPageRepository)
         """Get every registration page for an assembly, oldest first."""
         pages = [item for item in self._items if item.assembly_id == assembly_id]
         return sorted(pages, key=lambda page: page.created_at)
+
+    def statuses_by_assembly_ids(
+        self, assembly_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, list[RegistrationPageStatus]]:
+        """The status of every registration page of each of these assemblies."""
+        statuses: dict[uuid.UUID, list[RegistrationPageStatus]] = {}
+        for item in self._items:
+            if item.assembly_id in assembly_ids:
+                statuses.setdefault(item.assembly_id, []).append(item.status)
+        return statuses
 
     def get_by_url_slug(self, url_slug: str) -> RegistrationPage | None:
         """Get a registration page by its url_slug. Empty input returns None."""

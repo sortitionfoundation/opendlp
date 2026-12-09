@@ -127,15 +127,15 @@ wheels = [
 
 [[package]]
 name = "authlib"
-version = "1.9.5"
+version = "1.9.10"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
     { name = "joserfc" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/96/6e7ed72bb49762a9b65d51c4cb235d793f0485cd8d6f7e9404ce955a4808/authlib-1.9.5.tar.gz", hash = "sha256:3f031d5e9b6486089e91e8f7f1b68f36275f3151c66460d650fc90d420545fd7", size = 183564, upload-time = "2026-11-05T16:13:18.409Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a9/7c/e1963d10d1d7203ca913a20e377893ec27489db27f5115f25ff50ef7b5bd/authlib-1.9.10.tar.gz", hash = "sha256:f7453c4a3f5975f94cc55223c4d48ff9c7d8d3b4e3d727ed2549edaeb9b85d50", size = 184323, upload-time = "2026-11-20T09:31:59.097Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/d7/d384e7a639dd1d018767ba0fe39601b61cded066bb7af38db31ec998252d/authlib-1.9.5-py2.py3-none-any.whl", hash = "sha256:e32a63e3d869196b61816b2602231862179a2ffc29358c009d1f022c8b86a8b2", size = 267074, upload-time = "2026-11-05T16:13:16.766Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/93/a93953ac475b32552eed564d40632ff0ce1db4241a52d9cdcb16ae0480b7/authlib-1.9.10-py2.py3-none-any.whl", hash = "sha256:c62d10e1b23945c6d4c578a16170bfefe4879bd23d4be62edea494993dce70aa", size = 267693, upload-time = "2026-11-20T09:31:57.716Z" },
 ]
 
 [[package]]
@@ -189,7 +189,7 @@ wheels = [
 
 [[package]]
 name = "celery"
-version = "5.6.3"
+version = "5.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "billiard" },
@@ -202,9 +202,9 @@ dependencies = [
     { name = "tzlocal" },
     { name = "vine" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e8/b4/a1233943ab5c8ea05fb877a88a0a0622bf47444b99e4991a8045ac37ea1d/celery-5.6.3.tar.gz", hash = "sha256:177006bd2054b882e9f01be59abd8529e88879ef50d7918a7050c5a9f4e12912", size = 1742243, upload-time = "2026-03-26T12:14:51.76Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ef/f7/166bfd22cbd0dd4f77715ddd207881c1332cd1f304d79b1a123aff7cdf10/celery-5.7.0.tar.gz", hash = "sha256:6a5dfcf6662287204f009a02002b9e66c83d4105e47ebabdc7079108772fc6f0", size = 2075113, upload-time = "2026-11-05T15:14:24.027Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cf/c9/6eccdda96e098f7ae843162db2d3c149c6931a24fda69fe4ab84d0027eb5/celery-5.6.3-py3-none-any.whl", hash = "sha256:0808f42f80909c4d5833202360ffafb2a4f83f4d8e23e1285d926610e9a7afa6", size = 451235, upload-time = "2026-03-26T12:14:49.491Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/cf/cd7fcb9d8f5a21fa420ddf19ee96969e36820182275a731abdf4260ed86a/celery-5.7.0-py3-none-any.whl", hash = "sha256:18310a9c919f9029e4735367484d93e6a25cdfd30afdc474622cc263d9b35f6e", size = 519594, upload-time = "2026-11-05T15:14:17.649Z" },
 ]
 
 [package.optional-dependencies]
@@ -877,11 +877,11 @@ wheels = [
 
 [[package]]
 name = "gunicorn"
-version = "27.0.0"
+version = "27.0.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0a/b3/addb4f148b938633977d983b852c82177b6c92d17837102a9a2aca061905/gunicorn-27.0.0.tar.gz", hash = "sha256:88d52e7c60b3af07bc8db431fbb450a94780f2cbe7c420c7cf1891392661c591", size = 932048, upload-time = "2026-11-10T11:20:59.207Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0e/fc/7fd4bbebc1d17394a5c98f0ef565da3341dbb664748d1bebedefead356ee/gunicorn-27.0.1.tar.gz", hash = "sha256:b1514965361c8b7e8107a80aa2a92636878df1ccfac6dd204a676426e04d9e3e", size = 876901, upload-time = "2026-11-12T22:41:11.334Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/85/2b/367de7fc2fd4cfd1814b0a31da023195eb4037c1fddc4d9e11cc965e1c00/gunicorn-27.0.0-py3-none-any.whl", hash = "sha256:1380f2f520abc3beb9e72cd2e728bd2d08a19b3ff6ac03ebd8da71d1798a4008", size = 261789, upload-time = "2026-11-10T11:20:57.621Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/46/19ce73424bc4bcac3f0c104950fa776abdfa4515f25104916a62b63b672a/gunicorn-27.0.1-py3-none-any.whl", hash = "sha256:378b26b9a38adcf4592f28828233c1716acc55e833ea06bf48719782efaa0d10", size = 263696, upload-time = "2026-11-12T22:41:09.798Z" },
 ]
 
 [[package]]
@@ -1432,10 +1432,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.1" },
-    { name = "authlib", specifier = ">=1.9.5" },
+    { name = "authlib", specifier = ">=1.9.10" },
     { name = "babel", specifier = ">=2.18.0" },
     { name = "cachelib", specifier = ">=0.17.2" },
-    { name = "celery", extras = ["redis"], specifier = ">=5.5.3" },
+    { name = "celery", extras = ["redis"], specifier = ">=5.7.0" },
     { name = "click", specifier = ">=8.5.1" },
     { name = "cryptography", specifier = ">=46.0.0" },
     { name = "django", specifier = ">=6.1.3" },
@@ -1445,7 +1445,7 @@ requires-dist = [
     { name = "flask-session", specifier = ">=0.8.0" },
     { name = "flask-wtf", specifier = ">=1.2.2" },
     { name = "gspread", specifier = ">=6.2.1" },
-    { name = "gunicorn", marker = "extra == 'production'", specifier = ">=27.0.0" },
+    { name = "gunicorn", marker = "extra == 'production'", specifier = ">=27.0.1" },
     { name = "itsdangerous", specifier = ">=2.2.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "markupsafe", specifier = ">=3.0.4" },
@@ -1454,7 +1454,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.3" },
     { name = "qrcode", extras = ["pil"], specifier = ">=8.2" },
     { name = "redis", specifier = ">=6.4.0" },
-    { name = "secure", specifier = ">=1.0.1" },
+    { name = "secure", specifier = ">=2.0.2" },
     { name = "sortition-algorithms", specifier = "==0.12.18" },
     { name = "sqlalchemy", extras = ["postgresql-psycopgbinary"], specifier = ">=2.1.8" },
     { name = "structlog", specifier = ">=25.4.0" },
@@ -1484,7 +1484,7 @@ dev = [
     { name = "tenacity", specifier = ">=9.2.1" },
     { name = "time-machine", specifier = ">=2.19.0" },
     { name = "types-authlib", specifier = ">=1.8.0.20261106" },
-    { name = "types-gunicorn", specifier = ">=23.0.0.20251001" },
+    { name = "types-gunicorn", specifier = ">=27.0.1.20261122" },
     { name = "types-qrcode", specifier = ">=8.2.0.20250914" },
     { name = "types-wtforms", specifier = ">=3.3.0.20261103" },
 ]
@@ -1845,14 +1845,14 @@ wheels = [
 
 [[package]]
 name = "python-dateutil"
-version = "4.0.0"
+version = "2.9.0.post0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "tzdata" },
+    { name = "six" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/18/39/b3927f3616f6223832f9b760e4208e8a7c7e1dea2b4d9ad7d32a5d214c3a/python_dateutil-4.0.0.tar.gz", hash = "sha256:d7295ff14fdc0f92f662100bfb6c551d160ca090f2939f1ec5b9794265c03f06", size = 250419, upload-time = "2026-11-01T07:02:42.426Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/66/c0/0c8b6ad9f17a802ee498c46e004a0eb49bc148f2fd230864601a86dcf6db/python-dateutil-2.9.0.post0.tar.gz", hash = "sha256:37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3", size = 342432, upload-time = "2024-03-01T18:36:20.211Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl", hash = "sha256:a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c", size = 92853, upload-time = "2026-11-01T07:02:40.797Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl", hash = "sha256:a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427", size = 229892, upload-time = "2024-03-01T18:36:18.57Z" },
 ]
 
 [[package]]
@@ -2176,11 +2176,11 @@ wheels = [
 
 [[package]]
 name = "secure"
-version = "2.0.1"
+version = "2.0.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ca/88/84b861346a6a23d75900b493de7458cf89605262e6e19876dc0b576b11ff/secure-2.0.1.tar.gz", hash = "sha256:bb492b9ca2ae66d04f4718675a18de1d1a29217aaded3d6cb5bd8b4ba2e2a645", size = 39787, upload-time = "2026-04-22T09:49:07.225Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c2/fc/a3f344f77fbaddeb33cf0362c31124d9ebacf6d473025ef86b6fb88dae10/secure-2.0.2.tar.gz", hash = "sha256:d6f242bfd9e56a7b279aed0554b80f1b1558559e20ec707cc71dc50de9835a50", size = 41367, upload-time = "2026-11-19T14:54:36.164Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/50/16/b5040aa7644a99f9bd0b08d393b49edaa8d48062ae4757ee107737b60030/secure-2.0.1-py3-none-any.whl", hash = "sha256:12794037e2c4d0b54697045b50285a37faf26ba026cb34a68cd55e96d472898b", size = 53983, upload-time = "2026-04-22T09:49:05.8Z" },
+    { url = "https://files.pythonhosted.org/packages/24/7c/fe587d84cbd0aaf14f90d8612a22a31097aa385964ac240486dd6f1d13b2/secure-2.0.2-py3-none-any.whl", hash = "sha256:f31fd8a104f13826bdc5b2f80525b0cbf81487b19dfa551f73dbc2a4cb17fa59", size = 54681, upload-time = "2026-11-19T14:54:34.704Z" },
 ]
 
 [[package]]
@@ -2438,11 +2438,11 @@ wheels = [
 
 [[package]]
 name = "types-gunicorn"
-version = "26.2.0.20261008"
+version = "27.0.1.20261122"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ef/f6/6a7e21a80514e7ea5a1b218cfdcf4088a292a9a2d52a7ae92c2973064cbc/types_gunicorn-26.2.0.20261008.tar.gz", hash = "sha256:8472f71129be5b90527b948cfbff643a6e8f887ea5b5dffacc446df0ba664ccb", size = 36182, upload-time = "2026-10-08T08:06:26.782Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4f/f6/2b240bdc720c2eabdbda7461f7bada021838d59aae75fc61c57f1ef808f1/types_gunicorn-27.0.1.20261122.tar.gz", hash = "sha256:afc938016ad51dc278c05e3d8ddbb5b37599bd98f4831eed1f2f233132b34fde", size = 37503, upload-time = "2026-11-22T08:59:30.651Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/da/14/78e2b07d1e30402f355e90f92c1d704212a76c08b6e372bf1b36a37075e4/types_gunicorn-26.2.0.20261008-py3-none-any.whl", hash = "sha256:88f43f742983c259ad0be5505f8c2778feaeae25a4824efc9069b83fc056f672", size = 54422, upload-time = "2026-10-08T08:06:25.857Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/b2/d52802cd4325a3026e3a926167f9b9c140fe8e0446b26b00e85871da4661/types_gunicorn-27.0.1.20261122-py3-none-any.whl", hash = "sha256:b449862ad37015d74c32075d6ea55d034583868562e45f77cd5cbf1442cc410d", size = 56398, upload-time = "2026-11-22T08:59:29.846Z" },
 ]
 
 [[package]]

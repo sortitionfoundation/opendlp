@@ -213,11 +213,14 @@ def get_user_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) -> list[Ass
     return list(uow.assemblies.get_assemblies_for_user(user_id))
 
 
-def get_user_archived_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) -> list[Assembly]:
-    """Get the archived assemblies a user can find again, newest first.
+def get_user_member_assemblies(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, status: AssemblyStatus = AssemblyStatus.ACTIVE
+) -> list[Assembly]:
+    """The assemblies with this status the user holds a role on, newest first.
 
-    Who sees which is decided as in get_user_assemblies: an admin sees every
-    archived assembly, anyone else those they hold a role on.
+    What the Your projects page lists, for everyone: an admin too sees only the
+    projects they are a member of there, and finds the rest under All projects.
+    Unlike get_user_assemblies, which answers what a user may see.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -225,10 +228,7 @@ def get_user_archived_assemblies(uow: AbstractUnitOfWork, user_id: uuid.UUID) ->
     if not user:
         raise UserNotFoundError(f"User {user_id} not found")
 
-    if has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS):
-        return list(uow.assemblies.get_assemblies_by_status(AssemblyStatus.ARCHIVED))
-
-    return list(uow.assemblies.get_assemblies_for_user(user_id, status=AssemblyStatus.ARCHIVED))
+    return list(uow.assemblies.get_assemblies_for_user(user_id, status=status))
 
 
 def assign_assembly_role(
@@ -1136,6 +1136,30 @@ def search_assembly_candidate_users(
 
     matching = uow.users.search_users_not_in_assembly(assembly_id, search_term)
     return [user.create_detached_copy() for user in matching]
+
+
+def search_all_users(uow: AbstractUnitOfWork, search_term: str, current_user: User) -> list[User]:
+    """
+    Search every user by partial email or name, for someone who manages users.
+
+    Partial matching is what makes this an account-enumeration surface for
+    anyone else, so it is refused to them. See docs/personal-data.md.
+
+    Args:
+        uow: Unit of Work for database operations
+        search_term: Term to match against email and display_name (case-insensitive)
+        current_user: User performing the search (must have permission)
+
+    Returns:
+        List of matching users. Empty list when search_term is blank.
+
+    Raises:
+        InsufficientPermissions: If current_user may not manage users
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    check_global_permission(current_user, GlobalPermission.MANAGE_USERS)
+    return [user.create_detached_copy() for user in uow.users.search_users(search_term)]
 
 
 def update_own_profile(

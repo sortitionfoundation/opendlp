@@ -15,6 +15,12 @@ which roles grant which permissions, and are the only place that does.
 | `organiser` | yes — and becomes project manager of what they create | only projects they hold a role on | no | no |
 | `user` | no | only projects they hold a role on | no | no |
 
+"Sees" is what a user may open. What the Your projects home page *lists* is
+narrower and the same for everyone: the projects they hold a role on. An
+admin finds every other project in the Projects tab of Site Admin
+(`/admin/projects`, which asks `SEE_ALL_PROJECTS`), the first tab and the one
+Site Admin opens on.
+
 **No non-admin role sees every project.** Creating a project is not the same
 permission as reading everyone else's; an organiser has the first and not the
 second. This is what distinguishes `organiser` from the `global-organiser` it
@@ -34,9 +40,7 @@ database stores; the interface shows the labels in
 - **read-only** — "Read Only (all data)": view the project and its respondents,
   change nothing
 - **read-only-no-personal-data** — "Read Only (no personal data)": view the
-  project and counts of its respondents, never a respondent. No form offers it
-  yet: the release that writes it must follow one that can read it back (718
-  Phase 5b)
+  project and counts of its respondents, never a respondent
 
 ## The permissions
 

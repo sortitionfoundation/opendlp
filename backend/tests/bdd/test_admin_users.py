@@ -21,7 +21,7 @@ scenarios("../../features/admin-users.feature")
 @when("the user creates an invite")
 def _(page: Page):
     """the user creates an invite."""
-    page.goto(Urls.admin)
+    page.goto(Urls.admin_users)
     page.get_by_role("tab", name="Invites").click()
     page.get_by_role("button", name="Create invite").click()
     page.get_by_label("Admin — Full system access including user management").check()

@@ -1,5 +1,5 @@
 """ABOUTME: Shared helpers for the one ordered list of registration questions and content blocks.
-ABOUTME: Where a new item goes, and recording that the questions changed; kept apart to avoid import cycles."""
+ABOUTME: Where a new item goes, and stamping when the questions changed; kept apart to avoid import cycles."""
 
 from typing import TYPE_CHECKING
 
@@ -9,6 +9,7 @@ from opendlp.service_layer.constants import SORT_ORDER_STEP
 if TYPE_CHECKING:
     import uuid
 
+    from opendlp.domain.events import RegistrationQuestionsChanged
     from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 
 
@@ -30,12 +31,13 @@ def renumber(items: list[FormItem]) -> None:
         item.sort_order = position * SORT_ORDER_STEP
 
 
-def record_questions_changed(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> None:
+def mark_questions_changed(event: RegistrationQuestionsChanged, uow: AbstractUnitOfWork) -> None:
     """Note that the questions or the blocks among them changed, for the "form is behind" warning.
 
-    Called by every write to them, deletes included - a deleted row leaves
-    nothing behind to compare against, which is why this lives on the assembly.
+    The handler for ``RegistrationQuestionsChanged``, which every write to
+    them records, deletes included - a deleted row leaves nothing behind to
+    compare against, which is why this lives on the assembly.
     """
-    assembly = uow.assemblies.get(assembly_id)
+    assembly = uow.assemblies.get(event.assembly_id)
     if assembly is not None:
         assembly.mark_questions_changed()

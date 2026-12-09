@@ -5,6 +5,7 @@ import base64
 import re
 import uuid
 from io import BytesIO
+from urllib.parse import unquote
 
 import pytest
 from PIL import Image
@@ -21,10 +22,12 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
     publish_registration_page,
+    set_auto_generate_form,
     update_registration_page_html,
     update_registration_page_intro_html,
     update_thank_you_html,
 )
+from opendlp.service_layer.respondent_field_schema_service import add_field
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from opendlp.service_layer.user_service import grant_user_assembly_role
 
@@ -41,6 +44,7 @@ scenarios("../../features/backoffice-registration-visual-editor.feature")
 scenarios("../../features/backoffice-registration-thank-you.feature")
 scenarios("../../features/backoffice-registration-email-editor.feature")
 scenarios("../../features/organiser-assemblies.feature")
+scenarios("../../features/all-projects.feature")
 
 # The visual editor's controls wrap both its views, so steps scope to them.
 INTRO_EDITOR = "[data-rich-editor-for='intro_content']"
@@ -402,20 +406,45 @@ def create_test_assembly_with_number_to_select(title: str, number: int, admin_us
     _assembly_name_id_cache.add_existing(title, assembly)
 
 
-@given(parsers.parse('there is an assembly called "{title}" with a registration page'))
-def create_test_assembly_with_registration_page(title: str, admin_user, test_database):
-    """Create a test assembly that already has a registration page (in TEST status)."""
-    session_factory = test_database
+def _assembly_with_registration_page(title: str, admin_user, session_factory, *, generates_form: bool) -> None:
     with SqlAlchemyUnitOfWork(session_factory) as uow:
         assembly = create_assembly(uow=uow, title=title, created_by_user_id=admin_user.id)
     _assembly_name_id_cache.add_existing(title, assembly)
     with SqlAlchemyUnitOfWork(session_factory) as uow:
-        create_registration_page_with_slugs(
+        registration_page = create_registration_page_with_slugs(
             uow=uow,
             user_id=admin_user.id,
             assembly_id=assembly.id,
             name="Registration page",
         )
+        if not generates_form:
+            set_auto_generate_form(uow, admin_user.id, registration_page.id, False)
+
+
+@given(parsers.parse('there is an assembly called "{title}" with a registration page'))
+def create_test_assembly_with_registration_page(title: str, admin_user, test_database):
+    """Create a test assembly that already has a registration page (in TEST status).
+
+    Its form is edited by hand, so the form step shows the HTML editor these
+    scenarios exercise.
+    """
+    _assembly_with_registration_page(title, admin_user, test_database, generates_form=False)
+
+
+@given(parsers.parse('there is an assembly called "{title}" with a registration page whose form is empty'))
+def create_test_assembly_with_empty_registration_form(title: str, admin_user, test_database):
+    """A page whose organiser has turned off generating the form and cleared its HTML."""
+    _assembly_with_registration_page(title, admin_user, test_database, generates_form=False)
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        update_registration_page_html(uow, admin_user.id, page_for_assembly(uow, assembly_id).id, "")
+        uow.commit()
+
+
+@given(parsers.parse('there is an assembly called "{title}" with a registration page that generates its form'))
+def create_test_assembly_with_generated_registration_page(title: str, admin_user, test_database):
+    """Create a test assembly with a registration page as it is when first created: its form follows the questions."""
+    _assembly_with_registration_page(title, admin_user, test_database, generates_form=True)
 
 
 def _page_slug(assembly_id, test_database) -> str:
@@ -435,9 +464,69 @@ def visit_registration_tab(page: Page, title: str, test_database):
 
 @then("I should see the registration page list")
 def see_registration_page_list(page: Page):
-    """The list shows the table headers and the create CTA."""
+    """The list shows the table headers and the setting that allows more than one page."""
     expect(page.get_by_role("columnheader", name="Status")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.get_by_role("switch", name="Allow more than one registration page")).to_be_visible(
+        timeout=PLAYWRIGHT_TIMEOUT
+    )
+
+
+@then("I should not be offered another registration page")
+def not_offered_another_registration_page(page: Page):
+    expect(page.get_by_role("columnheader", name="Status")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.get_by_role("button", name="Create registration page")).to_be_hidden(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@when("I allow more than one registration page")
+def allow_more_than_one_registration_page(page: Page):
+    """The switch saves itself, so wait for the confirmation it shows."""
+    page.get_by_role("switch", name="Allow more than one registration page").check()
+    expect(page.get_by_text("This project can now have more than one registration page.")).to_be_visible(
+        timeout=PLAYWRIGHT_TIMEOUT
+    )
+
+
+@when("I turn on the switch to allow more than one registration page from the keyboard")
+def turn_on_allow_multiple_from_keyboard(page: Page):
+    """Mark the window first: a full reload would drop the mark, an in-place swap keeps it."""
+    page.evaluate("window.__registrationTabNotReloaded = true")
+    switch = page.get_by_role("switch", name="Allow more than one registration page")
+    switch.focus()
+    page.keyboard.press("Space")
+    expect(page.get_by_text("This project can now have more than one registration page.")).to_be_visible(
+        timeout=PLAYWRIGHT_TIMEOUT
+    )
+
+
+@then("I should be offered another registration page")
+def offered_another_registration_page(page: Page):
     expect(page.get_by_role("button", name="Create registration page")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@then("the registration tab should not have reloaded")
+def registration_tab_not_reloaded(page: Page):
+    assert page.evaluate("window.__registrationTabNotReloaded") is True
+
+
+@then("the switch to allow more than one registration page should still have focus")
+def allow_multiple_switch_keeps_focus(page: Page):
+    switch = page.get_by_role("switch", name="Allow more than one registration page")
+    expect(switch).to_be_checked(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(switch).to_be_focused(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@when("I create another registration page")
+def create_another_registration_page(page: Page):
+    page.get_by_role("button", name="Create registration page").click()
+
+
+@then(parsers.parse('the assembly "{title}" should have {count:d} registration pages'))
+def assembly_has_registration_pages(page: Page, title: str, count: int, test_database):
+    """Creating a page lands in its editor, so wait for that before checking the database."""
+    expect(page.locator("#registration-editor-title")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        assert len(uow.registration_pages.list_by_assembly_id(assembly_id)) == count
 
 
 @when("I open the first registration page from the list")
@@ -623,6 +712,7 @@ def _create_assembly_with_saved_form(title: str, admin_user, session_factory):
             name="Registration page",
         )
     with SqlAlchemyUnitOfWork(session_factory) as uow:
+        set_auto_generate_form(uow, admin_user.id, registration_page.id, False)
         update_registration_page_html(
             uow=uow,
             user_id=admin_user.id,
@@ -844,6 +934,88 @@ def discard_confirmation_closed(page: Page):
 @when("I choose to discard my changes")
 def choose_discard_changes(page: Page):
     page.get_by_role("button", name="Discard changes").click()
+
+
+@when(parsers.parse('I visit the registration form step for "{title}"'))
+def visit_registration_form_step(page: Page, title: str, test_database):
+    """Open the registration form step, read-only."""
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    slug = _page_slug(assembly_id, test_database)
+    page.goto(f"{Urls.base}/backoffice/project/{assembly_id}/registration/{slug}?section=form")
+
+
+def _auto_generate_switch(page: Page):
+    return page.get_by_role("switch", name="Automatically generate the form from the questions")
+
+
+@then(parsers.parse("generating the form from the questions should be {state}"))
+def auto_generate_switch_state(page: Page, state: str):
+    if state == "on":
+        expect(_auto_generate_switch(page)).to_be_checked(timeout=PLAYWRIGHT_TIMEOUT)
+    else:
+        expect(_auto_generate_switch(page)).not_to_be_checked(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@then("the form HTML should not be shown")
+def form_html_not_shown(page: Page):
+    expect(page.get_by_text("This form is generated from the questions")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.locator("textarea[name='html_content']")).to_have_count(0)
+
+
+@when(parsers.parse('the question "{label}" is added to "{title}"'))
+def add_question(label: str, title: str, admin_user, test_database):
+    """Added through the questions service, so the application's event handlers run as they do for the questions list."""
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        add_field(uow, admin_user.id, assembly_id, label.lower().replace(" ", "_"), label=label)
+        uow.commit()
+
+
+@then(parsers.parse('the embedded registration form preview should ask "{label}"'))
+def preview_asks(page: Page, label: str):
+    frame = page.frame_locator('iframe[title="Registration page preview"]')
+    expect(frame.get_by_text(label)).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@when(parsers.parse("I turn generating the form from the questions {state}"))
+def turn_auto_generate(page: Page, state: str):
+    """The switch saves itself; turning it off reloads the page, turning it on may ask first."""
+    switch = _auto_generate_switch(page)
+    expect(switch).to_be_enabled(timeout=PLAYWRIGHT_TIMEOUT)
+    if state == "off":
+        with page.expect_navigation():
+            switch.uncheck()
+    else:
+        switch.click()
+
+
+@then("I should be asked before my edits to the form are discarded")
+def asked_before_discarding_edits(page: Page):
+    dialog = page.get_by_role("alertdialog", name="Discard your edits to the form?")
+    expect(dialog).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(dialog.get_by_role("button", name="Keep HTML as it is")).to_be_focused()
+
+
+@when("I keep the form HTML as it is")
+def keep_form_html(page: Page):
+    page.get_by_role("button", name="Keep HTML as it is").click()
+    expect(page.get_by_role("alertdialog")).to_have_count(0)
+
+
+@when("I discard my edits and regenerate the form")
+def discard_edits_and_regenerate(page: Page):
+    with page.expect_navigation():
+        page.get_by_role("button", name="Discard edits and regenerate HTML").click()
+
+
+@then(parsers.parse('the form of "{title}" should ask "{label}" and not contain "{text}"'))
+def stored_form_asks(title: str, label: str, text: str, test_database):
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        registration_page = page_for_assembly(uow, assembly_id)
+        form_html = uow.registration_page_html_sources.get_by_page_id(registration_page.id).form_html
+    assert label in form_html
+    assert text not in form_html
 
 
 @then("I should be on the read-only registration form view")
@@ -1224,8 +1396,11 @@ def assign_user_to_assembly(email: str, title: str, role: str, admin_user, norma
 
 @when("I archive the project")
 def archive_the_project(page: Page):
-    """Archive from the Status row, through the confirmation dialog."""
-    page.get_by_role("button", name="Archive project", exact=True).click()
+    """Archive from the Status row: the pencil opens the status dropdown, Archived and the tick confirm."""
+    page.get_by_role("button", name="Change status", exact=True).click()
+    page.get_by_role("button", name="Status", exact=True).click()
+    page.get_by_role("menuitemradio", name="Archived").click()
+    page.get_by_role("button", name="Save status", exact=True).click()
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     expect(dialog).to_be_visible()
     # Archiving can be undone, so the action takes the focus and Enter archives.
@@ -1239,20 +1414,41 @@ def archive_the_project_closing_its_published_page(page: Page):
     """Archive through the confirmation dialog, whose action closes the published page as well.
 
     Keep it active, chosen first, closes the dialog with nothing changed and
-    gives the focus back to Archive project. Opened again, the dialog puts the
-    focus on the action that closes the page and archives.
+    gives the focus back to the Status row's pencil. The second time round is
+    the keyboard alone: the pencil opens the dropdown, the arrow keys pick
+    Archived, and the tick puts the focus on the action that closes the page
+    and archives.
     """
-    opener = page.get_by_role("button", name="Archive project", exact=True)
+    opener = page.get_by_role("button", name="Change status", exact=True)
+    status = page.get_by_role("button", name="Status", exact=True)
+    archived = page.get_by_role("menuitemradio", name="Archived")
     dialog = page.get_by_role("alertdialog", name="Archive this project?")
     close_and_archive = dialog.get_by_role("button", name="Close page and archive")
 
     opener.click()
+    expect(status).to_be_focused()
+    status.click()
+    archived.click()
+    page.get_by_role("button", name="Save status", exact=True).click()
     expect(dialog).to_contain_text("Archiving will also close its published registration page")
     expect(close_and_archive).to_be_focused()
     dialog.get_by_role("button", name="Keep it active").click()
     expect(dialog).to_have_count(0)
     expect(opener).to_be_focused()
 
+    page.keyboard.press("Enter")
+    expect(status).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(page.get_by_role("menuitemradio", name="Active")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(archived).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(status).to_be_focused()
+    # The menu has closed, so the field shows the pick: the Archived badge, not the Active one.
+    expect(status.locator("strong", has_text="Archived")).to_be_visible()
+    expect(status.locator("strong", has_text="Active")).to_be_hidden()
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Save status", exact=True)).to_be_focused()
     page.keyboard.press("Enter")
     expect(close_and_archive).to_be_focused()
     page.keyboard.press("Enter")
@@ -2549,3 +2745,137 @@ def type_into_visual_thank_you(page: Page, text: str):
     expect(editor).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
     editor.click()
     page.keyboard.type(text)
+
+
+# All projects
+
+
+def _all_projects_row(page: Page, title: str) -> Locator:
+    return page.locator("#projects-table tbody tr").filter(has=page.get_by_role("link", name=title, exact=True))
+
+
+@when("I open All projects from the dashboard")
+def open_all_projects(page: Page):
+    page.goto(Urls.backoffice_dashboard)
+    page.get_by_role("button", name="All projects", exact=True).click()
+    expect(page.get_by_role("heading", name="Site Admin", level=1)).to_be_visible()
+    expect(page.get_by_role("tab", name="Projects", exact=True)).to_have_attribute("aria-selected", "true")
+
+
+@then(parsers.parse('the All projects table lists "{title}" without the member tag'))
+def all_projects_lists_without_member(page: Page, title: str):
+    row = _all_projects_row(page, title)
+    expect(row).to_have_count(1)
+    expect(row.get_by_text("Member", exact=True)).to_have_count(0)
+
+
+@then(parsers.parse('the All projects table lists "{title}" with the member tag'))
+def all_projects_lists_with_member(page: Page, title: str):
+    row = _all_projects_row(page, title)
+    expect(row).to_have_count(1)
+    expect(row.get_by_text("Member", exact=True)).to_be_visible()
+
+
+@then(parsers.parse('the All projects table does not list "{title}"'))
+def all_projects_does_not_list(page: Page, title: str):
+    expect(page.get_by_role("link", name=title, exact=True)).to_have_count(0)
+
+
+@when(parsers.parse('I choose "{action}" in the row menu of "{title}"'))
+def choose_row_action(page: Page, action: str, title: str):
+    row = _all_projects_row(page, title)
+    row.get_by_role("button", name=f"Actions for {title}").click()
+    row.get_by_role("menuitem", name=action).click()
+
+
+@when("I confirm archiving the project")
+def confirm_archiving(page: Page):
+    dialog = page.get_by_role("alertdialog", name="Archive this project?")
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("button", name="Archive project", exact=True).click()
+
+
+@when("I filter All projects to archived projects")
+def filter_archived(page: Page):
+    page.locator("#filter-status").select_option("archived")
+    page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+@when(parsers.parse('I filter All projects to the team member "{email}"'))
+def filter_by_team_member(page: Page, email: str):
+    """Type part of the address, pick the user from the dropdown, and apply."""
+    page.get_by_role("combobox", name="Team member's email").fill(email.partition("@")[0])
+    page.get_by_role("option", name=email).click()
+    page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+@then(parsers.parse('the team member filter shows "{email}"'))
+def team_member_filter_shows(page: Page, email: str):
+    expect(page.get_by_role("combobox", name="Team member's email")).to_have_value(email)
+
+
+@then(parsers.parse('the page address does not contain "{text}"'))
+def page_address_does_not_contain(page: Page, text: str):
+    """The filter travels as a user id, so that no email address is left in a URL."""
+    expect(page).to_have_url(re.compile(r"/admin/projects\?.*member=[0-9a-f-]{36}"))
+    assert text not in unquote(page.url)
+
+
+@when("I clear the team member filter")
+def clear_team_member_filter(page: Page):
+    """Clearing resubmits the form, so the table comes back unfiltered without Apply."""
+    page.get_by_role("button", name="Clear email", exact=True).click()
+    expect(page.get_by_role("combobox", name="Team member's email")).to_have_value("")
+
+
+# Your projects: the cards' menu and the Active / Archived toggle
+
+
+def _project_card(page: Page, title: str) -> Locator:
+    return page.locator(".assembly-card").filter(has=page.get_by_role("link", name=title, exact=True))
+
+
+@when(parsers.parse('I choose "{action}" in the card menu of "{title}"'))
+def choose_card_action(page: Page, action: str, title: str):
+    """Open the card's menu from the keyboard, as its WAI-ARIA menu button allows, and pick the item."""
+    card = _project_card(page, title)
+    kebab = card.get_by_role("button", name=f"Actions for {title}")
+    kebab.focus()
+    page.keyboard.press("Enter")
+    item = card.get_by_role("menuitem", name=action)
+    expect(item).to_be_focused()
+    page.keyboard.press("Enter")
+
+
+@when("I confirm unarchiving the project")
+def confirm_unarchiving(page: Page):
+    dialog = page.get_by_role("alertdialog", name="Unarchive this project?")
+    expect(dialog).to_be_visible()
+    # Unarchiving can be undone too, so the action takes the focus.
+    expect(dialog.get_by_role("button", name="Unarchive project", exact=True)).to_be_focused()
+    dialog.get_by_role("button", name="Unarchive project", exact=True).click()
+    page.wait_for_load_state("networkidle")
+
+
+@when(parsers.parse('I choose the "{view}" view of Your projects'))
+def choose_your_projects_view(page: Page, view: str):
+    page.get_by_role("navigation", name="Show projects").get_by_role("link", name=view, exact=True).click()
+    page.wait_for_load_state("networkidle")
+
+
+@then(parsers.parse('the "{view}" view of Your projects is selected'))
+def your_projects_view_selected(page: Page, view: str):
+    link = page.get_by_role("navigation", name="Show projects").get_by_role("link", name=view, exact=True)
+    expect(link).to_have_attribute("aria-current", "page")
+
+
+@then(parsers.parse('I should not see an assembly card with title "{title}"'))
+def no_assembly_card_with_title(page: Page, title: str):
+    expect(_project_card(page, title)).to_have_count(0)
+
+
+@then(parsers.parse('the card of "{title}" has no menu'))
+def card_has_no_menu(page: Page, title: str):
+    card = _project_card(page, title)
+    expect(card).to_have_count(1)
+    expect(card.get_by_role("button", name=f"Actions for {title}")).to_have_count(0)

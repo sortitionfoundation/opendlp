@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import structlog
-from flask import Blueprint, current_app, flash, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required
 from werkzeug.datastructures import MultiDict
@@ -24,6 +24,7 @@ from opendlp.entrypoints.forms import (
     ProjectDetailsStepForm,
     UploadTargetsCsvForm,
 )
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx
 from opendlp.service_layer.assembly_service import (
     GSHEET_SOURCE,
     OPENDLP_SOURCE,
@@ -32,7 +33,6 @@ from opendlp.service_layer.assembly_service import (
     get_assembly_gsheet,
     get_assembly_nav_context,
     get_assembly_with_permissions,
-    get_user_assemblies,
     is_title_available,
     set_data_sources,
     update_assembly_gsheet,
@@ -50,6 +50,7 @@ from opendlp.service_layer.project_creation_service import (
     create_project_with_respondents_csv,
     create_project_with_targets_csv,
 )
+from opendlp.service_layer.project_listing import list_your_projects
 from opendlp.service_layer.respondent_field_schema_service import compute_diff_for_pending_csv
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.target_csv_import import import_targets_from_csv
@@ -87,19 +88,6 @@ _GSHEET_FIELDS = (
 )
 
 _STORED_LOCATION = {GSHEET_SOURCE: DataSource.GSHEET, OPENDLP_SOURCE: DataSource.OPENDLP}
-
-
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
-def _redirect(location: str) -> ResponseReturnValue:
-    """Redirect, telling htmx to load the page rather than swap it into the dialog host."""
-    if _is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = location
-        return response
-    return redirect(location)
 
 
 def _details_url(assembly_id: uuid.UUID, **params: Any) -> str:
@@ -397,12 +385,12 @@ def new_project() -> ResponseReturnValue:
     the dashboard with the dialog open, so the address works as a link.
     """
     context = new_project_dialog_context(1, ProjectDetailsStepForm(formdata=None))
-    if _is_htmx():
+    if is_htmx():
         return render_template(DIALOG_TEMPLATE, ds=context), 200
     uow = bootstrap.get_flask_uow()
     with uow:
-        assemblies = get_user_assemblies(uow, current_user.id)
-    return render_template("backoffice/dashboard.html", assemblies=assemblies, project_dialog=context), 200
+        cards = list_your_projects(uow, current_user.id)
+    return render_template("backoffice/dashboard.html", cards=cards, show_archived=False, project_dialog=context), 200
 
 
 @data_source_bp.route("/project/new/step", methods=["POST"])
@@ -474,8 +462,8 @@ def new_project_save() -> ResponseReturnValue:
     _flash_created(assembly.title)
     if gsheet_form is not None:
         _warn_if_no_columns_to_keep(gsheet_form)
-        return _redirect(_details_url(assembly.id, check=1))
-    return _redirect(_details_url(assembly.id))
+        return htmx_redirect(_details_url(assembly.id, check=1))
+    return htmx_redirect(_details_url(assembly.id))
 
 
 @data_source_bp.route("/project/new/upload-targets", methods=["POST"])
@@ -592,7 +580,7 @@ def new_project_upload_respondents() -> ResponseReturnValue:
 @require_project_permission(ProjectPermission.EDIT_PROJECT_DETAILS)
 def settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """The data source settings dialog, for the project details page's dialog host."""
-    if not _is_htmx():
+    if not is_htmx():
         return redirect(_details_url(assembly_id, data_source=1))
     uow = bootstrap.get_flask_uow()
     with uow:
@@ -687,7 +675,7 @@ def upload_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
                     csv_content=csv_content, filename=filename, id_column=id_column, replace_existing=True
                 ),
             )
-            return _redirect(url_for("respondents.confirm_upload_diff", assembly_id=assembly_id))
+            return htmx_redirect(url_for("respondents.confirm_upload_diff", assembly_id=assembly_id))
 
         with uow:
             _respondents, skipped, resolved_id_column = import_respondents_from_csv(
@@ -762,7 +750,7 @@ def save(assembly_id: uuid.UUID) -> ResponseReturnValue:
             )
         if not created_here:
             flash(_("Data source settings saved"), "success")
-        return _redirect(_details_url(assembly_id))
+        return htmx_redirect(_details_url(assembly_id))
 
     form = EditAssemblyGSheetForm() if nav.gsheet else CreateAssemblyGSheetForm()
     if not form.validate():
@@ -790,7 +778,7 @@ def save(assembly_id: uuid.UUID) -> ResponseReturnValue:
     if not created_here:
         flash(_("Data source settings saved"), "success")
     _warn_if_no_columns_to_keep(form)
-    return _redirect(_details_url(assembly_id, check=1))
+    return htmx_redirect(_details_url(assembly_id, check=1))
 
 
 @data_source_bp.route("/project/<uuid:assembly_id>/gsheet/check", methods=["POST"])
@@ -844,7 +832,7 @@ def check_gsheet_access_route(assembly_id: uuid.UUID) -> ResponseReturnValue:
     )
     store_cached_result(assembly_id, result)
 
-    if request.headers.get("HX-Request") != "true":
+    if not is_htmx():
         return redirect(url_for("backoffice.view_assembly", assembly_id=assembly_id))
     return render_template(
         "backoffice/components/gsheet_access_status.html",

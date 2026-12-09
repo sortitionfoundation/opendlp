@@ -204,6 +204,19 @@ registers `schedule_auto_export` to run after the commit. So a change that
 rolls back queues nothing, and the task can never run before the change is
 there to read.
 
+The registration questions are the second. Every write to the questions, or
+to the headings and text among them, records
+`RegistrationQuestionsChanged(assembly_id)`, and two handlers run in order:
+`form_order.mark_questions_changed` stamps `Assembly.questions_updated_at`
+for the "form is behind" warning, then
+`registration_form_sync.regenerate_generated_forms` rebuilds the form of every
+page that generates its form from the questions. Both write only to the
+database, so they need no after-commit callback: the rebuilt forms commit or
+roll back with the change to the questions. Changing a page's intro style, and
+publishing or reopening it, regenerate that page's form too - by a direct
+call, since nothing else reacts to them. See
+[registration-questions-list.md](registration-questions-list.md#keeping-the-form-in-step-with-the-list).
+
 This follows chapter 8 of *Architecture Patterns with Python*, with two
 departures. Events are recorded on the UnitOfWork, not on aggregates, because
 bulk repository writes have no aggregate to hold them. And handlers run when
@@ -321,6 +334,7 @@ All services live in `src/opendlp/service_layer/`. Services depend on repositori
 | `repositories`               | Abstract repository interfaces (one per aggregate)                                                 | ABC + domain types                                                          |
 | `unit_of_work`               | `AbstractUnitOfWork` + `SqlAlchemyUnitOfWork` managing session + repositories (incl. `commit_and_reset()` for multiple units of work in one context) | SQLAlchemy                                                                  |
 | `unit_of_work_events`        | `UnitOfWorkEvents`: the events, handler dispatch and after-commit callbacks of one UnitOfWork, which both UnitOfWork implementations delegate to | `handlers` (resolved lazily) |
+| `registration_form_sync`     | Rebuilds the registration forms generated from the questions: the `RegistrationQuestionsChanged` handler, and the regeneration the page services call directly | domain `registration_page` |
 | `exceptions`                 | Service-layer exception hierarchy (auth, permissions, tokens, invites, OAuth)                      | —                                                                           |
 | `db_utils`                   | `create_tables`, `drop_tables`, `seed_database` helpers for dev/test                               | SQLAlchemy                                                                  |
 

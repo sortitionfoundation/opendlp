@@ -975,8 +975,7 @@ Each step is its own PR and leaves the suite green.
 Future work, not scheduled:
 [bdd_email_file_adapter](../future_work/bdd_email_file_adapter.md),
 [service_account_email_in_context_processors](../future_work/service_account_email_in_context_processors.md),
-[test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md),
-[bdd_rate_limit_counters_survive_runs](../future_work/bdd_rate_limit_counters_survive_runs.md).
+[test_isolation_level_mismatch](../future_work/test_isolation_level_mismatch.md).
 
 ---
 

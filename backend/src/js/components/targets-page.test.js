@@ -350,4 +350,50 @@ describe("targetsPage", () => {
       expect(window.location.assign).not.toHaveBeenCalled();
     });
   });
+
+  describe("the accept-all banner", () => {
+    const TWO_SUGGESTIONS = `
+      <tr data-suggestion-row="true" data-apply='{"a": 1}'></tr>
+      <tr data-suggestion-row="true" data-apply='{"b": 2}'></tr>
+      <tr data-suggestion-row="true"></tr>`;
+
+    function withSuggestions(rows) {
+      const state = pageState();
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<table><tbody>${rows}</tbody></table>`,
+      );
+      state.init();
+      return state;
+    }
+
+    it("counts only the rows that write into the form", () => {
+      const state = withSuggestions(TWO_SUGGESTIONS);
+      expect(state.suggestionCount).toBe(2);
+      expect(state.allSuggestionsAccepted).toBe(false);
+    });
+
+    it("says all are accepted once every row has been", () => {
+      const state = withSuggestions(TWO_SUGGESTIONS);
+      state.suggestionAccepted();
+      expect(state.allSuggestionsAccepted).toBe(false);
+      state.suggestionAccepted();
+      expect(state.allSuggestionsAccepted).toBe(true);
+    });
+
+    it("offers to accept all again when one is undone", () => {
+      const state = withSuggestions(TWO_SUGGESTIONS);
+      state.suggestionAccepted();
+      state.suggestionAccepted();
+      state.suggestionUndone();
+      expect(state.allSuggestionsAccepted).toBe(false);
+      expect(state.suggestionsPending).toBe(1);
+    });
+
+    it("never says all are accepted when there were none to accept", () => {
+      const state = withSuggestions("");
+      state.suggestionAccepted();
+      expect(state.allSuggestionsAccepted).toBe(false);
+    });
+  });
 });

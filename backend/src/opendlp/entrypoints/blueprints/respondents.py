@@ -78,11 +78,13 @@ from opendlp.service_layer.respondent_service import (
     get_respondent,
     get_respondent_with_comment_authors,
     get_respondents_for_assembly_paginated,
+    get_selection_rounds,
     import_respondents_from_csv,
     status_transitions_open_to,
     transition_respondent_status,
     update_respondent,
 )
+from opendlp.service_layer.selection_history import SelectionRound, unknown_round_name
 from opendlp.translations import gettext as _
 
 respondents_bp = Blueprint("respondents", __name__)
@@ -345,10 +347,11 @@ def delete_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents/export")
 @login_required
 def export_respondents_csv(assembly_id: uuid.UUID) -> ResponseReturnValue:
-    """Export respondents as a CSV download, filtered by selection status."""
+    """Export respondents as a CSV download, filtered by selection status and round."""
     respondents_url = url_for("respondents.view_assembly_respondents", assembly_id=assembly_id)
     try:
         status_filter = resolve_status_filter(request.args.get("status", ""))
+        selection_run_id = _resolve_round_filter(request.args.get("round", ""))
     except InvalidSelection as e:
         flash(_("Invalid export filter: %(error)s", error=str(e)), "error")
         return redirect(respondents_url)
@@ -367,6 +370,7 @@ def export_respondents_csv(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 assembly_id,
                 status_filter=status_filter,
                 target=target,
+                selection_run_id=selection_run_id,
             )
     except InsufficientPermissions as e:
         logger.warning(
@@ -394,6 +398,25 @@ def _csv_download_response(assembly_id: uuid.UUID, target: CsvExportTarget) -> R
     )
 
 
+def _resolve_round_filter(raw: str) -> uuid.UUID | None:
+    """The selection run an export is narrowed to, or None for every round.
+
+    Raises InvalidSelection when the value is not a run id.
+    """
+    selection_run_id, valid = _parse_round_filter(raw.strip())
+    if not valid:
+        raise InvalidSelection(_("Invalid selection round filter: %(value)s", value=raw))
+    return selection_run_id
+
+
+def _export_round_options(rounds: list[SelectionRound]) -> list[dict[str, str]]:
+    """Round options offered in the export modal (value, label)."""
+    return [
+        {"value": "", "label": _("All respondents")},
+        *({"value": str(r.run_id), "label": r.name} for r in rounds),
+    ]
+
+
 def _export_status_options() -> list[dict[str, str]]:
     """Filter options offered in the export modal (value, label)."""
     return [
@@ -416,6 +439,7 @@ def export_modal(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             gsheet_config = get_respondent_gsheet_config(uow, current_user.id, assembly_id)
+            rounds = get_selection_rounds(uow, assembly_id)
     except InsufficientPermissions:
         flash(_("You don't have permission to export respondents"), "error")
         return redirect(url_for("respondents.view_assembly_respondents", assembly_id=assembly_id))
@@ -425,10 +449,13 @@ def export_modal(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
     # While auto-export is on, its saved filter is what the next export would
     # overwrite, so show that rather than the page's current table filter.
+    # The automatic export has no round filter, so it starts from every round.
     if gsheet_config is not None and gsheet_config.auto_export:
         selected_status = gsheet_config.auto_export_status_filter
+        selected_round = ""
     else:
         selected_status = request.args.get("status", "")
+        selected_round = request.args.get("round", "")
 
     return render_template(
         "backoffice/respondents/export_modal.html",
@@ -436,6 +463,8 @@ def export_modal(assembly_id: uuid.UUID) -> ResponseReturnValue:
         gsheet_config=gsheet_config,
         status_options=_export_status_options(),
         selected_status=selected_status,
+        round_options=_export_round_options(rounds),
+        selected_round=selected_round,
         service_account_email=get_service_account_email(),
     ), 200
 
@@ -446,10 +475,20 @@ def run_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Run an export from the modal: CSV download or Google Sheets write."""
     respondents_url = url_for("respondents.view_assembly_respondents", assembly_id=assembly_id)
     destination = request.form.get("destination", "csv")
+    auto_export = destination == "gsheet" and bool(request.form.get("auto_export"))
     try:
         status_filter = resolve_status_filter(request.form.get("status", ""))
+        selection_run_id = _resolve_round_filter(request.form.get("round", ""))
     except InvalidSelection as e:
         flash(_("Invalid export filter: %(error)s", error=str(e)), "error")
+        return redirect(respondents_url)
+    if auto_export and selection_run_id is not None:
+        # The automatic export rewrites the tab with every round, so one narrowed
+        # to a round now would be undone by the next change.
+        flash(
+            _("The automatic export always includes every selection round. Choose all respondents, or untick it."),
+            "error",
+        )
         return redirect(respondents_url)
 
     try:
@@ -458,8 +497,9 @@ def run_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 assembly_id,
                 status_filter,
                 respondents_url,
-                auto_export=bool(request.form.get("auto_export")),
+                auto_export=auto_export,
                 auto_export_status_filter=request.form.get("status", ""),
+                selection_run_id=selection_run_id,
             )
         target = CsvExportTarget()
         uow = bootstrap.get_flask_uow()
@@ -470,6 +510,7 @@ def run_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 assembly_id,
                 status_filter=status_filter,
                 target=target,
+                selection_run_id=selection_run_id,
             )
         return _csv_download_response(assembly_id, target)
     except InsufficientPermissions:
@@ -487,6 +528,7 @@ def _run_gsheet_export(
     *,
     auto_export: bool,
     auto_export_status_filter: str,
+    selection_run_id: uuid.UUID | None,
 ) -> ResponseReturnValue:
     """Export to Google Sheets via the shared flow, then flash the outcome.
 
@@ -507,6 +549,7 @@ def _run_gsheet_export(
                 target=target,
                 auto_export=auto_export,
                 auto_export_status_filter=auto_export_status_filter,
+                selection_run_id=selection_run_id,
             )
 
     if auto_export:
@@ -570,6 +613,43 @@ def _status_filter_options(status_counts: dict[RespondentStatus, int], status_fi
     return options
 
 
+def _parse_round_filter(raw: str) -> tuple[uuid.UUID | None, bool]:
+    """The run id a ``round`` query value names, and whether the value was usable.
+
+    An empty value is no filter. A value that is not a UUID is a filter that
+    matches no one, as an unknown status is.
+    """
+    if not raw:
+        return None, True
+    try:
+        return uuid.UUID(raw), True
+    except ValueError:
+        return None, False
+
+
+def _round_filter_options(rounds: list[SelectionRound], round_filter: str) -> list[dict[str, Any]]:
+    """The options of the respondents list's "Selected in" filter, each round with its count.
+
+    "All respondents" comes first and narrows nothing, so it carries no count.
+    The rounds follow oldest first.
+    """
+    options: list[dict[str, Any]] = [
+        {"value": "", "label": _("All respondents"), "count": None, "selected": not round_filter}
+    ]
+    for selection_round in rounds:
+        value = str(selection_round.run_id)
+        options.append({
+            "value": value,
+            "label": selection_round.name,
+            "count": selection_round.count,
+            "selected": round_filter == value,
+        })
+    if round_filter and not any(option["selected"] for option in options):
+        # A round nobody is in any more, from an old link: keep it showing as chosen.
+        options.append({"value": round_filter, "label": unknown_round_name(), "count": 0, "selected": True})
+    return options
+
+
 @respondents_bp.route("/project/<uuid:assembly_id>/respondents")
 @login_required
 @require_project_permission(ProjectPermission.VIEW_RESPONDENTS)
@@ -583,14 +663,16 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
         # Get status filter - keep raw value for template, parse for service
         status_filter_str = request.args.get("status", "")
         status_filter = RespondentStatus.from_str(status_filter_str)
+        round_filter_str = request.args.get("round", "")
+        round_filter, round_filter_valid = _parse_round_filter(round_filter_str)
 
         # Get assembly with permissions
         uow = bootstrap.get_flask_uow()
         with uow:
             assembly = get_assembly_with_permissions(uow, assembly_id, current_user.id)
 
-            # If filter string provided but not a valid enum, return empty results
-            if status_filter_str and status_filter is None:
+            # If a filter string is provided but names nothing valid, return empty results
+            if (status_filter_str and status_filter is None) or not round_filter_valid:
                 respondents: list[Respondent] = []
                 total_count = 0
             else:
@@ -601,9 +683,11 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
                     page=page,
                     per_page=per_page,
                     status=status_filter,
+                    selection_run_id=round_filter,
                 )
             status_counts = uow.respondents.count_by_status(assembly_id)
             project_perms = project_permissions_for(current_user, assembly)
+            rounds = get_selection_rounds(uow, assembly_id)
 
         # Calculate pagination info
         total_pages = (total_count + per_page - 1) // per_page if total_count > 0 else 1
@@ -655,6 +739,9 @@ def view_assembly_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
             total_count=total_count,
             status_filter=status_filter_str,
             status_options=_status_filter_options(status_counts, status_filter_str),
+            round_filter=round_filter_str,
+            round_options=_round_filter_options(rounds, round_filter_str),
+            round_names={selection_round.run_id: selection_round.name for selection_round in rounds},
             has_respondents=bool(sum(status_counts.values())),
             project_perms=project_perms,
             respondent_gsheet=respondent_gsheet,

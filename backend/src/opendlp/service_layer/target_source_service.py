@@ -41,7 +41,7 @@ from opendlp.service_layer.exceptions import (
     FieldDefinitionNotFoundError,
     NotFoundError,
 )
-from opendlp.service_layer.form_order import next_form_sort_order, record_questions_changed
+from opendlp.service_layer.form_order import next_form_sort_order
 from opendlp.service_layer.permissions import require_project_permission_for
 from opendlp.service_layer.respondent_field_schema_service import delete_derived_field
 from opendlp.service_layer.respondent_service import get_respondent_attribute_columns
@@ -269,7 +269,7 @@ def _resolve_source_field(
             _l("A '%(type)s' field cannot feed this kind of derivation", type=FIELD_TYPE_LABELS[spec.field_type])
         )
     uow.respondent_field_definitions.add(field)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     return field
 
 
@@ -318,7 +318,7 @@ def _configure_exact_copy(
         help_text=spec.source.help_text,
     )
     uow.respondent_field_definitions.add(field)
-    record_questions_changed(uow, assembly_id)
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
     return field
 
 
@@ -622,7 +622,7 @@ def resync_from_target(
         linked.resync_options([
             ChoiceOption(value=value, help_text=help_texts.get(value, "")) for value in _target_option_values(category)
         ])
-        record_questions_changed(uow, assembly_id)
+        uow.record(events.RegistrationQuestionsChanged(assembly_id))
         return linked.create_detached_copy(), None
 
     if linked.derivation_type == DerivationType.AGE_BRACKET:

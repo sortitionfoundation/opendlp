@@ -5,7 +5,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from opendlp.domain.registration_page import RegistrationPageStatus
 from opendlp.domain.value_objects import AssemblyStatus, GlobalRole
+from opendlp.service_layer.repositories import AssemblyListQuery, AssemblySort
 from tests.contract.conftest import ContractBackend, make_assembly
 
 if TYPE_CHECKING:
@@ -237,3 +239,90 @@ class TestCreatedByUserId:
         retrieved = assembly_repo_backend.repo.get(assembly.id)
         assert retrieved is not None
         assert retrieved.created_by_user_id is None
+
+
+class TestListPage:
+    """The All projects listing: filters, sorts and pages identically in SQL and in the fake."""
+
+    @staticmethod
+    def _dated(backend: ContractBackend, title: str, day: int, **kwargs: Any) -> Assembly:
+        return _add_assembly(
+            backend,
+            title=title,
+            created_at=datetime(2026, 1, day, tzinfo=UTC),
+            updated_at=datetime(2026, 2, 28 - day, tzinfo=UTC),
+            **kwargs,
+        )
+
+    def _titles(self, backend: ContractBackend, query: AssemblyListQuery, limit: int = 50, offset: int = 0):
+        assemblies, total = backend.repo.list_page(query, limit=limit, offset=offset)
+        return [a.title for a in assemblies], total
+
+    def test_defaults_to_active_projects_newest_first(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "Old", 1)
+        self._dated(assembly_repo_backend, "New", 3)
+        self._dated(assembly_repo_backend, "Archived", 2, status=AssemblyStatus.ARCHIVED)
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery()) == (["New", "Old"], 2)
+
+    def test_status_filters(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "Active", 1)
+        self._dated(assembly_repo_backend, "Archived", 2, status=AssemblyStatus.ARCHIVED)
+
+        archived = AssemblyListQuery(status=AssemblyStatus.ARCHIVED)
+        assert self._titles(assembly_repo_backend, archived) == (["Archived"], 1)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(status=None)) == (["Archived", "Active"], 2)
+
+    def test_sorts_by_updated_and_by_title_either_way(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "banana", 1)
+        self._dated(assembly_repo_backend, "Apple", 2)
+        self._dated(assembly_repo_backend, "cherry", 3)
+
+        def titles(sort: AssemblySort, descending: bool) -> list[str]:
+            return self._titles(assembly_repo_backend, AssemblyListQuery(sort=sort, descending=descending))[0]
+
+        # updated_at runs the other way from created_at in _dated.
+        assert titles(AssemblySort.UPDATED, True) == ["banana", "Apple", "cherry"]
+        assert titles(AssemblySort.CREATED, False) == ["banana", "Apple", "cherry"]
+        # Case is ignored.
+        assert titles(AssemblySort.TITLE, False) == ["Apple", "banana", "cherry"]
+        assert titles(AssemblySort.TITLE, True) == ["cherry", "banana", "Apple"]
+
+    def test_pages_and_counts_every_match(self, assembly_repo_backend: ContractBackend):
+        for day in range(1, 6):
+            self._dated(assembly_repo_backend, f"P{day}", day)
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(), limit=2, offset=0) == (["P5", "P4"], 5)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(), limit=2, offset=4) == (["P1"], 5)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(), limit=2, offset=10) == ([], 5)
+
+    def test_breaks_ties_by_id_so_pages_do_not_overlap(self, assembly_repo_backend: ContractBackend):
+        same_title = [_add_assembly(assembly_repo_backend, title="Same") for _ in range(4)]
+        query = AssemblyListQuery(sort=AssemblySort.TITLE)
+
+        first, _ = assembly_repo_backend.repo.list_page(query, limit=2, offset=0)
+        second, _ = assembly_repo_backend.repo.list_page(query, limit=2, offset=2)
+
+        assert [a.id for a in first + second] == sorted(a.id for a in same_title)
+
+    def test_registration_published_filter(self, assembly_repo_backend: ContractBackend):
+        live = self._dated(assembly_repo_backend, "Live", 1)
+        test_only = self._dated(assembly_repo_backend, "Test only", 2)
+        self._dated(assembly_repo_backend, "No pages", 3)
+        assembly_repo_backend.make_registration_page(assembly_id=live.id, status=RegistrationPageStatus.PUBLISHED)
+        assembly_repo_backend.make_registration_page(assembly_id=live.id, status=RegistrationPageStatus.CLOSED)
+        assembly_repo_backend.make_registration_page(assembly_id=test_only.id, status=RegistrationPageStatus.TEST)
+
+        published = AssemblyListQuery(registration_published=True)
+        unpublished = AssemblyListQuery(registration_published=False)
+        assert self._titles(assembly_repo_backend, published) == (["Live"], 1)
+        assert self._titles(assembly_repo_backend, unpublished) == (["No pages", "Test only"], 2)
+
+    def test_member_user_id_filter(self, assembly_repo_backend: ContractBackend):
+        theirs = self._dated(assembly_repo_backend, "Theirs", 1)
+        self._dated(assembly_repo_backend, "Not theirs", 2)
+        member = assembly_repo_backend.make_user(email="pat@example.com")
+        assembly_repo_backend.grant_assembly_role(member, theirs)
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=member.id)) == (["Theirs"], 1)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=uuid.uuid4())) == ([], 0)

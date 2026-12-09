@@ -1308,6 +1308,46 @@ class TestRegistrationPageORM:
         assert retrieved_html is not None
         assert retrieved_html.content_style is ContentStyle.PLAIN
 
+    def test_registration_page_auto_generate_form_round_trips(self, postgres_session: Session):
+        """The auto-generate switch is stored and read back."""
+        assembly = Assembly(title="Auto Assembly", status=AssemblyStatus.ACTIVE)
+        postgres_session.add(assembly)
+        postgres_session.commit()
+        page = RegistrationPage(assembly_id=assembly.id, url_slug="auto-assembly")
+        html = RegistrationPageHtml(registration_page_id=page.id, auto_generate_form=True)
+        postgres_session.add(page)
+        postgres_session.add(html)
+        postgres_session.commit()
+
+        postgres_session.expire_all()
+
+        retrieved_html = postgres_session.query(RegistrationPageHtml).filter_by(registration_page_id=page.id).first()
+        assert retrieved_html is not None
+        assert retrieved_html.auto_generate_form is True
+
+    def test_registration_page_html_inserted_without_auto_generate_form_is_off(self, postgres_session: Session):
+        """A row written by a release that predates the switch keeps its form as it is."""
+        assembly = Assembly(title="Old Release Assembly", status=AssemblyStatus.ACTIVE)
+        postgres_session.add(assembly)
+        postgres_session.commit()
+        page = RegistrationPage(assembly_id=assembly.id, url_slug="old-release-auto")
+        postgres_session.add(page)
+        postgres_session.commit()
+        html_id = uuid.uuid4()
+        postgres_session.execute(
+            text(
+                "INSERT INTO registration_page_html_sources "
+                "(id, registration_page_id, form_html, intro_html, content_style, created_at, updated_at, "
+                "form_updated_at) VALUES (:id, :page_id, '<form></form>', '', 'govuk', now(), now(), now())"
+            ),
+            {"id": html_id, "page_id": page.id},
+        )
+        postgres_session.commit()
+
+        retrieved_html = postgres_session.query(RegistrationPageHtml).filter_by(id=html_id).first()
+        assert retrieved_html is not None
+        assert retrieved_html.auto_generate_form is False
+
     def test_registration_page_activity_round_trips(self, postgres_session: Session):
         """The activity JSON column round-trips RegistrationPageActivity dataclasses."""
         assembly = Assembly(title="Activity Assembly", status=AssemblyStatus.ACTIVE)

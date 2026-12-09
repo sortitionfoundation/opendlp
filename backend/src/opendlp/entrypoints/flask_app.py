@@ -18,6 +18,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import opendlp.logging
 from opendlp import bootstrap, config
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
+from opendlp.domain.registration_page import registration_summary_labels
 from opendlp.domain.respondent_field_schema import DERIVATION_TYPE_LABELS, ON_REGISTRATION_PAGE_LABELS
 from opendlp.domain.users import MAX_NAME_LENGTH
 from opendlp.domain.value_objects import (
@@ -156,6 +157,7 @@ def register_context_processors(app: Flask) -> None:
     # Same reason: the role tag macro is imported, and needs the labels.
     app.jinja_env.globals["global_role_labels"] = global_role_labels
     app.jinja_env.globals["assembly_status_labels"] = assembly_status_labels
+    app.jinja_env.globals["registration_summary_labels"] = registration_summary_labels
     app.jinja_env.globals["assembly_role_labels"] = assembly_role_labels
     app.jinja_env.globals["content_style_labels"] = content_style_labels
     app.jinja_env.globals["respondent_status_labels"] = respondent_status_labels

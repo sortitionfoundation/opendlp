@@ -13,6 +13,7 @@ from opendlp.config import (
     get_registration_intro_html_max_bytes,
     get_registration_thank_you_html_max_bytes,
 )
+from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_template import EmailTemplate
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_page import (
@@ -25,16 +26,18 @@ from opendlp.domain.registration_page import (
     RenderContext,
     ThankYouContext,
     find_thank_you_problems,
+    form_has_questions,
+    generate_form_html,
     generate_initial_intro_html,
 )
 from opendlp.domain.registration_page import generate_starter_form_html as _build_starter_html
-from opendlp.domain.registration_page import generate_starter_form_html_govuk as _build_starter_html_govuk
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import ContentStyle
 from opendlp.translations import gettext as _
 
 from .exceptions import (
     AssemblyNotFoundError,
+    CannotPublishWhileArchived,
     RegistrationPageNotFoundError,
     SlugError,
     UserNotFoundError,
@@ -45,6 +48,7 @@ from .permissions import (
     load_user_and_assembly,
     require_project_permission_for,
 )
+from .registration_form_sync import regenerate_form
 from .unit_of_work import AbstractUnitOfWork
 
 # Activity entries are stored in English, like "Updated intro HTML".
@@ -205,6 +209,16 @@ def _load_manageable_page(
     return user, page
 
 
+def _refuse_if_archived(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> None:
+    """Refuse to put a page live while its project is archived.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    assembly = uow.assemblies.get(assembly_id)
+    if assembly is not None and not assembly.is_active():
+        raise CannotPublishWhileArchived()
+
+
 def _load_viewable_page(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID
 ) -> tuple[User, RegistrationPage]:
@@ -238,6 +252,51 @@ def _validated_name(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, name: str) 
     return cleaned
 
 
+def _refuse_unless_another_page_is_allowed(uow: AbstractUnitOfWork, assembly: Assembly) -> None:
+    """Refuse a second registration page unless the project allows more than one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    has_page = bool(uow.registration_pages.list_by_assembly_id(assembly.id))
+    if has_page and not assembly.allow_multiple_registration_pages:
+        raise ValueError(
+            _(
+                "This project already has a registration page. "
+                "Allow more than one registration page on the Registration tab to create another."
+            )
+        )
+
+
+def set_allow_multiple_registration_pages(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, allow: bool
+) -> Assembly:
+    """Say whether the project may have more than one registration page.
+
+    It cannot be turned off while the project has more than one page: the
+    extra pages would be left in a state the setting says cannot exist.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
+    if not allow and len(uow.registration_pages.list_by_assembly_id(assembly_id)) > 1:
+        raise ValueError(
+            _("This project has more than one registration page. Delete the extra pages before turning this off.")
+        )
+    assembly.allow_multiple_registration_pages = allow
+    return assembly.create_detached_copy()
+
+
+def _starting_html_source(uow: AbstractUnitOfWork, assembly: Assembly, page: RegistrationPage) -> RegistrationPageHtml:
+    """A new page's HTML: the starter intro, and a form generated from the questions that follows them."""
+    source = RegistrationPageHtml(
+        registration_page_id=page.id,
+        intro_html=generate_initial_intro_html(assembly.title, assembly.question),
+        auto_generate_form=True,
+    )
+    regenerate_form(uow, assembly.id, source)
+    return source
+
+
 def create_registration_page(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -252,6 +311,7 @@ def create_registration_page(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
+    _refuse_unless_another_page_is_allowed(uow, assembly)
 
     page = RegistrationPage(
         assembly_id=assembly_id,
@@ -261,12 +321,7 @@ def create_registration_page(
     )
     page.record_create(user.id)
     uow.registration_pages.add(page)
-    uow.registration_page_html_sources.add(
-        RegistrationPageHtml(
-            registration_page_id=page.id,
-            intro_html=generate_initial_intro_html(assembly.title, assembly.question),
-        )
-    )
+    uow.registration_page_html_sources.add(_starting_html_source(uow, assembly, page))
     return page.create_detached_copy()
 
 
@@ -311,6 +366,7 @@ def create_registration_page_with_slugs(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_REGISTRATION)
+    _refuse_unless_another_page_is_allowed(uow, assembly)
     validated_name = _validated_name(uow, assembly_id, name)
 
     url_slug = generate_page_url_slug(uow, assembly.id, assembly.title, validated_name, language)
@@ -326,12 +382,7 @@ def create_registration_page_with_slugs(
     )
     page.record_create(user.id)
     uow.registration_pages.add(page)
-    uow.registration_page_html_sources.add(
-        RegistrationPageHtml(
-            registration_page_id=page.id,
-            intro_html=generate_initial_intro_html(assembly.title, assembly.question),
-        )
-    )
+    uow.registration_page_html_sources.add(_starting_html_source(uow, assembly, page))
     return page.create_detached_copy()
 
 
@@ -354,6 +405,7 @@ def duplicate_registration_page(
     assembly = uow.assemblies.get(source.assembly_id)
     if assembly is None:
         raise AssemblyNotFoundError(f"Assembly {source.assembly_id} not found")
+    _refuse_unless_another_page_is_allowed(uow, assembly)
     validated_name = _validated_name(uow, source.assembly_id, name)
 
     page = RegistrationPage(
@@ -378,6 +430,7 @@ def duplicate_registration_page(
             form_html=source_html.form_html,
             intro_html=source_html.intro_html,
             content_style=source_html.content_style,
+            auto_generate_form=source_html.auto_generate_form,
         )
     )
     return page.create_detached_copy()
@@ -474,6 +527,70 @@ def list_registration_pages(
     """
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     return [page.create_detached_copy() for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
+
+
+@dataclass(frozen=True)
+class FormGeneration:
+    """What the Form step needs to know about whether the page's form is generated from the questions.
+
+    ``has_edits`` is whether the form HTML differs from the form the questions
+    would generate now - so whether turning generation on would lose anything.
+    ``has_questions`` is whether any question is asked on the registration page.
+    """
+
+    auto_generate_form: bool
+    has_edits: bool
+    has_questions: bool
+
+
+def form_generation(uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID) -> FormGeneration:
+    """Describe how the page's form relates to the questions.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    _user, page = _load_viewable_page(uow, user_id, page_id)
+    source = _load_html_source(uow, page)
+    fields = uow.respondent_field_definitions.list_by_assembly(page.assembly_id)
+    blocks = uow.registration_content_blocks.list_by_assembly(page.assembly_id)
+    return FormGeneration(
+        auto_generate_form=source.auto_generate_form,
+        has_edits=source.form_differs_from_generated(fields, blocks),
+        has_questions=form_has_questions(fields),
+    )
+
+
+@dataclass(frozen=True)
+class GeneratedFormPages:
+    """How a project's registration pages relate to its questions, for the questions list.
+
+    ``pages_total`` counts every registration page of the project,
+    ``following`` those whose form is generated from the questions, and
+    ``published_following`` those of them that are published.
+    """
+
+    pages_total: int
+    following: int
+    published_following: int
+
+
+def generated_form_pages(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> GeneratedFormPages:
+    """Count the registration pages whose form changes when the questions do.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
+    pages = uow.registration_pages.list_by_assembly_id(assembly_id)
+    following = [
+        page
+        for page in pages
+        if (source := uow.registration_page_html_sources.get_by_page_id(page.id)) is not None
+        and source.auto_generate_form
+    ]
+    return GeneratedFormPages(
+        pages_total=len(pages),
+        following=len(following),
+        published_following=sum(page.status is RegistrationPageStatus.PUBLISHED for page in following),
+    )
 
 
 def get_registration_page(uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID) -> RegistrationPage:
@@ -702,7 +819,9 @@ def fill_empty_thank_you_html(uow: AbstractUnitOfWork, user_id: uuid.UUID, page_
 def update_registration_page_html(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, form_html: str
 ) -> RegistrationPageHtml:
-    """Update the page's form HTML. Raises ValueError if it exceeds the size limit.
+    """Update the page's form HTML. Raises ValueError if it exceeds the size limit,
+    or while the form is generated from the questions - the next change to them
+    would silently replace whatever was saved.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -710,32 +829,36 @@ def update_registration_page_html(
 
     _check_size(form_html, get_registration_form_html_max_bytes(), _("form HTML"))
     source = _load_html_source(uow, page)
+    if source.auto_generate_form:
+        raise ValueError(_("Turn off automatic generation to edit the form HTML"))
     if source.form_html != form_html:
         source.update_html(form_html)
         page.record_edit(user.id, "Updated form HTML")
     return source.create_detached_copy()
 
 
-def fill_empty_registration_form_html(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, style: ContentStyle
+def set_auto_generate_form(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, on: bool
 ) -> RegistrationPageHtml:
-    """Write the starter form HTML, in the given style, into a page whose form is empty.
+    """Turn generating the page's form from the questions on or off.
 
-    Generated here rather than posted, so it always matches the current
-    questions. A form that has HTML is left alone: the buttons that ask for
-    this only show while the form is empty, so HTML here means the request is
-    stale and a fill would lose someone's work.
+    Turning it on rebuilds the form at once, discarding any edits made by
+    hand. Turning it off leaves the generated HTML in place, as the starting
+    point for editing.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _user, page = _load_manageable_page(uow, user_id, page_id)
+    user, page = _load_manageable_page(uow, user_id, page_id)
     source = _load_html_source(uow, page)
-    if source.form_html.strip():
-        raise ValueError(_("The form already has HTML, so it was left as it is"))
-    fields = list(uow.respondent_field_definitions.list_by_assembly(page.assembly_id))
-    blocks = uow.registration_content_blocks.list_by_assembly(page.assembly_id)
-    build = _build_starter_html_govuk if style == ContentStyle.GOVUK else _build_starter_html
-    return update_registration_page_html(uow, user_id, page_id, build(fields, blocks))
+    if source.auto_generate_form == on:
+        return source.create_detached_copy()
+    source.set_auto_generate_form(on)
+    if on:
+        regenerate_form(uow, page.assembly_id, source)
+        page.record_edit(user.id, "Form now generated from the questions")
+    else:
+        page.record_edit(user.id, "Form now edited by hand")
+    return source.create_detached_copy()
 
 
 def update_registration_page_intro_html(
@@ -760,18 +883,35 @@ def update_registration_page_intro_html(
     if content_style is not None and source.content_style != content_style:
         source.update_content_style(content_style)
         page.record_edit(user.id, _CONTENT_STYLE_CHANGES[content_style])
+        if source.auto_generate_form:
+            regenerate_form(uow, page.assembly_id, source)
     return source.create_detached_copy()
+
+
+def _source_ready_to_go_live(uow: AbstractUnitOfWork, page: RegistrationPage) -> RegistrationPageHtml:
+    """The page's HTML source, with a generated form rebuilt from the questions as they now stand.
+
+    So a page never goes live with a generated form that missed a change to
+    the questions, whether through two edits racing or a write that did not
+    record RegistrationQuestionsChanged.
+    """
+    source = _load_html_source(uow, page)
+    if source.auto_generate_form:
+        regenerate_form(uow, page.assembly_id, source)
+    return source
 
 
 def publish_registration_page(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = ""
 ) -> RegistrationPage:
-    """Publish the page. Raises RegistrationPageNotReady if it is not ready.
+    """Publish the page. Raises RegistrationPageNotReady if it is not ready,
+    and CannotPublishWhileArchived while its project is archived.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
-    page.publish(_load_html_source(uow, page), author_id=user.id, text=text)
+    _refuse_if_archived(uow, page.assembly_id)
+    page.publish(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
 
@@ -802,12 +942,14 @@ def close_registration_page(
 def reopen_registration_page(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = ""
 ) -> RegistrationPage:
-    """Reopen a closed page. Runs the same readiness check as publish.
+    """Reopen a closed page. Runs the same readiness check as publish, and is
+    refused with CannotPublishWhileArchived while its project is archived.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
-    page.reopen(_load_html_source(uow, page), author_id=user.id, text=text)
+    _refuse_if_archived(uow, page.assembly_id)
+    page.reopen(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
 
@@ -844,7 +986,7 @@ _BULK_TEXT = "Changed as part of a bulk status update"
 def _bulk_publish_one(uow: AbstractUnitOfWork, page: RegistrationPage, user_id: uuid.UUID) -> BulkStatusResult:
     if page.status is RegistrationPageStatus.PUBLISHED:
         return BulkStatusResult(page.id, page.name, BulkStatusOutcome.SKIPPED)
-    source = _load_html_source(uow, page)
+    source = _source_ready_to_go_live(uow, page)
     problems = page.readiness_problems(source)
     if problems:
         return BulkStatusResult(page.id, page.name, BulkStatusOutcome.FAILED, problems)
@@ -874,6 +1016,7 @@ def _bulk_status_change(
     user_id: uuid.UUID,
     assembly_id: uuid.UUID,
     transition: Callable[[AbstractUnitOfWork, RegistrationPage, uuid.UUID], BulkStatusResult],
+    refuse_while_archived: bool = False,
 ) -> list[BulkStatusResult]:
     """Apply a transition to every page of an assembly, best effort.
 
@@ -882,7 +1025,9 @@ def _bulk_status_change(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, _assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION)
+    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION)
+    if refuse_while_archived and not assembly.is_active():
+        raise CannotPublishWhileArchived()
 
     return [transition(uow, page, user.id) for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
 
@@ -892,9 +1037,12 @@ def publish_all_registration_pages(
 ) -> list[BulkStatusResult]:
     """Publish every page of an assembly that is ready to go live.
 
+    Refused as a whole with CannotPublishWhileArchived while the assembly is
+    archived.
+
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    return _bulk_status_change(uow, user_id, assembly_id, _bulk_publish_one)
+    return _bulk_status_change(uow, user_id, assembly_id, _bulk_publish_one, refuse_while_archived=True)
 
 
 def unpublish_all_registration_pages(
@@ -1089,6 +1237,6 @@ def generate_starter_form_html_variants(
     fields = list(uow.respondent_field_definitions.list_by_assembly(assembly_id))
     blocks = uow.registration_content_blocks.list_by_assembly(assembly_id)
     return StarterFormHtmlVariants(
-        plain=_build_starter_html(fields, blocks),
-        govuk=_build_starter_html_govuk(fields, blocks),
+        plain=generate_form_html(ContentStyle.PLAIN, fields, blocks),
+        govuk=generate_form_html(ContentStyle.GOVUK, fields, blocks),
     )

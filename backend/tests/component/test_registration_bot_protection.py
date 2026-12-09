@@ -24,6 +24,7 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
     publish_registration_page,
+    set_auto_generate_form,
     update_registration_page_html,
 )
 from opendlp.service_layer.user_service import create_user
@@ -117,6 +118,7 @@ def _seed_published_page(fake_store, admin_user: User, title: str = "Test Assemb
     with FakeUnitOfWork(store=fake_store) as uow:
         create_registration_page_with_slugs(uow, admin_user.id, assembly_id, name="Registration page")
     with FakeUnitOfWork(store=fake_store) as uow:
+        set_auto_generate_form(uow, admin_user.id, _page_id(uow, assembly_id), False)
         update_registration_page_html(uow, admin_user.id, _page_id(uow, assembly_id), MINIMAL_FORM_HTML)
     with FakeUnitOfWork(store=fake_store) as uow:
         return publish_registration_page(uow, admin_user.id, _page_id(uow, assembly_id))
@@ -438,6 +440,7 @@ class TestSubmissionRecording:
             ])
             uow.commit()
         with FakeUnitOfWork(store=fake_store) as uow:
+            set_auto_generate_form(uow, admin_user.id, _page_id(uow, assembly_id), False)
             update_registration_page_html(uow, admin_user.id, _page_id(uow, assembly_id), MINIMAL_FORM_HTML)
         with FakeUnitOfWork(store=fake_store) as uow:
             page = publish_registration_page(uow, admin_user.id, _page_id(uow, assembly_id))

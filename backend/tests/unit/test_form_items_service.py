@@ -1,11 +1,12 @@
 """ABOUTME: Unit tests for the one ordered list of registration questions and content blocks.
-ABOUTME: Covers where new items go, adding/editing/removing blocks, moving and reordering, and the change timestamp."""
+ABOUTME: Covers where new items go, adding/editing/removing blocks, moving and reordering, and the questions-changed event."""
 
 import uuid
 
 import pytest
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.events import RegistrationQuestionsChanged
 from opendlp.domain.registration_content_block import (
     FormItemKind,
     FormItemRef,
@@ -305,23 +306,23 @@ class TestMove:
             move_form_item(uow, admin.id, assembly.id, FormItemRef(FormItemKind.BLOCK, uuid.uuid4()), "up")
 
 
-class TestQuestionsUpdatedAt:
+class TestQuestionsChangedEvent:
     def _changed(self, uow, assembly: Assembly) -> bool:
-        return uow.assemblies.get(assembly.id).questions_updated_at is not None
+        return RegistrationQuestionsChanged(assembly.id) in uow.events
 
-    def test_adding_a_block_records_a_change(self, uow, admin, assembly):
+    def test_adding_a_block_records_the_event(self, uow, admin, assembly):
         add_content_block(uow, admin.id, assembly.id, heading="H")
 
         assert self._changed(uow, assembly)
 
-    def test_deleting_a_block_records_a_change(self, uow, admin, assembly):
+    def test_deleting_a_block_records_the_event(self, uow, admin, assembly):
         block = _block(uow, assembly, "H", 10)
 
         delete_content_block(uow, admin.id, assembly.id, block.id)
 
         assert self._changed(uow, assembly)
 
-    def test_deleting_a_question_records_a_change(self, uow, admin, assembly):
+    def test_deleting_a_question_records_the_event(self, uow, admin, assembly):
         """No row is left to carry an updated_at, which is why the timestamp lives on the assembly."""
         field = _field(uow, assembly, "a", 10)
 
@@ -329,14 +330,14 @@ class TestQuestionsUpdatedAt:
 
         assert self._changed(uow, assembly)
 
-    def test_editing_a_question_records_a_change(self, uow, admin, assembly):
+    def test_editing_a_question_records_the_event(self, uow, admin, assembly):
         field = _field(uow, assembly, "a", 10)
 
         update_field(uow, admin.id, assembly.id, field.id, label="A question")
 
         assert self._changed(uow, assembly)
 
-    def test_moving_records_a_change(self, uow, admin, assembly):
+    def test_moving_records_the_event(self, uow, admin, assembly):
         _field(uow, assembly, "a", 10)
         b = _field(uow, assembly, "b", 20)
 
@@ -344,18 +345,18 @@ class TestQuestionsUpdatedAt:
 
         assert self._changed(uow, assembly)
 
-    def test_seeding_records_a_change(self, uow, admin, assembly):
+    def test_seeding_records_the_event(self, uow, admin, assembly):
         initialise_empty_schema(uow, admin.id, assembly.id)
 
         assert self._changed(uow, assembly)
 
-    def test_moving_past_the_end_records_no_change(self, uow, admin, assembly):
+    def test_moving_past_the_end_records_no_event(self, uow, admin, assembly):
         _field(uow, assembly, "a", 10)
         last = _field(uow, assembly, "b", 20)
 
         move_form_item(uow, admin.id, assembly.id, form_item_ref(last), "down")
 
-        assert uow.assemblies.get(assembly.id).questions_updated_at is None
+        assert not self._changed(uow, assembly)
 
 
 class TestMoveReportsWhereTheItemLanded:

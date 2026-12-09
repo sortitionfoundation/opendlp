@@ -23,7 +23,7 @@ from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.domain.value_objects import ContentStyle, RespondentStatus
 from opendlp.entrypoints.blueprints.backoffice_registration import IMAGE_WIDTH_MAX, IMAGE_WIDTH_MIN
-from opendlp.service_layer import respondent_field_schema_service
+from opendlp.service_layer import handlers, respondent_field_schema_service
 from tests.fakes import FakeUnitOfWork
 
 
@@ -39,6 +39,7 @@ def _seed_page(
     language="",
     thank_you_html="",
     thank_you_use_default=True,
+    auto_generate_form=False,
 ):
     page = RegistrationPage(
         assembly_id=assembly_id,
@@ -49,7 +50,12 @@ def _seed_page(
         thank_you_html=thank_you_html,
         thank_you_use_default=thank_you_use_default,
     )
-    html = RegistrationPageHtml(registration_page_id=page.id, form_html=form_html, intro_html=intro_html)
+    html = RegistrationPageHtml(
+        registration_page_id=page.id,
+        form_html=form_html,
+        intro_html=intro_html,
+        auto_generate_form=auto_generate_form,
+    )
     with FakeUnitOfWork(store=fake_store) as uow:
         uow.registration_pages.add(page)
         uow.registration_page_html_sources.add(html)
@@ -66,6 +72,19 @@ def _extract_textarea(body: str, name: str = "html_content") -> str:
 @pytest.fixture
 def assembly_id(existing_assembly):
     return existing_assembly.id
+
+
+def _allow_multiple_pages(fake_store, assembly_id: uuid.UUID) -> None:
+    with FakeUnitOfWork(store=fake_store) as uow:
+        uow.assemblies.get(assembly_id).allow_multiple_registration_pages = True
+        uow.commit()
+
+
+def _allow_multiple_switch(body: str) -> str:
+    """The switch's <input> tag, so a test can look for its checked and disabled attributes."""
+    match = re.search(r'<input\s[^>]*name="allow_multiple_registration_pages"[^>]*>', body)
+    assert match is not None, "expected the allow-multiple switch on the page"
+    return match.group(0)
 
 
 def _seed_respondents(
@@ -362,69 +381,6 @@ class TestSaveRedirectPreservesEditMode:
 
         assert response.status_code == 302
         assert "edit=1" not in response.location
-
-
-class TestFillAnEmptyForm:
-    """The read-only form step offers to fill an empty form with starter HTML."""
-
-    def test_an_empty_form_offers_both_fills(self, logged_in_admin, fake_store, assembly_id):
-        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, form_html="  ")
-
-        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=form").get_data(
-            as_text=True
-        )
-
-        assert re.search(r'name="fill_form" value="govuk"><span>Fill with accessible HTML</span>', body)
-        assert re.search(r'name="fill_form" value="plain"><span>Fill with plain HTML</span>', body)
-
-    @pytest.mark.parametrize(
-        ("form_html", "status", "edit"),
-        [
-            ("<p>hi</p>", RegistrationPageStatus.TEST, ""),
-            ("", RegistrationPageStatus.TEST, "&edit=1"),
-            ("", RegistrationPageStatus.CLOSED, ""),
-        ],
-        ids=["form-has-html", "editing", "closed"],
-    )
-    def test_no_fill_is_offered_otherwise(self, logged_in_admin, fake_store, assembly_id, form_html, status, edit):
-        _seed_page(fake_store, assembly_id, status, form_html=form_html)
-
-        body = logged_in_admin.get(
-            f"/backoffice/project/{assembly_id}/registration/my-slug?section=form{edit}"
-        ).get_data(as_text=True)
-
-        assert 'name="fill_form"' not in body
-
-    def test_a_fill_saves_the_starter_html_and_lands_read_only(self, logged_in_admin, fake_store, assembly_id):
-        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, form_html="")
-
-        # The read-only textarea posts its (empty) content alongside the button.
-        response = logged_in_admin.post(
-            f"/backoffice/project/{assembly_id}/registration/my-slug/save",
-            data={"action": "save", "step": "form", "html_content": "", "fill_form": "govuk"},
-        )
-
-        assert response.status_code == 302
-        assert "section=form" in response.location
-        assert "edit=1" not in response.location
-        with FakeUnitOfWork(store=fake_store) as uow:
-            stored = uow.registration_page_html_sources.get_by_page_id(page.id)
-        assert "{{ csrf_form_element }}" in stored.form_html
-        assert "govuk-button" in stored.form_html
-
-    def test_a_stale_fill_leaves_the_form_alone(self, logged_in_admin, fake_store, assembly_id):
-        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, form_html="<p>mine</p>")
-
-        response = logged_in_admin.post(
-            f"/backoffice/project/{assembly_id}/registration/my-slug/save",
-            data={"action": "save", "step": "form", "html_content": "", "fill_form": "plain"},
-            follow_redirects=True,
-        )
-
-        assert "The form already has HTML, so it was left as it is" in response.get_data(as_text=True)
-        with FakeUnitOfWork(store=fake_store) as uow:
-            stored = uow.registration_page_html_sources.get_by_page_id(page.id)
-        assert stored.form_html == "<p>mine</p>"
 
 
 class TestIntroStep:
@@ -1386,6 +1342,67 @@ class TestLifecycleFooterControls:
         assert stored.status == RegistrationPageStatus.PUBLISHED
 
 
+class TestArchivedProjectLifecycle:
+    """An archived project's pages are not put live: the footer does not offer it, and a post is refused."""
+
+    READY_FORM = "<form>{{ csrf_form_element }}{{ form_action }}</form>"
+
+    def _archive(self, fake_store, assembly_id) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.assemblies.get(assembly_id).archive()
+            uow.commit()
+
+    def _status(self, fake_store, page) -> RegistrationPageStatus:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return uow.registration_pages.get(page.id).status
+
+    @pytest.mark.parametrize("status", [RegistrationPageStatus.TEST, RegistrationPageStatus.CLOSED])
+    def test_the_footer_says_why_instead_of_offering_publish_or_reopen(
+        self, logged_in_admin, fake_store, assembly_id, status
+    ):
+        _seed_page(fake_store, assembly_id, status)
+        self._archive(fake_store, assembly_id)
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=preview").get_data(
+            as_text=True
+        )
+
+        assert 'value="publish"' not in body
+        assert 'value="reopen"' not in body
+        assert 'id="archived-publish-note"' in body
+        assert "This project is archived. Unarchive it to publish or reopen its registration pages." in body
+
+    @pytest.mark.parametrize(
+        ("status", "action"),
+        [(RegistrationPageStatus.TEST, "publish"), (RegistrationPageStatus.CLOSED, "reopen")],
+    )
+    def test_a_post_is_refused_with_the_reason(self, logged_in_admin, fake_store, assembly_id, status, action):
+        page = _seed_page(fake_store, assembly_id, status, form_html=self.READY_FORM)
+        self._archive(fake_store, assembly_id)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/save",
+            data={"action": action},
+            follow_redirects=True,
+        )
+
+        assert "section=preview" in response.request.full_path
+        assert "This project is archived. Unarchive it to publish or reopen its registration pages." in (
+            response.get_data(as_text=True)
+        )
+        assert self._status(fake_store, page) == status
+
+    def test_an_active_project_still_offers_publish(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=preview").get_data(
+            as_text=True
+        )
+
+        assert 'value="publish"' in body
+        assert 'id="archived-publish-note"' not in body
+
+
 class TestRegistrationListView:
     def test_lists_every_page_with_links_to_their_editors(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.PUBLISHED, url_slug="my-slug", name="English")
@@ -1533,6 +1550,7 @@ class TestRegistrationListView:
         assert f"/backoffice/project/{assembly_id}/registration/draft-slug/save" not in body
 
     def test_create_button_label_is_the_same_whether_or_not_pages_exist(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
         empty_body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
         populated_body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
@@ -1541,6 +1559,71 @@ class TestRegistrationListView:
         assert "Create registration page" in populated_body
         assert "Create another registration page" not in populated_body
         assert "Create HTML page" not in populated_body
+
+    def test_create_button_goes_once_a_page_exists_unless_several_are_allowed(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        create_url = f"/backoffice/project/{assembly_id}/registration/create"
+        list_url = f"/backoffice/project/{assembly_id}/registration"
+        assert create_url in logged_in_admin.get(list_url).get_data(as_text=True)
+
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+        assert create_url not in logged_in_admin.get(list_url).get_data(as_text=True)
+
+        _allow_multiple_pages(fake_store, assembly_id)
+        assert create_url in logged_in_admin.get(list_url).get_data(as_text=True)
+
+    def test_allow_multiple_switch_appears_once_a_page_exists(self, logged_in_admin, fake_store, assembly_id):
+        list_url = f"/backoffice/project/{assembly_id}/registration"
+        assert "Allow more than one registration page" not in logged_in_admin.get(list_url).get_data(as_text=True)
+
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+        body = logged_in_admin.get(list_url).get_data(as_text=True)
+
+        assert "Allow more than one registration page" in body
+        assert f"/backoffice/project/{assembly_id}/registration/allow-multiple" in body
+        assert "checked" not in _allow_multiple_switch(body)
+
+    def test_allow_multiple_switch_saves_itself_when_toggled(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
+        form = re.search(r'<form[^>]*data-form="allow-multiple-registration-pages"[^>]*>.*?</form>', body, re.DOTALL)
+
+        assert form is not None
+        assert 'x-data="submitOnChange"' in form.group(0)
+        assert '@change="submit()"' in form.group(0)
+        assert 'role="switch"' in _allow_multiple_switch(body)
+        # The posted value the route reads, and a button only for a browser without JavaScript.
+        assert 'value="1"' in _allow_multiple_switch(body)
+        assert re.search(
+            r"<noscript>\s*<button[^>]*>.*?Save setting.*?</button>\s*</noscript>", form.group(0), re.DOTALL
+        )
+
+    def test_allow_multiple_switch_redraws_the_list_in_place(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="draft-slug", name="Draft")
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration").get_data(as_text=True)
+        form = re.search(r'<form[^>]*data-form="allow-multiple-registration-pages"[^>]*>', body)
+
+        assert form is not None
+        assert f'hx-post="/backoffice/project/{assembly_id}/registration/allow-multiple"' in form.group(0)
+        assert 'hx-target="#registration-page-list"' in form.group(0)
+        assert 'hx-swap="outerHTML"' in form.group(0)
+        assert body.count('id="registration-page-list"') == 1
+
+    def test_allow_multiple_switch_is_locked_while_several_pages_exist(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+        list_url = f"/backoffice/project/{assembly_id}/registration"
+        one_page_switch = _allow_multiple_switch(logged_in_admin.get(list_url).get_data(as_text=True))
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
+        body = logged_in_admin.get(list_url).get_data(as_text=True)
+
+        assert "checked" in one_page_switch
+        assert "disabled" not in one_page_switch
+        assert "disabled" in _allow_multiple_switch(body)
+        assert "so this cannot be turned off" in body
 
     def test_each_row_shows_the_full_and_short_urls(self, logged_in_admin, fake_store, assembly_id):
         page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="climate-en", name="English")
@@ -1924,18 +2007,23 @@ class TestFieldsChangedWarning:
     """The form editor warns when the questions, or the headings among them, changed after the HTML was saved."""
 
     @pytest.fixture(autouse=True)
-    def _admin(self, admin_user):
+    def _admin(self, admin_user, task_runner):
         self.admin = admin_user
+        self.task_runner = task_runner
+
+    def _questions_uow(self, fake_store):
+        """A UnitOfWork that runs the application's handlers, as the questions routes do in production."""
+        return FakeUnitOfWork(store=fake_store, event_handlers=handlers.build_event_handlers(self.task_runner))
 
     def _seed_field(self, fake_store, assembly_id):
-        with FakeUnitOfWork(store=fake_store) as uow:
+        with self._questions_uow(fake_store) as uow:
             field = respondent_field_schema_service.add_field(uow, self.admin.id, assembly_id, "gender")
             uow.commit()
         return field
 
     def test_warns_when_a_heading_postdates_the_saved_html(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
-        with FakeUnitOfWork(store=fake_store) as uow:
+        with self._questions_uow(fake_store) as uow:
             respondent_field_schema_service.add_content_block(uow, self.admin.id, assembly_id, heading="About you")
             uow.commit()
 
@@ -1947,7 +2035,7 @@ class TestFieldsChangedWarning:
         """A deleted question leaves no row behind, but the form may still ask for it."""
         field = self._seed_field(fake_store, assembly_id)
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
-        with FakeUnitOfWork(store=fake_store) as uow:
+        with self._questions_uow(fake_store) as uow:
             respondent_field_schema_service.delete_field(uow, self.admin.id, assembly_id, field.id)
             uow.commit()
 
@@ -1994,3 +2082,278 @@ class TestFieldsChangedWarning:
         response = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=intro")
 
         assert b"registration questions have changed" not in response.data
+
+
+class TestAllowMultipleRegistrationPagesRoute:
+    """The switch under the pages list, and the create route it gates."""
+
+    def _post(self, client, assembly_id, *, allow: bool, follow_redirects: bool = False):
+        data = {"allow_multiple_registration_pages": "1"} if allow else {}
+        return client.post(
+            f"/backoffice/project/{assembly_id}/registration/allow-multiple",
+            data=data,
+            follow_redirects=follow_redirects,
+        )
+
+    def _allows_multiple(self, fake_store, assembly_id) -> bool:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return uow.assemblies.get(assembly_id).allow_multiple_registration_pages
+
+    def test_turning_the_switch_on_allows_several_pages(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        response = self._post(logged_in_admin, assembly_id, allow=True)
+
+        assert response.status_code == 302
+        assert response.location.endswith(f"/backoffice/project/{assembly_id}/registration")
+        assert self._allows_multiple(fake_store, assembly_id) is True
+
+    def test_turning_it_off_limits_the_project_to_one_page_again(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        body = self._post(logged_in_admin, assembly_id, allow=False, follow_redirects=True).get_data(as_text=True)
+
+        assert self._allows_multiple(fake_store, assembly_id) is False
+        assert "This project is now limited to one registration page." in body
+
+    def test_turning_it_off_is_refused_while_several_pages_exist(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
+
+        body = self._post(logged_in_admin, assembly_id, allow=False, follow_redirects=True).get_data(as_text=True)
+
+        assert self._allows_multiple(fake_store, assembly_id) is True
+        assert "Delete the extra pages before turning this off." in body
+
+    def test_an_unknown_project_goes_back_to_the_dashboard(self, logged_in_admin):
+        response = self._post(logged_in_admin, uuid.uuid4(), allow=True)
+
+        assert response.status_code == 302
+        assert response.location.endswith("/backoffice/dashboard")
+
+    def _post_htmx(self, client, assembly_id, *, allow: bool):
+        data = {"allow_multiple_registration_pages": "1"} if allow else {}
+        return client.post(
+            f"/backoffice/project/{assembly_id}/registration/allow-multiple",
+            data=data,
+            headers={"HX-Request": "true"},
+        )
+
+    def test_over_htmx_turning_it_on_returns_the_redrawn_list(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        response = self._post_htmx(logged_in_admin, assembly_id, allow=True)
+        body = response.get_data(as_text=True)
+
+        assert response.status_code == 200
+        assert self._allows_multiple(fake_store, assembly_id) is True
+        # Just the list, not a whole page, with the create button back now that more pages are allowed.
+        assert "<html" not in body
+        assert body.lstrip().startswith('<div id="registration-page-list"')
+        assert "Create registration page" in body
+        assert "checked" in _allow_multiple_switch(body)
+        # The confirmation joins the page's floating alerts out-of-band.
+        assert 'id="floating-alerts"' in body
+        assert 'hx-swap-oob="beforeend"' in body
+        assert "This project can now have more than one registration page." in body
+
+    def test_over_htmx_turning_it_off_hides_the_create_button(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        response = self._post_htmx(logged_in_admin, assembly_id, allow=False)
+        body = response.get_data(as_text=True)
+
+        assert response.status_code == 200
+        assert self._allows_multiple(fake_store, assembly_id) is False
+        assert "Create registration page" not in body
+        assert "checked" not in _allow_multiple_switch(body)
+        assert "This project is now limited to one registration page." in body
+
+    def test_over_htmx_a_refusal_reloads_the_list(self, logged_in_admin, fake_store, assembly_id):
+        _allow_multiple_pages(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="es-slug", name="Espanol")
+
+        response = self._post_htmx(logged_in_admin, assembly_id, allow=False)
+        reloaded = logged_in_admin.get(response.headers["HX-Redirect"]).get_data(as_text=True)
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"].endswith(f"/backoffice/project/{assembly_id}/registration")
+        assert self._allows_multiple(fake_store, assembly_id) is True
+        assert "Delete the extra pages before turning this off." in reloaded
+
+    def test_over_htmx_an_unknown_project_loads_the_dashboard(self, logged_in_admin):
+        response = self._post_htmx(logged_in_admin, uuid.uuid4(), allow=True)
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"].endswith("/backoffice/dashboard")
+
+    def test_creating_a_second_page_is_refused_until_several_are_allowed(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        create_url = f"/backoffice/project/{assembly_id}/registration/create"
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, url_slug="en-slug", name="English")
+
+        refused = logged_in_admin.post(create_url, follow_redirects=True).get_data(as_text=True)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            pages_after_refusal = len(uow.registration_pages.list_by_assembly_id(assembly_id))
+        self._post(logged_in_admin, assembly_id, allow=True)
+        logged_in_admin.post(create_url)
+
+        assert "This project already has a registration page." in refused
+        assert pages_after_refusal == 1
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert len(uow.registration_pages.list_by_assembly_id(assembly_id)) == 2
+
+
+class TestFormAutoGenerate:
+    """The Form step's switch for generating the form from the questions."""
+
+    def _form_step(self, client, assembly_id, edit=""):
+        return client.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=form{edit}").get_data(
+            as_text=True
+        )
+
+    def test_switched_on_hides_the_html_and_the_edit_button(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+
+        assert 'name="html_content"' not in body
+        assert not re.search(r"section=form&(amp;)?edit=1", body)
+        assert "This form is generated from the questions in the Accessible (recommended) style." in body
+        assert re.search(r'name="auto_generate_form"[^>]*\bchecked\b', body)
+
+    def test_switched_off_shows_the_html_and_the_edit_button(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+
+        assert 'name="html_content"' in body
+        assert re.search(r"section=form&(amp;)?edit=1", body)
+        assert not re.search(r'name="auto_generate_form"[^>]*\bchecked\b', body)
+
+    def test_no_fill_buttons_either_way(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, form_html="")
+
+        assert 'name="fill_form"' not in self._form_step(logged_in_admin, assembly_id)
+
+    @pytest.mark.parametrize(
+        ("status", "edit"),
+        [(RegistrationPageStatus.TEST, "&edit=1"), (RegistrationPageStatus.CLOSED, "")],
+        ids=["editing", "closed"],
+    )
+    def test_the_switch_is_disabled(self, logged_in_admin, fake_store, assembly_id, status, edit):
+        _seed_page(fake_store, assembly_id, status)
+
+        body = self._form_step(logged_in_admin, assembly_id, edit)
+
+        assert re.search(r'name="auto_generate_form"[^>]*\bdisabled\b', body)
+
+    def test_the_questions_changed_warning_is_hidden_while_generated(
+        self, logged_in_admin, fake_store, assembly_id, admin_user
+    ):
+        """The generated form follows the questions, so it can never be behind them."""
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.assemblies.get(assembly_id).mark_questions_changed()
+            uow.commit()
+
+        assert "registration questions have changed" not in self._form_step(logged_in_admin, assembly_id)
+
+    def test_warns_when_there_are_no_questions(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+        preview = logged_in_admin.get(
+            f"/backoffice/project/{assembly_id}/registration/my-slug?section=preview"
+        ).get_data(as_text=True)
+
+        assert "The form has no questions yet." in body
+        assert "The form has no questions yet." in preview
+
+    def test_no_warning_once_there_is_a_question(self, logged_in_admin, fake_store, assembly_id, admin_user):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            respondent_field_schema_service.add_field(uow, admin_user.id, assembly_id, "first_name")
+            uow.commit()
+
+        assert "The form has no questions yet." not in self._form_step(logged_in_admin, assembly_id)
+
+    def test_the_confirmation_renders_on_the_read_only_form_step(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = self._form_step(logged_in_admin, assembly_id)
+
+        assert "Discard edits and regenerate HTML" in body
+        assert "Keep HTML as it is" in body
+
+
+class TestFormAutoGenerateRoute:
+    def _post(self, client, assembly_id, data):
+        return client.post(f"/backoffice/project/{assembly_id}/registration/my-slug/form-auto-generate", data=data)
+
+    def _source(self, fake_store, page):
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return uow.registration_page_html_sources.get_by_page_id(page.id)
+
+    def test_turning_it_on_regenerates_and_lands_on_the_read_only_form_step(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, form_html="<p>mine</p>")
+
+        response = self._post(logged_in_admin, assembly_id, {"auto_generate_form": "1"})
+
+        assert response.status_code == 302
+        assert "section=form" in response.location
+        assert "edit=1" not in response.location
+        source = self._source(fake_store, page)
+        assert source.auto_generate_form is True
+        assert "{{ form_action }}" in source.form_html
+
+    def test_turning_it_off_keeps_the_html(self, logged_in_admin, fake_store, assembly_id):
+        """A switch that is off is not submitted, so its absence means off."""
+        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        response = self._post(logged_in_admin, assembly_id, {})
+
+        assert response.status_code == 302
+        assert "edit=1" not in response.location
+        source = self._source(fake_store, page)
+        assert source.auto_generate_form is False
+        assert source.form_html == "<p>hi</p>"
+
+    def test_flashes_what_happened(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/form-auto-generate",
+            data={"auto_generate_form": "1"},
+            follow_redirects=True,
+        )
+
+        assert "The form is now generated from the questions." in response.get_data(as_text=True)
+
+    def test_an_unknown_page_lands_on_the_list(self, logged_in_admin, assembly_id):
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/no-such-page/form-auto-generate",
+            data={"auto_generate_form": "1"},
+        )
+
+        assert response.status_code == 302
+        assert response.location.endswith(f"/backoffice/project/{assembly_id}/registration")
+
+    def test_saving_html_while_generated_is_refused(self, logged_in_admin, fake_store, assembly_id):
+        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/save",
+            data={"action": "save", "step": "form", "html_content": "<p>stale tab</p>"},
+            follow_redirects=True,
+        )
+
+        assert "Turn off automatic generation to edit the form HTML" in response.get_data(as_text=True)
+        assert self._source(fake_store, page).form_html == "<p>hi</p>"

@@ -8,7 +8,6 @@ from flask import (
     Blueprint,
     abort,
     flash,
-    make_response,
     redirect,
     render_template,
     render_template_string,
@@ -24,6 +23,7 @@ from opendlp import bootstrap
 from opendlp.domain.value_objects import global_role_descriptions, global_role_labels
 from opendlp.entrypoints.extensions import oauth
 from opendlp.entrypoints.forms import ChangeOwnPasswordForm, EditUserNamesForm, SetPasswordForm
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx, render_flashes_oob
 from opendlp.service_layer import two_factor_service
 from opendlp.service_layer.exceptions import CannotRemoveLastAuthMethod, InvalidCredentials, PasswordTooWeak
 from opendlp.service_layer.security import (
@@ -50,33 +50,12 @@ logger = structlog.get_logger(__name__)
 # (templates/backoffice/profile/_name_row.html).
 NAME_FIELDS = ("first_name", "last_name")
 
-# One name's row on its own, as htmx swaps it in for the row on the page, with
-# any flash appended out of band to the page's floating alerts.
+# One name's row on its own, as htmx swaps it in for the row on the page. Any
+# flash is appended after it, out of band, by render_flashes_oob.
 _NAME_ROW_RESPONSE = (
     '{% from "backoffice/profile/_name_row.html" import name_row %}'
-    '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}'
     "{{ name_row(field, value, submitted=submitted, error=error, return_focus=return_focus) }}"
-    "{{ floating_alerts(oob=true) }}"
 )
-
-# Nothing for the dialog host, which closes the dialog, and the flash appended
-# out of band to the page's floating alerts.
-_DIALOG_CLOSED_RESPONSE = (
-    '{% from "backoffice/components/floating_alerts.html" import floating_alerts %}{{ floating_alerts(oob=true) }}'
-)
-
-
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
-
-
-def _redirect(location: str) -> ResponseReturnValue:
-    """Redirect, telling htmx to load the page rather than swap it into the dialog host."""
-    if _is_htmx():
-        response = make_response("", 200)
-        response.headers["HX-Redirect"] = location
-        return response
-    return redirect(location)
 
 
 def _view_context() -> dict[str, Any]:
@@ -131,7 +110,7 @@ def edit() -> ResponseReturnValue:
             error = _("An error occurred while updating your profile")
         else:
             flash(_("Profile updated successfully"), "success")
-            if _is_htmx():
+            if is_htmx():
                 return _name_row_response(
                     field, getattr(user, field), return_focus=request.form.get("return_focus") == "1"
                 ), 200
@@ -140,7 +119,7 @@ def edit() -> ResponseReturnValue:
         error = "\n".join(form[field].errors) or _("An error occurred while updating your profile")
 
     submitted = request.form.get(field, "")
-    if _is_htmx():
+    if is_htmx():
         return _name_row_response(field, getattr(current_user, field), submitted=submitted, error=error), 422
     return render_template(
         "backoffice/profile/view.html",
@@ -153,8 +132,11 @@ def edit() -> ResponseReturnValue:
 def _name_row_response(
     field: str, value: str, submitted: str | None = None, error: str = "", return_focus: bool = False
 ) -> str:
-    return render_template_string(
-        _NAME_ROW_RESPONSE, field=field, value=value, submitted=submitted, error=error, return_focus=return_focus
+    return (
+        render_template_string(
+            _NAME_ROW_RESPONSE, field=field, value=value, submitted=submitted, error=error, return_focus=return_focus
+        )
+        + render_flashes_oob()
     )
 
 
@@ -172,7 +154,7 @@ def _password_dialog_response(
         "password_help": password_validators_help_text_html(),
         "form_error": form_error,
     }
-    if _is_htmx():
+    if is_htmx():
         status = 422 if refused else 200
         return render_template("backoffice/profile/_password_dialog.html", form=form, **dialog_context), status
     return render_template(
@@ -236,8 +218,10 @@ def change_password() -> ResponseReturnValue:
             form_error = _("An error occurred while changing your password")
         else:
             flash(_("Password changed successfully"), "success")
-            if _is_htmx():
-                return render_template_string(_DIALOG_CLOSED_RESPONSE), 200
+            if is_htmx():
+                # Nothing for the dialog host, which closes the dialog, and the
+                # flash appended out of band to the page's floating alerts.
+                return render_flashes_oob(), 200
             return redirect(url_for("profile.view"))
 
     return _password_dialog_response(form, form_error=form_error, refused=request.method == "POST")
@@ -428,7 +412,7 @@ def set_password() -> ResponseReturnValue:
     # Require OAuth provider (can't have no auth methods)
     if not current_user.oauth_provider:
         flash(_("Cannot set password without another authentication method"), "error")
-        return _redirect(url_for("profile.view"))
+        return htmx_redirect(url_for("profile.view"))
 
     form = SetPasswordForm()
     form_error = ""
@@ -463,7 +447,7 @@ def set_password() -> ResponseReturnValue:
             form_error = _("An error occurred while setting your password")
         else:
             flash(_("Password set successfully"), "success")
-            return _redirect(url_for("profile.view", _anchor="focus=change-password"))
+            return htmx_redirect(url_for("profile.view", _anchor="focus=change-password"))
 
     return _password_dialog_response(form, form_error=form_error, refused=request.method == "POST")
 

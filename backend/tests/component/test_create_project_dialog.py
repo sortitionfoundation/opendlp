@@ -121,6 +121,15 @@ class TestMovingBetweenSteps:
         assert "In OpenDLP" in html
         assert "In Google Sheets" in html
 
+    def test_the_location_explains_where_a_csv_import_belongs(self, logged_in_admin: FlaskClient) -> None:
+        """People looking for CSV at this step do not find it among the choices."""
+        html = " ".join(_step(logged_in_admin, 1).data.decode().split())
+
+        assert 'aria-label="More about Where will you manage your data?"' in html
+        assert "import it from a CSV file" in html
+        assert "is not saved in OpenDLP" in html
+        assert '<label for="project-location"' in html
+
     def test_in_opendlp_is_the_default_location(self, logged_in_admin: FlaskClient) -> None:
         html = " ".join(_step(logged_in_admin, 1).data.decode().split())
 

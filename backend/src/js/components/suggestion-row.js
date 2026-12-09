@@ -10,6 +10,8 @@
  * writes all of them at once and fires `input` on each, so whatever listens -
  * a category's totals, the page's unsaved-changes guard - hears of it as if it
  * had been typed. Nothing is sent anywhere; the page's own Save does that.
+ * Accepting and undoing are announced as `suggestion-accepted` and
+ * `suggestion-undone` window events, so the page can tell when none is left.
  *
  * The comment is added after whatever the comment input already holds, never
  * put in place of it - so neither what the organiser wrote there nor the
@@ -50,6 +52,7 @@ export function suggestionRow() {
       this.previous = previous;
       this.written = written;
       this.accepted = true;
+      window.dispatchEvent(new CustomEvent("suggestion-accepted"));
     },
 
     /**
@@ -79,6 +82,7 @@ export function suggestionRow() {
      * Accept wrote. One the user has typed over since is theirs, not ours.
      */
     undo: function () {
+      if (!this.accepted) return;
       var previous = this.previous;
       var written = this.written;
       Object.keys(previous).forEach(function (id) {
@@ -89,6 +93,7 @@ export function suggestionRow() {
       this.previous = {};
       this.written = {};
       this.accepted = false;
+      window.dispatchEvent(new CustomEvent("suggestion-undone"));
     },
   };
 }

@@ -12,6 +12,7 @@ from opendlp.translations import ngettext
 __all__ = [
     "AssemblyNotFoundError",
     "CannotArchiveWithPublishedPages",
+    "CannotPublishWhileArchived",
     "CannotRemoveLastAssemblyManager",
     "CannotRemoveLastAuthMethod",
     "CuratedMessage",
@@ -373,6 +374,18 @@ class CannotArchiveWithPublishedPages(CuratedMessage, ServiceLayerError):
                 names=", ".join(f"'{name}'" for name in page_names),
             )
         )
+
+
+class CannotPublishWhileArchived(CuratedMessage, ServiceLayerError):
+    """Raised when publishing or reopening a registration page of an archived project.
+
+    Archiving closes a project's published pages, so publishing one again would
+    take registrations for a project nobody sees in the project lists. The
+    project is unarchived first.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(_("This project is archived. Unarchive it to publish or reopen its registration pages."))
 
 
 class FieldDefinitionNotFoundError(NotFoundError):

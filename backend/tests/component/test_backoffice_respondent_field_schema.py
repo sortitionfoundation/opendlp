@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml, RegistrationPageStatus
 from opendlp.domain.respondent_derivation import AgeBracket, AgeBracketRule, SmallMappingRule
 from opendlp.domain.respondent_field_schema import (
     ChoiceOption,
@@ -2069,3 +2070,80 @@ class TestOneUnitOfWorkPerRequest:
         for name, (send, status, blocks) in requests.items():
             response, opened = self._blocks_for(blocks_opened, send, baseline)
             assert (name, response.status_code, opened) == (name, status, blocks)
+
+
+class TestGeneratedFormNotice:
+    """The questions list says when registration pages generate their form from these questions."""
+
+    @pytest.fixture(autouse=True)
+    def _schema(self, fake_store, admin_user, existing_assembly):
+        _seed_schema(fake_store, admin_user, existing_assembly)
+
+    def _seed_page(self, fake_store, assembly, name, *, auto, published=False):
+        page = RegistrationPage(
+            assembly_id=assembly.id,
+            name=name,
+            url_slug=name.lower(),
+            status=RegistrationPageStatus.PUBLISHED if published else RegistrationPageStatus.TEST,
+        )
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.registration_pages.add(page)
+            uow.registration_page_html_sources.add(
+                RegistrationPageHtml(registration_page_id=page.id, auto_generate_form=auto)
+            )
+            uow.commit()
+
+    def _body(self, client, assembly) -> str:
+        return client.get(f"/backoffice/project/{assembly.id}/respondent-schema").get_data(as_text=True)
+
+    def test_one_published_page(self, logged_in_admin, fake_store, existing_assembly):
+        self._seed_page(fake_store, existing_assembly, "Main", auto=True, published=True)
+
+        body = self._body(logged_in_admin, existing_assembly)
+
+        assert (
+            "Changes here go live immediately on the published registration page. "
+            "Form HTML is generated from these questions." in body
+        )
+
+    def test_one_page_not_published(self, logged_in_admin, fake_store, existing_assembly):
+        self._seed_page(fake_store, existing_assembly, "Main", auto=True)
+
+        body = self._body(logged_in_admin, existing_assembly)
+
+        assert (
+            "The registration page is generated from these questions and it will update when you change them." in body
+        )
+
+    def test_several_pages_some_published(self, logged_in_admin, fake_store, existing_assembly):
+        """Only the warning shows when some generated pages are published and others are not."""
+        self._seed_page(fake_store, existing_assembly, "English", auto=True, published=True)
+        self._seed_page(fake_store, existing_assembly, "Welsh", auto=True, published=True)
+        self._seed_page(fake_store, existing_assembly, "Draft", auto=True)
+
+        body = self._body(logged_in_admin, existing_assembly)
+
+        assert "Changes here go live immediately on 2 published registration pages." in body
+        assert "are generated from these questions, and update" not in body
+
+    def test_several_pages_none_published(self, logged_in_admin, fake_store, existing_assembly):
+        self._seed_page(fake_store, existing_assembly, "English", auto=True)
+        self._seed_page(fake_store, existing_assembly, "Welsh", auto=True)
+        self._seed_page(fake_store, existing_assembly, "Manual", auto=False)
+
+        body = self._body(logged_in_admin, existing_assembly)
+
+        assert "2 registration pages are generated from these questions, and update when you change them." in body
+
+    def test_links_to_the_registration_tab(self, logged_in_admin, fake_store, existing_assembly):
+        self._seed_page(fake_store, existing_assembly, "Main", auto=True)
+
+        body = self._body(logged_in_admin, existing_assembly)
+
+        notice = body.split('id="generated-form-notice"', 1)[1].split("</div>", 1)[0]
+        assert f'href="/backoffice/project/{existing_assembly.id}/registration"' in notice
+
+    def test_nothing_when_no_page_follows_the_questions(self, logged_in_admin, fake_store, existing_assembly):
+        self._seed_page(fake_store, existing_assembly, "Manual", auto=False)
+
+        assert 'id="generated-form-notice"' not in self._body(logged_in_admin, existing_assembly)

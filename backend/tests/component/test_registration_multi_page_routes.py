@@ -12,6 +12,8 @@ from opendlp.service_layer.registration_page_service import (
     close_registration_page,
     create_registration_page_with_slugs,
     publish_registration_page,
+    set_allow_multiple_registration_pages,
+    set_auto_generate_form,
     update_registration_page_html,
     update_thank_you_html,
 )
@@ -28,13 +30,18 @@ def enable_registration_feature(monkeypatch):
 
 def _assembly(store: FakeStore, admin: User, title: str = "Climate Assembly"):
     with FakeUnitOfWork(store=store) as uow:
-        return create_assembly(uow=uow, title=title, created_by_user_id=admin.id, question="What should we do?").id
+        assembly_id = create_assembly(
+            uow=uow, title=title, created_by_user_id=admin.id, question="What should we do?"
+        ).id
+        set_allow_multiple_registration_pages(uow, admin.id, assembly_id, True)
+        return assembly_id
 
 
 def _page(store: FakeStore, admin: User, assembly_id, name: str, language: str = "", *, publish: bool = True):
     with FakeUnitOfWork(store=store) as uow:
         page = create_registration_page_with_slugs(uow, admin.id, assembly_id, name=name, language=language)
     with FakeUnitOfWork(store=store) as uow:
+        set_auto_generate_form(uow, admin.id, page.id, False)
         update_registration_page_html(uow, admin.id, page.id, MINIMAL_FORM_HTML)
     if publish:
         with FakeUnitOfWork(store=store) as uow:

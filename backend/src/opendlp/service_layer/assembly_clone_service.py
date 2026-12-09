@@ -353,6 +353,8 @@ def _clone_registration(
         page_ids[source_page.id] = page.id
         if source_page.url_slug:
             url_slugs[source_page.url_slug] = page.url_slug
+    # A clone holding several pages must be allowed to hold them, whatever the source says.
+    clone.allow_multiple_registration_pages = source.allow_multiple_registration_pages or len(pages) > 1
 
     template_ids: dict[uuid.UUID, uuid.UUID] = {}
     templates = uow.email_templates.list_by_assembly(source.id)
@@ -379,6 +381,7 @@ def _clone_registration(
                     intro_html=rewrite_asset_urls(source_html.intro_html, image_ids, url_slugs),
                     content_style=source_html.content_style,
                     form_updated_at=source_html.form_updated_at,
+                    auto_generate_form=source_html.auto_generate_form,
                 )
             )
 

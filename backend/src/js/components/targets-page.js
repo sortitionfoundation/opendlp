@@ -50,6 +50,12 @@ export function targetsPage(options) {
     addTargetOnLoad: Boolean(options && options.addTargetOnLoad),
     discardUrl: (options && options.discardUrl) || "",
     addTargetOpen: false,
+    // The suggestion rows that write into the form, and how many of them are
+    // not accepted yet. Kept as plain properties, not a getter: Object.assign
+    // would read a getter once and copy the answer.
+    suggestionCount: 0,
+    suggestionsPending: 0,
+    allSuggestionsAccepted: false,
     newCategoryName: "",
     newCategoryCount: 0,
 
@@ -60,6 +66,10 @@ export function targetsPage(options) {
         this.$refs.categories,
         NEW_CATEGORY_ID,
       );
+      this.suggestionCount = document.querySelectorAll(
+        "[data-suggestion-row][data-apply]",
+      ).length;
+      this.suggestionsPending = this.suggestionCount;
       this.initEditGuard();
       if (this.addTargetOnLoad) this.openAddTargetOnLoad();
     },
@@ -105,6 +115,29 @@ export function targetsPage(options) {
      */
     acceptAllSuggestions: function () {
       window.dispatchEvent(new CustomEvent("suggestions-accept-all"));
+    },
+
+    /**
+     * Keep count as suggestion rows are accepted and undone, so the banner
+     * offering to accept them all can say instead that they all have been -
+     * whether by its own button or one row at a time.
+     */
+    suggestionAccepted: function () {
+      this.suggestionsPending = Math.max(0, this.suggestionsPending - 1);
+      this.updateAllSuggestionsAccepted();
+    },
+
+    suggestionUndone: function () {
+      this.suggestionsPending = Math.min(
+        this.suggestionCount,
+        this.suggestionsPending + 1,
+      );
+      this.updateAllSuggestionsAccepted();
+    },
+
+    updateAllSuggestionsAccepted: function () {
+      this.allSuggestionsAccepted =
+        this.suggestionCount > 0 && this.suggestionsPending === 0;
     },
 
     openAddTarget: function () {

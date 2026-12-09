@@ -2,6 +2,7 @@
 ABOUTME: Provides /backoffice/* routes for dashboard, assembly CRUD, archiving, data source, and team members"""
 
 import uuid
+from urllib.parse import parse_qs, urlencode
 
 import structlog
 from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_template, request, url_for
@@ -12,7 +13,9 @@ from opendlp import bootstrap
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExportTarget
 from opendlp.domain.assembly_export_gsheet import default_worksheet_name
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
-from opendlp.domain.value_objects import GSheetExportKind
+from opendlp.domain.registration_page import RegistrationPageStatus
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GSheetExportKind
+from opendlp.entrypoints.all_projects_params import AllProjectsParams
 from opendlp.entrypoints.blueprints.data_source import project_dialog_context
 from opendlp.entrypoints.blueprints.project_details import team_card_context
 from opendlp.entrypoints.blueprints.registration import (
@@ -21,6 +24,7 @@ from opendlp.entrypoints.blueprints.registration import (
 )
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.data_source_card import respondents_row, targets_row
+from opendlp.entrypoints.decorators import require_global_permission
 from opendlp.entrypoints.gsheet_export_flow import run_gsheet_export_flow
 from opendlp.entrypoints.registration_link_card import featured_registration_page, registration_tab_link_text
 from opendlp.feature_flags import showcase_enabled
@@ -42,6 +46,7 @@ from opendlp.service_layer.dashboard_stats import (
     get_dashboard_gsheet_config,
 )
 from opendlp.service_layer.exceptions import (
+    AssemblyNotFoundError,
     CannotArchiveWithPublishedPages,
     CannotRemoveLastAssemblyManager,
     InsufficientPermissions,
@@ -49,13 +54,13 @@ from opendlp.service_layer.exceptions import (
 )
 from opendlp.service_layer.gsheet_access_check import fetch_cached_result
 from opendlp.service_layer.permissions import has_global_permission, project_permissions_for
+from opendlp.service_layer.project_listing import list_your_projects
 from opendlp.service_layer.registration_page_service import (
     list_registration_pages,
 )
 from opendlp.service_layer.sortition import db_selection_settings_problem
 from opendlp.service_layer.user_service import (
-    get_user_archived_assemblies,
-    get_user_assemblies,
+    grant_user_assembly_role,
     revoke_user_assembly_role,
     search_assembly_candidate_users,
 )
@@ -79,37 +84,86 @@ def showcase() -> ResponseReturnValue:
     return render_template("backoffice/showcase.html"), 200
 
 
+# The Archived view of Your projects: ?show=archived on the dashboard.
+SHOW_ARCHIVED = "archived"
+
+
 @backoffice_bp.route("/dashboard")
 @login_required
 def dashboard() -> ResponseReturnValue:
-    """Backoffice dashboard showing user's assemblies."""
+    """Your projects: the projects the user holds a role on, newest first.
+
+    Active ones, or with ?show=archived the archived ones. Admins included -
+    they find every other project under All projects.
+    """
+    show_archived = request.args.get("show") == SHOW_ARCHIVED
+    status = AssemblyStatus.ARCHIVED if show_archived else AssemblyStatus.ACTIVE
     try:
         uow = bootstrap.get_flask_uow()
         with uow:
-            assemblies = get_user_assemblies(uow, current_user.id)
+            cards = list_your_projects(uow, current_user.id, status)
 
-        return render_template("backoffice/dashboard.html", assemblies=assemblies), 200
+        return render_template("backoffice/dashboard.html", cards=cards, show_archived=show_archived), 200
     except Exception as e:
         logger.exception("Backoffice dashboard error", user_id=str(current_user.id), error=str(e))
-        return render_template("backoffice/dashboard.html", assemblies=[]), 500
+        return render_template("backoffice/dashboard.html", cards=[], show_archived=show_archived), 500
 
 
 @backoffice_bp.route("/projects/archived")
-@login_required
 def archived_projects() -> ResponseReturnValue:
-    """The archived projects the user can see, newest first.
+    """The old Archived projects page, now the Archived view of Your projects.
 
-    Admins see every archived project, everyone else those they hold a role on.
+    Bookmarks and links to it land there, with any query string they carry.
     """
+    args = [("show", SHOW_ARCHIVED)] + [(k, v) for k, v in request.args.items(multi=True) if k != "show"]
+    return redirect(f"{url_for('backoffice.dashboard')}?{urlencode(args)}", code=301)
+
+
+def _list_return_url() -> str | None:
+    """Where an action taken from a project list goes back to: the same view.
+
+    "projects" is the All projects page, whose view is rebuilt from the posted
+    query string's known parameters; "dashboard" is Your projects, Active or
+    Archived. Neither is taken as a URL, so the form cannot send anyone
+    elsewhere. None when the action did not come from a list.
+    """
+    return_to = request.form.get("return_to")
+    return_query = request.form.get("return_query", "")
+    if return_to == "projects":
+        params = AllProjectsParams.from_query_string(return_query)
+        return url_for("admin.list_projects", **params.url_args())
+    if return_to == "dashboard":
+        if parse_qs(return_query).get("show") == [SHOW_ARCHIVED]:
+            return url_for("backoffice.dashboard", show=SHOW_ARCHIVED)
+        return url_for("backoffice.dashboard")
+    return None
+
+
+@backoffice_bp.route("/project/<uuid:assembly_id>/add-me", methods=["POST"])
+@login_required
+@require_global_permission(GlobalPermission.SEE_ALL_PROJECTS)
+def add_me_as_project_manager(assembly_id: uuid.UUID) -> ResponseReturnValue:
+    """Make the admin a Project Manager of a project, from its row on the All projects page."""
+    return_url = _list_return_url() or url_for("admin.list_projects")
     try:
         uow = bootstrap.get_flask_uow()
         with uow:
-            assemblies = get_user_archived_assemblies(uow, current_user.id)
-
-        return render_template("backoffice/archived_projects.html", assemblies=assemblies), 200
-    except Exception as e:
-        logger.exception("Archived projects error", user_id=str(current_user.id), error=str(e))
-        return render_template("backoffice/archived_projects.html", assemblies=[]), 500
+            assembly = uow.assemblies.get(assembly_id)
+            if assembly is None:
+                raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+            title = assembly.title
+            grant_user_assembly_role(
+                uow=uow,
+                user_id=current_user.id,
+                assembly_id=assembly_id,
+                role=AssemblyRole.ASSEMBLY_MANAGER,
+                current_user=current_user,
+            )
+        flash(_("You are now a Project Manager of %(title)s", title=title), "success")
+    except NotFoundError as e:
+        logger.warning("Assembly not found to add admin to", assembly_id=str(assembly_id), error=str(e))
+        flash(_("Project not found"), "error")
+    return redirect(return_url)
 
 
 @backoffice_bp.route("/assembly/<path:rest>")
@@ -162,6 +216,8 @@ def view_assembly(assembly_id: uuid.UUID) -> ResponseReturnValue:
         if featured_page is not None:
             page_short_url = short_url(featured_page.short_url_slug) if featured_page.short_url_slug else ""
             registration_link = {
+                # A closed page's links lead to "registration closed", so the card says so.
+                "closed": featured_page.status == RegistrationPageStatus.CLOSED,
                 "registration_url": registration_url(featured_page.url_slug) if featured_page.url_slug else "",
                 "short_url": page_short_url,
                 # The QR code encodes the short URL, so there is none to download without one.
@@ -635,14 +691,14 @@ def remove_user_from_assembly(assembly_id: uuid.UUID, user_id: uuid.UUID) -> Res
 @backoffice_bp.route("/project/<uuid:assembly_id>/archive", methods=["POST"])
 @login_required
 def archive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
-    """Archive a project, from the Status row on its details page.
+    """Archive a project, from the Status row on its details page, its card or its row on All projects.
 
     Nothing is deleted: the project only leaves the project lists. force=1,
     posted by the dialog's checkbox, closes its published registration pages
     as well, and the flash says whether it closed one or several. Without it,
     a published page refuses archiving, and the refusal comes back as a flash.
     """
-    project_url = url_for("backoffice.view_assembly", assembly_id=assembly_id)
+    project_url = _list_return_url() or url_for("backoffice.view_assembly", assembly_id=assembly_id)
     force = request.form.get("force") == "1"
     try:
         uow = bootstrap.get_flask_uow()
@@ -686,8 +742,9 @@ def archive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
 @backoffice_bp.route("/project/<uuid:assembly_id>/unarchive", methods=["POST"])
 @login_required
 def unarchive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
-    """Unarchive a project, from the banner an archived project shows on every tab."""
-    project_url = url_for("backoffice.view_assembly", assembly_id=assembly_id)
+    """Unarchive a project, from the banner an archived project shows on every tab,
+    the Status row on its details page, its card, or its row on the All projects page."""
+    project_url = _list_return_url() or url_for("backoffice.view_assembly", assembly_id=assembly_id)
     try:
         uow = bootstrap.get_flask_uow()
         with uow:

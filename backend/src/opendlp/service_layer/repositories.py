@@ -2,6 +2,8 @@
 ABOUTME: Defines repository contracts to abstract database operations from business logic"""
 
 import abc
+from dataclasses import dataclass
+from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 from opendlp.domain.value_objects import AssemblyStatus, GSheetExportKind, RespondentStatus, SelectionTaskType
@@ -20,7 +22,7 @@ if TYPE_CHECKING:
     from opendlp.domain.registration_content_block import RegistrationContentBlock
     from opendlp.domain.registration_document import RegistrationDocument
     from opendlp.domain.registration_image import RegistrationImage
-    from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml
+    from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml, RegistrationPageStatus
     from opendlp.domain.respondent_field_schema import RespondentFieldDefinition, RespondentFieldMappingEntry
     from opendlp.domain.respondents import Respondent
     from opendlp.domain.targets import TargetCategory
@@ -130,9 +132,50 @@ class UserRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def search_users(self, search_term: str) -> Iterable[User]:
+        """Search every user by email (prioritized) and display_name.
+
+        Matches and orders as search_users_not_in_assembly does, without leaving anyone out.
+
+        Args:
+            search_term: The search term to match against email and display_name (case-insensitive)
+
+        Returns:
+            List of matching users, ordered by relevance; empty for a blank search term
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def get_by_oauth_credentials(self, provider: str, oauth_id: str) -> User | None:
         """Get a user by their OAuth provider and ID."""
         raise NotImplementedError
+
+
+class AssemblySort(Enum):
+    """What a page of the all-projects listing is ordered by."""
+
+    CREATED = "created"
+    UPDATED = "updated"
+    TITLE = "title"
+
+
+@dataclass(frozen=True)
+class AssemblyListQuery:
+    """Which assemblies a page of the all-projects listing holds, and in what order.
+
+    status: only assemblies with this status; None for every status.
+    registration_published: True for those with at least one published
+        registration page, False for those with none, None for either.
+    member_user_id: only those the user with this id holds a role on. None for
+        no such filter; an id that names nobody matches nothing.
+    sort, descending: the order. Ties are broken by id, so paging is stable.
+    """
+
+    status: AssemblyStatus | None = AssemblyStatus.ACTIVE
+    registration_published: bool | None = None
+    member_user_id: uuid.UUID | None = None
+    sort: AssemblySort = AssemblySort.CREATED
+    descending: bool = True
 
 
 class AssemblyRepository(AbstractRepository):
@@ -172,6 +215,14 @@ class AssemblyRepository(AbstractRepository):
         and only active ones unless `include_archived`.
 
         A role lookup, not a permission check, like `get_assemblies_for_user`.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def list_page(self, query: AssemblyListQuery, limit: int, offset: int) -> tuple[list[Assembly], int]:
+        """One page of the assemblies matching `query`, and how many match in all.
+
+        A listing, not a permission check: the caller decides who may see it.
         """
         raise NotImplementedError
 
@@ -263,6 +314,11 @@ class AssemblyGSheetRepository(AbstractRepository):
     @abc.abstractmethod
     def delete(self, item: AssemblyGSheet) -> None:
         """Delete an AssemblyGSheet from the repository."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def get_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, AssemblyGSheet]:
+        """The Google Sheets config of each of these assemblies that has one, in one query."""
         raise NotImplementedError
 
 
@@ -504,6 +560,11 @@ class TargetCategoryRepository(AbstractRepository):
         """Count target categories for an assembly."""
         raise NotImplementedError
 
+    @abc.abstractmethod
+    def count_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Count target categories for each of these assemblies in one query. One with none is left out."""
+        raise NotImplementedError
+
 
 class RespondentRepository(AbstractRepository):
     """Repository interface for Respondent domain objects."""
@@ -545,12 +606,14 @@ class RespondentRepository(AbstractRepository):
         self,
         assembly_id: uuid.UUID,
         statuses: list[RespondentStatus] | None = None,
+        selection_run_id: uuid.UUID | None = None,
     ) -> list[Respondent]:
         """Get respondents for an assembly ordered by created_at ascending.
 
         With ``statuses=None`` returns every non-DELETED respondent; with a list
-        returns respondents whose selection_status is in that list. Used by the
-        export, which needs a stable oldest-first order across status filters.
+        returns respondents whose selection_status is in that list. A
+        ``selection_run_id`` narrows that to the respondents the run selected.
+        Used by the export, which needs a stable oldest-first order across filters.
         """
         raise NotImplementedError
 
@@ -563,8 +626,12 @@ class RespondentRepository(AbstractRepository):
         status: RespondentStatus | None = None,
         eligible_only: bool = False,
         include_deleted: bool = False,
+        selection_run_id: uuid.UUID | None = None,
     ) -> tuple[list[Respondent], int]:
-        """Get paginated respondents for an assembly. Returns (respondents, total_count)."""
+        """Get paginated respondents for an assembly. Returns (respondents, total_count).
+
+        A ``selection_run_id`` keeps only the respondents that run selected.
+        """
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -587,6 +654,12 @@ class RespondentRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def count_by_assembly_ids(self, assembly_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, int]:
+        """Count respondents for each of these assemblies in one query, as count_by_assembly_id does
+        (DELETED excluded). One with none is left out."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
         """Count respondents available for selection."""
         raise NotImplementedError
@@ -597,6 +670,15 @@ class RespondentRepository(AbstractRepository):
 
         Every status is included, DELETED among them. Only statuses actually
         present appear, so callers wanting a complete breakdown fill the zeros.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_by_selection_run(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        """Count an assembly's respondents by the selection run that selected them, in one query.
+
+        Respondents with no selection run are left out. Only runs that hold
+        someone appear.
         """
         raise NotImplementedError
 
@@ -801,6 +883,16 @@ class RegistrationPageRepository(AbstractRepository):
     @abc.abstractmethod
     def list_by_assembly_id(self, assembly_id: uuid.UUID) -> list[RegistrationPage]:
         """Get every registration page for an assembly, oldest first."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def statuses_by_assembly_ids(
+        self, assembly_ids: Collection[uuid.UUID]
+    ) -> dict[uuid.UUID, list[RegistrationPageStatus]]:
+        """The status of every registration page of each of these assemblies, in one query.
+
+        An assembly with no pages is left out.
+        """
         raise NotImplementedError
 
     @abc.abstractmethod

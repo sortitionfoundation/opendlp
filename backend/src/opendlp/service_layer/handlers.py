@@ -5,7 +5,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from opendlp.domain import events
-from opendlp.service_layer import respondent_auto_export
+from opendlp.service_layer import form_order, registration_form_sync, respondent_auto_export
 
 if TYPE_CHECKING:
     from opendlp.service_layer.task_runner import TaskRunner
@@ -26,4 +26,8 @@ def build_event_handlers(task_runner: TaskRunner) -> EventHandlers:
     return {
         events.RespondentsChanged: [export],
         events.RespondentSchemaChanged: [export],
+        events.RegistrationQuestionsChanged: [
+            form_order.mark_questions_changed,
+            registration_form_sync.regenerate_generated_forms,
+        ],
     }

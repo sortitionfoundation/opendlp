@@ -15,7 +15,10 @@ from playwright.sync_api import Page, expect
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from opendlp.service_layer.assembly_service import create_assembly
-from opendlp.service_layer.registration_page_service import create_registration_page_with_slugs
+from opendlp.service_layer.registration_page_service import (
+    create_registration_page_with_slugs,
+    set_auto_generate_form,
+)
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 
 from .config import ADMIN_PASSWORD, PLAYWRIGHT_TIMEOUT, Urls
@@ -83,6 +86,9 @@ def assembly_with_registration_page(title: str, admin_user, test_database):
             assembly_id=assembly.id,
             name="Registration page",
         )
+        # The assets panel belongs to the form HTML editor, which shows only once
+        # the form is no longer generated from the questions.
+        set_auto_generate_form(uow, admin_user.id, registration_page.id, False)
         # Read before the block commits and expires the attributes.
         _assembly_ids[title] = str(assembly.id)
         _page_slugs[title] = registration_page.url_slug

@@ -8,6 +8,7 @@ ABOUTME: One form the server redraws at every step; loaded over htmx into the pa
 {% from "backoffice/components/modal.html" import dialog_body, dialog_close_icon, dialog_footer, dialog_header %}
 {% from "backoffice/components/select_dropdown.html" import select_dropdown %}
 {% from "backoffice/components/stepper.html" import stepper %}
+{% from "backoffice/data_source/_parts.html" import location_label %}
 {#
     A fragment dialog (docs/agent/component_accessibility.md). Every button
     posts the one form back into the host, and the answer is this dialog again
@@ -129,10 +130,10 @@ ABOUTME: One form the server redraws at every step; loaded over htmx into the pa
                             {{ carried("number_to_select", details.number_to_select.data) }}
                         {% endif %}
                         {% if step == 2 %}
+                            {{ location_label("project-location") }}
                             {{ select_dropdown(
                             name="location",
                             id="project-location",
-                            label=_("Where will you manage your data?") ,
                             options=[
                             {"value": "csv", "label": data_source_labels[DataSource.OPENDLP]},
                             {"value": "gsheet", "label": data_source_labels[DataSource.GSHEET]}

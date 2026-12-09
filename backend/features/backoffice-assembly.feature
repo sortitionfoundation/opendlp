@@ -37,7 +37,7 @@ Feature: Backoffice Assembly Management
     And I should see "This project is archived. It doesn't appear in project lists."
     When I visit the backoffice dashboard
     Then I should not see "Riverside Panel"
-    When I click the "Archived projects" button
+    When I choose the "Archived" view of Your projects
     Then I should see an assembly card with title "Riverside Panel"
     When I click the "Go to Assembly" button for "Riverside Panel"
     And I unarchive the project
@@ -56,6 +56,35 @@ Feature: Backoffice Assembly Management
     And I should see "This project is archived. It doesn't appear in project lists."
     When I visit the registration tab for "Harbour Jury"
     Then the registration should be shown as closed
+
+  Scenario: A project manager archives a project from its card and unarchives it from the Archived view
+    Given I am logged in as a normal user
+    And there is an assembly called "Meadow Panel" created by admin
+    And I am assigned to "Meadow Panel" as "assembly-manager"
+    When I visit the backoffice dashboard
+    Then the "Active" view of Your projects is selected
+    When I choose "Archive project" in the card menu of "Meadow Panel"
+    And I confirm archiving the project
+    Then I should see "Project archived"
+    And the "Active" view of Your projects is selected
+    And I should not see an assembly card with title "Meadow Panel"
+    When I choose the "Archived" view of Your projects
+    Then the "Archived" view of Your projects is selected
+    And I should see an assembly card with title "Meadow Panel"
+    When I choose "Unarchive project" in the card menu of "Meadow Panel"
+    And I confirm unarchiving the project
+    Then I should see "Project unarchived"
+    And the "Archived" view of Your projects is selected
+    And I should not see an assembly card with title "Meadow Panel"
+    When I choose the "Active" view of Your projects
+    Then I should see an assembly card with title "Meadow Panel"
+
+  Scenario: A team member who does not manage the project gets no card menu
+    Given I am logged in as a normal user
+    And there is an assembly called "Orchard Jury" created by admin
+    And I am assigned to "Orchard Jury" as "read-only"
+    When I visit the backoffice dashboard
+    Then the card of "Orchard Jury" has no menu
 
   # Creating a project is in create-project.feature
 

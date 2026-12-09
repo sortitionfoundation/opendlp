@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opendlp.sortitionfoundation.org/schemas/json_api/user-search.schema.json",
+  "title": "User search response",
+  "description": "Returned by GET /admin/users/search. The users matching a search term, as the autocomplete component (src/js/components/autocomplete.js) lists them in a search dropdown.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "description": "The user's id: what the dropdown submits once the user is chosen."
+      },
+      "label": {
+        "type": "string",
+        "description": "The user's email address, shown as the option's main line."
+      },
+      "sublabel": {
+        "type": "string",
+        "description": "The user's display name, shown under the email."
+      }
+    },
+    "required": [
+      "id",
+      "label",
+      "sublabel"
+    ],
+    "additionalProperties": false
+  }
+}

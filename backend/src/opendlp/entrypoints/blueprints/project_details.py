@@ -27,6 +27,7 @@ from opendlp.domain.users import User
 from opendlp.domain.value_objects import AssemblyRole, assembly_role_labels
 from opendlp.entrypoints.decorators import require_project_permission
 from opendlp.entrypoints.forms import AddUserToAssemblyForm, ChangeAssemblyRoleForm, EditAssemblyForm
+from opendlp.entrypoints.htmx import is_htmx
 from opendlp.service_layer.assembly_service import get_assembly_with_permissions, update_assembly_reporting_changes
 from opendlp.service_layer.exceptions import (
     AssemblyTitleTaken,
@@ -59,10 +60,6 @@ _ROW_REFUSED = (
     '{% from "backoffice/project_details/_rows.html" import project_field_row %}'
     "{{ project_field_row(assembly, field, true, submitted=submitted, error=error) }}"
 )
-
-
-def _is_htmx() -> bool:
-    return request.headers.get("HX-Request") == "true"
 
 
 def _saved_message(field: str, targets_moved: bool) -> str:
@@ -112,7 +109,7 @@ def edit_field(assembly_id: uuid.UUID) -> ResponseReturnValue:
             error = _("An error occurred while updating the project")
         else:
             flash(_saved_message(field, bool(changes)), "success")
-            if _is_htmx():
+            if is_htmx():
                 return render_template(
                     "backoffice/project_details/_field_saved.html",
                     assembly=assembly,
@@ -123,7 +120,7 @@ def edit_field(assembly_id: uuid.UUID) -> ResponseReturnValue:
     else:
         error = "\n".join(str(reason) for reason in bound_field.errors)
 
-    if not _is_htmx():
+    if not is_htmx():
         flash(error, "error")
         return redirect(url_for("backoffice.view_assembly", assembly_id=assembly_id))
     uow = bootstrap.get_flask_uow()
@@ -191,7 +188,7 @@ def add_team_member(assembly_id: uuid.UUID) -> ResponseReturnValue:
     and the flash come out of band. A refusal is the dialog with the reason
     (422). Without htmx everything goes back to the details page.
     """
-    if not _is_htmx() and request.method == "GET":
+    if not is_htmx() and request.method == "GET":
         return redirect(_details_url(assembly_id))
 
     form = AddUserToAssemblyForm()
@@ -229,7 +226,7 @@ def add_team_member(assembly_id: uuid.UUID) -> ResponseReturnValue:
         else:
             return _added_response(assembly_id, added.display_name, role)
 
-    if not _is_htmx():
+    if not is_htmx():
         flash(form_error or _("Please select a user and role"), "error")
         return redirect(_details_url(assembly_id))
     return _dialog_response(template, assembly_id, status=422, form=form, form_error=form_error)
@@ -262,7 +259,7 @@ def _add_to_team(assembly_id: uuid.UUID, user_id: uuid.UUID, role: AssemblyRole)
 
 def _added_response(assembly_id: uuid.UUID, name: str, role: AssemblyRole) -> ResponseReturnValue:
     """What follows adding someone: the page, the dialog closed, or the dialog again for the next person."""
-    if not _is_htmx():
+    if not is_htmx():
         flash(_added_message(name, role), "success")
         return redirect(_details_url(assembly_id))
     if request.args.get("again") == "1":
@@ -286,7 +283,7 @@ def change_team_role(assembly_id: uuid.UUID, user_id: uuid.UUID) -> ResponseRetu
     refusal with the dialog and the reason (422). Without htmx everything goes
     back to the details page.
     """
-    if not _is_htmx() and request.method == "GET":
+    if not is_htmx() and request.method == "GET":
         return redirect(_details_url(assembly_id))
 
     uow = bootstrap.get_flask_uow()
@@ -333,11 +330,11 @@ def change_team_role(assembly_id: uuid.UUID, user_id: uuid.UUID) -> ResponseRetu
                 _("%(user)s is now %(role)s", user=member.display_name, role=assembly_role_labels[role]),
                 "success",
             )
-            if not _is_htmx():
+            if not is_htmx():
                 return redirect(_details_url(assembly_id))
             return _team_changed(assembly_id)
 
-    if not _is_htmx():
+    if not is_htmx():
         flash(form_error or _("Please select a role"), "error")
         return redirect(_details_url(assembly_id))
     return _dialog_response(template, assembly_id, status=422, member=member, form=form, form_error=form_error)

@@ -318,6 +318,26 @@ So any scenario that opens one dialog over another tests the stacking without
 asking to. A step that leaves a navigation in flight skips the check, as there
 is no page left to probe.
 
+### Rate-limit counters are cleared before every scenario
+
+The login, signup and registration rate limiters count in Redis, with a TTL of
+up to a day. Every scenario comes from 127.0.0.1 and the suite reuses a few
+email addresses, so the counters would otherwise carry on from the scenario
+before, and from the run before that. A scenario that meets a limit fails with
+a Playwright timeout on a page that never arrives, which looks nothing like a
+rate limit.
+
+So the autouse fixture `fresh_rate_limit_counters` in `tests/bdd/conftest.py`
+deletes every key matching `*_ratelimit:*` from the BDD Redis (port 63792,
+database 0) before each scenario. It deletes only those keys: the same database
+holds the Celery broker's queues and the Flask sessions, which a reused server
+or worker still needs. The limits themselves are unchanged, so a scenario can
+still reach one by its own actions.
+
+A new rate limiter must name its keys to match that pattern, and be added to
+`tests/bdd/test_rate_limit_counters.py`, which checks that each limiter's
+counters are cleared.
+
 ### Key BDD Fixtures
 
 - `test_database` - PostgreSQL test database setup
@@ -325,6 +345,7 @@ is no page left to probe.
 - `admin_user` - Pre-created admin user for testing
 - `user_invite` - Valid invite code generated via service layer
 - `clean_database` - Fresh database state per test
+- `fresh_rate_limit_counters` - No rate-limit counters at the start of each test
 - `logged_in_page` - Browser page with admin user logged in
 
 > **TODO: Refactor BDD tests to use non-admin users by default**

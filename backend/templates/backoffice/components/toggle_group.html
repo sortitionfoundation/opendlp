@@ -1,0 +1,41 @@
+{#
+ABOUTME: Toggle-button group component - two or more links on a grey track, one of them selected
+ABOUTME: Switches between views of the same page, such as the Active and Archived projects of Your projects
+#}
+{% macro toggle_group(items, aria_label, id="") %}
+    {#
+    A segmented switch between views of one page. Each segment is a link to its
+    view, not a form control: choosing one loads that view, so it is navigation,
+    and the selected segment carries aria-current="page". Styles are
+    .toggle-group and .toggle-group__item in main.css: the selected segment is
+    filled in the brand colour, the others are grey on the grey track.
+
+    Args:
+        items: List of {"label": str, "href": str, "selected": bool}.
+        aria_label: Names the group for assistive technology, e.g. "Show projects".
+        id: Optional id for the group.
+
+    Accessibility:
+        - A <nav> landmark named by aria_label, holding a list of links, so a
+          screen reader announces how many views there are.
+        - The selected link has aria-current="page"; colour is not the only cue.
+        - Links keep the browser's focus ring.
+
+    Usage:
+        {{ toggle_group([
+            {"label": _("Active"), "href": url_for("backoffice.dashboard"), "selected": true},
+            {"label": _("Archived"), "href": url_for("backoffice.dashboard", show="archived")},
+        ], aria_label=_("Show projects")) }}
+    #}
+    <nav {% if id %}id="{{ id }}"{% endif %} aria-label="{{ aria_label }}">
+        <ul class="toggle-group" role="list">
+            {% for item in items %}
+                <li class="flex">
+                    <a href="{{ item.href }}"
+                       class="toggle-group__item"
+                       {% if item.selected %}aria-current="page"{% endif %}>{{ item.label }}</a>
+                </li>
+            {% endfor %}
+        </ul>
+    </nav>
+{% endmacro %}

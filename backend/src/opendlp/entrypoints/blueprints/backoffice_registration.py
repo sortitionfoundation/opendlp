@@ -5,7 +5,18 @@ import uuid
 from typing import Any, cast
 
 import structlog
-from flask import Blueprint, Response, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    render_template_string,
+    request,
+    url_for,
+)
 from flask.typing import ResponseReturnValue
 from flask_login import current_user, login_required
 from werkzeug.exceptions import HTTPException
@@ -41,8 +52,10 @@ from opendlp.entrypoints.blueprints.registration import (
     short_url_prefix,
 )
 from opendlp.entrypoints.extensions import get_locale
+from opendlp.entrypoints.htmx import htmx_redirect, is_htmx, render_flashes_oob
 from opendlp.entrypoints.registration_hub import (
     editor_url,
+    load_registration_page_rows,
     registration_counts_by_page,
     registration_hub_context,
     registration_page_rows,
@@ -59,6 +72,7 @@ from opendlp.service_layer.email_template_service import (
     update_email_template,
 )
 from opendlp.service_layer.exceptions import (
+    CannotPublishWhileArchived,
     DocumentQuotaExceeded,
     EmailTemplateInvalid,
     EmailTemplateNotFoundError,
@@ -88,8 +102,8 @@ from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     deletable_registration_page_ids,
     delete_registration_page,
-    fill_empty_registration_form_html,
     fill_empty_thank_you_html,
+    form_generation,
     generate_starter_form_html_variants,
     get_registration_page_by_slug,
     get_registration_page_with_source,
@@ -98,6 +112,8 @@ from opendlp.service_layer.registration_page_service import (
     rename_registration_page,
     render_registration_form,
     reopen_registration_page,
+    set_allow_multiple_registration_pages,
+    set_auto_generate_form,
     set_auto_reply_enabled,
     unpublish_registration_page,
     update_registration_page,
@@ -126,6 +142,14 @@ def _page_by_slug(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, url_slug: str
 
 def _list_url(assembly_id: uuid.UUID) -> str:
     return url_for("backoffice_registration.view_assembly_registration", assembly_id=assembly_id)
+
+
+# The pages list alone, for an htmx request that redraws only the list. The
+# flash message is appended after it, out of band, by render_flashes_oob.
+_PAGE_LIST_RESPONSE = (
+    '{% from "backoffice/components/registration_page_list.html" import registration_page_list %}'
+    "{{ registration_page_list(assembly, page_rows) }}"
+)
 
 
 def _image_to_dict(image: RegistrationImage) -> dict[str, Any]:
@@ -301,6 +325,7 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             # HTML was last saved - a removal included, which leaves no row behind.
             questions_updated_at = nav.assembly.questions_updated_at if nav.assembly else None
             fields_changed_after_save = questions_updated_at is not None and questions_updated_at > html.form_updated_at
+            generation = form_generation(uow, current_user.id, page.id)
         page_rows = registration_page_rows(all_pages, assembly_id, deletable_ids, counts_by_page)
 
         # The HTML editor is read-only by default; ?edit=1 unlocks it. CLOSED pages
@@ -348,6 +373,9 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             page_rows=page_rows,
             page_takeover=True,
             fields_changed_after_save=fields_changed_after_save,
+            auto_generate_form=generation.auto_generate_form,
+            form_has_edits=generation.has_edits,
+            form_has_questions=generation.has_questions,
         ), 200
     except RegistrationPageNotFoundError:
         # An edited or removed slug: land the user on the list to pick a page.
@@ -461,10 +489,7 @@ def _apply_posted_html(uow: AbstractUnitOfWork, page: RegistrationPage) -> None:
         update_registration_page_intro_html(
             uow, current_user.id, page.id, request.form["intro_content"], content_style=_posted_content_style()
         )
-    fill_style = _posted_fill_style()
-    if fill_style is not None:
-        fill_empty_registration_form_html(uow, current_user.id, page.id, fill_style)
-    elif "html_content" in request.form:
+    if "html_content" in request.form:
         update_registration_page_html(uow, current_user.id, page.id, request.form["html_content"])
     if request.form.get("fill_thank_you"):
         fill_empty_thank_you_html(uow, current_user.id, page.id)
@@ -501,14 +526,6 @@ def _apply_page_settings(uow: AbstractUnitOfWork, page: RegistrationPage) -> Reg
             short_url_slug=short_url_slug,
         )
     return page
-
-
-def _posted_fill_style() -> ContentStyle | None:
-    """The style an empty form step's fill button asks for, or None when no fill was asked for."""
-    try:
-        return ContentStyle(request.form.get("fill_form", ""))
-    except ValueError:
-        return None
 
 
 def _post_save_redirect(assembly_id: uuid.UUID, url_slug: str, action: str, origin: str) -> str:
@@ -579,6 +596,10 @@ def save_assembly_registration(assembly_id: uuid.UUID, url_slug: str) -> Respons
             "Registration page not ready for assembly", assembly_id=str(assembly_id), error_message=error_message
         )
         flash(error_message, "error")
+        return redirect_preserving_scroll(error_redirect_url)
+    except CannotPublishWhileArchived as e:
+        logger.info("Refused to put a registration page live in an archived project", assembly_id=str(assembly_id))
+        flash(e.user_msg(), "error")
         return redirect_preserving_scroll(error_redirect_url)
     except RegistrationPageNotFoundError:
         flash(_("That registration page could not be found"), "warning")
@@ -952,6 +973,99 @@ def create_assembly_registration_page(assembly_id: uuid.UUID) -> ResponseReturnV
         logger.exception("Error creating registration page for assembly", assembly_id=str(assembly_id), error=str(e))
         flash(_("An error occurred while creating the registration page"), "error")
         return redirect(_list_url(assembly_id))
+
+
+@backoffice_registration_bp.route(
+    "/project/<uuid:assembly_id>/registration/<url_slug>/form-auto-generate", methods=["POST"]
+)
+@login_required
+def set_registration_form_auto_generate(assembly_id: uuid.UUID, url_slug: str) -> ResponseReturnValue:
+    """Turn generating the page's form from the questions on or off, landing on the read-only Form step.
+
+    A switch that is off is not submitted, so its absence means off.
+    """
+    on = request.form.get("auto_generate_form") == "1"
+    form_step_url = editor_url(assembly_id, url_slug, section="form")
+    try:
+        uow = bootstrap.get_flask_uow()
+        with uow:
+            page = _page_by_slug(uow, assembly_id, url_slug)
+            set_auto_generate_form(uow, current_user.id, page.id, on)
+        if on:
+            flash(_("The form is now generated from the questions."), "success")
+        else:
+            flash(_("The form is no longer generated from the questions. You can now edit its HTML."), "success")
+        return redirect_preserving_scroll(form_step_url)
+    except RegistrationPageNotFoundError:
+        flash(_("That registration page could not be found"), "warning")
+        return redirect(_list_url(assembly_id))
+    except InsufficientPermissions:
+        flash(_("You don't have permission to modify this project"), "error")
+        return redirect(url_for("backoffice.dashboard"))
+    except NotFoundError:
+        flash(_("Project not found"), "error")
+        return redirect(url_for("backoffice.dashboard"))
+    except Exception as e:
+        logger.exception(
+            "Error changing whether a registration form is generated",
+            assembly_id=str(assembly_id),
+            url_slug=url_slug,
+            error=str(e),
+        )
+        flash(_("An error occurred while saving the form setting"), "error")
+        return redirect_preserving_scroll(form_step_url)
+
+
+@backoffice_registration_bp.route("/project/<uuid:assembly_id>/registration/allow-multiple", methods=["POST"])
+@login_required
+def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> ResponseReturnValue:
+    """Turn on or off whether the project may have more than one registration page.
+
+    A switch that is off is not submitted, so its absence means off.
+
+    Over htmx the response is the redrawn pages list, so toggling the switch
+    changes the list in place - the create button comes or goes - without a
+    reload that would lose the reader's scroll position and focus. Anything
+    unexpected sends htmx to load the whole page instead.
+    """
+    allow = request.form.get("allow_multiple_registration_pages") == "1"
+    try:
+        uow = bootstrap.get_flask_uow()
+        with uow:
+            assembly = set_allow_multiple_registration_pages(uow, current_user.id, assembly_id, allow)
+            page_rows = load_registration_page_rows(uow, assembly_id, project_permissions_for(current_user, assembly))
+        if allow:
+            flash(_("This project can now have more than one registration page."), "success")
+        else:
+            flash(_("This project is now limited to one registration page."), "success")
+        if is_htmx():
+            return (
+                render_template_string(_PAGE_LIST_RESPONSE, assembly=assembly, page_rows=page_rows)
+                + render_flashes_oob()
+            ), 200
+        return redirect(_list_url(assembly_id))
+    except InsufficientPermissions:
+        flash(_("You don't have permission to modify this project"), "error")
+        return htmx_redirect(url_for("backoffice.dashboard"))
+    except NotFoundError:
+        flash(_("Project not found"), "error")
+        return htmx_redirect(url_for("backoffice.dashboard"))
+    except ValueError as e:
+        logger.warning(
+            "Cannot change whether assembly allows multiple registration pages",
+            assembly_id=str(assembly_id),
+            error=str(e),
+        )
+        flash(str(e), "error")
+        return htmx_redirect(_list_url(assembly_id))
+    except Exception as e:
+        logger.exception(
+            "Error changing whether assembly allows multiple registration pages",
+            assembly_id=str(assembly_id),
+            error=str(e),
+        )
+        flash(_("An error occurred while saving the registration page setting"), "error")
+        return htmx_redirect(_list_url(assembly_id))
 
 
 @backoffice_registration_bp.route("/project/<uuid:assembly_id>/registration/<url_slug>/delete", methods=["POST"])

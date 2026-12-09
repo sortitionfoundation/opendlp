@@ -1,6 +1,6 @@
 # Fine-grained permissions: plan
 
-Status: **fourth draft** (2026-12-02). Ticket 718. No code yet.
+Status: **implemented** (2026-12-02). Ticket 718. Every phase is done, each on its own stacked branch.
 
 Builds on [ideas.md](ideas.md) (the sketch) and
 [issues-noted.md](issues-noted.md) (the fail-open decorator), and replaces the
@@ -611,6 +611,25 @@ What 5a did:
 to `assembly_role_options`, remove the guard test, and update
 [roles-and-permissions.md](../../roles-and-permissions.md) and the Team card's
 role descriptions. The add-member form's default stays Confirmation Caller.
+
+Status: **done**, on branch `718-permissions-phase-5b` — **merge and deploy
+only after 5a is deployed everywhere.**
+
+- [x] `assembly_role_options` offers every role; the guard test is now a test
+  that the forms offer every role. The add and change-role dialogs take their
+  choices from it, so both show the role with its small-groups warning.
+- [x] roles-and-permissions.md no longer says the role cannot be given.
+- [x] Tests: the add dialog offers the role and grants it (component); a BDD
+  scenario changes a member's role to it on the Team card.
+- Release note, for the PR and the release:
+
+  > **New project role: Read Only (no personal data).** Project managers can
+  > now give someone a role that sees the project, its targets and the counts
+  > on the dashboard, but no respondent's record — no names, contact details or
+  > answers, and no Respondents tab. Counts of small groups can still point to
+  > a particular person, so give it only to people you trust with the project.
+  > The existing Read Only role is now called "Read Only (all data)"; nobody's
+  > access has changed.
 
 Existing read-only members keep their access and appear as "Read Only (all
 data)" (Q18). Worth a line in the release notes so project managers know the
