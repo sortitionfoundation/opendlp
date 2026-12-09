@@ -27,7 +27,7 @@ dependencies = [
   "python-dotenv>=1.2.3",
   "qrcode[pil]>=8.2",
   "redis>=6.4.0",
-  "secure>=1.0.1",
+  "secure>=2.0.2",
   "sortition-algorithms==0.12.18",
   "sqlalchemy[postgresql-psycopgbinary]>=2.1.8",
   "structlog>=25.4.0",

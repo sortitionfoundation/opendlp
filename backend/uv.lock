@@ -1454,7 +1454,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.3" },
     { name = "qrcode", extras = ["pil"], specifier = ">=8.2" },
     { name = "redis", specifier = ">=6.4.0" },
-    { name = "secure", specifier = ">=1.0.1" },
+    { name = "secure", specifier = ">=2.0.2" },
     { name = "sortition-algorithms", specifier = "==0.12.18" },
     { name = "sqlalchemy", extras = ["postgresql-psycopgbinary"], specifier = ">=2.1.8" },
     { name = "structlog", specifier = ">=25.4.0" },
@@ -2176,11 +2176,11 @@ wheels = [
 
 [[package]]
 name = "secure"
-version = "2.0.1"
+version = "2.0.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ca/88/84b861346a6a23d75900b493de7458cf89605262e6e19876dc0b576b11ff/secure-2.0.1.tar.gz", hash = "sha256:bb492b9ca2ae66d04f4718675a18de1d1a29217aaded3d6cb5bd8b4ba2e2a645", size = 39787, upload-time = "2026-04-22T09:49:07.225Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c2/fc/a3f344f77fbaddeb33cf0362c31124d9ebacf6d473025ef86b6fb88dae10/secure-2.0.2.tar.gz", hash = "sha256:d6f242bfd9e56a7b279aed0554b80f1b1558559e20ec707cc71dc50de9835a50", size = 41367, upload-time = "2026-11-19T14:54:36.164Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/50/16/b5040aa7644a99f9bd0b08d393b49edaa8d48062ae4757ee107737b60030/secure-2.0.1-py3-none-any.whl", hash = "sha256:12794037e2c4d0b54697045b50285a37faf26ba026cb34a68cd55e96d472898b", size = 53983, upload-time = "2026-04-22T09:49:05.8Z" },
+    { url = "https://files.pythonhosted.org/packages/24/7c/fe587d84cbd0aaf14f90d8612a22a31097aa385964ac240486dd6f1d13b2/secure-2.0.2-py3-none-any.whl", hash = "sha256:f31fd8a104f13826bdc5b2f80525b0cbf81487b19dfa551f73dbc2a4cb17fa59", size = 54681, upload-time = "2026-11-19T14:54:34.704Z" },
 ]
 
 [[package]]
