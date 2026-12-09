@@ -182,11 +182,11 @@ def static_hashes(relative_path: str) -> str:
     return _get_file_hash(config.get_static_path() / relative_path)
 
 
-def inject_template_globals() -> dict[str, str | Callable]:
+def inject_template_globals() -> dict[str, str | bool | Callable]:
     """
     Flask context processor that injects site-wide variables into template context:
     OpenDLP version, service account email, site banner, static-file hash helper,
-    support email, and external help-site URLs.
+    support email, external help-site URLs, and whether sign-up asks for the terms.
     """
     site_banner_text, site_banner_colour = get_site_banner_config()
     help_site_urls = get_help_site_urls()
@@ -200,6 +200,7 @@ def inject_template_globals() -> dict[str, str | Callable]:
         "help_site_home": help_site_urls.home,
         "help_site_data_agreement": help_site_urls.data_agreement,
         "help_site_terms": help_site_urls.terms,
+        "terms_in_force": config.terms_in_force(),
         "help_site_cookies": help_site_urls.cookies,
         "knowledge_hub_url": help_site_urls.knowledge_hub,
     }

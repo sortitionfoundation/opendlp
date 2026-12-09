@@ -251,6 +251,7 @@ def _agreement_value(body: str, term: str) -> str:
     return match.group(1).strip()
 
 
+@pytest.mark.usefixtures("terms_published")
 class TestAdminUserAgreements:
     """The user page says when they agreed to each document, and which version."""
 
@@ -319,6 +320,30 @@ class TestAdminUserAgreements:
 
         assert _agreement_value(body, "Terms and conditions") == "Not agreed"
         assert _agreement_value(body, "Data agreement") == "Not agreed"
+
+
+class TestAdminUserAgreementsBeforeThereAreTerms:
+    """With no Terms and Conditions page yet, the user page has no terms row, unless the user agreed to some."""
+
+    def test_no_terms_row(self, logged_in_admin: FlaskClient, fake_store: FakeStore) -> None:
+        user = _seed_user(fake_store, "data-only@example.com", GlobalRole.ORGANISER)
+
+        body = logged_in_admin.get(f"/admin/users/{user.id}").get_data(as_text=True)
+
+        assert ">Terms and conditions</dt>" not in body
+        assert ">Data agreement</dt>" in body
+
+    def test_terms_agreed_while_they_were_in_force_still_show(
+        self, logged_in_admin: FlaskClient, fake_store: FakeStore
+    ) -> None:
+        user = _seed_user(fake_store, "agreed-earlier@example.com", GlobalRole.ORGANISER)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.users.get(user.id).mark_terms_agreed("2")
+            uow.commit()
+
+        body = logged_in_admin.get(f"/admin/users/{user.id}").get_data(as_text=True)
+
+        assert _agreement_value(body, "Terms and conditions").endswith("version 2")
 
 
 class TestAdminUser2faAuditLog:

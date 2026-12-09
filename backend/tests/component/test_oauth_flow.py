@@ -247,6 +247,7 @@ def _finish_with_provider(client: FlaskClient, provider: str):
 
 
 @pytest.mark.parametrize("provider", ["google", "microsoft"])
+@pytest.mark.usefixtures("terms_published")
 class TestProviderSignUpAgreement:
     """The Google and Microsoft buttons on the sign-up page need the one tickbox, and carry it to the new account."""
 
@@ -295,6 +296,29 @@ class TestProviderSignUpAgreement:
             user = uow.users.get_by_email(f"new-{provider}@example.com")
             assert user.terms_agreed_at is None
             assert user.user_data_agreement_agreed_at is None
+
+
+@pytest.mark.parametrize("provider", ["google", "microsoft"])
+class TestProviderSignUpBeforeThereAreTerms:
+    """With no Terms and Conditions page yet, the tickbox agrees to the data agreement alone, and only that is recorded."""
+
+    def test_the_new_account_records_the_data_agreement_and_no_terms(
+        self, client: FlaskClient, fake_store: FakeStore, open_signup, provider: str
+    ):
+        client.post(
+            "/auth/register",
+            data={"action": provider, "invite_code": "", "accept_terms_and_data_agreement": "y"},
+            follow_redirects=False,
+        )
+
+        response = _finish_with_provider(client, provider)
+
+        assert response.status_code == 302
+        with FakeUnitOfWork(store=fake_store) as uow:
+            user = uow.users.get_by_email(f"new-{provider}@example.com")
+            assert user.user_data_agreement_agreed_at is not None
+            assert user.terms_agreed_at is None
+            assert user.terms_version is None
 
 
 class TestOAuthLoginPage:

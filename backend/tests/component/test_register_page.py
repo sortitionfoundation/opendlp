@@ -184,6 +184,7 @@ class TestBetaDisclaimer:
 
         assert [_tag(tickbox, r'name="[^"]*"') for tickbox in tickboxes] == ['name="accept_terms_and_data_agreement"']
 
+    @pytest.mark.usefixtures("terms_published")
     def test_a_sign_up_by_email_needs_only_the_agreement(self, client: FlaskClient, fake_store: FakeStore, open_signup):
         response = client.post(
             "/auth/register",
@@ -212,8 +213,11 @@ DATA_AGREEMENT_URL = "https://docs.democraticlottery.org/data-and-legal/data-agr
 
 
 def _agreement(html: str) -> str:
-    """The fieldset holding the agreement, from its legend to its end."""
-    return _tag(html, r"<fieldset[^>]*>\s*<legend[^>]*>\s*Terms and data agreement\s*</legend>[\s\S]*?</fieldset>")
+    """The fieldset holding the agreement, from its legend to its end (the data agreement's alone before there are terms)."""
+    return _tag(
+        html,
+        r"<fieldset[^>]*>\s*<legend[^>]*>\s*(?:Terms and data agreement|Data Agreement)\s*</legend>[\s\S]*?</fieldset>",
+    )
 
 
 def _sign_up_by_email(client: FlaskClient, **extra) -> object:
@@ -227,6 +231,7 @@ def _sign_up_by_email(client: FlaskClient, **extra) -> object:
     return client.post("/auth/register", data=data | extra)
 
 
+@pytest.mark.usefixtures("terms_published")
 class TestTermsAndDataAgreement:
     """One required tickbox agrees to the Terms and Conditions and the data agreement together."""
 
@@ -321,3 +326,63 @@ class TestTermsAndDataAgreement:
             assert user.terms_version == "2"
             assert before <= user.user_data_agreement_agreed_at <= datetime.now(UTC)
             assert user.user_data_agreement_version == "5"
+
+
+class TestDataAgreementAloneUntilThereAreTerms:
+    """Until there is a Terms and Conditions page, sign-up asks for the data agreement alone.
+
+    That is while HELP_SITE_TERMS is unset, as here, or TERMS_VERSION is 0.
+    """
+
+    def test_there_is_no_terms_link(self, client: FlaskClient):
+        agreement = _agreement(_page(client))
+
+        assert "View terms and conditions" not in agreement
+        assert "View data agreement" in agreement
+
+    def test_the_block_names_the_data_agreement_only(self, client: FlaskClient):
+        agreement = _agreement(_page(client))
+
+        assert _text(_tag(agreement, r"<legend[^>]*>[\s\S]*?</legend>")) == "Data Agreement"
+        assert "Please read and accept our data agreement to proceed." in agreement
+        assert _text(_tag(agreement, r"<label[\s\S]*?</label>")) == "I agree to the data agreement *"
+        hint = _tag(agreement, r'<p id="accept_terms_and_data_agreement-hint"[^>]*>[^<]*</p>')
+        assert (
+            html_module.unescape(_text(hint))
+            == "We'll email you about important changes to OpenDLP and to the data agreement."
+        )
+
+    def test_version_0_hides_the_terms_while_the_address_is_set(
+        self, client: FlaskClient, terms_published, monkeypatch
+    ):
+        monkeypatch.setenv("TERMS_VERSION", "0")
+
+        agreement = _agreement(_page(client))
+
+        assert "View terms and conditions" not in agreement
+        assert _text(_tag(agreement, r"<label[\s\S]*?</label>")) == "I agree to the data agreement *"
+
+    def test_without_the_tickbox_the_error_names_the_data_agreement(
+        self, client: FlaskClient, fake_store: FakeStore, open_signup
+    ):
+        response = _sign_up_by_email(client)
+
+        error = _tag(
+            _agreement(response.get_data(as_text=True)), r'<p id="accept_terms_and_data_agreement-error"[^>]*>[^<]*</p>'
+        )
+        assert _text(error) == "You must accept the data agreement to register"
+
+    def test_signing_up_records_the_data_agreement_and_no_terms(
+        self, client: FlaskClient, fake_store: FakeStore, open_signup, monkeypatch
+    ):
+        monkeypatch.setenv("DATA_AGREEMENT_VERSION", "5")
+
+        response = _sign_up_by_email(client, accept_terms_and_data_agreement="y")
+
+        assert response.status_code == 302
+        with FakeUnitOfWork(store=fake_store) as uow:
+            user = uow.users.get_by_email("newuser@example.com")
+            assert user.user_data_agreement_agreed_at is not None
+            assert user.user_data_agreement_version == "5"
+            assert user.terms_agreed_at is None
+            assert user.terms_version is None

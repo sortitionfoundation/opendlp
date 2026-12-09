@@ -192,22 +192,30 @@ ABOUTME: Unified SSO + email registration with a method chooser - Figma node 557
                the box; they open in a new tab so nothing typed here is lost.
                The sentence about emails is a notice, not a second agreement:
                it is the tickbox's hint, so it is read out with it, and nothing
-               is stored for it. #}
+               is stored for it.
+               Until there are Terms and Conditions (terms_in_force: the
+               HELP_SITE_TERMS address is set and TERMS_VERSION is not 0), the
+               block asks for the data agreement alone, as before, and the form
+               says so in the tickbox's label. #}
             <fieldset class="flex flex-col gap-3">
                 <legend class="text-heading-lg" style="color: var(--color-headings);">
-                    {{ _("Terms and data agreement") }}
+                    {{ _("Terms and data agreement") if terms_in_force else _("Data Agreement") }}
                 </legend>
                 <div class="text-body-sm flex flex-col gap-1.5"
                      style="color: var(--color-secondary-text);">
-                    <p>{{ _("Please read and accept our terms and our data agreement to proceed.") }}</p>
+                    <p>
+                        {{ _("Please read and accept our terms and our data agreement to proceed.") if terms_in_force else _("Please read and accept our data agreement to proceed.") }}
+                    </p>
                     <ul class="flex flex-wrap gap-x-6 gap-y-1.5">
-                        <li>
-                            <a href="{{ help_site_terms }}"
-                               class="underline"
-                               style="color: var(--color-links);"
-                               target="_blank"
-                               rel="noopener noreferrer">{{ _("View terms and conditions") }}</a>
-                        </li>
+                        {% if terms_in_force %}
+                            <li>
+                                <a href="{{ help_site_terms }}"
+                                   class="underline"
+                                   style="color: var(--color-links);"
+                                   target="_blank"
+                                   rel="noopener noreferrer">{{ _("View terms and conditions") }}</a>
+                            </li>
+                        {% endif %}
                         <li>
                             <a href="{{ help_site_data_agreement }}"
                                class="underline"
@@ -221,7 +229,7 @@ ABOUTME: Unified SSO + email registration with a method chooser - Figma node 557
                 label=form.accept_terms_and_data_agreement.label.text,
                 checked=form.accept_terms_and_data_agreement.data,
                 required=true,
-                hint=_("We'll email you about important changes to OpenDLP and to these documents."),
+                hint=_("We'll email you about important changes to OpenDLP and to these documents.") if terms_in_force else _("We'll email you about important changes to OpenDLP and to the data agreement."),
                 error=form.accept_terms_and_data_agreement.errors | join("\n"))
                 }}
             </fieldset>

@@ -37,6 +37,7 @@ from opendlp.config import (
     get_secret_key,
     get_task_timeout_hours,
     get_terms_version,
+    terms_in_force,
     to_bool,
 )
 
@@ -269,6 +270,27 @@ class TestDocumentVersions:
     def test_a_blank_version_counts_as_unset(self, temp_env_vars, getter, env_key):
         temp_env_vars(**{env_key: "  "})
         assert getter() == "1"
+
+
+class TestTermsInForce:
+    """Sign-up asks for the Terms and Conditions only once there is a page for them."""
+
+    def test_no_terms_while_the_address_is_unset(self, clear_env_vars):
+        clear_env_vars("HELP_SITE_TERMS", "TERMS_VERSION")
+        assert terms_in_force() is False
+
+    def test_a_blank_address_counts_as_unset(self, temp_env_vars):
+        temp_env_vars(HELP_SITE_TERMS="  ")
+        assert terms_in_force() is False
+
+    def test_terms_once_the_address_is_set(self, temp_env_vars, clear_env_vars):
+        clear_env_vars("TERMS_VERSION")
+        temp_env_vars(HELP_SITE_TERMS="https://example.org/terms/")
+        assert terms_in_force() is True
+
+    def test_version_0_switches_them_off_while_the_address_stays(self, temp_env_vars):
+        temp_env_vars(HELP_SITE_TERMS="https://example.org/terms/", TERMS_VERSION="0")
+        assert terms_in_force() is False
 
 
 class TestGetTaskTimeoutHours:

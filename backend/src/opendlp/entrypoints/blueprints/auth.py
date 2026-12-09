@@ -14,6 +14,7 @@ from werkzeug.wrappers import Response
 from opendlp import bootstrap
 from opendlp.adapters.turnstile import verify_turnstile_token
 from opendlp.bootstrap import get_email_adapter, get_template_renderer, get_url_generator
+from opendlp.config import terms_in_force
 from opendlp.domain.email_confirmation import EmailConfirmationToken
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import GlobalRole
@@ -67,7 +68,9 @@ logger = structlog.get_logger(__name__)
 
 # Whether the sign-up page's tickbox, which agrees to the Terms and Conditions
 # and the data agreement together, was ticked before handing off to Google or
-# Microsoft. The callback records the agreement on the account it creates.
+# Microsoft. The callback records the agreement on the account it creates: the
+# terms only while there are some (terms_in_force()), as the page only asked
+# for them then.
 OAUTH_AGREED_SESSION_KEY = "oauth_accept_terms_and_data_agreement"
 
 
@@ -439,7 +442,7 @@ def _register_with_email(form: RegistrationForm, *, show_questions: bool) -> Res
                 password=form.password.data,
                 first_name=form.first_name.data or "",
                 last_name=form.last_name.data or "",
-                accept_terms=agreed,
+                accept_terms=agreed and terms_in_force(),
                 accept_data_agreement=agreed,
                 **_registration_role_args(form.invite_code.data),
             )
@@ -740,7 +743,7 @@ def google_callback() -> ResponseReturnValue:
                 first_name=first_name,
                 last_name=last_name,
                 invite_code=session.get("oauth_invite_code"),
-                accept_terms=agreed,
+                accept_terms=agreed and terms_in_force(),
                 accept_data_agreement=agreed,
                 open_signup=has_feature("open_signup"),
             )
@@ -835,7 +838,7 @@ def microsoft_callback() -> ResponseReturnValue:
                 first_name=first_name,
                 last_name=last_name,
                 invite_code=session.get("oauth_invite_code"),
-                accept_terms=agreed,
+                accept_terms=agreed and terms_in_force(),
                 accept_data_agreement=agreed,
                 open_signup=has_feature("open_signup"),
             )

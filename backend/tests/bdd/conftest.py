@@ -262,6 +262,9 @@ def test_server(test_database, csv_test_data_dir):
     # the registration_page flag gates. The scrub sets every flag to "false", so
     # without this an image in the editor or preview would load as broken.
     env["FF_REGISTRATION_PAGE"] = "true"
+    # The sign-up scenarios agree to the Terms and Conditions, which sign-up asks
+    # for only once their page is configured (config.terms_in_force()).
+    env["HELP_SITE_TERMS"] = "https://docs.democraticlottery.org/data-and-legal/terms/"
     # Known, accepted leak: SUPPORTED_LANGUAGES and BABEL_DEFAULT_LOCALE reach the
     # server the same way, and the steps assert on English text. Playwright sends
     # an en-US Accept-Language, so get_locale() still picks en for anyone whose

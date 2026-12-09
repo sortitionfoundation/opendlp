@@ -131,6 +131,7 @@ def mock_oauth_token():
 class TestOAuthRegistration:
     """Test OAuth registration flows."""
 
+    @pytest.mark.usefixtures("terms_published")
     def test_register_google_with_valid_invite_success(
         self, client: FlaskClient, postgres_session_factory, valid_invite: UserInvite, mock_oauth_token
     ):
@@ -416,6 +417,7 @@ def existing_google_oauth_user_for_replacement(postgres_session_factory) -> User
 class TestMicrosoftOAuthRegistration:
     """Test Microsoft OAuth registration flows."""
 
+    @pytest.mark.usefixtures("terms_published")
     def test_register_microsoft_with_valid_invite_success(
         self, client: FlaskClient, valid_invite, postgres_session_factory, mock_microsoft_oauth_token
     ):

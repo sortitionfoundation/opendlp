@@ -145,7 +145,8 @@ class TestInjectTemplateGlobals:
         assert (
             context["help_site_data_agreement"] == "https://docs.democraticlottery.org/data-and-legal/data-agreement/"
         )
-        assert context["help_site_terms"] == "https://docs.democraticlottery.org/data-and-legal/terms/"
+        assert context["help_site_terms"] == ""
+        assert context["terms_in_force"] is False
         assert context["help_site_cookies"] == "https://docs.democraticlottery.org/data-and-legal/cookies/"
 
 
@@ -164,7 +165,7 @@ class TestGetHelpSiteUrls:
 
         assert urls.home == "https://docs.democraticlottery.org/help/"
         assert urls.data_agreement == "https://docs.democraticlottery.org/data-and-legal/data-agreement/"
-        assert urls.terms == "https://docs.democraticlottery.org/data-and-legal/terms/"
+        assert urls.terms == ""  # no Terms and Conditions page until one is configured
         assert urls.cookies == "https://docs.democraticlottery.org/data-and-legal/cookies/"
 
     def test_cookies_url_can_be_overridden_by_environment(self):

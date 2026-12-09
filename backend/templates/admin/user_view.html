@@ -117,7 +117,10 @@ ABOUTME: Names are edited in place and the role in a dialog; disabling, enabling
                         {% endif %}
                     </dd>
                 {% endcall %}
-                {{ agreement_row(_("Terms and conditions"), user.terms_agreed_at, user.terms_version) }}
+                {# No terms row before there are terms, unless this user agreed to some. #}
+                {% if terms_in_force or user.terms_agreed_at %}
+                    {{ agreement_row(_("Terms and conditions"), user.terms_agreed_at, user.terms_version) }}
+                {% endif %}
                 {{ agreement_row(_("Data agreement"), user.user_data_agreement_agreed_at, user.user_data_agreement_version) }}
                 {% call detail_row(_("Account created")) %}{{ detail_value(user.created_at|datetimeformat('long')) }}{% endcall %}
             </dl>

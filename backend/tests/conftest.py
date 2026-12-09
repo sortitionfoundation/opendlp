@@ -25,6 +25,7 @@ from werkzeug.security import generate_password_hash
 from opendlp import bootstrap
 from opendlp.adapters import database, orm
 from opendlp.config import PostgresCfg, RedisCfg, get_api_url
+from opendlp.entrypoints import context_processors
 from opendlp.feature_flags import reload_flags
 from opendlp.logging import pre_chain
 from opendlp.service_layer import security, totp_service
@@ -172,6 +173,7 @@ LEAKY_ENV_KEYS = (
     "DATA_AGREEMENT_VERSION",
     "DEBUG",
     "GOOGLE_AUTH_JSON_PATH",
+    "HELP_SITE_TERMS",
     "INVITE_EXPIRY_HOURS",
     "KNOWLEDGE_HUB_URL",
     "LOG_ALL_REQUESTS",
@@ -260,6 +262,20 @@ def set_test_env():
         else:  # pragma: no cover
             os.environ[key] = original_value
     reload_flags()
+
+
+@pytest.fixture
+def terms_published(monkeypatch):
+    """Sign-up asks for the Terms and Conditions: HELP_SITE_TERMS points at a page.
+
+    Without it, as in the default test environment, there are no terms yet and
+    sign-up asks for the data agreement alone. The help site URLs are cached, so
+    they are read again before and after.
+    """
+    monkeypatch.setenv("HELP_SITE_TERMS", "https://docs.democraticlottery.org/data-and-legal/terms/")
+    context_processors.get_help_site_urls.cache_clear()
+    yield
+    context_processors.get_help_site_urls.cache_clear()
 
 
 @pytest.fixture

@@ -166,6 +166,7 @@ class TestOpenSignup:
         data.update(extra_data)
         return client.post(url, data=data, follow_redirects=False)
 
+    @pytest.mark.usefixtures("terms_published")
     def test_register_without_invite_creates_user_and_survey(
         self, client: FlaskClient, postgres_session_factory, admin_user: User, open_signup
     ):
