@@ -73,6 +73,7 @@ from opendlp.service_layer.email_template_service import (
 )
 from opendlp.service_layer.exceptions import (
     CannotPublishWhileArchived,
+    DemoPublishNeedsConfirmation,
     DocumentQuotaExceeded,
     EmailTemplateInvalid,
     EmailTemplateNotFoundError,
@@ -82,6 +83,7 @@ from opendlp.service_layer.exceptions import (
     RegistrationDocumentNotFoundError,
     RegistrationImageNotFoundError,
     RegistrationPageNotFoundError,
+    TemplateTakesNoRespondents,
 )
 from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.qr_codes import generate_qr_code_base64, generate_qr_code_png
@@ -421,9 +423,12 @@ def _handle_registration_action(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
+    # A demo or training project's page goes live once the tickbox beside the
+    # button confirms it collects no real personal data.
+    confirmed_demo = request.form.get("confirm_demo") == "1"
     if action == "publish":
         if page.status == RegistrationPageStatus.TEST:
-            publish_registration_page(uow, user_id, page.id)
+            publish_registration_page(uow, user_id, page.id, confirmed_demo=confirmed_demo)
             return _("Registration page published successfully")
         return _("Registration page HTML updated successfully")
     if action == "unpublish":
@@ -433,7 +438,7 @@ def _handle_registration_action(
         close_registration_page(uow, user_id, page.id)
         return _("Registration page closed")
     if action == "reopen":
-        reopen_registration_page(uow, user_id, page.id)
+        reopen_registration_page(uow, user_id, page.id, confirmed_demo=confirmed_demo)
         return _("Registration page reopened")
     if page.status == RegistrationPageStatus.PUBLISHED:
         return _("Registration page saved and republished")
@@ -603,8 +608,8 @@ def save_assembly_registration(assembly_id: uuid.UUID, url_slug: str) -> Respons
         )
         flash(error_message, "error")
         return redirect_preserving_scroll(error_redirect_url)
-    except CannotPublishWhileArchived as e:
-        logger.info("Refused to put a registration page live in an archived project", assembly_id=str(assembly_id))
+    except (CannotPublishWhileArchived, TemplateTakesNoRespondents, DemoPublishNeedsConfirmation) as e:
+        logger.info("Refused to put a registration page live", assembly_id=str(assembly_id), reason=type(e).__name__)
         flash(e.user_msg(), "error")
         return redirect_preserving_scroll(error_redirect_url)
     except RegistrationPageNotFoundError:

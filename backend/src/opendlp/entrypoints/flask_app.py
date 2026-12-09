@@ -30,6 +30,7 @@ from opendlp.domain.value_objects import (
     content_style_labels,
     data_source_labels,
     global_role_labels,
+    project_type_labels,
     respondent_status_labels,
     respondents_source_labels,
     targets_source_labels,
@@ -157,6 +158,7 @@ def register_context_processors(app: Flask) -> None:
     # Same reason: the role tag macro is imported, and needs the labels.
     app.jinja_env.globals["global_role_labels"] = global_role_labels
     app.jinja_env.globals["assembly_status_labels"] = assembly_status_labels
+    app.jinja_env.globals["project_type_labels"] = project_type_labels
     app.jinja_env.globals["registration_summary_labels"] = registration_summary_labels
     app.jinja_env.globals["assembly_role_labels"] = assembly_role_labels
     app.jinja_env.globals["content_style_labels"] = content_style_labels

@@ -3,6 +3,7 @@ ABOUTME: The card for one project on Your projects, in its Active and Archived v
 ABOUTME: The title links to the project and covers the card; its managers get a menu to archive or unarchive it
 #}
 {% from "backoffice/components/tag.html" import tag %}
+{% from "backoffice/components/project_type_tag.html" import project_type_tag %}
 {% from "backoffice/components/icons.html" import icon_more_vert %}
 {% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
 {% from "backoffice/project_details/_unarchive_dialog.html" import unarchive_dialog %}
@@ -93,8 +94,14 @@ ABOUTME: The title links to the project and covers the card; its managers get a 
             </p>
         </div>
         <div class="px-6 py-4">
-            {% if show_status %}
-                <p class="mb-4">{{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}</p>
+            {# A live project needs no badge: most are, and only the others are told apart. #}
+            {% if show_status or assembly.project_type.value != "live" %}
+                <p class="mb-4 flex flex-wrap gap-2">
+                    {% if show_status %}
+                        {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}
+                    {% endif %}
+                    {% if assembly.project_type.value != "live" %}{{ project_type_tag(assembly.project_type) }}{% endif %}
+                </p>
             {% endif %}
             {% if assembly.question %}
                 <p style="color: var(--color-body-text);" class="text-body-md mb-4">

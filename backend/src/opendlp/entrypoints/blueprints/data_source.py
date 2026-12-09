@@ -15,7 +15,13 @@ from werkzeug.datastructures import MultiDict
 from opendlp import bootstrap
 from opendlp.config import get_max_csv_upload_bytes, get_max_csv_upload_mb
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
-from opendlp.domain.value_objects import DataSource, RespondentsSource, TargetsSource
+from opendlp.domain.value_objects import (
+    DataSource,
+    ProjectType,
+    RespondentsSource,
+    TargetsSource,
+    project_type_descriptions,
+)
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.entrypoints.decorators import require_global_permission, require_project_permission
 from opendlp.entrypoints.forms import (
@@ -195,6 +201,7 @@ def new_project_dialog_context(
         "csv_config": None,
         "gsheet": None,
         "close_url": url_for("backoffice.dashboard"),
+        "project_type_help": {t.name: description for t, description in project_type_descriptions.items()},
         "urls": {
             "step": url_for("data_source.new_project_step"),
             "save": url_for("data_source.new_project_save"),
@@ -346,6 +353,7 @@ def _project_details(form: ProjectDetailsStepForm) -> ProjectDetails:
         title=form.title.data or "",
         question=form.question.data or "",
         number_to_select=form.number_to_select.data or 0,
+        project_type=form.project_type.data or ProjectType.LIVE,
     )
 
 

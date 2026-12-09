@@ -14,7 +14,13 @@ from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, CsvExpor
 from opendlp.domain.assembly_export_gsheet import default_worksheet_name
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPageStatus
-from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GSheetExportKind
+from opendlp.domain.value_objects import (
+    AssemblyRole,
+    AssemblyStatus,
+    GSheetExportKind,
+    ProjectType,
+    project_type_labels,
+)
 from opendlp.entrypoints.all_projects_params import AllProjectsParams
 from opendlp.entrypoints.blueprints.data_source import project_dialog_context
 from opendlp.entrypoints.blueprints.project_details import team_card_context
@@ -30,6 +36,7 @@ from opendlp.entrypoints.registration_link_card import featured_registration_pag
 from opendlp.feature_flags import showcase_enabled
 from opendlp.service_layer.assembly_service import (
     archive_assembly,
+    change_project_type,
     get_assembly_creator_name,
     get_assembly_nav_context,
     published_registration_pages,
@@ -49,6 +56,7 @@ from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
     CannotArchiveWhileTaskRunning,
     CannotArchiveWithPublishedPages,
+    CannotChangeProjectType,
     CannotRemoveLastAssemblyManager,
     InsufficientPermissions,
     NotFoundError,
@@ -739,6 +747,38 @@ def archive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
         flash(_("You don't have permission to archive this project"), "error")
     except NotFoundError as e:
         logger.warning("Assembly not found to archive", assembly_id=str(assembly_id), error=str(e))
+        flash(_("Project not found"), "error")
+        return redirect(url_for("backoffice.dashboard"))
+    return redirect(project_url)
+
+
+@backoffice_bp.route("/project/<uuid:assembly_id>/type", methods=["POST"])
+@login_required
+@require_global_permission(GlobalPermission.CHANGE_PROJECT_TYPE)
+def change_type_of_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
+    """Change a project's type, from the Type row on its details page. Admins only.
+
+    The rules (a live project never becomes a demo, a project with respondents
+    never becomes a template) come back as a flash when they refuse.
+    """
+    project_url = url_for("backoffice.view_assembly", assembly_id=assembly_id)
+    try:
+        new_type = ProjectType[request.form.get("project_type", "")]
+    except KeyError:
+        flash(_("Choose a project type"), "error")
+        return redirect(project_url)
+    try:
+        uow = bootstrap.get_flask_uow()
+        with uow:
+            assembly = change_project_type(uow, assembly_id, current_user.id, new_type)
+        flash(_("Project type changed to %(type)s", type=str(project_type_labels[assembly.project_type])), "success")
+    except CannotChangeProjectType as e:
+        logger.info("Refused to change a project's type", assembly_id=str(assembly_id), new_type=new_type.value)
+        flash(e.user_msg(), "error")
+    except InsufficientPermissions:
+        flash(_("Only admins can change a project's type"), "error")
+    except NotFoundError as e:
+        logger.warning("Assembly not found to change its type", assembly_id=str(assembly_id), error=str(e))
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
     return redirect(project_url)

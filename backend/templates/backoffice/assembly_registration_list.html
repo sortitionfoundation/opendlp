@@ -6,6 +6,7 @@ ABOUTME: One row per page with status, registration count and a per-row actions 
 {% from "backoffice/components/page_header.html" import page_header %}
 {% from "backoffice/components/assembly_tabs.html" import assembly_tabs %}
 {% from "backoffice/components/archived_banner.html" import archived_banner %}
+{% from "backoffice/components/demo_project_banner.html" import demo_project_banner %}
 {% block title %}{{ assembly.title }} - Registration{% endblock %}
 {% block page_header %}
     <div class="max-w-screen-2xl mx-auto px-6 pt-4 w-full">
@@ -25,5 +26,6 @@ ABOUTME: One row per page with status, registration count and a per-row actions 
 {% endblock %}
 {% block page_content %}
     {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
+    {{ demo_project_banner(assembly) }}
     {% include "backoffice/registration/_hub.html" %}
 {% endblock %}
