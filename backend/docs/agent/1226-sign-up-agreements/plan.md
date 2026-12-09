@@ -134,6 +134,13 @@ Not built here, each waiting for a decision:
   record from Google and Microsoft; no terms row on the Site Admin page. The
   BDD server runs with `HELP_SITE_TERMS` set, so its scenarios cover the terms.
 
+- The Site Admin users export (CSV and Google Sheet, `_write_users()`) has four
+  columns after `email_confirmed_at`: `data_agreement_agreed_at`,
+  `data_agreement_version`, `terms_agreed_at` and `terms_version`, blank where
+  there is nothing; the terms columns are there before there are terms, so a
+  sheet built on the export keeps its columns when they launch
+  (`tests/unit/test_signup_survey_service.py`).
+
 ## Translations
 
 Eight new strings have Hungarian proposals marked fuzzy, in the sign-up page's
@@ -147,4 +154,3 @@ feltételek"; a reviewer may prefer "Általános Szerződési Feltételek".
 - The OAuth session values of an abandoned sign-up stay in the session, so a
   later sign-in with Google or Microsoft from the sign-in page can still pick
   them up, as on main.
-- The Site Admin users export has no agreement columns, as on main.

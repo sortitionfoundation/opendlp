@@ -112,6 +112,13 @@ def _write_users(uow: AbstractUnitOfWork, target: AbstractTabularExportTarget, s
         "active",
         "created_at",
         "email_confirmed_at",
+        # What the user agreed to at sign-up, and which version of each. The terms
+        # columns are there even before there are terms, so a sheet built on the
+        # export keeps its columns when they launch.
+        "data_agreement_agreed_at",
+        "data_agreement_version",
+        "terms_agreed_at",
+        "terms_version",
         *question_keys,
         *leftover_keys,
     ]
@@ -127,6 +134,10 @@ def _write_users(uow: AbstractUnitOfWork, target: AbstractTabularExportTarget, s
             "yes" if user.is_active else "no",
             user.created_at.isoformat(),
             user.email_confirmed_at.isoformat() if user.email_confirmed_at else "",
+            user.user_data_agreement_agreed_at.isoformat() if user.user_data_agreement_agreed_at else "",
+            user.user_data_agreement_version or "",
+            user.terms_agreed_at.isoformat() if user.terms_agreed_at else "",
+            user.terms_version or "",
             *(answers.get(key, "") for key in question_keys),
             *(answers.get(key, "") for key in leftover_keys),
         ])

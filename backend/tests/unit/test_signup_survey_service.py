@@ -49,6 +49,33 @@ class TestGetSignupSurvey:
 
         assert signup_survey_service.get_signup_survey(uow, user.id, admin.id) is None
 
+    def test_exports_what_each_user_agreed_to_and_which_version(self, uow):
+        admin = _make_user(uow, "admin@example.com", GlobalRole.ADMIN)
+        both = uow.users.get(_make_user(uow, "both@example.com").id)
+        both.mark_data_agreement_agreed("5")
+        both.mark_terms_agreed("2")
+        older = uow.users.get(_make_user(uow, "older@example.com").id)
+        older.mark_data_agreement_agreed("1")
+        older.user_data_agreement_version = None  # agreed before versions were recorded
+        target = CsvExportTarget()
+
+        signup_survey_service.export_users(uow, admin.id, target=target)
+
+        lines = target.getvalue().lstrip("\ufeff").splitlines()
+        headers = lines[0].split(",")
+        agreement_columns = ["data_agreement_agreed_at", "data_agreement_version", "terms_agreed_at", "terms_version"]
+        start = headers.index("email_confirmed_at") + 1
+        assert headers[start : start + 4] == agreement_columns
+        rows = {line.split(",")[0]: dict(zip(headers, line.split(","), strict=False)) for line in lines[1:]}
+        assert rows["both@example.com"]["data_agreement_agreed_at"] == both.user_data_agreement_agreed_at.isoformat()
+        assert rows["both@example.com"]["data_agreement_version"] == "5"
+        assert rows["both@example.com"]["terms_agreed_at"] == both.terms_agreed_at.isoformat()
+        assert rows["both@example.com"]["terms_version"] == "2"
+        assert rows["older@example.com"]["data_agreement_agreed_at"] == older.user_data_agreement_agreed_at.isoformat()
+        assert rows["older@example.com"]["data_agreement_version"] == ""
+        assert rows["older@example.com"]["terms_agreed_at"] == ""
+        assert [rows["admin@example.com"][column] for column in agreement_columns] == ["", "", "", ""]
+
     def test_non_admin_is_refused(self, uow):
         requester = _make_user(uow, "user@example.com")
         other = _make_user(uow, "other@example.com")

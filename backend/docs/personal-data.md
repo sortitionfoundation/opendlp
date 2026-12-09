@@ -205,6 +205,8 @@ redirect. The user row keeps the time and the version of each:
 - Until there are Terms and Conditions (`HELP_SITE_TERMS` unset, or `TERMS_VERSION=0`), the
   tickbox reads "I agree to the data agreement", there is no terms link, and only the data
   agreement's two columns are filled.
+- The Site Admin users export (CSV or Google Sheet) carries the four, as `data_agreement_agreed_at`,
+  `data_agreement_version`, `terms_agreed_at` and `terms_version`.
 - Raising a version changes what later sign-ups record, and asks nobody to agree again. See
   [Configuration](configuration.md#versions-of-the-terms-and-conditions-and-the-data-agreement).
 - An account made before versions were recorded has its data agreement time, no version, and
