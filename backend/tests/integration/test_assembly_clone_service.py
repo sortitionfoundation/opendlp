@@ -35,6 +35,7 @@ from opendlp.domain.value_objects import (
     DataSource,
     GlobalRole,
     GSheetExportKind,
+    ProjectType,
     RespondentsSource,
     RespondentStatus,
     SelectionRunStatus,
@@ -47,6 +48,7 @@ from opendlp.service_layer.exceptions import (
     AssemblyTitleTaken,
     CannotCloneGSheetAssembly,
     InsufficientPermissions,
+    InvalidCloneOptions,
 )
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from opendlp.service_layer.user_service import assign_assembly_role
@@ -57,7 +59,7 @@ SHA_DOC = "b" * 64
 QUESTIONS_UPDATED = datetime(2026, 1, 1, tzinfo=UTC)
 FORM_UPDATED = datetime(2026, 1, 2, tzinfo=UTC)
 DEFAULT = CloneOptions()
-FULL = CloneOptions(respondents=True, team=True, confirm_no_personal_data=True)
+FULL = CloneOptions(respondents=True, team=True)
 
 
 @pytest.fixture
@@ -74,7 +76,10 @@ def people(postgres_session_factory):
 
 @pytest.fixture
 def source(postgres_session_factory, people):
-    """A project with something in every table a clone reads, and in those it must not copy."""
+    """A project with something in every table a clone reads, and in those it must not copy.
+
+    A demo or training project, the only type whose respondents may be cloned.
+    """
     with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
         created = create_assembly(
             uow,
@@ -86,6 +91,7 @@ def source(postgres_session_factory, people):
             data_source=DataSource.OPENDLP,
             targets_source=TargetsSource.CSV,
             respondents_source=RespondentsSource.REGISTRATION,
+            project_type=ProjectType.DUMMY,
         )
         assembly = uow.assemblies.get(created.id)
         assembly.set_reply_to("Organiser", "organiser@example.org")
@@ -413,7 +419,7 @@ class TestCloneWithRespondentsAndTeam:
         assert result.counts["respondents"] == 5
 
     def test_preserve_respondent_status(self, postgres_session_factory, people, source):
-        options = CloneOptions(respondents=True, preserve_respondent_status=True, confirm_no_personal_data=True)
+        options = CloneOptions(respondents=True, preserve_respondent_status=True)
         result = _clone(postgres_session_factory, people["admin"], source["id"], options)
 
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
@@ -443,7 +449,7 @@ class TestCloneWithRespondentsAndTeam:
 
 class TestCloneWithPartsLeftOut:
     def test_no_targets_drops_derived_fields_and_their_values(self, postgres_session_factory, people, source):
-        options = CloneOptions(targets=False, respondents=True, confirm_no_personal_data=True)
+        options = CloneOptions(targets=False, respondents=True)
         result = _clone(postgres_session_factory, people["admin"], source["id"], options)
 
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
@@ -466,7 +472,7 @@ class TestCloneWithPartsLeftOut:
             assert uow.assemblies.get(result.assembly.id).allow_multiple_registration_pages is False
 
     def test_no_registration_leaves_respondents_without_a_page(self, postgres_session_factory, people, source):
-        options = CloneOptions(registration=False, respondents=True, confirm_no_personal_data=True)
+        options = CloneOptions(registration=False, respondents=True)
         result = _clone(postgres_session_factory, people["admin"], source["id"], options)
 
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
@@ -545,3 +551,41 @@ def test_first_assembly_date_in_the_past_is_copied(postgres_session_factory, peo
     result = _clone(postgres_session_factory, people["admin"], old.id)
 
     assert result.assembly.first_assembly_date == date.today() - timedelta(days=400)
+
+
+class TestCloneByType:
+    """The copy's type follows the source's, and only a demo's respondents are copied."""
+
+    @staticmethod
+    def _set_type(postgres_session_factory, assembly_id, project_type):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            uow.assemblies.get(assembly_id).project_type = project_type
+            uow.commit()
+
+    def test_a_demo_clones_into_a_demo(self, postgres_session_factory, people, source):
+        assert _clone(postgres_session_factory, people["admin"], source["id"]).assembly.project_type is (
+            ProjectType.DUMMY
+        )
+
+    @pytest.mark.parametrize("source_type", [ProjectType.LIVE, ProjectType.TEMPLATE])
+    def test_a_live_project_or_a_template_clones_into_a_live_one(
+        self, postgres_session_factory, people, source, source_type
+    ):
+        self._set_type(postgres_session_factory, source["id"], source_type)
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"])
+
+        assert result.assembly.project_type is ProjectType.LIVE
+
+    def test_save_as_template(self, postgres_session_factory, people, source):
+        self._set_type(postgres_session_factory, source["id"], ProjectType.LIVE)
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"], CloneOptions(as_template=True))
+
+        assert result.assembly.project_type is ProjectType.TEMPLATE
+
+    def test_a_live_projects_respondents_are_never_copied(self, postgres_session_factory, people, source):
+        self._set_type(postgres_session_factory, source["id"], ProjectType.LIVE)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow, pytest.raises(InvalidCloneOptions):
+            clone_assembly(uow, people["admin"], source["id"], FULL)

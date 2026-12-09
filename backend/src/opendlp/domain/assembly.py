@@ -19,6 +19,7 @@ from opendlp.domain.value_objects import (
     AssemblyStatus,
     DataSource,
     ProgressInfo,
+    ProjectType,
     RespondentsSource,
     SelectionRunStatus,
     SelectionTaskType,
@@ -32,6 +33,10 @@ if TYPE_CHECKING:
     from opendlp.domain.respondents import Respondent
     from opendlp.domain.selection_settings import SelectionSettings
     from opendlp.domain.targets import TargetCategory
+
+
+class ProjectTypeChangeNotAllowed(ValueError):
+    """A change of project type the rules refuse. The message says why, for the person who asked."""
 
 
 def _validated_reply_to_email(email: str) -> str:
@@ -66,6 +71,7 @@ class Assembly:
         targets_source: TargetsSource = TargetsSource.UNDECIDED,
         respondents_source: RespondentsSource = RespondentsSource.UNDECIDED,
         allow_multiple_registration_pages: bool = False,
+        project_type: ProjectType = ProjectType.LIVE,
     ):
         if not title or not title.strip():
             raise ValueError("Assembly title is required")
@@ -104,6 +110,10 @@ class Assembly:
         # (a language variant, an A/B test) has to be asked for. The rule is
         # enforced in registration_page_service.
         self.allow_multiple_registration_pages = allow_multiple_registration_pages
+        # What the project is for: live, a template, or a demo or training
+        # project. It decides what the project may hold and how it clones (see
+        # takes_respondents(), change_type() and assembly_clone_service).
+        self.project_type = project_type
         # An assembly may have a RegistrationPage (domain.registration_page).
         # It is deliberately not wired here as an ORM relationship - it is
         # loaded via RegistrationPageRepository.get_by_assembly_id. A
@@ -117,6 +127,37 @@ class Assembly:
     def reactivate(self) -> None:
         """Reactivate this assembly."""
         self.status = AssemblyStatus.ACTIVE
+        self.updated_at = datetime.now(UTC)
+
+    def takes_respondents(self) -> bool:
+        """Whether respondents may be added to this project, by any route. A template never holds any."""
+        return self.project_type is not ProjectType.TEMPLATE
+
+    def change_type(self, new_type: ProjectType, has_respondents: bool, confirmed_no_real_data: bool = False) -> None:
+        """Change what the project is for, within the rules.
+
+        A live project never becomes a demo or training project, since a demo's
+        respondents may be cloned and a live project's are real people - unless
+        ``confirmed_no_real_data`` states otherwise, which only the command line
+        offers, for the demo projects made before there were types. It may
+        become a template only while it holds no respondents, as a template
+        never does. A demo becomes live freely; it is a live project's rules that
+        are the stricter ones.
+
+        Raises:
+            ProjectTypeChangeNotAllowed: if the rules refuse the change
+        """
+        if new_type is self.project_type:
+            return
+        if self.project_type is ProjectType.LIVE and new_type is ProjectType.DUMMY and not confirmed_no_real_data:
+            raise ProjectTypeChangeNotAllowed(
+                _l("A live project cannot become a demo or training project: its respondents are real people.")
+            )
+        if new_type is ProjectType.TEMPLATE and has_respondents:
+            raise ProjectTypeChangeNotAllowed(
+                _l("A project with respondents cannot become a template. Templates never hold respondents.")
+            )
+        self.project_type = new_type
         self.updated_at = datetime.now(UTC)
 
     def update_details(
@@ -237,6 +278,7 @@ class Assembly:
             targets_source=self.targets_source,
             respondents_source=self.respondents_source,
             allow_multiple_registration_pages=self.allow_multiple_registration_pages,
+            project_type=self.project_type,
         )
         detached_assembly.target_categories = [c.create_detached_copy() for c in self.target_categories]
         detached_assembly.respondents = [r.create_detached_copy() for r in self.respondents]

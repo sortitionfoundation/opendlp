@@ -18,7 +18,7 @@ from opendlp.domain.respondent_field_schema import RespondentFieldDefinition, Re
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import RespondentStatus
+from opendlp.domain.value_objects import ProjectType, RespondentStatus
 from opendlp.translations import gettext as _
 
 from .assembly_service import check_title_available, create_assembly, is_title_available
@@ -57,7 +57,8 @@ class CloneOptions:
     respondents: bool = False
     preserve_respondent_status: bool = False
     team: bool = False
-    confirm_no_personal_data: bool = False
+    # Save as template: the copy is a template, and takes no respondents.
+    as_template: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,14 +76,45 @@ def validate_clone_options(options: CloneOptions) -> None:
         )
     if options.respondents and not options.questions:
         raise InvalidCloneOptions(_("Respondents need the registration questions. Clone the questions too."))
-    if options.respondents and not options.confirm_no_personal_data:
+    if options.respondents and options.as_template:
         raise InvalidCloneOptions(
-            _(
-                "Respondents can only be cloned once you confirm they hold no real personal data, for training or a demo."
-            )
+            _("A template never holds respondents. Leave out the respondents to save as template.")
         )
     if options.preserve_respondent_status and not options.respondents:
         raise InvalidCloneOptions(_("Keeping respondent statuses only makes sense when cloning respondents."))
+
+
+def cloned_project_type(source_type: ProjectType, as_template: bool) -> ProjectType:
+    """The type of a project cloned from one of ``source_type``.
+
+    A live project clones into a live one, and so does a template, which is
+    what templates are for. A demo or training project clones into another
+    one, so its made-up respondents stay among demos. Saving as a template
+    works from a live project or a template, never from a demo.
+
+    Raises:
+        InvalidCloneOptions: when saving a demo or training project as a template
+    """
+    if as_template:
+        if source_type is ProjectType.DUMMY:
+            raise InvalidCloneOptions(
+                _("A demo or training project cannot be saved as a template. Clone a live project or a template.")
+            )
+        return ProjectType.TEMPLATE
+    if source_type is ProjectType.DUMMY:
+        return ProjectType.DUMMY
+    return ProjectType.LIVE
+
+
+def _refuse_respondents_unless_demo(source: Assembly, options: CloneOptions) -> None:
+    """Respondents are cloned only out of a demo or training project, whose respondents are made up."""
+    if options.respondents and source.project_type is not ProjectType.DUMMY:
+        raise InvalidCloneOptions(
+            _(
+                "Respondents are cloned only from a demo or training project. This project's respondents may be "
+                "real people."
+            )
+        )
 
 
 def clone_status(status: RespondentStatus, preserve: bool) -> RespondentStatus:
@@ -140,12 +172,16 @@ def clone_assembly(
 
     Selection history, email send records, the Google Sheet export, reply-to
     settings, respondent comments and DELETED respondents are never copied.
+    The copy's type follows the source's (cloned_project_type), and respondents
+    are copied only out of a demo or training project.
     Registration pages start in TEST with fresh slugs.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     validate_clone_options(options)
     user, source = _load_source(uow, user_id, source_assembly_id)
+    clone_type = cloned_project_type(source.project_type, options.as_template)
+    _refuse_respondents_unless_demo(source, options)
     if options.respondents:
         check_project_permission(user, source, ProjectPermission.VIEW_RESPONDENTS)
     title = choose_clone_title(uow, user_id, source.title, options.title)
@@ -160,6 +196,7 @@ def clone_assembly(
         data_source=source.data_source,
         targets_source=source.targets_source,
         respondents_source=source.respondents_source,
+        project_type=clone_type,
     )
     clone = uow.assemblies.get(created.id)
     assert clone is not None

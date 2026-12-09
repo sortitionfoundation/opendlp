@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from opendlp.domain.value_objects import AssemblyStatus, GSheetExportKind, RespondentStatus, SelectionTaskType
+from opendlp.domain.value_objects import (
+    AssemblyStatus,
+    GSheetExportKind,
+    ProjectType,
+    RespondentStatus,
+    SelectionTaskType,
+)
 
 if TYPE_CHECKING:
     import uuid
@@ -168,12 +174,14 @@ class AssemblyListQuery:
         registration page, False for those with none, None for either.
     member_user_id: only those the user with this id holds a role on. None for
         no such filter; an id that names nobody matches nothing.
+    project_type: only assemblies of this type; None for every type.
     sort, descending: the order. Ties are broken by id, so paging is stable.
     """
 
     status: AssemblyStatus | None = AssemblyStatus.ACTIVE
     registration_published: bool | None = None
     member_user_id: uuid.UUID | None = None
+    project_type: ProjectType | None = None
     sort: AssemblySort = AssemblySort.CREATED
     descending: bool = True
 

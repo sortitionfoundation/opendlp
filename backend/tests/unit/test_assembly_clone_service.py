@@ -1,15 +1,16 @@
 """ABOUTME: Unit tests for the pure parts of cloning a project
-ABOUTME: Option validation, the respondent status reset, and choosing the clone's title over fake repositories"""
+ABOUTME: Option validation, the clone's type, the respondent status reset, and choosing the clone's title"""
 
 import pytest
 
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus
+from opendlp.domain.value_objects import AssemblyRole, GlobalRole, ProjectType, RespondentStatus
 from opendlp.service_layer.assembly_clone_service import (
     CloneOptions,
     choose_clone_title,
     clone_status,
+    cloned_project_type,
     validate_clone_options,
 )
 from opendlp.service_layer.exceptions import AssemblyTitleTaken, InvalidCloneOptions
@@ -23,14 +24,14 @@ class TestValidateCloneOptions:
         "options",
         [
             CloneOptions(questions=False),
-            CloneOptions(questions=False, registration=False, respondents=True, confirm_no_personal_data=True),
-            CloneOptions(respondents=True),
+            CloneOptions(questions=False, registration=False, respondents=True),
+            CloneOptions(respondents=True, as_template=True),
             CloneOptions(preserve_respondent_status=True),
         ],
         ids=[
             "registration-without-questions",
             "respondents-without-questions",
-            "respondents-unconfirmed",
+            "respondents-into-a-template",
             "preserve-without-respondents",
         ],
     )
@@ -38,11 +39,33 @@ class TestValidateCloneOptions:
         with pytest.raises(InvalidCloneOptions):
             validate_clone_options(options)
 
-    def test_respondents_with_confirmation_are_valid(self):
-        validate_clone_options(CloneOptions(respondents=True, confirm_no_personal_data=True))
+    def test_respondents_are_valid_options(self):
+        """Whether the source's respondents may be cloned is its type's say, checked in clone_assembly."""
+        validate_clone_options(CloneOptions(respondents=True))
 
     def test_targets_without_questions_is_valid(self):
         validate_clone_options(CloneOptions(questions=False, registration=False))
+
+
+class TestClonedProjectType:
+    @pytest.mark.parametrize(
+        ("source", "clone"),
+        [
+            (ProjectType.LIVE, ProjectType.LIVE),
+            (ProjectType.TEMPLATE, ProjectType.LIVE),
+            (ProjectType.DUMMY, ProjectType.DUMMY),
+        ],
+    )
+    def test_follows_the_source(self, source, clone):
+        assert cloned_project_type(source, as_template=False) is clone
+
+    @pytest.mark.parametrize("source", [ProjectType.LIVE, ProjectType.TEMPLATE])
+    def test_save_as_template(self, source):
+        assert cloned_project_type(source, as_template=True) is ProjectType.TEMPLATE
+
+    def test_a_demo_is_never_saved_as_a_template(self):
+        with pytest.raises(InvalidCloneOptions):
+            cloned_project_type(ProjectType.DUMMY, as_template=True)
 
 
 class TestCloneStatus:

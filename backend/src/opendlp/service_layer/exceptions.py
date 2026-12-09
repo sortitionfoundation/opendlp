@@ -411,6 +411,48 @@ class CannotArchiveWhileTaskRunning(CuratedMessage, ServiceLayerError):
         )
 
 
+class TemplateTakesNoRespondents(CuratedMessage, InvalidSelection):
+    """Raised when something would bring respondents into a template project.
+
+    A template is a starting point for live projects and never holds
+    respondents, by any route: no imports, no adding them by hand, no
+    selections, no published registration page, and no test submissions on its
+    test pages. A live project cloned from it takes them instead.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            _(
+                "This project is a template, and templates never hold respondents. Clone it into a live project "
+                "to import respondents, run selections or publish its registration pages."
+            )
+        )
+
+
+class DemoPublishNeedsConfirmation(CuratedMessage, ServiceLayerError):
+    """Raised when a demo or training project's registration page would go live unconfirmed.
+
+    A published page takes registrations from anyone who has its address, so
+    before a demo or training project's page goes live the person publishing it
+    confirms that it will not collect real personal data.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            _(
+                "This is a demo or training project. Confirm that its registration page will not collect real "
+                "personal data before putting it live."
+            )
+        )
+
+
+class CannotChangeProjectType(CuratedMessage, ServiceLayerError):
+    """Raised when the rules refuse a change of project type. The message says which rule."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+
+
 class CannotPublishWhileArchived(CuratedMessage, ServiceLayerError):
     """Raised when publishing or reopening a registration page of an archived project.
 

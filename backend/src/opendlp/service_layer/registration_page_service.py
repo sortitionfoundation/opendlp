@@ -48,6 +48,7 @@ from .permissions import (
     load_user_and_assembly,
     require_project_permission_for,
 )
+from .project_type_rules import refuse_to_go_live_unconfirmed
 from .registration_form_sync import regenerate_form
 from .unit_of_work import AbstractUnitOfWork
 
@@ -214,14 +215,21 @@ def _load_manageable_page(
     return user, page
 
 
-def _refuse_if_archived(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> None:
-    """Refuse to put a page live while its project is archived.
+def _refuse_if_archived(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, confirmed_demo: bool = False) -> None:
+    """Refuse to put a page live while its project is archived, or when its type does not allow it.
+
+    A template's pages never go live; a demo or training project's go live once
+    ``confirmed_demo`` says the page will not collect real personal data (see
+    project_type_rules).
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     assembly = uow.assemblies.get(assembly_id)
-    if assembly is not None and not assembly.is_active():
+    if assembly is None:
+        return
+    if not assembly.is_active():
         raise CannotPublishWhileArchived()
+    refuse_to_go_live_unconfirmed(assembly, confirmed_demo)
 
 
 def _load_viewable_page(
@@ -914,17 +922,20 @@ def _source_ready_to_go_live(uow: AbstractUnitOfWork, page: RegistrationPage) ->
 
 
 def publish_registration_page(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = ""
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = "", confirmed_demo: bool = False
 ) -> RegistrationPage:
     """Publish the page. Raises RegistrationPageNotReady if it is not ready,
-    and CannotPublishWhileArchived while its project is archived.
+    CannotPublishWhileArchived while its project is archived,
+    TemplateTakesNoRespondents for a template's page, and
+    DemoPublishNeedsConfirmation for a demo or training project's page unless
+    ``confirmed_demo`` is set.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(
         uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
     )
-    _refuse_if_archived(uow, page.assembly_id)
+    _refuse_if_archived(uow, page.assembly_id, confirmed_demo)
     page.publish(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -961,17 +972,16 @@ def close_registration_page(
 
 
 def reopen_registration_page(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = ""
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = "", confirmed_demo: bool = False
 ) -> RegistrationPage:
-    """Reopen a closed page. Runs the same readiness check as publish, and is
-    refused with CannotPublishWhileArchived while its project is archived.
+    """Reopen a closed page. Runs the same readiness and project checks as publish.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(
         uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
     )
-    _refuse_if_archived(uow, page.assembly_id)
+    _refuse_if_archived(uow, page.assembly_id, confirmed_demo)
     page.reopen(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -1040,6 +1050,7 @@ def _bulk_status_change(
     assembly_id: uuid.UUID,
     transition: Callable[[AbstractUnitOfWork, RegistrationPage, uuid.UUID], BulkStatusResult],
     refuse_while_archived: bool = False,
+    confirmed_demo: bool = False,
 ) -> list[BulkStatusResult]:
     """Apply a transition to every page of an assembly, best effort.
 
@@ -1053,23 +1064,27 @@ def _bulk_status_change(
     user, assembly = require_project_permission_for(
         uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
     )
-    if refuse_while_archived and not assembly.is_active():
-        raise CannotPublishWhileArchived()
+    if refuse_while_archived:
+        if not assembly.is_active():
+            raise CannotPublishWhileArchived()
+        refuse_to_go_live_unconfirmed(assembly, confirmed_demo)
 
     return [transition(uow, page, user.id) for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
 
 
 def publish_all_registration_pages(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, confirmed_demo: bool = False
 ) -> list[BulkStatusResult]:
     """Publish every page of an assembly that is ready to go live.
 
-    Refused as a whole with CannotPublishWhileArchived while the assembly is
-    archived.
+    Refused as a whole while the assembly is archived or a template, and for a
+    demo or training project unless ``confirmed_demo`` is set, as publish is.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    return _bulk_status_change(uow, user_id, assembly_id, _bulk_publish_one, refuse_while_archived=True)
+    return _bulk_status_change(
+        uow, user_id, assembly_id, _bulk_publish_one, refuse_while_archived=True, confirmed_demo=confirmed_demo
+    )
 
 
 def unpublish_all_registration_pages(

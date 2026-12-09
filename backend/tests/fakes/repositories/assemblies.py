@@ -91,6 +91,8 @@ class FakeAssemblyRepository(FakeRepository, AssemblyRepository):
             member = self._users.get(query.member_user_id)
             member_ids = {role.assembly_id for role in member.assembly_roles} if member else set()
             assemblies = [a for a in assemblies if a.id in member_ids]
+        if query.project_type is not None:
+            assemblies = [a for a in assemblies if a.project_type == query.project_type]
 
         sort_keys: dict[AssemblySort, Any] = {
             AssemblySort.CREATED: lambda a: a.created_at,

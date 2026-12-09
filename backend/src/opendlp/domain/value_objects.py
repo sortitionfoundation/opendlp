@@ -113,6 +113,36 @@ assembly_status_labels = {
 }
 
 
+class ProjectType(Enum):
+    """What a project is for, which decides what it may hold and how it clones.
+
+    LIVE is a real project, with real personal data. TEMPLATE is a starting point
+    for live projects and never holds respondents. DUMMY is for demos, trainings
+    and trying things out: it may hold made-up respondents, never real personal
+    data, and is the only type whose respondents may be cloned.
+    """
+
+    LIVE = "live"
+    TEMPLATE = "template"
+    DUMMY = "dummy"
+
+
+project_type_labels = {
+    ProjectType.LIVE: _l("Live"),
+    ProjectType.TEMPLATE: _l("Template"),
+    ProjectType.DUMMY: _l("Demo or training"),
+}
+
+# For a radio group or a select: the member's name, and its label.
+project_type_options = {project_type.name: label for project_type, label in project_type_labels.items()}
+
+project_type_descriptions = {
+    ProjectType.LIVE: _l("A real project, with real personal data."),
+    ProjectType.TEMPLATE: _l("A starting point for live projects. It never holds respondents."),
+    ProjectType.DUMMY: _l("For demos, trainings and trying things out. Never use real personal data in it."),
+}
+
+
 class DataSource(Enum):
     """Where a project's targets and respondents are managed."""
 

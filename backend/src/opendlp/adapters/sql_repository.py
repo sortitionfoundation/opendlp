@@ -364,6 +364,8 @@ class SqlAlchemyAssemblyRepository(SqlAlchemyRepository, AssemblyRepository):
                 orm.user_assembly_roles.c.user_id == query.member_user_id
             )
             assemblies = assemblies.filter(orm.assemblies.c.id.in_(member_ids))
+        if query.project_type is not None:
+            assemblies = assemblies.filter(orm.assemblies.c.project_type == query.project_type)
 
         total_count = assemblies.count()
 

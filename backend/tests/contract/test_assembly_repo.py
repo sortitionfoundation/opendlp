@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from opendlp.domain.registration_page import RegistrationPageStatus
-from opendlp.domain.value_objects import AssemblyStatus, GlobalRole
+from opendlp.domain.value_objects import AssemblyStatus, GlobalRole, ProjectType
 from opendlp.service_layer.repositories import AssemblyListQuery, AssemblySort
 from tests.contract.conftest import ContractBackend, make_assembly
 
@@ -326,3 +326,17 @@ class TestListPage:
 
         assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=member.id)) == (["Theirs"], 1)
         assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=uuid.uuid4())) == ([], 0)
+
+    def test_project_type_filter(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "Live", 1)
+        self._dated(assembly_repo_backend, "Template", 2, project_type=ProjectType.TEMPLATE)
+        self._dated(assembly_repo_backend, "Demo", 3, project_type=ProjectType.DUMMY)
+
+        templates = AssemblyListQuery(project_type=ProjectType.TEMPLATE)
+        assert self._titles(assembly_repo_backend, templates) == (["Template"], 1)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery()) == (["Demo", "Template", "Live"], 3)
+
+    def test_the_type_round_trips(self, assembly_repo_backend: ContractBackend):
+        demo = self._dated(assembly_repo_backend, "Demo", 1, project_type=ProjectType.DUMMY)
+
+        assert assembly_repo_backend.repo.get(demo.id).project_type is ProjectType.DUMMY

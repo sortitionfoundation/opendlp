@@ -8,7 +8,7 @@ from datetime import datetime
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPageStatus, RegistrationSummary, summarise_registration
-from opendlp.domain.value_objects import AssemblyStatus
+from opendlp.domain.value_objects import AssemblyStatus, ProjectType
 
 from .assembly_service import CSVUploadStatus, determine_data_source
 from .exceptions import UserNotFoundError
@@ -28,6 +28,7 @@ class ProjectRow:
     assembly_id: uuid.UUID
     title: str
     status: AssemblyStatus
+    project_type: ProjectType
     created_at: datetime
     updated_at: datetime
     # "gsheet", or "csv" for a project held in OpenDLP, as determine_data_source says.
@@ -146,6 +147,7 @@ def list_all_projects(
                 assembly_id=assembly.id,
                 title=assembly.title,
                 status=assembly.status,
+                project_type=assembly.project_type,
                 created_at=assembly.created_at,
                 updated_at=assembly.updated_at,
                 data_source=data_source,
