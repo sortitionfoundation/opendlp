@@ -41,6 +41,7 @@ from opendlp.service_layer.registration_page_service import (
 from opendlp.service_layer.registration_submission_service import (
     RegistrationClosedError,
     RegistrationNotFoundError,
+    registration_page_is_in_test,
     submit_registration,
     submitted_email_address,
 )
@@ -214,7 +215,7 @@ _FORM_EXPIRED_ERROR = (
 
 
 def _check_form_tokens(
-    uow: AbstractUnitOfWork, url_slug: str, ip_address: str, email: str
+    uow: AbstractUnitOfWork, url_slug: str, ip_address: str, email: str, is_test_page: bool
 ) -> ResponseReturnValue | None:
     """Validate CSRF and timing tokens from the submitted form.
 
@@ -256,7 +257,7 @@ def _check_form_tokens(
                 slug=url_slug,
                 age_seconds=round(exc.age_seconds, 1),
             )
-            _record_submission(ip_address, email)
+            _record_submission(ip_address, email, is_test_page)
             return redirect(url_for("registration.thank_you", url_slug=url_slug), 302)
         except SignatureExpired, BadSignature:
             return _rerender_form_with_values(
@@ -269,13 +270,14 @@ def _check_form_tokens(
     return None
 
 
-def _record_submission(ip_address: str, email: str) -> None:
+def _record_submission(ip_address: str, email: str, is_test_page: bool) -> None:
     """Count a submission against the per-IP and per-email rate-limit windows."""
     record_registration_submission(
         ip_address,
         email,
         ip_window_minutes=current_app.config["REGISTRATION_RATE_LIMIT_IP_WINDOW_MINUTES"],
         email_window_minutes=current_app.config["REGISTRATION_RATE_LIMIT_EMAIL_WINDOW_MINUTES"],
+        is_test_page=is_test_page,
     )
 
 
@@ -297,6 +299,8 @@ def submit_registration_form(url_slug: str) -> ResponseReturnValue:
     with uow:
         ip_address = request.remote_addr or ""
         email = submitted_email_address(uow, url_slug=url_slug, form_data=request.form).lower()
+        # A page in test mode gets looser limits, counted apart from live pages
+        is_test_page = registration_page_is_in_test(uow, url_slug=url_slug)
 
         if request.form.get("_opendlp_ttoken_"):
             logger.warning(
@@ -304,10 +308,10 @@ def submit_registration_form(url_slug: str) -> ResponseReturnValue:
                 ip_address=request.remote_addr,
                 slug=url_slug,
             )
-            _record_submission(ip_address, email)
+            _record_submission(ip_address, email, is_test_page)
             return redirect(url_for("registration.thank_you", url_slug=url_slug), 302)
 
-        token_error = _check_form_tokens(uow, url_slug, ip_address, email)
+        token_error = _check_form_tokens(uow, url_slug, ip_address, email, is_test_page)
         if token_error is not None:
             return token_error
 
@@ -320,6 +324,7 @@ def submit_registration_form(url_slug: str) -> ResponseReturnValue:
                 max_per_email=current_app.config["REGISTRATION_RATE_LIMIT_PER_EMAIL"],
                 ip_window_minutes=current_app.config["REGISTRATION_RATE_LIMIT_IP_WINDOW_MINUTES"],
                 email_window_minutes=current_app.config["REGISTRATION_RATE_LIMIT_EMAIL_WINDOW_MINUTES"],
+                is_test_page=is_test_page,
             )
         except RateLimitExceeded:
             return _rerender_form_with_values(
@@ -337,7 +342,7 @@ def submit_registration_form(url_slug: str) -> ResponseReturnValue:
             return redirect(url_for("registration.registration_closed"), 302)
 
         if result.is_valid:
-            _record_submission(ip_address, email)
+            _record_submission(ip_address, email, is_test_page)
             _send_registration_auto_reply(result.respondent)
             return redirect(url_for("registration.thank_you", url_slug=url_slug), 302)
 
