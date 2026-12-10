@@ -42,6 +42,7 @@ from opendlp.service_layer.registration_submission_service import (
     RegistrationClosedError,
     RegistrationNotFoundError,
     submit_registration,
+    submitted_email_address,
 )
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import gettext as _
@@ -295,7 +296,7 @@ def submit_registration_form(url_slug: str) -> ResponseReturnValue:
 
     with uow:
         ip_address = request.remote_addr or ""
-        email = request.form.get("email", "").strip().lower()
+        email = submitted_email_address(uow, url_slug=url_slug, form_data=request.form).lower()
 
         if request.form.get("_opendlp_ttoken_"):
             logger.warning(
