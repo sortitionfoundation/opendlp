@@ -30,7 +30,7 @@ ABOUTME: Included by assembly_registration.html when ?section=form
        HTML has been edited asks first (autoGenerateChanged), since the edits would be lost.
        It is disabled while editing, so the two ways of changing the form never cross, and on
        a closed page, which can no longer be edited. #}
-    {% set auto_generate_locked = edit_mode or registration_status == "CLOSED" %}
+    {% set auto_generate_locked = edit_mode or registration_status == "CLOSED" or urls_only %}
     <form method="post"
           class="mb-6"
           data-form="form-auto-generate"
@@ -106,7 +106,7 @@ ABOUTME: Included by assembly_registration.html when ?section=form
                                     attrs='@click="fetchFormSkeleton()" :disabled="skeletonLoading"') }}
                                     {{ button(_("Cancel"), variant="secondary", href=view_url, attrs='@click="guardLeave($event)"') }}
                                     {{ button(save_label, type="submit", variant="primary", attrs='name="action" value="save"') }}
-                                {% elif registration_status != "CLOSED" %}
+                                {% elif registration_status != "CLOSED" and not urls_only %}
                                     {{ button(_("Edit"), variant="secondary", href=edit_url) }}
                                 {% endif %}
                             </div>

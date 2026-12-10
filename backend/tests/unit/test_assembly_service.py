@@ -6,16 +6,24 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from opendlp.domain.assembly import Assembly, AssemblyGSheet
+from opendlp.domain.assembly import Assembly, AssemblyGSheet, SelectionRunRecord
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageAction, RegistrationPageStatus
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, DataSource, GlobalRole
+from opendlp.domain.value_objects import (
+    AssemblyRole,
+    AssemblyStatus,
+    DataSource,
+    GlobalRole,
+    SelectionRunStatus,
+    SelectionTaskType,
+)
 from opendlp.service_layer import assembly_service, target_service
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
     AssemblyTitleTaken,
+    CannotArchiveWhileTaskRunning,
     CannotArchiveWithPublishedPages,
     GoogleSheetConfigNotFoundError,
     InsufficientPermissions,
@@ -618,7 +626,7 @@ class TestArchiveAssembly:
             "The registration page 'English' is published. Close it before archiving this project."
         )
 
-    def test_test_and_closed_pages_stay_as_they_are(self, uow):
+    def test_test_pages_are_closed_and_closed_pages_stay_as_they_are(self, uow):
         admin = _admin(uow)
         assembly = Assembly(title="Done recruiting")
         uow.assemblies.add(assembly)
@@ -628,8 +636,49 @@ class TestArchiveAssembly:
         archived = assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id)
 
         assert archived.status == AssemblyStatus.ARCHIVED
-        assert uow.registration_pages.get(draft.id).status == RegistrationPageStatus.TEST
+        stored_draft = uow.registration_pages.get(draft.id)
+        assert stored_draft.status == RegistrationPageStatus.CLOSED
+        assert stored_draft.url_slug == "draft"
+        assert stored_draft.activity[-1].text == "Closed when the project was archived"
         assert uow.registration_pages.get(closed.id).status == RegistrationPageStatus.CLOSED
+        assert uow.registration_pages.get(closed.id).activity == []
+
+    @pytest.mark.parametrize("status", [SelectionRunStatus.PENDING, SelectionRunStatus.RUNNING])
+    def test_refused_while_a_writing_task_is_unfinished(self, uow, status):
+        admin = _admin(uow)
+        assembly = Assembly(title="Selecting")
+        uow.assemblies.add(assembly)
+        uow.selection_run_records.add(
+            SelectionRunRecord(
+                assembly_id=assembly.id,
+                task_id=uuid.uuid4(),
+                task_type=SelectionTaskType.SELECT_FROM_DB,
+                status=status,
+            )
+        )
+
+        with pytest.raises(CannotArchiveWhileTaskRunning) as exc_info:
+            assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id)
+
+        assert uow.assemblies.get(assembly.id).status == AssemblyStatus.ACTIVE
+        assert "still running on this project" in exc_info.value.user_msg()
+
+    def test_a_finished_task_does_not_stop_it(self, uow):
+        admin = _admin(uow)
+        assembly = Assembly(title="Selected")
+        uow.assemblies.add(assembly)
+        uow.selection_run_records.add(
+            SelectionRunRecord(
+                assembly_id=assembly.id,
+                task_id=uuid.uuid4(),
+                task_type=SelectionTaskType.SELECT_FROM_DB,
+                status=SelectionRunStatus.COMPLETED,
+            )
+        )
+
+        archived = assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id)
+
+        assert archived.status == AssemblyStatus.ARCHIVED
 
     def test_an_archived_project_is_left_as_it_is(self, uow):
         admin = _admin(uow)
@@ -679,7 +728,7 @@ class TestArchiveAssemblyWithForce:
         assert entry.author_id == admin.id
         assert entry.text == "Closed when the project was archived"
 
-    def test_test_and_closed_pages_stay_as_they_are_with_their_addresses(self, uow):
+    def test_every_page_ends_up_closed_with_its_address(self, uow):
         admin = _admin(uow)
         assembly = Assembly(title="Still recruiting")
         uow.assemblies.add(assembly)
@@ -689,14 +738,11 @@ class TestArchiveAssemblyWithForce:
 
         assembly_service.archive_assembly(uow=uow, assembly_id=assembly.id, user_id=admin.id, force=True)
 
-        for page, status, url_slug in [
-            (draft, RegistrationPageStatus.TEST, "draft"),
-            (closed, RegistrationPageStatus.CLOSED, "last-year"),
-        ]:
+        for page, url_slug in [(draft, "draft"), (closed, "last-year")]:
             stored = uow.registration_pages.get(page.id)
-            assert stored.status == status
+            assert stored.status == RegistrationPageStatus.CLOSED
             assert stored.url_slug == url_slug
-            assert stored.activity == []
+        assert uow.registration_pages.get(closed.id).activity == []
 
     def test_the_projects_manager_can_force_it(self, uow):
         assembly = Assembly(title="Still recruiting")

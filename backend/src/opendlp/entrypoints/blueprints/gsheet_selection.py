@@ -244,7 +244,7 @@ def start_selection_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/selection/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
 def cancel_selection_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running selection task."""
     try:
@@ -359,7 +359,7 @@ def start_manage_tabs_delete(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/<uuid:run_id>/progress")
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
 def manage_tabs_progress(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """HTMX endpoint for manage tabs progress modal."""
     try:
@@ -411,7 +411,7 @@ def manage_tabs_progress(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
 def cancel_manage_tabs(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running manage tabs task."""
     try:
@@ -572,7 +572,7 @@ def start_replacement_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/replacement/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
 def cancel_replacement_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running replacement task."""
     try:

@@ -11,6 +11,7 @@ from opendlp.translations import ngettext
 
 __all__ = [
     "AssemblyNotFoundError",
+    "CannotArchiveWhileTaskRunning",
     "CannotArchiveWithPublishedPages",
     "CannotPublishWhileArchived",
     "CannotRemoveLastAssemblyManager",
@@ -37,6 +38,7 @@ __all__ = [
     "OAuthStateError",
     "OpenDLPError",
     "PasswordTooWeak",
+    "ProjectArchived",
     "RateLimitExceeded",
     "RegistrationDocumentNotFoundError",
     "RegistrationImageNotFoundError",
@@ -151,8 +153,11 @@ class InvalidInvite(CuratedMessage, ServiceLayerError):
 class InsufficientPermissions(CuratedMessage, ServiceLayerError):
     """Raised when a user lacks permissions for an operation."""
 
-    def __init__(self, action: str = "", required_role: str = "") -> None:
-        if action and required_role:
+    def __init__(self, action: str = "", required_role: str = "", message: str = "") -> None:
+        # A subclass with a message of its own (ProjectArchived) passes it whole.
+        if message:
+            pass
+        elif action and required_role:
             message = _(
                 "Insufficient permissions for action: %(action)s (requires role: %(required_role)s)",
                 action=action,
@@ -167,6 +172,21 @@ class InsufficientPermissions(CuratedMessage, ServiceLayerError):
         super().__init__(message)
         self.action = action
         self.required_role = required_role
+
+
+class ProjectArchived(InsufficientPermissions):
+    """Raised when someone who could otherwise change a project tries to while it is archived.
+
+    An archived project withholds the permissions in WITHHELD_WHILE_ARCHIVED
+    from everyone, so this is a permission refusal: code that catches
+    InsufficientPermissions treats it as one. Its message says why, and what
+    to do about it.
+    """
+
+    def __init__(self) -> None:
+        # The parent's generic message is built from an action and a role; this
+        # refusal has a message of its own.
+        super().__init__(message=_("This project is archived, so it can't be changed. Unarchive it first."))
 
 
 class InvalidResetToken(CuratedMessage, ServiceLayerError):
@@ -373,6 +393,21 @@ class CannotArchiveWithPublishedPages(CuratedMessage, ServiceLayerError):
                 len(page_names),
                 names=", ".join(f"'{name}'" for name in page_names),
             )
+        )
+
+
+class CannotArchiveWhileTaskRunning(CuratedMessage, ServiceLayerError):
+    """Raised when archiving a project while a task that writes to it is unfinished.
+
+    A selection, replacement or tab clean-up still pending or running would go
+    on changing a project that is meant to be frozen, so it finishes, or is
+    cancelled, first. ``task_label`` names the task, as the message does.
+    """
+
+    def __init__(self, task_label: str) -> None:
+        self.task_label = task_label
+        super().__init__(
+            _("%(task)s is still running on this project. Wait for it to finish before archiving.", task=task_label)
         )
 
 

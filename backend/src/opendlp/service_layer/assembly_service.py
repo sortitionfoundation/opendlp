@@ -31,6 +31,7 @@ from opendlp.domain.value_objects import (
 from . import target_service
 from .exceptions import (
     AssemblyTitleTaken,
+    CannotArchiveWhileTaskRunning,
     CannotArchiveWithPublishedPages,
     GoogleSheetConfigNotFoundError,
     UserNotFoundError,
@@ -42,6 +43,7 @@ from .permissions import (
 from .registration_page_service import close_registration_page
 from .unit_of_work import AbstractUnitOfWork
 from .user_service import assign_assembly_role, get_user_assemblies
+from .writing_guard import unfinished_writing_runs
 
 # The reason a registration page's activity gives when archiving closed it. In
 # English, like the registration page service's own entries.
@@ -307,12 +309,18 @@ def archive_assembly(
     """
     Archive an assembly, so it leaves the project lists. Nothing is deleted.
 
+    An archived project is not changed any more (WITHHELD_WHILE_ARCHIVED), so
+    archiving is refused while a task that writes to it - a selection, a
+    replacement, a tab clean-up - is pending or running.
+
     A published registration page is still taking registrations, so while any
     is, archiving is refused - unless ``force`` is set. Then each published page
     is closed first, through close_registration_page(), in the same unit of
     work, so closing keeps its own checks and records who closed the page and
-    why. Test and closed pages stay as they are, and keep their addresses. An
-    assembly that is already archived is left as it is, and so are its pages.
+    why. Test pages are closed too, without asking, so none keeps taking test
+    submissions; the ones already made stay in the respondent list. Closed pages
+    stay as they are. Every page keeps its addresses. An assembly that is
+    already archived is left as it is, and so are its pages.
 
     Args:
         uow: Unit of Work for database operations
@@ -327,17 +335,25 @@ def archive_assembly(
         UserNotFoundError, AssemblyNotFoundError: If the user or assembly is not found
         InsufficientPermissions: If user cannot manage this assembly
         CannotArchiveWithPublishedPages: If any of its registration pages is published, and force is not set
+        CannotArchiveWhileTaskRunning: If a task that writes to it is pending or running
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ARCHIVE_PROJECT)
 
     if assembly.is_active():
-        published = published_registration_pages(uow.registration_pages.list_by_assembly_id(assembly_id))
+        running = unfinished_writing_runs(uow, assembly_id)
+        if running:
+            raise CannotArchiveWhileTaskRunning(running[0].task_type_verbose)
+        pages = uow.registration_pages.list_by_assembly_id(assembly_id)
+        published = published_registration_pages(pages)
         if published and not force:
             raise CannotArchiveWithPublishedPages([page.name for page in published])
         for page in published:
             close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING)
+        for page in pages:
+            if page.status is RegistrationPageStatus.TEST:
+                close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING, from_test=True)
         assembly.archive()
 
     detached: Assembly = assembly.create_detached_copy()

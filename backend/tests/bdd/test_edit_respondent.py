@@ -1,5 +1,5 @@
 """ABOUTME: BDD tests for the backoffice edit-respondent page
-ABOUTME: Covers pre-selecting stored yes/no answers and showing why a save failed"""
+ABOUTME: Covers pre-selecting stored yes/no answers, showing why a save failed, and what each role is offered"""
 
 import uuid
 from typing import Any
@@ -9,6 +9,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 
 from opendlp.domain.respondent_field_schema import FieldType
 from opendlp.domain.value_objects import AssemblyRole
+from opendlp.service_layer.assembly_service import archive_assembly
 from opendlp.service_layer.respondent_field_schema_service import get_schema, update_field
 from opendlp.service_layer.respondent_service import import_respondents_from_csv
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
@@ -115,6 +116,26 @@ def caller_signed_in(normal_logged_in_page: Page, normal_user, edit_target: dict
         )
         uow.commit()
     return normal_logged_in_page
+
+
+@given("I am signed in as a project manager on that assembly", target_fixture="caller_page")
+def manager_signed_in(normal_logged_in_page: Page, normal_user, edit_target: dict[str, str], test_database) -> Page:
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        assign_assembly_role(uow, normal_user.id, uuid.UUID(edit_target["assembly_id"]), AssemblyRole.ASSEMBLY_MANAGER)
+        uow.commit()
+    return normal_logged_in_page
+
+
+@given("that assembly is archived")
+def that_assembly_is_archived(admin_user, edit_target: dict[str, str], test_database) -> None:
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        archive_assembly(uow, uuid.UUID(edit_target["assembly_id"]), admin_user.id)
+        uow.commit()
+
+
+@when("I open the selection tab of that assembly")
+def open_selection_tab(caller_page: Page, edit_target: dict[str, str]) -> None:
+    caller_page.goto(f"{Urls.base}/backoffice/project/{edit_target['assembly_id']}/selection")
 
 
 @when("I open the page for that respondent")

@@ -186,8 +186,13 @@ def _load_manageable_page(
     user_id: uuid.UUID,
     page_id: uuid.UUID,
     permission: ProjectPermission = ProjectPermission.EDIT_REGISTRATION,
+    *,
+    even_if_archived: bool = False,
 ) -> tuple[User, RegistrationPage]:
     """Load a page the user may change, holding `permission` on its assembly.
+
+    While the assembly is archived, editing is refused with ProjectArchived,
+    unless `even_if_archived` is set (see check_project_permission()).
 
     A user who cannot even view the assembly gets the same
     RegistrationPageNotFoundError as an unknown id, so page ids cannot be probed
@@ -205,7 +210,7 @@ def _load_manageable_page(
     assembly = uow.assemblies.get(page.assembly_id)
     if assembly is None or not has_project_permission(user, assembly, ProjectPermission.VIEW_PROJECT):
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
-    check_project_permission(user, assembly, permission)
+    check_project_permission(user, assembly, permission, even_if_archived=even_if_archived)
     return user, page
 
 
@@ -674,11 +679,17 @@ def update_registration_page(
 ) -> RegistrationPage:
     """Update the page's URL slugs. Raises if a slug is taken or the page has been published.
 
+    The one edit allowed while the project is archived, published page or
+    not: archiving closes every page, and an organiser may then want to give
+    an address up, or move it out of the way of one taken in the meantime.
+
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     url_slug = url_slug.strip() if url_slug is not None else None
     short_url_slug = short_url_slug.strip() if short_url_slug is not None else None
-    user, page = _load_manageable_page(uow, user_id, page_id)
+    user, page = _load_manageable_page(uow, user_id, page_id, even_if_archived=True)
+    assembly = uow.assemblies.get(page.assembly_id)
+    project_archived = assembly is not None and not assembly.is_active()
 
     _raise_if_slug_taken(uow, page.id, url_slug=url_slug, short_url_slug=short_url_slug)
 
@@ -693,6 +704,7 @@ def update_registration_page(
         page.update_slugs(
             url_slug=url_slug if url_slug_changed else None,
             short_url_slug=short_url_slug if short_changed else None,
+            project_archived=project_archived,
         )
 
         changes: list[str] = []
@@ -909,7 +921,9 @@ def publish_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     _refuse_if_archived(uow, page.assembly_id)
     page.publish(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
@@ -922,20 +936,27 @@ def unpublish_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    # allowed on an archived project too: taking a page down changes nothing that is kept
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     page.unpublish(author_id=user.id, text=text)
     return page.create_detached_copy()
 
 
 def close_registration_page(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = ""
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = "", *, from_test: bool = False
 ) -> RegistrationPage:
-    """Close the page (registration period over).
+    """Close the page (registration period over). `from_test` also closes a
+    test page, as archiving does (see RegistrationPage.close()).
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
-    page.close(author_id=user.id, text=text)
+    # allowed on an archived project too, and archiving itself closes pages this way
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
+    page.close(author_id=user.id, text=text, from_test=from_test)
     return page.create_detached_copy()
 
 
@@ -947,7 +968,9 @@ def reopen_registration_page(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
+    user, page = _load_manageable_page(
+        uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     _refuse_if_archived(uow, page.assembly_id)
     page.reopen(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
@@ -1025,7 +1048,11 @@ def _bulk_status_change(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION)
+    # Publishing is withheld from an archived project, but taking pages down is not: so the permission is asked
+    # regardless, and publishing all is refused with its own message.
+    user, assembly = require_project_permission_for(
+        uow, user_id, assembly_id, ProjectPermission.PUBLISH_REGISTRATION, even_if_archived=True
+    )
     if refuse_while_archived and not assembly.is_active():
         raise CannotPublishWhileArchived()
 

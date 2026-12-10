@@ -74,11 +74,13 @@ ABOUTME: Read-only rows of questions, headings and text with order controls; edi
                 <p class="text-body-md mb-4">
                     {{ _("No schema has been set up for this project yet. Upload a CSV of respondents to seed one automatically from the CSV headers, or click Initialise below to start from the built-in questions only (email, consent, eligibility, etc).") }}
                 </p>
-                <form method="post"
-                      action="{{ url_for('respondent_field_schema.initialise_schema', assembly_id=assembly.id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    {{ button(_("Initialise empty schema") , type="submit", variant="primary") }}
-                </form>
+                {% if assembly.is_active() %}
+                    <form method="post"
+                          action="{{ url_for('respondent_field_schema.initialise_schema', assembly_id=assembly.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        {{ button(_("Initialise empty schema") , type="submit", variant="primary") }}
+                    </form>
+                {% endif %}
             </section>
         {% else %}
             <p id="question-list-status" class="sr-only" role="status"></p>

@@ -9,7 +9,9 @@ from flask.testing import FlaskClient
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus
+from opendlp.service_layer.assembly_service import archive_assembly
 from opendlp.service_layer.registration_page_service import create_registration_page_with_slugs
+from opendlp.service_layer.respondent_field_schema_service import initialise_empty_schema
 from opendlp.service_layer.user_service import assign_assembly_role
 from tests.fakes import FakeStore, FakeUnitOfWork
 
@@ -283,7 +285,7 @@ class TestArchiveRoute:
         assert response.request.path == _details(existing_assembly)
         assert _stored(fake_store, existing_assembly).status == AssemblyStatus.ARCHIVED
         assert _page_status(fake_store, english) == RegistrationPageStatus.CLOSED
-        assert _page_status(fake_store, draft) == RegistrationPageStatus.TEST
+        assert _page_status(fake_store, draft) == RegistrationPageStatus.CLOSED
 
     @pytest.mark.parametrize(
         ("published", "message"),
@@ -777,3 +779,153 @@ class TestActionsFromACardComeBack:
 
         assert response.request.path == DASHBOARD
         assert "You don&#39;t have permission to archive this project" in response.data.decode()
+
+
+@pytest.fixture
+def closed_by_archiving(fake_store: FakeStore, admin_user, existing_assembly: Assembly) -> RegistrationPage:
+    """The existing project archived with its published page, which archiving closed."""
+    with FakeUnitOfWork(store=fake_store) as uow:
+        page = create_registration_page_with_slugs(uow, admin_user.id, existing_assembly.id, name="English")
+        uow.registration_pages.get(page.id).status = RegistrationPageStatus.PUBLISHED
+        uow.commit()
+    with FakeUnitOfWork(store=fake_store) as uow:
+        archive_assembly(uow, existing_assembly.id, admin_user.id, force=True)
+        uow.commit()
+    with FakeUnitOfWork(store=fake_store) as uow:
+        return uow.registration_pages.get(page.id).create_detached_copy()
+
+
+class TestAnArchivedProjectOffersNoChanges:
+    """The tabs still open, but what would change the project is gone from them."""
+
+    def test_the_banner_says_what_can_still_be_done(
+        self, manager: FlaskClient, archived_project: tuple[Assembly, str]
+    ) -> None:
+        html = manager.get(_details(archived_project[0])).data.decode()
+
+        assert "You can still look through it, export from it, delete respondents" in html
+
+    def test_the_details_have_no_pencils(
+        self, fake_store: FakeStore, manager: FlaskClient, archived_project: tuple[Assembly, str]
+    ) -> None:
+        assembly = archived_project[0]
+        _set_status(fake_store, assembly, AssemblyStatus.ACTIVE)
+        assert "/edit-field" in manager.get(_details(assembly)).data.decode()
+        _set_status(fake_store, assembly, AssemblyStatus.ARCHIVED)
+
+        html = manager.get(_details(assembly)).data.decode()
+
+        assert "/edit-field" not in html
+
+    def test_the_selection_tab_has_no_settings(
+        self, fake_store: FakeStore, manager: FlaskClient, archived_project: tuple[Assembly, str]
+    ) -> None:
+        assembly = archived_project[0]
+        _set_status(fake_store, assembly, AssemblyStatus.ACTIVE)
+        assert 'data-focus-id="selection-settings-cog"' in manager.get(_details(assembly) + "/selection").data.decode()
+        _set_status(fake_store, assembly, AssemblyStatus.ARCHIVED)
+
+        html = manager.get(_details(assembly) + "/selection").data.decode()
+
+        assert 'data-focus-id="selection-settings-cog"' not in html
+
+    def test_the_registration_list_has_no_create_button_and_no_switch(
+        self, fake_store: FakeStore, manager: FlaskClient, archived_project: tuple[Assembly, str]
+    ) -> None:
+        assembly = archived_project[0]
+        _set_status(fake_store, assembly, AssemblyStatus.ACTIVE)
+        assert (
+            'data-form="allow-multiple-registration-pages"'
+            in manager.get(_details(assembly) + "/registration").data.decode()
+        )
+        _set_status(fake_store, assembly, AssemblyStatus.ARCHIVED)
+
+        html = manager.get(_details(assembly) + "/registration").data.decode()
+
+        assert "Create registration page" not in html
+        assert 'data-form="allow-multiple-registration-pages"' not in html
+
+    def test_the_questions_cannot_be_added_to_or_edited(
+        self, fake_store: FakeStore, manager: FlaskClient, admin_user, existing_assembly: Assembly
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            initialise_empty_schema(uow, admin_user.id, existing_assembly.id)
+            uow.commit()
+
+        assert "Add a question" in manager.get(_details(existing_assembly) + "/respondent-schema").data.decode()
+        _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+
+        html = manager.get(_details(existing_assembly) + "/respondent-schema").data.decode()
+
+        assert 'id="schema-editor"' in html
+        assert "Add a question" not in html
+        assert "data-drag-handle" not in html
+
+
+class TestChangingAPagesUrlsWhileArchived:
+    """The one change an archived project allows: its pages' URLs, to give an address up."""
+
+    def test_the_page_step_offers_to_edit_the_urls(
+        self, manager: FlaskClient, existing_assembly: Assembly, closed_by_archiving: RegistrationPage
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}"
+        html = manager.get(url).data.decode()
+
+        assert re.search(r'<a href="[^"]*section=page&amp;edit=1"[^>]*>\s*<span>Edit URLs</span>', html)
+
+    def test_in_edit_mode_the_urls_are_editable_and_the_name_is_not(
+        self, manager: FlaskClient, existing_assembly: Assembly, closed_by_archiving: RegistrationPage
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}?section=page&edit=1"
+        html = manager.get(url).data.decode()
+
+        url_input = re.search(r'<input[^>]*name="url_slug"[^>]*>', html)
+        name_input = re.search(r'<input[^>]*name="page_name"[^>]*>', html)
+        assert url_input and "disabled" not in url_input.group(0)
+        # Read-only, the name is shown as text, so the form does not post it.
+        assert name_input is None
+        assert "only this page's URLs can be changed" in html
+
+    def test_the_other_steps_stay_read_only(
+        self, manager: FlaskClient, existing_assembly: Assembly, closed_by_archiving: RegistrationPage
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}?section=intro&edit=1"
+        html = manager.get(url).data.decode()
+
+        assert not _button_tags(html, "Save")
+
+    def test_saving_new_urls_changes_them(
+        self,
+        fake_store: FakeStore,
+        manager: FlaskClient,
+        existing_assembly: Assembly,
+        closed_by_archiving: RegistrationPage,
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}/save"
+        manager.post(
+            url,
+            data={
+                "step": "page",
+                "action": "save",
+                "page_name": closed_by_archiving.name,
+                "url_slug": "english-2026-old",
+                "short_url_slug": "",
+            },
+        )
+
+        with FakeUnitOfWork(store=fake_store) as uow:
+            stored = uow.registration_pages.get(closed_by_archiving.id)
+            assert stored.url_slug == "english-2026-old"
+            assert stored.status == RegistrationPageStatus.CLOSED
+
+
+class TestAChangeAttemptedAnyway:
+    """From a page opened before the project was archived, say."""
+
+    def test_a_route_refuses_it_saying_why(self, manager: FlaskClient, archived_project: tuple[Assembly, str]) -> None:
+        assembly = archived_project[0]
+
+        response = manager.post(f"{_details(assembly)}/selection/db/run", follow_redirects=True)
+
+        assert response.request.path == _details(assembly)
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()

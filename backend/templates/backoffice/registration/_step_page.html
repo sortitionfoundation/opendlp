@@ -32,15 +32,22 @@ ABOUTME: Included by assembly_registration.html when ?section=page
                     {% if edit_mode %}
                         {{ button(_("Cancel"), variant="secondary", href=view_url, attrs='@click="guardLeave($event)"') }}
                         {{ button(save_label, type="submit", variant="primary", attrs='name="action" value="save"') }}
-                    {% elif registration_status != "CLOSED" %}
-                        {{ button(_("Edit"), variant="secondary", href=edit_url) }}
+                    {% elif registration_status != "CLOSED" or urls_only %}
+                        {{ button(_("Edit URLs") if urls_only else _("Edit"), variant="secondary", href=edit_url) }}
                     {% endif %}
                 </div>
             </div>
-            {# The URLs are frozen once the page has been published so shared links keep working. #}
-            {% set slugs_locked = registration_page.slugs_frozen %}
+            {# The URLs are frozen once the page has been published so shared links keep working.
+               While the project is archived they are all that can be changed here, so an
+               organiser can give an address up; the name stays as it is. #}
+            {% set slugs_locked = registration_page.slugs_frozen and not urls_only %}
             <div class="space-y-6 max-w-3xl">
-                {% if slugs_locked %}
+                {% if urls_only %}
+                    {{ alert(
+                    message=_("This project is archived, so only this page's URLs can be changed, to free them for another project. Links already shared, in invites and QR codes, stop leading here once you change them."),
+                    variant="info"
+                    ) }}
+                {% elif slugs_locked %}
                     {{ alert(
                     message=_("These URLs are locked while the registration page is published or closed, so links shared in invites, QR codes, and elsewhere keep working. Switch the form back to test mode to edit them."),
                     variant="info"
@@ -50,7 +57,7 @@ ABOUTME: Included by assembly_registration.html when ?section=page
                 label=_("Registration page name"),
                 value=registration_page.name,
                 required=true,
-                readonly=not edit_mode) }}
+                readonly=not edit_mode or urls_only) }}
                 {% if edit_mode %}
                     {{ prefixed_url_input(
                     name="url_slug",

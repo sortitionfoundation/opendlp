@@ -13,6 +13,7 @@ from flask_login import current_user
 from opendlp.bootstrap import get_flask_uow
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.feature_flags import has_feature
+from opendlp.service_layer.exceptions import ProjectArchived
 from opendlp.service_layer.permissions import has_global_permission, has_project_permission
 from opendlp.translations import _
 
@@ -77,11 +78,16 @@ def require_global_permission(permission: GlobalPermission) -> Callable[[F], F]:
     return decorator
 
 
-def require_project_permission(permission: ProjectPermission) -> Callable[[F], F]:
+def require_project_permission(permission: ProjectPermission, *, even_if_archived: bool = False) -> Callable[[F], F]:
     """Decorator that requires a permission on the project named by the route's assembly_id.
+
+    A permission an archived project withholds (WITHHELD_WHILE_ARCHIVED) is
+    refused with a message saying the project is archived, and a way back to
+    it, rather than a bare 403 - unless `even_if_archived` is set.
 
     Args:
         permission: The project permission required
+        even_if_archived: Allow it on an archived project too, as the roles grant it
 
     Returns:
         Decorator that enforces the permission for assembly_id parameter
@@ -113,7 +119,22 @@ def require_project_permission(permission: ProjectPermission) -> Callable[[F], F
                     if not assembly:
                         abort(404)
 
-                    if not has_project_permission(current_user, assembly, permission):
+                    if not has_project_permission(
+                        current_user, assembly, permission, even_if_archived=even_if_archived
+                    ) and has_project_permission(current_user, assembly, permission, even_if_archived=True):
+                        logger.info(
+                            "Project permission withheld while archived",
+                            user_id=str(current_user.id),
+                            assembly_id=str(assembly_id),
+                            permission=permission.value,
+                            endpoint=request.endpoint,
+                        )
+                        flash(ProjectArchived().user_msg(), "error")
+                        return redirect(url_for("backoffice.view_assembly", assembly_id=assembly_uuid))
+
+                    if not has_project_permission(
+                        current_user, assembly, permission, even_if_archived=even_if_archived
+                    ):
                         logger.warning(
                             "Project permission refused",
                             user_id=str(current_user.id),

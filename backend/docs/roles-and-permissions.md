@@ -204,11 +204,28 @@ remove a project's only manager nor change them to another role
 project — an admin, today — can do both, because they can put a manager back.
 The Team card hides the bin and the pencil that would be refused.
 
-**An archived project stays editable**, by the same people as before.
-`ARCHIVE_PROJECT` is what archiving and unarchiving ask: in the service, for
-the Archive button on the project details page, and for the Unarchive button in
-the banner an archived project shows on every tab. See
-[the archiving plan](agent/1379-archive-project/plan.md).
+**An archived project can't be changed.** It withholds the permissions in
+`WITHHELD_WHILE_ARCHIVED` (`domain/permissions.py`) from everyone, admins
+included: `EDIT_PROJECT_DETAILS`, `EDIT_TARGETS`, `EDIT_RESPONDENT_FIELDS`,
+`EDIT_RESPONDENTS`, `ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`,
+`RECORD_CONFIRMATIONS`, `RUN_SELECTION`, `EDIT_REGISTRATION` and
+`PUBLISH_REGISTRATION`. What stays is looking, every export, deleting
+respondents (an erasure request must still be honoured), the team, and
+`ARCHIVE_PROJECT` itself, which archiving and unarchiving ask. Closing and
+unpublishing registration pages stay allowed too: they ask
+`PUBLISH_REGISTRATION` with `even_if_archived`, while publishing, reopening and
+publishing all are refused with `CannotPublishWhileArchived`.
+
+`project_permissions_for()` leaves the withheld ones out, so every check and
+every page built from `project_perms` follows without asking about the status.
+A refusal caused only by the archiving raises `ProjectArchived`, an
+`InsufficientPermissions` whose message says why; the route decorator answers
+it with that message and the project page. Two calls pass `even_if_archived`:
+cancelling a task, and changing a registration page's URLs, which an archived
+project allows even on a page that was published, so an address can be given
+up. Archiving waits for any writing task to finish, and closes test pages as
+well as published ones. A view that is not built from `project_perms` asks
+`assembly.is_active()` itself. See [the archiving plan](agent/1379-archive-project/plan.md).
 
 **Adding members can leak account existence.** A project manager searching for
 a colleague matches on a *full email address only*; partial search over email

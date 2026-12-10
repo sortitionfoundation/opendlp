@@ -224,7 +224,7 @@ def db_selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Re
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
 def cancel_db_selection(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running DB selection task."""
     try:

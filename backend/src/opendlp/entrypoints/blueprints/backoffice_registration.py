@@ -328,14 +328,19 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             generation = form_generation(uow, current_user.id, page.id)
         page_rows = registration_page_rows(all_pages, assembly_id, deletable_ids, counts_by_page)
 
-        # The HTML editor is read-only by default; ?edit=1 unlocks it. CLOSED pages
-        # have no save path so we always keep them read-only regardless of the param.
-        edit_mode = request.args.get("edit") == "1" and registration_status != "CLOSED"
-
         # Sub-section within the Registration tab (stepper). Default to step 1, the name and URLs.
         active_section = request.args.get("section", "page")
         if active_section not in _SECTIONS:
             active_section = "page"
+
+        # The HTML editor is read-only by default; ?edit=1 unlocks it. CLOSED pages
+        # have no save path so we always keep them read-only regardless of the param -
+        # except for their URLs while the project is archived, the one change an
+        # archived project allows (see update_registration_page).
+        urls_only = nav.assembly is not None and not nav.assembly.is_active()
+        edit_mode = request.args.get("edit") == "1" and (
+            (registration_status != "CLOSED" and not urls_only) or (urls_only and active_section == "page")
+        )
 
         return render_template(
             "backoffice/assembly_registration.html",
@@ -364,6 +369,7 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             image_width_max=IMAGE_WIDTH_MAX,
             allowed_image_formats=sorted(ALLOWED_INPUT_FORMATS),
             edit_mode=edit_mode,
+            urls_only=urls_only,
             active_section=active_section,
             email_template=email_template,
             email_readiness_problems=email_readiness_problems,
