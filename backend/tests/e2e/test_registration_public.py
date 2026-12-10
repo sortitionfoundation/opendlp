@@ -10,10 +10,12 @@ from flask.testing import FlaskClient
 
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
 from opendlp.domain.registration_page import RegistrationPage
+from opendlp.domain.respondent_field_schema import FieldOnRegistrationPage, FieldType, RespondentFieldDefinition
 from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus
 from opendlp.feature_flags import reload_flags
 from opendlp.service_layer import respondent_auto_export
 from opendlp.service_layer.assembly_service import create_assembly
+from opendlp.service_layer.registration_bot_protection_service import _KEY_PREFIX_EMAIL
 from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
@@ -458,6 +460,53 @@ class TestShortUrlRedirect:
             route_url(client, "registration.show_registration_form", url_slug=published_registration_page.url_slug)
             in response.location
         )
+
+
+class TestRegistrationRateLimitByEmailQuestion:
+    """A page may call its email question something other than ``email``; the
+    per-email rate limit must still count each address on its own."""
+
+    @pytest.fixture
+    def page_asking_for_email_address(self, published_registration_page, postgres_session_factory) -> RegistrationPage:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            uow.respondent_field_definitions.add(
+                RespondentFieldDefinition(
+                    assembly_id=published_registration_page.assembly_id,
+                    field_key="email_address",
+                    label="Email address",
+                    sort_order=10,
+                    field_type=FieldType.EMAIL,
+                    on_registration_page=FieldOnRegistrationPage.YES_OPTIONAL,
+                )
+            )
+            uow.commit()
+        return published_registration_page
+
+    def _post(self, client: FlaskClient, page: RegistrationPage, data: dict[str, str]) -> int:
+        form_url = route_url(client, "registration.show_registration_form", url_slug=page.url_slug)
+        response = client.post(form_url, data={"csrf_token": get_csrf_token(client, form_url), **data})
+        return response.status_code
+
+    def test_submissions_are_counted_against_the_email_question_answer(
+        self, client: FlaskClient, page_asking_for_email_address: RegistrationPage, test_redis_client
+    ) -> None:
+        data = {"name": "Ada", "email_address": "e2e-rate-limit-ada@example.com"}
+
+        assert self._post(client, page_asking_for_email_address, data) == 302
+        assert self._post(client, page_asking_for_email_address, data) == 302
+
+        assert test_redis_client.get(f"{_KEY_PREFIX_EMAIL}e2e-rate-limit-ada@example.com") == "2"
+        assert test_redis_client.get(_KEY_PREFIX_EMAIL) is None
+
+    def test_submissions_without_an_address_are_not_counted_by_email(
+        self, app, client: FlaskClient, page_asking_for_email_address: RegistrationPage, test_redis_client
+    ) -> None:
+        app.config["REGISTRATION_RATE_LIMIT_PER_EMAIL"] = 1
+
+        for _ in range(3):
+            assert self._post(client, page_asking_for_email_address, {"name": "No email"}) == 302
+
+        assert test_redis_client.get(_KEY_PREFIX_EMAIL) is None
 
 
 class TestRegistrationClosedPage:
