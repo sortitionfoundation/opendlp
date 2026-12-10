@@ -173,7 +173,9 @@ apt-get install -qyy \
 apt-get upgrade -qyy \
   -o APT::Install-Recommends=false \
   -o APT::Install-Suggests=false \
-  coreutils apt
+  libdbus-1-3 libc6 libc-gconv-modules-extra libc-bin libexpat1 perl-base \
+  openssl-provider-legacy libssl3t64 util-linux mount login libuuid1 libsmartcols1 \
+  libmount1 libblkid1 bsdutils
 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
