@@ -2,7 +2,7 @@
 
 Real registration auto-reply email bodies, for testing that the visual email
 editor round-trips HTML authors actually write (see
-`docs/agent/767-registration-intro/auto-reply-plan.md`, step 1).
+`docs/agent/history/767-registration-intro/auto-reply-plan.md`, step 1).
 
 Each file is the HTML body of an auto-reply from the team's current
 (pre-OpenDLP) platform. The markup is kept exactly as it was, because the

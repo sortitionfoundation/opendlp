@@ -3,7 +3,7 @@
 ## Background
 
 Found while planning 1220 (reply-to for the auto-reply email). See
-[`1220-reply-to/plan.md`](../1220-reply-to/plan.md), Q8. We accepted it for that
+[`1220-reply-to/plan.md`](../history/1220-reply-to/plan.md), Q8. We accepted it for that
 round and noted it here.
 
 ## What happens

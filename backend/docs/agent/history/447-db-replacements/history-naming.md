@@ -203,7 +203,7 @@ respondent comments as a separate, later change.
 
 ## Q6. Wording and glossary
 
-[docs/language.md](../../language.md) has "selection", "test selection" and
+[docs/language.md](../../../language.md) has "selection", "test selection" and
 "replacement selection" but not "initial selection"; the page already uses
 "initial selection" in running text, so add it to the glossary. Table cells
 are sentence case: "Initial selection", "Replacement selection (round 2)".

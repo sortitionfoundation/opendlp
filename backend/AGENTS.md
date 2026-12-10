@@ -304,7 +304,7 @@ This approach maintains the separation between domain objects (plain Python) and
 - `log_redaction.censor_pii` redacts emails and sensitive fields from all log
   output as a backstop — treat it as a safety net, not a licence to log PII.
 - See [docs/personal-data.md](docs/personal-data.md) for why, and
-  [docs/agent/617-log-redaction/](docs/agent/617-log-redaction/) for the design.
+  [docs/agent/history/617-log-redaction/](docs/agent/history/617-log-redaction/) for the design.
 
 ### GDPR and the right to be forgotten
 

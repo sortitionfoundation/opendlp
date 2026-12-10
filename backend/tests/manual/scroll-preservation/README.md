@@ -26,6 +26,6 @@ The scroll preservation system maintains scroll position across page reloads usi
 
 ## Related Documentation
 
-- [Scroll Preservation Spec](../../../docs/agent/scroll-preservation-spec.md)
+- [Scroll Preservation Spec](../../../docs/agent/history/scroll-preservation-spec.md)
 - [BDD Tests](../../bdd/test_scroll_preservation.py)
 - [Feature File](../../../features/scroll-preservation.feature)

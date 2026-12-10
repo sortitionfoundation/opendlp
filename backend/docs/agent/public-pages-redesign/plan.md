@@ -293,7 +293,7 @@ phase 3; not used on the redesigned page.
   templates, removing any GOV.UK asset.
 - New fields visible in the Figma but absent from the 919 `RegistrationForm` —
   render what exists; service-layer additions are Hamish's side
-  (cf. `docs/agent/919-registration-form/backend_plan.md`).
+  (cf. `docs/agent/history/919-registration-form/backend_plan.md`).
 
 ### Open questions (remaining)
 

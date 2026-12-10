@@ -60,4 +60,4 @@ by mistake).
   upload should refuse, or warn, when it would delete respondents who have
   been part of a selection.
 - Found while planning issue 916 (blank columns in uploaded CSVs); see
-  [`916-blank-columns/plan.md`](../916-blank-columns/plan.md).
+  [`916-blank-columns/plan.md`](../history/916-blank-columns/plan.md).

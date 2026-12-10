@@ -2,7 +2,7 @@
 
 Real registration page intros, for testing that the visual intro editor
 round-trips HTML authors actually write (see
-`docs/agent/767-registration-intro/tiptap-intro-editor-plan.md`, step 2).
+`docs/agent/history/767-registration-intro/tiptap-intro-editor-plan.md`, step 2).
 
 Each file is the inner HTML of `<div class="intro">` from a live registration
 page on the team's current (pre-OpenDLP) platform. The markup is kept exactly

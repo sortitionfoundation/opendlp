@@ -9,7 +9,7 @@ translates from are in [`docs/language.md`](../docs/language.md).
 
 The conventions below were reviewed by a native Hungarian speaker on the team in
 September 2026. The questions put to them, and their reasoning, are in
-[`docs/agent/898-translate-skill/hu-review-questions.md`](../docs/agent/898-translate-skill/hu-review-questions.md);
+[`docs/agent/history/898-translate-skill/hu-review-questions.md`](../docs/agent/history/898-translate-skill/hu-review-questions.md);
 each decision here is tagged with the question it came from, like *(A1)*, so you
 can go and read why.
 

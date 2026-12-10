@@ -12,7 +12,7 @@ The harms we're defending against:
 2. **Manual review volume** — every non-matching submission costs a human reviewer.
 3. **Email cost / abuse** — registration auto-replies let a bot fire mass emails, or email-bomb a victim's address.
 
-Design goal: cut junk volume invisibly before it reaches the pool, review queue, or mailer. No user-visible friction in the normal case. See [research.md](agent/614-bot-protection/research.md) for the full threat analysis including later-round work (address-match integration, call-centre handling).
+Design goal: cut junk volume invisibly before it reaches the pool, review queue, or mailer. No user-visible friction in the normal case. See [research.md](agent/history/614-bot-protection/research.md) for the full threat analysis including later-round work (address-match integration, call-centre handling).
 
 ## Implemented layers
 
@@ -165,4 +165,4 @@ registration pages, and why **pre-clearance mode must stay off** — is document
 
 - [Personal Data](personal-data.md) — cookies, logging, and the right to erasure
 - [Frontend Security Guidelines](frontend_security.md) — CSP, nonce requirements, and JavaScript patterns
-- [research.md](agent/614-bot-protection/research.md) — Full threat model, call-centre handling options, and later-round work (address-match integration, email-job signed links)
+- [research.md](agent/history/614-bot-protection/research.md) — Full threat model, call-centre handling options, and later-round work (address-match integration, email-job signed links)
