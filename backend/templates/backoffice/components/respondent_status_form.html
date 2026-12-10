@@ -24,7 +24,8 @@ Args:
                       may transition this respondent to. Pass
                       an empty list to show only the read-only status block.
   selected_in: The name of the selection run that picked the respondent
-               ("Replacement selection (round 2)"), or None when no run did.
+               ("Replacement selection (round 2)"), or None when no run did. It links
+               to that run, as the round does in the Respondents table.
 #}
 {% macro respondent_status_form(assembly, respondent, allowed_transitions, selected_in=none) %}
     {% set selection_status_colours = {"POOL": "grey", "SELECTED": "yellow", "CONFIRMED": "green", "WITHDRAWN": "red", "TEST_SUBMISSION": "blue"} %}
@@ -50,7 +51,15 @@ Args:
                 {% if selected_in %}
                     <div class="flex items-center gap-3">
                         <dt class="text-body-md">{{ _("Selected in:") }}</dt>
-                        <dd class="text-body-lg">{{ selected_in }}</dd>
+                        <dd class="text-body-lg">
+                            {% if respondent.selection_run_id %}
+                                <a href="{{ url_for('selection.view_assembly_selection', assembly_id=assembly.id, current_selection=respondent.selection_run_id) }}"
+                                   class="underline"
+                                   style="color: var(--color-links)">{{ selected_in }}</a>
+                            {% else %}
+                                {{ selected_in }}
+                            {% endif %}
+                        </dd>
                     </div>
                 {% endif %}
             </dl>

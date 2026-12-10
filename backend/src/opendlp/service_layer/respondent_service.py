@@ -421,6 +421,17 @@ def get_selection_rounds(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> lis
     return selection_rounds(uow.selection_run_records.get_history_summaries(assembly_id), counts)
 
 
+def get_selection_run_names(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """Every run of an assembly by its name in the history ("Replacement selection (round 2)"), keyed by run id.
+
+    The names the Respondents tab, its round filter and the selection page use. A page that names several runs
+    (a respondent's activity) builds this once. No permission check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    return name_history(uow.selection_run_records.get_history_summaries(assembly_id)).names
+
+
 def get_selection_round_name(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, run_id: uuid.UUID | None) -> str | None:
     """The name of the selection run that picked a respondent, as the Respondents tab's round filter names it.
 
@@ -431,8 +442,7 @@ def get_selection_round_name(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, ru
     """
     if run_id is None:
         return None
-    names = name_history(uow.selection_run_records.get_history_summaries(assembly_id)).names
-    return names.get(run_id, unknown_round_name())
+    return get_selection_run_names(uow, assembly_id).get(run_id, unknown_round_name())
 
 
 def get_respondent_attribute_columns(

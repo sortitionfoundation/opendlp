@@ -15,7 +15,14 @@ from opendlp.domain.registration_content_block import form_item_ref
 from opendlp.domain.respondent_derivation import AgeBracket, AgeBracketRule
 from opendlp.domain.respondent_field_schema import FieldType
 from opendlp.domain.respondents import Respondent
-from opendlp.domain.value_objects import AssemblyRole, RespondentStatus, SelectionRunStatus, SelectionTaskType
+from opendlp.domain.value_objects import (
+    GENERATED_SELECTION_COMMENT,
+    AssemblyRole,
+    RespondentAction,
+    RespondentStatus,
+    SelectionRunStatus,
+    SelectionTaskType,
+)
 from opendlp.entrypoints.blueprints import respondents as respondents_blueprint
 from opendlp.service_layer import csv_upload_stash
 from opendlp.service_layer.assembly_service import create_assembly
@@ -1427,6 +1434,41 @@ class TestSelectionStatusBlock:
         assert round_name in block
         assert "Selection run ID" not in block
 
+    def test_the_round_links_to_its_run(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        """The same link as the round in the Respondents table: the selection page, opened at that run."""
+        _, replacement_id = _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._respondent_id(fake_store, existing_assembly.id, "R-REPL-1")
+
+        block = self._block(logged_in_admin, existing_assembly.id, respondent_id)
+
+        assert re.search(
+            rf'<a href="[^"]*current_selection={replacement_id}[^"]*"[^>]*>\s*Replacement selection \(round 1\)\s*</a>',
+            block,
+        )
+
+    def test_an_unknown_run_still_links(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
+    ) -> None:
+        missing_run = uuid.uuid4()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            respondent = Respondent(
+                assembly_id=existing_assembly.id,
+                external_id="R-LOST",
+                selection_status=RespondentStatus.SELECTED,
+                selection_run_id=missing_run,
+            )
+            uow.respondents.add(respondent)
+            uow.commit()
+            respondent_id = respondent.id
+
+        block = self._block(logged_in_admin, existing_assembly.id, respondent_id)
+
+        assert re.search(
+            rf'<a href="[^"]*current_selection={missing_run}[^"]*"[^>]*>\s*Unknown selection\s*</a>', block
+        )
+
     def test_the_edit_page_names_the_round_too(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
     ) -> None:
@@ -1859,3 +1901,88 @@ class TestEditRespondentPage:
 
         response = logged_in_admin.get(self._edit_url(existing_assembly.id, resp_id))
         assert "There is a problem" not in response.get_data(as_text=True)
+
+
+class TestActivitySelectionEntries:
+    """The Activity table names the round a selection picked the respondent in, as one link to the run."""
+
+    def _activity(self, client: FlaskClient, assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> str:
+        response = client.get(f"/backoffice/project/{assembly_id}/respondents/{respondent_id}")
+        assert response.status_code == 200
+        activity = re.search(r"<details[^>]*>\s*<summary[^>]*>.*?Activity.*?</details>", _text(response), re.DOTALL)
+        assert activity is not None
+        return activity.group(0)
+
+    def _with_comments(
+        self, fake_store: FakeStore, assembly_id: uuid.UUID, author_id: uuid.UUID, comments
+    ) -> uuid.UUID:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            respondent = next(r for r in uow.respondents.get_by_assembly_id(assembly_id) if r.external_id == "R-REPL-1")
+            for text, action, run_id in comments:
+                respondent.add_comment(text, author_id, action=action, selection_run_id=run_id)
+            uow.commit()
+            return respondent.id
+
+    def test_a_selection_names_its_round_as_a_link(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        initial_id, _ = _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._with_comments(
+            fake_store,
+            existing_assembly.id,
+            admin_user.id,
+            [(GENERATED_SELECTION_COMMENT, RespondentAction.SELECT, initial_id)],
+        )
+
+        activity = self._activity(logged_in_admin, existing_assembly.id, respondent_id)
+
+        assert re.search(
+            rf'Selected in\s*<a href="[^"]*current_selection={initial_id}[^"]*"[^>]*>Initial selection</a>', activity
+        )
+
+    def test_selections_generated_comment_is_not_repeated(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        """Selection stores the same English sentence on everyone it picks; the action already says it."""
+        initial_id, _ = _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._with_comments(
+            fake_store,
+            existing_assembly.id,
+            admin_user.id,
+            [(GENERATED_SELECTION_COMMENT, RespondentAction.SELECT, initial_id)],
+        )
+
+        activity = self._activity(logged_in_admin, existing_assembly.id, respondent_id)
+
+        assert GENERATED_SELECTION_COMMENT not in activity
+
+    def test_any_other_comment_on_a_selection_is_kept(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        initial_id, _ = _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._with_comments(
+            fake_store,
+            existing_assembly.id,
+            admin_user.id,
+            [("Picked after a phone call", RespondentAction.SELECT, initial_id)],
+        )
+
+        assert "Picked after a phone call" in self._activity(logged_in_admin, existing_assembly.id, respondent_id)
+
+    def test_a_reset_keeps_its_own_link(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        """A reset's run is the reset itself, so its entry is not named after a round."""
+        reset_run = uuid.uuid4()
+        _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._with_comments(
+            fake_store,
+            existing_assembly.id,
+            admin_user.id,
+            [("Status: SELECTED → POOL. Reset all to pool", RespondentAction.RESET, reset_run)],
+        )
+
+        activity = self._activity(logged_in_admin, existing_assembly.id, respondent_id)
+
+        assert re.search(rf'<a href="[^"]*current_selection={reset_run}[^"]*"[^>]*>Reset to pool</a>', activity)
+        assert "Reset all to pool" in activity

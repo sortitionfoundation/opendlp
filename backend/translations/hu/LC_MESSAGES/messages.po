@@ -4049,6 +4049,7 @@ msgstr "%(name)s (korábbi)"
 
 #: src/opendlp/service_layer/selection_history.py
 #: templates/backoffice/assembly_respondents.html
+#: templates/backoffice/assembly_view_respondent.html
 msgid "Unknown selection"
 msgstr ""
 
@@ -6258,6 +6259,11 @@ msgstr "Mikor"
 #: templates/backoffice/assembly_view_respondent.html
 msgid "Author"
 msgstr "Szerző"
+
+#: templates/backoffice/assembly_view_respondent.html
+#, python-format
+msgid "Selected in %(round)s"
+msgstr ""
 
 #: templates/backoffice/assembly_view_respondent.html
 #, python-format

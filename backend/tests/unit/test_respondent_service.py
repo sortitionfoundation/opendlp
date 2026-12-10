@@ -546,6 +546,19 @@ class TestGetSelectionRoundName:
 
         assert respondent_service.get_selection_round_name(uow, assembly.id, uuid.uuid4()) == "Unknown selection"
 
+    def test_names_every_run_at_once(self, uow):
+        # For a page that names several runs, such as a respondent's activity.
+        _, assembly, _ = _seed(uow)
+        initial, replacements = self._runs(uow, assembly.id)
+
+        names = respondent_service.get_selection_run_names(uow, assembly.id)
+
+        assert names == {
+            initial.task_id: "Initial selection",
+            replacements[0].task_id: "Replacement selection (round 1)",
+            replacements[1].task_id: "Replacement selection (round 2)",
+        }
+
 
 class TestCreateRespondentEmitsCreateComment:
     def test_manual_create_records_create_comment(self, uow):

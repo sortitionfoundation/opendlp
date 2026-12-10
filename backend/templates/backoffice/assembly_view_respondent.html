@@ -241,12 +241,22 @@ becomes a disabled input/textarea so the page reads as a read-only form.
                                 {% if comment.action.value in ("SELECT", "RESET") and comment.selection_run_id %}
                                     {% set run_url = url_for('selection.view_assembly_selection', assembly_id=assembly.id, current_selection=comment.selection_run_id) %}
                                     {% call table_cell_custom() %}
-                                        <a href="{{ run_url }}" class="underline" style="color: var(--color-links);">{{ action_label }}</a>
+                                        {% if comment.action.value == "SELECT" %}
+                                            {# The round by its name in the history, as the Respondents table and its filter name it. #}
+                                            {% set round_link %}
+                                                <a href="{{ run_url }}" class="underline" style="color: var(--color-links);">{{ run_names.get(comment.selection_run_id, _("Unknown selection")) if run_names else _("Unknown selection") }}</a>
+                                            {% endset %}
+                                            {{ _("Selected in %(round)s", round=round_link | trim) }}
+                                        {% else %}
+                                            {# A reset's run is the reset itself, so its name would only repeat the action. #}
+                                            <a href="{{ run_url }}" class="underline" style="color: var(--color-links);">{{ action_label }}</a>
+                                        {% endif %}
                                     {% endcall %}
                                 {% else %}
                                     {{ table_cell(action_label) }}
                                 {% endif %}
-                                {{ table_cell(comment.text) }}
+                                {# Selection stores a generic comment on every respondent it picks; the action says it, with the round. #}
+                                {{ table_cell("" if comment.action.value == "SELECT" and comment.text == generated_selection_comment else comment.text) }}
                             {% endcall %}
                         {% endfor %}
                         {% if not has_create_comment %}

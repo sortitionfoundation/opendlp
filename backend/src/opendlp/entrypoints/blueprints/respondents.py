@@ -19,6 +19,7 @@ from opendlp.domain.respondent_field_schema import CHOICE_TYPES, FieldType
 from opendlp.domain.respondents import _UNSET as _RESPONDENT_UNSET
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import (
+    GENERATED_SELECTION_COMMENT,
     DataSource,
     RespondentsSource,
     RespondentStatus,
@@ -80,6 +81,7 @@ from opendlp.service_layer.respondent_service import (
     get_respondents_for_assembly_paginated,
     get_selection_round_name,
     get_selection_rounds,
+    get_selection_run_names,
     import_respondents_from_csv,
     status_transitions_open_to,
     transition_respondent_status,
@@ -845,7 +847,13 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
 
             # The fields in sections at each heading on the questions list.
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
-            selected_in = get_selection_round_name(uow, assembly_id, respondent.selection_run_id)
+            # The runs by name, once: for "Selected in" and for each selection in the activity.
+            run_names = get_selection_run_names(uow, assembly_id)
+            selected_in = (
+                run_names.get(respondent.selection_run_id, unknown_round_name())
+                if respondent.selection_run_id
+                else None
+            )
 
         allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
@@ -858,6 +866,8 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             comment_authors=comment_authors,
             allowed_transitions=allowed_transitions,
             selected_in=selected_in,
+            run_names=run_names,
+            generated_selection_comment=GENERATED_SELECTION_COMMENT,
         ), 200
     except RespondentNotFoundError as e:
         logger.warning(

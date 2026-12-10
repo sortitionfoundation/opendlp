@@ -404,6 +404,11 @@ class RespondentAction(Enum):
     DELETE = "DELETE"
 
 
+# The comment text selection stores on each respondent it picks (with action SELECT and the run's id). Stored in
+# English; the respondent page shows the round's name in its place.
+GENERATED_SELECTION_COMMENT = "Selected in run"
+
+
 class RespondentSourceType(Enum):
     """Source of respondent data"""
 
