@@ -15,7 +15,10 @@ from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus
 from opendlp.feature_flags import reload_flags
 from opendlp.service_layer import respondent_auto_export
 from opendlp.service_layer.assembly_service import create_assembly
-from opendlp.service_layer.registration_bot_protection_service import _KEY_PREFIX_EMAIL
+from opendlp.service_layer.registration_bot_protection_service import (
+    _KEY_PREFIX_EMAIL,
+    _KEY_PREFIX_TEST_EMAIL,
+)
 from opendlp.service_layer.registration_page_service import (
     create_registration_page_with_slugs,
     page_for_assembly,
@@ -507,6 +510,29 @@ class TestRegistrationRateLimitByEmailQuestion:
             assert self._post(client, page_asking_for_email_address, {"name": "No email"}) == 302
 
         assert test_redis_client.get(_KEY_PREFIX_EMAIL) is None
+
+
+class TestRegistrationRateLimitInTestMode:
+    """A project manager testing a page may submit it many times with their own
+    address, without using up their allowance on live pages."""
+
+    def test_a_test_mode_page_allows_more_than_the_live_email_limit(
+        self, app, client: FlaskClient, test_mode_registration_page: RegistrationPage, test_redis_client
+    ) -> None:
+        app.config["REGISTRATION_RATE_LIMIT_PER_EMAIL"] = 1
+        form_url = route_url(
+            client, "registration.show_registration_form", url_slug=test_mode_registration_page.url_slug
+        )
+        email = "e2e-test-mode-pm@example.com"
+
+        for _ in range(3):
+            response = client.post(
+                form_url, data={"csrf_token": get_csrf_token(client, form_url), "name": "PM", "email": email}
+            )
+            assert response.status_code == 302
+
+        assert test_redis_client.get(f"{_KEY_PREFIX_TEST_EMAIL}{email}") == "3"
+        assert test_redis_client.get(f"{_KEY_PREFIX_EMAIL}{email}") is None
 
 
 class TestRegistrationClosedPage:
