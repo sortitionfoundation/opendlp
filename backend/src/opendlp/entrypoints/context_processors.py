@@ -140,6 +140,7 @@ class HelpSiteUrls(NamedTuple):
 
     home: str
     data_agreement: str
+    terms: str
     cookies: str
     knowledge_hub: str
 
@@ -150,6 +151,7 @@ def get_help_site_urls() -> HelpSiteUrls:
     return HelpSiteUrls(
         home=flask_config.HELP_SITE_HOME,
         data_agreement=flask_config.HELP_SITE_DATA_AGREEMENT,
+        terms=flask_config.HELP_SITE_TERMS,
         cookies=flask_config.HELP_SITE_COOKIES,
         knowledge_hub=flask_config.KNOWLEDGE_HUB_URL,
     )
@@ -180,11 +182,11 @@ def static_hashes(relative_path: str) -> str:
     return _get_file_hash(config.get_static_path() / relative_path)
 
 
-def inject_template_globals() -> dict[str, str | Callable]:
+def inject_template_globals() -> dict[str, str | bool | Callable]:
     """
     Flask context processor that injects site-wide variables into template context:
     OpenDLP version, service account email, site banner, static-file hash helper,
-    support email, and external help-site URLs.
+    support email, external help-site URLs, and whether sign-up asks for the terms.
     """
     site_banner_text, site_banner_colour = get_site_banner_config()
     help_site_urls = get_help_site_urls()
@@ -197,6 +199,8 @@ def inject_template_globals() -> dict[str, str | Callable]:
         "support_email_address": get_support_email(),
         "help_site_home": help_site_urls.home,
         "help_site_data_agreement": help_site_urls.data_agreement,
+        "help_site_terms": help_site_urls.terms,
+        "terms_in_force": config.terms_in_force(),
         "help_site_cookies": help_site_urls.cookies,
         "knowledge_hub_url": help_site_urls.knowledge_hub,
     }

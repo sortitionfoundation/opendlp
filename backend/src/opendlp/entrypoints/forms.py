@@ -32,6 +32,7 @@ from wtforms.validators import (
 )
 
 from opendlp.bootstrap import get_flask_uow
+from opendlp.config import terms_in_force
 from opendlp.domain.selection_settings import OTHER_TEAM
 from opendlp.domain.targets import MAX_COMMENT_LENGTH
 from opendlp.domain.user_signup_surveys import SIGNUP_SURVEY_QUESTIONS, SignupSurveyQuestion, SurveyFieldType
@@ -262,11 +263,20 @@ class RegistrationForm(SignupSurveyFormMixin, FlaskForm):  # type: ignore[no-any
         render_kw={"autocomplete": "new-password"},
     )
 
-    accept_data_agreement = BooleanField(
-        _l("Accept Data Agreement"),
-        validators=[DataRequired(message=_l("You must accept the data agreement to register"))],
-        description=_l("I agree to the data agreement"),
+    # One tickbox agrees to both documents, whichever way the account is made.
+    # Until there are Terms and Conditions (terms_in_force()), it agrees to the
+    # data agreement alone and says so: see __init__.
+    accept_terms_and_data_agreement = BooleanField(
+        _l("I agree to the Terms and Conditions and the Data Agreement"),
+        validators=[DataRequired(message=_l("You must accept the terms and the data agreement to register"))],
     )
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not terms_in_force():
+            agreement = self.accept_terms_and_data_agreement
+            agreement.label.text = _("I agree to the data agreement")
+            agreement.validators = [DataRequired(message=_("You must accept the data agreement to register"))]
 
     def validate_invite_code(self, invite_code: StringField) -> None:
         """Validate that invite code is present when needed, and valid when given."""
@@ -278,7 +288,8 @@ class RegistrationForm(SignupSurveyFormMixin, FlaskForm):  # type: ignore[no-any
         The same form serves all three signup buttons. An OAuth provider supplies
         the email, name and identity on the way back, so its fields are neither
         needed nor shown for that path — only the shared invite code, survey and
-        data agreement are collected here and carried across the redirect.
+        agreement to the terms and the data agreement are collected here and
+        carried across the redirect.
         """
         for field in (self.email, self.password, self.password_confirm, self.first_name, self.last_name):
             field.validators = [Optional()]
