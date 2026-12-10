@@ -32,6 +32,16 @@ def _email_key(email: str) -> str:
     return f"{_KEY_PREFIX_EMAIL}{email.strip().lower()}"
 
 
+def _has_email(email: str) -> bool:
+    """Whether there is an address to count against.
+
+    A submission without one is limited by IP alone. Counting every such
+    submission under one blank address would let a handful of them lock out
+    everyone else who registers without an email address.
+    """
+    return bool(email.strip())
+
+
 def check_registration_rate_limit(
     ip_address: str,
     email: str,
@@ -45,11 +55,12 @@ def check_registration_rate_limit(
     """Check whether a registration submission is allowed under rate limits.
 
     Raises RateLimitExceeded if either the per-IP or per-email limit has been
-    reached within their respective sliding windows.
+    reached within their respective sliding windows. A blank email skips the
+    per-email check.
 
     Args:
         ip_address: The IP address of the request.
-        email: The email address being registered.
+        email: The email address being registered; blank when there is none.
         url_slug: The registration page slug, for log correlation.
         max_per_ip: Maximum submissions allowed per IP within the IP window.
         max_per_email: Maximum submissions allowed per email within the email window.
@@ -70,6 +81,9 @@ def check_registration_rate_limit(
             operation=_("registration"),
             retry_after_seconds=ip_window_minutes * 60,
         )
+
+    if not _has_email(email):
+        return
 
     raw_email_count: bytes | str | None = r.get(_email_key(email))
     email_count = int(raw_email_count) if raw_email_count else 0
@@ -93,11 +107,12 @@ def record_registration_submission(
     """Record a registration submission, incrementing both IP and email counters.
 
     Each counter uses a TTL equal to its own rate limit window so that counters
-    automatically expire without needing manual cleanup.
+    automatically expire without needing manual cleanup. A blank email
+    increments only the IP counter.
 
     Args:
         ip_address: The IP address of the request.
-        email: The email address being registered.
+        email: The email address being registered; blank when there is none.
         ip_window_minutes: Time window in minutes for the IP counter (used as TTL).
         email_window_minutes: Time window in minutes for the email counter (used as TTL).
         redis_client: Optional Redis client (for testing). If None, creates one.
@@ -113,8 +128,9 @@ def record_registration_submission(
     pipe.incr(ik)
     pipe.expire(ik, ip_ttl_seconds)
 
-    ek = _email_key(email)
-    pipe.incr(ek)
-    pipe.expire(ek, email_ttl_seconds)
+    if _has_email(email):
+        ek = _email_key(email)
+        pipe.incr(ek)
+        pipe.expire(ek, email_ttl_seconds)
 
     pipe.execute()
