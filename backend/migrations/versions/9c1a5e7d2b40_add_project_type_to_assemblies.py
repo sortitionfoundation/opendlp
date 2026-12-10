@@ -1,7 +1,7 @@
 """add project_type to assemblies
 
 Revision ID: 9c1a5e7d2b40
-Revises: 217e189e79ea
+Revises: c654b45ee8dc
 Create Date: 2026-12-09 15:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "9c1a5e7d2b40"
-down_revision: str | Sequence[str] | None = "217e189e79ea"
+down_revision: str | Sequence[str] | None = "c654b45ee8dc"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
