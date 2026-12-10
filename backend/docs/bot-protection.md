@@ -43,7 +43,17 @@ The timing check is gated on its own `REGISTRATION_TIMING_CHECK_ENABLED` flag (C
 
 Limits are deliberately loose to avoid false positives from shared NATs (libraries, offices, care homes) and to allow e.g. two people sharing one email address to both register for the same assembly.
 
-On a rate-limit hit the form is re-rendered with the message "Too many registrations from your location. Please try again later." Counters are incremented on every attempt (including syntactically invalid data), so bots still accrue counts even when they generate plausible-looking payloads.
+On a rate-limit hit the form is re-rendered with the message "Too many registrations from your location. Please try again later." Counters are incremented on every successful submission and on every bot signal (a filled honeypot, a too-fast timing token), so bots still accrue counts even though each attempt is silently rejected. A submission that fails validation is **not** counted: members of the public may take several tries over a tricky form and must not lock themselves out by mistyping.
+
+#### Which email address is counted
+
+A page need not call its email question `email` — it may be `email_address`, `e_mail`, or anything else. The route finds the address with `submitted_email_address()` (in `registration_submission_service`), which reads the form the same way a respondent's email is set when they register (and so the same way the auto-reply finds who to write to):
+
+1. the fixed `email` field, when it is on the page;
+2. otherwise the page's one question of type Email — only when there is exactly one;
+3. otherwise a form value named `email`, for hand-written forms with no matching question.
+
+When none of these gives an address the email is blank, and a blank email **skips the per-email counter entirely**: the submission is checked and counted by IP alone. Counting every address-less submission under one shared blank key would let a handful of them lock out everyone else registering without an email address.
 
 ### 4. `X-Robots-Tag: noindex`
 
@@ -77,7 +87,7 @@ Bot-detection events are logged at `WARNING` level. No personal data (email addr
 Rate-limit counters are stored with the following key patterns:
 
 - `reg_ratelimit:ip:<ip_address>` — TTL = `REGISTRATION_RATE_LIMIT_IP_WINDOW_MINUTES` × 60 seconds.
-- `reg_ratelimit:email:<normalised_email>` — TTL = `REGISTRATION_RATE_LIMIT_EMAIL_WINDOW_MINUTES` × 60 seconds.
+- `reg_ratelimit:email:<normalised_email>` — TTL = `REGISTRATION_RATE_LIMIT_EMAIL_WINDOW_MINUTES` × 60 seconds. Never written for a blank email, so a bare `reg_ratelimit:email:` key is left over from older code and can be deleted.
 
 To inspect or reset a counter manually:
 
