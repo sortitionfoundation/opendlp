@@ -55,6 +55,17 @@ A page need not call its email question `email` — it may be `email_address`, `
 
 When none of these gives an address the email is blank, and a blank email **skips the per-email counter entirely**: the submission is checked and counted by IP alone. Counting every address-less submission under one shared blank key would let a handful of them lock out everyone else registering without an email address.
 
+#### Pages in test mode
+
+A page in test mode allows **ten times** both limits (`TEST_PAGE_LIMIT_MULTIPLIER`), so 300 per IP per hour and 50 per email per day with the defaults. The multiplier applies on top of whatever the env vars set.
+
+- A project manager testing a page may submit it many times with their own address, to check the test submissions come in and the calculated fields are worked out properly. Five a day is not enough for that.
+- What a spammer submits to a page in test mode becomes a test submission, which no selection includes, so the tighter limits are only needed once the page is published.
+
+Test-mode submissions are counted on **their own counters** (`reg_ratelimit:test:…`, below), never on the live ones. The live counters are shared by every page in every project, so if testing were counted there, a manager who tested with their own address would be locked out of every live page for a day, and heavy testing from an office could block that office's IP for an hour.
+
+The route asks `registration_page_is_in_test()` (in `registration_submission_service`) and passes the answer to both the check and the count as `is_test_page`.
+
 ### 4. `X-Robots-Tag: noindex`
 
 A `registration_bp.after_request` hook adds `X-Robots-Tag: noindex` to all responses from the registration blueprint. Each registration template also carries `<meta name="robots" content="noindex">`. Both complement the existing `Disallow /register/` and `Disallow /r/` entries in `robots.txt`.
@@ -79,8 +90,8 @@ Bot-detection events are logged at `WARNING` level. No personal data (email addr
 | ----- | ----------- |
 | Honeypot triggered | `Bot protection: honeypot triggered (IP: <ip>, slug: <slug>)` |
 | Timing too fast | `Bot protection: timing check failed (IP: <ip>, slug: <slug>, age: <n>s)` |
-| IP rate limit exceeded | `Bot protection: IP rate limit exceeded (IP: <ip>)` |
-| Email rate limit exceeded | `Bot protection: email rate limit exceeded` |
+| IP rate limit exceeded | `Bot protection: IP rate limit exceeded (IP: <ip>, slug: <slug>, is_test_page: <bool>)` |
+| Email rate limit exceeded | `Bot protection: email rate limit exceeded (email_hash: <hmac>, slug: <slug>, is_test_page: <bool>)` |
 
 ## Redis keys
 
@@ -88,6 +99,7 @@ Rate-limit counters are stored with the following key patterns:
 
 - `reg_ratelimit:ip:<ip_address>` — TTL = `REGISTRATION_RATE_LIMIT_IP_WINDOW_MINUTES` × 60 seconds.
 - `reg_ratelimit:email:<normalised_email>` — TTL = `REGISTRATION_RATE_LIMIT_EMAIL_WINDOW_MINUTES` × 60 seconds. Never written for a blank email, so a bare `reg_ratelimit:email:` key is left over from older code and can be deleted.
+- `reg_ratelimit:test:ip:<ip_address>` and `reg_ratelimit:test:email:<normalised_email>` — the same, for submissions to a page in test mode.
 
 To inspect or reset a counter manually:
 
