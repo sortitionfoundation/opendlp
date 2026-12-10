@@ -13,6 +13,7 @@ from opendlp.domain.respondent_field_schema import (
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import AssemblyStatus, GlobalRole, RespondentAction, RespondentStatus
 from opendlp.service_layer.registration_submission_service import (
+    registration_page_is_in_test,
     submit_registration_by_assembly_id,
     submitted_email_address,
 )
@@ -191,6 +192,25 @@ class TestSubmittedEmailAddress:
 
     def test_unknown_page_is_blank(self, uow):
         assert submitted_email_address(uow, url_slug="no-such-page", form_data={"email": "ada@example.com"}) == ""
+
+
+class TestRegistrationPageIsInTest:
+    def _page(self, uow, status: RegistrationPageStatus) -> None:
+        uow, assembly = _uow_with_assembly(uow)
+        uow.registration_pages.add(RegistrationPage(assembly_id=assembly.id, url_slug="a-page", status=status))
+
+    def test_a_page_in_test_mode_is_in_test(self, uow):
+        self._page(uow, RegistrationPageStatus.TEST)
+
+        assert registration_page_is_in_test(uow, url_slug="a-page") is True
+
+    def test_a_published_page_is_not_in_test(self, uow):
+        self._page(uow, RegistrationPageStatus.PUBLISHED)
+
+        assert registration_page_is_in_test(uow, url_slug="a-page") is False
+
+    def test_an_unknown_page_is_not_in_test(self, uow):
+        assert registration_page_is_in_test(uow, url_slug="no-such-page") is False
 
 
 class TestSubmitRegistrationCreateComment:

@@ -329,6 +329,19 @@ def submitted_email_address(
     return registration_email_answer(form_data, field_definitions)
 
 
+def registration_page_is_in_test(uow: AbstractUnitOfWork, *, url_slug: str) -> bool:
+    """Whether the registration page at ``url_slug`` is in test mode.
+
+    Its submissions are test submissions, which no selection includes, so the
+    bot protection can afford to be looser with it. False when the page is not
+    found.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    page = find_registration_page_by_url_slug(uow, url_slug)
+    return page is not None and resolve_visibility(page).is_test
+
+
 def submit_registration_by_assembly_id(
     uow: AbstractUnitOfWork,
     *,
