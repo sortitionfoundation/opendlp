@@ -131,7 +131,7 @@ ABOUTME: Displays respondent data configuration for assemblies
                                 <label for="round-filter" class="text-body-md" style="color: var(--color-secondary-text);">{{ _("Selected in:") }}</label>
                                 <select id="round-filter"
                                         class="px-3 py-2 rounded-lg text-body-md"
-                                        style="background-color: var(--color-page-background); border: 1px solid var(--color-borders-dividers); color: var(--color-input-text);"
+                                        style="background-color: var(--color-page-background); border: 1px solid var(--color-input-border); color: var(--color-input-text);"
                                         data-navigate-base-url="{{ url_for('respondents.view_assembly_respondents', assembly_id=assembly.id, status=status_filter or None) }}"
                                         data-navigate-param="round"
                                         data-navigate-preserve-scroll>

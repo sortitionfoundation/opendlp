@@ -120,11 +120,20 @@ would be noise, and the glyph already marks them as controls. Danger buttons
 (`.btn--danger`, red text) are also left as they were: they were not part of
 the feedback, and their red text already sets them apart.
 
+## After review (10 December)
+
+Agreed at the daily: neutral-500 made every field edge too heavy. The field edge
+moves halfway back towards the old look: `--color-input-border` now points at
+neutral-450 (`#878B96`, 3.41:1 on white, 3.18:1 on neutral-50), the same grey
+as the tertiary button border. A lighter grey (`#999`, 2.85:1 and 2.66:1) would
+drop below the 3:1 of WCAG 1.4.11. The tertiary button's border stays lighter
+than the secondary button's and is no darker than a field's.
+
 ## Tests
 
 - `tests/unit/test_control_borders.py`: both border tokens reach 3:1 against
   the page and panel backgrounds (computed from the token files); the tertiary
-  border is lighter than the secondary button's and the fields'; no
+  border is lighter than the secondary button's and no darker than the fields'; no
   `<input>`, `<select>` or `<textarea>` in a template is edged in
   `--color-borders-dividers` or a Tailwind grey; `.btn--tertiary` has its
   border, `.btn--icon` none; `optgroup` and `option` have their colours.
