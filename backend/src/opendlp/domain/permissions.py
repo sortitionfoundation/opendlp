@@ -30,6 +30,7 @@ class ProjectPermission(Enum):
     EXPORT_REPORTS = "export-reports"
     EDIT_REGISTRATION = "edit-registration"
     PUBLISH_REGISTRATION = "publish-registration"
+    CLOSE_REGISTRATION = "close-registration"
 
 
 class GlobalPermission(Enum):

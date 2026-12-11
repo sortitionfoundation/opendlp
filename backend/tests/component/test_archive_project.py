@@ -947,3 +947,84 @@ class TestAChangeAttemptedAnyway:
         assert "You don&#39;t have permission" not in html
         with FakeUnitOfWork(store=fake_store) as uow:
             assert uow.registration_pages.get(closed_by_archiving.id) is not None
+
+
+@pytest.fixture
+def published_page(fake_store: FakeStore, admin_user, existing_assembly: Assembly) -> RegistrationPage:
+    """A published page on the existing project, with its HTML source."""
+    with FakeUnitOfWork(store=fake_store) as uow:
+        page = create_registration_page_with_slugs(uow, admin_user.id, existing_assembly.id, name="English")
+        uow.registration_pages.get(page.id).status = RegistrationPageStatus.PUBLISHED
+        uow.commit()
+    with FakeUnitOfWork(store=fake_store) as uow:
+        return uow.registration_pages.get(page.id).create_detached_copy()
+
+
+def _preview(assembly: Assembly, page: RegistrationPage) -> str:
+    return f"{_details(assembly)}/registration/{page.url_slug}?section=preview"
+
+
+def _post_action(client: FlaskClient, assembly: Assembly, page: RegistrationPage, action: str):
+    return client.post(
+        f"{_details(assembly)}/registration/{page.url_slug}/save", data={"action": action}, follow_redirects=True
+    )
+
+
+class TestClosingIsNotPublishing:
+    """Closing a page has its own permission, which an archived project keeps; unpublishing goes with publishing."""
+
+    def test_a_manager_of_an_active_project_is_offered_both(
+        self, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        html = manager.get(_preview(existing_assembly, published_page)).data.decode()
+
+        assert 'value="unpublish"' in html
+        assert "openConfirmClose()" in html
+        assert 'value="close"' in html
+
+    def test_a_reader_is_offered_neither(
+        self, reader: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        html = reader.get(_preview(existing_assembly, published_page)).data.decode()
+
+        assert 'value="unpublish"' not in html
+        assert "openConfirmClose()" not in html
+        assert 'value="close"' not in html
+
+    def test_a_reader_gets_no_close_in_the_pages_list(
+        self, reader: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        html = reader.get(f"{_details(existing_assembly)}/registration").data.decode()
+
+        assert published_page.name in html
+        assert 'value="close"' not in html
+
+    def test_a_page_still_live_on_an_archived_project_offers_only_close(
+        self, fake_store: FakeStore, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        """Archiving closes every page, so this should not happen; if it does, the page can be shut."""
+        _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+
+        html = manager.get(_preview(existing_assembly, published_page)).data.decode()
+
+        assert 'value="unpublish"' not in html
+        assert "openConfirmClose()" in html
+
+    def test_closing_it_works(
+        self, fake_store: FakeStore, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+
+        _post_action(manager, existing_assembly, published_page, "close")
+
+        assert _page_status(fake_store, published_page) == RegistrationPageStatus.CLOSED
+
+    def test_unpublishing_it_is_refused_saying_why(
+        self, fake_store: FakeStore, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+
+        response = _post_action(manager, existing_assembly, published_page, "unpublish")
+
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
+        assert _page_status(fake_store, published_page) == RegistrationPageStatus.PUBLISHED

@@ -15,7 +15,6 @@ __all__ = [
     "AssemblyNotFoundError",
     "CannotArchiveWhileTaskRunning",
     "CannotArchiveWithPublishedPages",
-    "CannotPublishWhileArchived",
     "CannotRemoveLastAssemblyManager",
     "CannotRemoveLastAuthMethod",
     "CuratedMessage",
@@ -404,18 +403,6 @@ class CannotArchiveWhileTaskRunning(CuratedMessage, ServiceLayerError):
         super().__init__(
             _("%(task)s is still running on this project. Wait for it to finish before archiving.", task=task_label)
         )
-
-
-class CannotPublishWhileArchived(CuratedMessage, ServiceLayerError):
-    """Raised when publishing or reopening a registration page of an archived project.
-
-    Archiving closes a project's published pages, so publishing one again would
-    take registrations for a project nobody sees in the project lists. The
-    project is unarchived first.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(_("This project is archived. Unarchive it to publish or reopen its registration pages."))
 
 
 class FieldDefinitionNotFoundError(NotFoundError):

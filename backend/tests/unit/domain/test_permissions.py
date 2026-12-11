@@ -50,6 +50,7 @@ PROJECT_GRANTS_TABLE = {
     P.EXPORT_REPORTS: {AssemblyRole.ASSEMBLY_MANAGER},
     P.EDIT_REGISTRATION: {AssemblyRole.ASSEMBLY_MANAGER},
     P.PUBLISH_REGISTRATION: {AssemblyRole.ASSEMBLY_MANAGER},
+    P.CLOSE_REGISTRATION: {AssemblyRole.ASSEMBLY_MANAGER},
 }
 
 # Every global permission, and the global roles that hold it.

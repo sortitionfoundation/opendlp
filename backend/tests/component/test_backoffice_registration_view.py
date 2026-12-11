@@ -1387,7 +1387,7 @@ class TestArchivedProjectLifecycle:
         )
 
         assert "section=preview" in response.request.full_path
-        assert "This project is archived. Unarchive it to publish or reopen its registration pages." in (
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in (
             response.get_data(as_text=True)
         )
         assert self._status(fake_store, page) == status

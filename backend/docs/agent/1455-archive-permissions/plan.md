@@ -136,7 +136,7 @@ normally not on the page. The message is a backstop, for example for someone
 who had a page open when another user archived the project. Hand-written
 messages that no handler uses any more leave the catalogues.
 
-### 2. Split closing from publishing
+### 2. Split closing from publishing (done)
 
 - Add `CLOSE_REGISTRATION`.
 - `close_registration_page` and `close_all_registration_pages` ask it.
@@ -153,6 +153,19 @@ messages that no handler uses any more leave the catalogues.
   are gated on `assembly.is_active()` today.
 - Correct the comment in `close_registration_page`. Archiving closes pages
   while the project is still active, so it never needed an exemption.
+
+As implemented:
+
+- The save route answers `ProjectArchived` in the place where it answered
+  `CannotPublishWhileArchived`: the message, and back to the step the post came
+  from, not to the dashboard.
+- The preview step's Publish, Unpublish, Re-open and Close controls were not
+  gated on a permission at all, so a read-only member was shown them. Each now
+  asks its permission. The pages list's row menu offers Close only with
+  `CLOSE_REGISTRATION` (`registration_page_rows` takes `project_perms`).
+- The sentence "This project is archived. Unarchive it to publish or reopen its
+  registration pages." stays in the two templates that explain why a page is
+  shut. Only the exception that repeated it is gone.
 
 Behaviour change: unpublishing is refused on an archived project. Nothing is
 published on one in normal use, so nobody should notice.
