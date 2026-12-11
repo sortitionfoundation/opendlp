@@ -1604,6 +1604,46 @@ class TestSelectionStatusBlock:
         assert all("collapsible-summary__chevron" in s for s in summaries)
         assert "Selection status" in summaries[0]
 
+    @pytest.mark.parametrize("edit", [False, True])
+    def test_selection_status_is_a_heading(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore, edit
+    ) -> None:
+        """Folding the section must not take it out of the heading outline, on the view page or the edit page."""
+        with FakeUnitOfWork(store=fake_store) as uow:
+            resp = create_respondent(
+                uow,
+                admin_user.id,
+                existing_assembly.id,
+                external_id="R-HEAD",
+                attributes={},
+                selection_status=RespondentStatus.POOL,
+            )
+
+        block = self._block(logged_in_admin, existing_assembly.id, resp.id, edit=edit)
+
+        assert re.search(r"<summary[^>]*>.*?<h2>\s*Selection status\s*</h2>.*?</summary>", block, re.DOTALL)
+
+    def test_every_section_title_is_a_heading(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        with FakeUnitOfWork(store=fake_store) as uow:
+            resp = create_respondent(
+                uow,
+                admin_user.id,
+                existing_assembly.id,
+                external_id="R-HEADS",
+                attributes={},
+                selection_status=RespondentStatus.POOL,
+            )
+
+        body = _text(logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/respondents/{resp.id}"))
+
+        summaries = re.findall(r"<summary[^>]*>.*?</summary>", body, re.DOTALL)
+        headings = [re.search(r"<h2>\s*(.*?)\s*</h2>", s, re.DOTALL) for s in summaries]
+        assert summaries
+        assert all(headings)
+        assert {"Selection status", "Activity"} <= {h.group(1) for h in headings if h}
+
 
 class TestEditRespondentPage:
     """GET/POST edit form and validation branches."""
