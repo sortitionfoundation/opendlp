@@ -200,19 +200,90 @@ class TestProjectsClone:
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assert uow.assemblies.get(clone_id).project_type is ProjectType.DUMMY
 
-    def test_as_template_makes_a_template(self, source, admin_user, postgres_session_factory, cli_with_session_factory):
+    @staticmethod
+    def _set_type(postgres_session_factory, assembly_id, project_type):
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
-            uow.assemblies.get(source).project_type = ProjectType.LIVE
+            uow.assemblies.get(assembly_id).project_type = project_type
             uow.commit()
+
+    def _clone_type(self, postgres_session_factory, source):
+        [clone_id] = self._clone_ids(postgres_session_factory, source)
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            return uow.assemblies.get(clone_id).project_type
+
+    def test_as_template_makes_a_template(self, source, admin_user, postgres_session_factory, cli_with_session_factory):
+        self._set_type(postgres_session_factory, source, ProjectType.LIVE)
 
         result = cli_with_session_factory(
             cli, ["projects", "clone", str(source), "--user-email", admin_user.email, "--as-template"]
         )
 
         assert result.exit_code == 0, result.output
-        [clone_id] = self._clone_ids(postgres_session_factory, source)
-        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
-            assert uow.assemblies.get(clone_id).project_type is ProjectType.TEMPLATE
+        assert self._clone_type(postgres_session_factory, source) is ProjectType.TEMPLATE
+
+    def test_as_template_with_another_type_refused(self, source, admin_user, cli_with_session_factory):
+        args = ["projects", "clone", str(source), "--user-email", admin_user.email]
+        result = cli_with_session_factory(cli, [*args, "--as-template", "--type", "live"])
+
+        assert result.exit_code != 0
+        assert "--as-template" in result.output
+
+    @pytest.mark.parametrize(
+        ("source_type", "flag", "clone_type"),
+        [
+            (ProjectType.LIVE, "live", ProjectType.LIVE),
+            (ProjectType.LIVE, "template", ProjectType.TEMPLATE),
+            (ProjectType.LIVE, "demo", ProjectType.DUMMY),
+            (ProjectType.TEMPLATE, "template", ProjectType.TEMPLATE),
+            (ProjectType.DUMMY, "live", ProjectType.LIVE),
+        ],
+    )
+    def test_type_says_what_the_copy_is(
+        self, source, admin_user, postgres_session_factory, cli_with_session_factory, source_type, flag, clone_type
+    ):
+        self._set_type(postgres_session_factory, source, source_type)
+
+        result = cli_with_session_factory(
+            cli, ["projects", "clone", str(source), "--user-email", admin_user.email, "--type", flag]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert f"Type: {clone_type.value}" in result.output
+        assert self._clone_type(postgres_session_factory, source) is clone_type
+
+    @pytest.mark.parametrize(
+        ("source_type", "clone_type"),
+        [
+            (ProjectType.LIVE, ProjectType.LIVE),
+            (ProjectType.TEMPLATE, ProjectType.LIVE),
+            (ProjectType.DUMMY, ProjectType.DUMMY),
+        ],
+    )
+    def test_default_type(
+        self, source, admin_user, postgres_session_factory, cli_with_session_factory, source_type, clone_type
+    ):
+        self._set_type(postgres_session_factory, source, source_type)
+
+        result = cli_with_session_factory(cli, ["projects", "clone", str(source), "--user-email", admin_user.email])
+
+        assert result.exit_code == 0, result.output
+        assert self._clone_type(postgres_session_factory, source) is clone_type
+
+    def test_a_demo_is_never_saved_as_a_template(self, source, admin_user, cli_with_session_factory):
+        result = cli_with_session_factory(
+            cli, ["projects", "clone", str(source), "--user-email", admin_user.email, "--type", "template"]
+        )
+
+        assert result.exit_code != 0
+        assert "cannot be saved as a template" in result.output
+
+    def test_respondents_only_into_a_demo(self, source, admin_user, postgres_session_factory, cli_with_session_factory):
+        args = ["projects", "clone", str(source), "--user-email", admin_user.email]
+        result = cli_with_session_factory(cli, [*args, "--respondents", "--type", "live", "--yes"])
+
+        assert result.exit_code != 0
+        assert "only into a demo or training project" in result.output
+        assert self._clone_ids(postgres_session_factory, source) == []
 
     def test_invalid_option_combination_refused(self, source, admin_user, cli_with_session_factory):
         result = cli_with_session_factory(

@@ -115,15 +115,18 @@ opendlp projects list
 # Only the projects a user holds a role on, archived ones included
 opendlp projects list --member user@example.com --include-archived
 
-# Clone a project for a demo or training session
+# Clone a project; the copy is live if the original is a template, otherwise of the original's type
 opendlp projects clone PROJECT_ID --user-email admin@example.com
+
+# Make a demo or training project out of a live project or a template
+opendlp projects clone PROJECT_ID --user-email admin@example.com --type demo
 
 # Clone a demo or training project with its respondents and team members, choosing the title
 opendlp projects clone PROJECT_ID --user-email admin@example.com --title "Training day" \
     --respondents --team
 
 # Save a live project as a template
-opendlp projects clone PROJECT_ID --user-email admin@example.com --as-template
+opendlp projects clone PROJECT_ID --user-email admin@example.com --type template
 
 # Mark a demo project made before there were project types
 opendlp projects set-type PROJECT_ID dummy --user-email admin@example.com --confirm-no-real-personal-data
@@ -141,15 +144,16 @@ opendlp projects set-type PROJECT_ID dummy --user-email admin@example.com --conf
   demo or training project, with `--confirm-no-real-personal-data`: the way to mark the demo
   projects that were made before there were types, which all became live.
 
-**What `clone` copies.** Always: the title, question, first date, number to select,
-selection settings, and the choices of where the data, targets and respondents come from.
+**What `clone` copies.** Always: the selection settings, and the choices of where the data,
+targets and respondents come from. Into a demo or training copy also the question, first date
+and number to select (see the copy's type below).
 By default also the targets (`--no-targets` to leave them out), the registration questions
 (`--no-questions`) and the registration pages with their images, documents, email templates
 and whether each sends an auto-reply (`--no-registration`). Only when asked: the respondents
 (`--respondents`) and the team members (`--team`).
 
 Never copied: selection history, emails sent to respondents, the Google Sheet export settings,
-reply-to names and addresses, respondent comments, and deleted respondents.
+respondent comments, and deleted respondents.
 
 **How the copy differs from the original:**
 - The title defaults to "<original title> (copy)", or "(copy 2)" and so on up to "(copy 9)".
@@ -161,13 +165,23 @@ reply-to names and addresses, respondent comments, and deleted respondents.
 - Respondents go back into the pool - Selected, Confirmed and Withdrawn alike - unless
   `--preserve-respondent-status` is given. Test submissions stay test submissions.
 
-**The copy's type.** A live project or a template clones into a live project, a demo or
-training project into another one. `--as-template` makes the copy a template instead, from a
-live project or a template.
+**The copy's type.** `--type live|template|demo` says what the copy is. Without it, a template
+clones into a live project (a template is a starting point for one), and a live project or a
+demo or training project into its own type. A demo or training project is never saved as a
+template. `--as-template`, from before `--type`, still works and means `--type template`. The
+type decides more than the label:
+
+| The copy is      | Respondents                       | Reply-to (project and email templates) | Question, first date, number to select |
+| ---------------- | --------------------------------- | --------------------------------------- | -------------------------------------- |
+| Live             | never                             | copied                                  | left blank, to fill in                 |
+| Template         | never                             | copied                                  | left blank                             |
+| Demo or training | with `--respondents`, from a demo | blanked                                 | copied, so the demo is ready to use    |
+
+A demo's reply-to is blanked so that its emails never invite replies to the real organiser.
 
 **Respondents and personal data.** Respondents are cloned only out of a demo or training project
-(type `dummy`), whose respondents are made up, and then after a confirmation that names how many
-will be copied. `--yes` skips the confirmation, for scripts. `--for-training-or-demo`, which used
+(type `dummy`), whose respondents are made up, only into another one, and then after a
+confirmation that names how many will be copied. `--yes` skips the confirmation, for scripts. `--for-training-or-demo`, which used
 to state that the respondents held no real personal data, is still accepted and changes nothing:
 the project's type says it now. See [Personal Data](personal-data.md).
 
