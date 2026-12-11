@@ -53,3 +53,12 @@ Feature: Export respondents
     When I open the export modal
     Then a CSV download starts when I run the export
     And the downloaded CSV holds only the replacement round, with its name
+
+  Scenario: Organiser sees which round picked a respondent and confirms them from the Change status menu
+    Given there is an assembly with an initial selection and a replacement round called "Round Record"
+    And I am signed in as an admin user
+    When I open the record of respondent "R003"
+    Then the record says the respondent was selected in "Replacement selection (round 1)"
+    When I pick "Confirmed" from the Change status menu with the reason "Confirmed on the phone"
+    Then the record shows the status "Confirmed"
+    And the record says the respondent was selected in "Replacement selection (round 1)"

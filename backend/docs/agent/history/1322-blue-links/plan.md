@@ -3,7 +3,7 @@
 Status: implemented. Every link in the backoffice and on the public pages is
 link blue instead of the brand crimson. This is the fourth point of 1287, "Link
 text blue, not red", which that change left to one that repoints
-`--color-links` itself (see `docs/agent/1287-sign-up-fixes/plan.md`).
+`--color-links` itself (see `docs/agent/history/1287-sign-up-fixes/plan.md`).
 
 Design reference: the OpenDLP - UI Figma file. Its sign-up frame (node
 `5570-7007`) binds "View data agreement" to `info-600`, #2B5FA6, which the code

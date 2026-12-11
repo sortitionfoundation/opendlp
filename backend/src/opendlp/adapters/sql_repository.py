@@ -35,6 +35,7 @@ from opendlp.domain.user_signup_surveys import UserSignupSurvey
 from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import (
     COUNTED_RESPONDENT_STATUSES,
+    GENERATED_SELECTION_COMMENT,
     SELECTED_RESPONDENT_STATUSES,
     AssemblyStatus,
     GlobalRole,
@@ -1564,7 +1565,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
         for respondent in rows:
             respondent.mark_as_selected(selection_run_id)
             respondent.add_comment(
-                text="Selected in run",
+                text=GENERATED_SELECTION_COMMENT,
                 author_id=author_id,
                 action=RespondentAction.SELECT,
                 selection_run_id=selection_run_id,

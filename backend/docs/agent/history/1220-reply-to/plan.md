@@ -224,7 +224,7 @@ fields.
   typed values are lost, including the subject and body. A typo in the reply-to
   address will now also throw away an unsaved body edit. We accept that for now. It's
   written up in
-  [`future_work/registration_editor_loses_edits_on_error.md`](../future_work/registration_editor_loses_edits_on_error.md). The input's `type="email"` lets the browser catch the
+  [`future_work/registration_editor_loses_edits_on_error.md`](../../future_work/registration_editor_loses_edits_on_error.md). The input's `type="email"` lets the browser catch the
   common typo before submit, and the server check stays as the backstop. Not chosen:
   fixing it this round by re-rendering instead of redirecting.
 - `dev.py` service-docs handlers (`_serialise_email_template`, create and update):

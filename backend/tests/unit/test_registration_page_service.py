@@ -7,6 +7,7 @@ import pytest
 from jinja2 import UndefinedError
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_content_block import RegistrationContentBlock
 from opendlp.domain.registration_page import (
     STARTER_THANK_YOU_HTML,
@@ -27,8 +28,8 @@ from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, ContentSt
 from opendlp.service_layer import registration_page_service as service
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
-    CannotPublishWhileArchived,
     InsufficientPermissions,
+    ProjectArchived,
     RegistrationPageNotFoundError,
     RegistrationPageNotReady,
     SlugError,
@@ -684,13 +685,11 @@ class TestArchivedProjectKeepsItsPagesShut:
         page_id = self._ready_test_page(uow, admin, assembly)
         assembly.archive()
 
-        with pytest.raises(CannotPublishWhileArchived) as exc_info:
+        with pytest.raises(ProjectArchived) as exc_info:
             service.publish_registration_page(uow, admin.id, page_id)
 
         assert uow.registration_pages.get(page_id).status is RegistrationPageStatus.TEST
-        assert exc_info.value.user_msg() == (
-            "This project is archived. Unarchive it to publish or reopen its registration pages."
-        )
+        assert exc_info.value.permission is ProjectPermission.PUBLISH_REGISTRATION
 
     def test_reopen_is_refused(self, uow):
         admin, assembly = _admin(uow), _assembly(uow)
@@ -698,8 +697,29 @@ class TestArchivedProjectKeepsItsPagesShut:
         service.close_registration_page(uow, admin.id, _page_id(uow, assembly))
         assembly.archive()
 
-        with pytest.raises(CannotPublishWhileArchived):
+        with pytest.raises(ProjectArchived):
             service.reopen_registration_page(uow, admin.id, _page_id(uow, assembly))
+
+        assert uow.registration_pages.get(_page_id(uow, assembly)).status is RegistrationPageStatus.CLOSED
+
+    def test_unpublish_is_refused(self, uow):
+        """Back in test mode a page would take test submissions, which an archived project does not."""
+        admin, assembly = _admin(uow), _assembly(uow)
+        _create_published_page(uow, admin, assembly)
+        assembly.archive()
+
+        with pytest.raises(ProjectArchived):
+            service.unpublish_registration_page(uow, admin.id, _page_id(uow, assembly))
+
+        assert uow.registration_pages.get(_page_id(uow, assembly)).status is RegistrationPageStatus.PUBLISHED
+
+    def test_close_is_still_allowed(self, uow):
+        """A page that is somehow live on an archived project can be shut without unarchiving."""
+        admin, assembly = _admin(uow), _assembly(uow)
+        _create_published_page(uow, admin, assembly)
+        assembly.archive()
+
+        service.close_registration_page(uow, admin.id, _page_id(uow, assembly))
 
         assert uow.registration_pages.get(_page_id(uow, assembly)).status is RegistrationPageStatus.CLOSED
 
@@ -721,15 +741,6 @@ class TestArchivedProjectKeepsItsPagesShut:
         page = service.publish_registration_page(uow, admin.id, page_id)
 
         assert page.status is RegistrationPageStatus.PUBLISHED
-
-    def test_closing_and_unpublishing_are_still_allowed(self, uow):
-        admin, assembly = _admin(uow), _assembly(uow)
-        _create_published_page(uow, admin, assembly)
-        assembly.archive()
-
-        page = service.unpublish_registration_page(uow, admin.id, _page_id(uow, assembly))
-
-        assert page.status is RegistrationPageStatus.TEST
 
 
 class TestPublicLookup:

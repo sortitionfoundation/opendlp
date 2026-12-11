@@ -141,7 +141,7 @@ except where noted:
   serious item in the survey, but it is a data-safety question (should an
   upload with zero rows be allowed to replace everything?) rather than a
   parsing one. It has its own issue file:
-  [`future_work/empty_upload_replaces_everything.md`](../future_work/empty_upload_replaces_everything.md).
+  [`future_work/empty_upload_replaces_everything.md`](../../future_work/empty_upload_replaces_everything.md).
 
 - Targets with capitalised headers (`Feature,Value,Min,Max`) fail with a
   misleading message asking for the *old* column names. **Fixed here** as a
@@ -452,7 +452,7 @@ emails but not names or dates of birth.
   messages via `translate_sortition_error`, percentage and domain errors) is
   future work.
 - **D12** - The upload with no data rows that replaces everything is a separate
-  issue: [`future_work/empty_upload_replaces_everything.md`](../future_work/empty_upload_replaces_everything.md).
+  issue: [`future_work/empty_upload_replaces_everything.md`](../../future_work/empty_upload_replaces_everything.md).
 
 ## Out of scope
 

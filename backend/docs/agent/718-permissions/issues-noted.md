@@ -68,7 +68,7 @@ check that nobody knows is load-bearing.
 - It is one keyword away. Any new decorated service, or any refactor that switches
   a call to keyword arguments for readability, silently disables enforcement.
 - The 886 plan had to spend a paragraph warning implementers about it
-  ([../886-dashboard/service_layer_plan.md](../886-dashboard/service_layer_plan.md),
+  ([../886-dashboard/service_layer_plan.md](../history/886-dashboard/service_layer_plan.md),
   §2 "Permissions — two traps") and require a negative test per service to prove
   the decorator fires. That is a workaround for a decorator that should simply not
   have this failure mode.

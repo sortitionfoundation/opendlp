@@ -1,9 +1,14 @@
-"""ABOUTME: Unit tests for the respondent status helpers: the headline registration count and the labels.
+"""ABOUTME: Unit tests for the respondent status helpers: the headline registration count, the labels and colours.
 ABOUTME: The dashboard, registration tab and respondents list all show these, so their rules live in one place."""
 
 import pytest
 
-from opendlp.domain.value_objects import RespondentStatus, headline_registration_count, respondent_status_labels
+from opendlp.domain.value_objects import (
+    RespondentStatus,
+    headline_registration_count,
+    respondent_status_colours,
+    respondent_status_labels,
+)
 
 
 class TestHeadlineRegistrationCount:
@@ -40,3 +45,15 @@ class TestEveryRespondentStatusIsLabelled:
 
     def test_has_a_short_label(self, status):
         assert respondent_status_labels[status]
+
+
+@pytest.mark.parametrize("status", list(RespondentStatus))
+class TestEveryRespondentStatusIsColoured:
+    """The Respondents table, the status badge and the Change status menu all take their colours from one mapping,
+    so a status added later must be in it rather than turn grey in one place and not another."""
+
+    def test_has_a_tag_colour_the_tag_component_knows(self, status):
+        assert respondent_status_colours[status].tag in {"grey", "blue", "green", "yellow", "red"}
+
+    def test_has_a_dot_colour(self, status):
+        assert respondent_status_colours[status].dot.startswith("var(--color-")

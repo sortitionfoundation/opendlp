@@ -584,7 +584,7 @@ Create and edit pages for the `AssemblyCSV` object:
 | `templates/gsheets/replace.html` | GSheet replacement page |
 | `templates/gsheets/manage_tabs.html` | GSheet tab management page |
 | `templates/gsheets/components/progress.html` | HTMX progress fragment |
-| `docs/agent/selection-tab-spec.md` | Backoffice selection tab specification |
+| `docs/agent/history/selection-tab-spec.md` | Backoffice selection tab specification |
 
 ## Appendix B: Enum Values
 

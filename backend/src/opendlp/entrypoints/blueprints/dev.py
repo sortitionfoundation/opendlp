@@ -305,7 +305,7 @@ def _handle_import_respondents(uow: Any, params: dict[str, Any]) -> dict[str, An
     except InvalidSelection as e:
         return {"status": "error", "error": str(e), "error_type": "InvalidSelection"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -325,7 +325,7 @@ def _handle_reset_selection_status(uow: Any, params: dict[str, Any]) -> dict[str
             "respondents_reset": count,
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -361,7 +361,7 @@ def _handle_get_respondents(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
             "showing": min(20, len(respondents)),
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -406,7 +406,7 @@ def _handle_import_targets(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
     except InvalidSelection as e:
         return {"status": "error", "error": str(e), "error_type": "InvalidSelection"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -447,7 +447,7 @@ def _handle_get_csv_config(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
             },
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -508,7 +508,7 @@ def _handle_update_csv_config(uow: Any, params: dict[str, Any]) -> dict[str, Any
             },
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -538,7 +538,7 @@ def _handle_create_assembly(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
             },
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
 
 
 def _handle_get_assembly(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
@@ -566,7 +566,7 @@ def _handle_get_assembly(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
             },
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -594,7 +594,7 @@ def _handle_update_assembly(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
             },
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -646,7 +646,7 @@ def _handle_create_registration_page(uow: Any, params: dict[str, Any]) -> dict[s
             "registration_page": _serialise_registration_page(reg_page),
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
     except ValueError as e:
@@ -665,7 +665,7 @@ def _handle_list_registration_pages(uow: Any, params: dict[str, Any]) -> dict[st
             "registration_pages": [_serialise_registration_page(page) for page in pages],
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -687,7 +687,7 @@ def _handle_duplicate_registration_page(uow: Any, params: dict[str, Any]) -> dic
             "registration_page": _serialise_registration_page(reg_page),
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
     except ValueError as e:
@@ -702,7 +702,7 @@ def _handle_delete_registration_page(uow: Any, params: dict[str, Any]) -> dict[s
         delete_registration_page(uow, current_user.id, page_id)
         return {"status": "success", "deleted_page_id": str(page_id)}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
     except ValueError as e:
@@ -732,7 +732,7 @@ def _handle_get_registration_page(uow: Any, params: dict[str, Any]) -> dict[str,
             "html_source": _serialise_html_source(html),
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -762,7 +762,7 @@ def _handle_update_registration_page(uow: Any, params: dict[str, Any]) -> dict[s
     except SlugError as e:
         return {"status": "error", "error": str(e), "error_type": "SlugError", "field": e.field}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -782,7 +782,7 @@ def _handle_generate_starter_html(uow: Any, params: dict[str, Any]) -> dict[str,
             "html": html,
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -827,7 +827,7 @@ def _handle_update_registration_page_html(uow: Any, params: dict[str, Any]) -> d
             "html_source": _serialise_html_source(html_source),
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
     except ValueError as e:
@@ -999,7 +999,7 @@ def _handle_add_field(uow: Any, params: dict[str, Any]) -> dict[str, Any]:
     except FieldDefinitionConflictError as e:
         return {"status": "error", "error": str(e), "error_type": "FieldDefinitionConflictError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1054,7 +1054,7 @@ def _handle_add_registration_image(uow: Any, params: dict[str, Any]) -> dict[str
     except ImageQuotaExceeded as e:
         return {"status": "error", "error": str(e), "error_type": "ImageQuotaExceeded"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1070,7 +1070,7 @@ def _handle_list_registration_images(uow: Any, params: dict[str, Any]) -> dict[s
             "images": [_serialise_image(image) for image in images],
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1090,7 +1090,7 @@ def _handle_delete_registration_image(uow: Any, params: dict[str, Any]) -> dict[
     except RegistrationImageNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "RegistrationImageNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1112,7 +1112,7 @@ def _handle_set_registration_image_alt(uow: Any, params: dict[str, Any]) -> dict
     except RegistrationImageNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "RegistrationImageNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1141,7 +1141,7 @@ def _handle_list_image_snippets(uow: Any, params: dict[str, Any]) -> dict[str, A
             "snippets": [{"image": _serialise_image(image), "html": html_snippet} for image, html_snippet in pairs],
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1209,7 +1209,7 @@ def _handle_add_registration_document(uow: Any, params: dict[str, Any]) -> dict[
     except DocumentQuotaExceeded as e:
         return {"status": "error", "error": str(e), "error_type": "DocumentQuotaExceeded"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1225,7 +1225,7 @@ def _handle_list_registration_documents(uow: Any, params: dict[str, Any]) -> dic
             "documents": [_serialise_document(document) for document in documents],
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1245,7 +1245,7 @@ def _handle_delete_registration_document(uow: Any, params: dict[str, Any]) -> di
     except RegistrationDocumentNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "RegistrationDocumentNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1267,7 +1267,7 @@ def _handle_set_registration_document_label(uow: Any, params: dict[str, Any]) ->
     except RegistrationDocumentNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "RegistrationDocumentNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1309,7 +1309,7 @@ def _handle_list_document_snippets(uow: Any, params: dict[str, Any]) -> dict[str
             ],
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1365,7 +1365,7 @@ def _handle_create_email_template(uow: Any, params: dict[str, Any]) -> dict[str,
     except EmailTemplateInvalid as e:
         return {"status": "error", "error": str(e), "error_type": "EmailTemplateInvalid", "problems": e.problems}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1381,7 +1381,7 @@ def _handle_list_email_templates(uow: Any, params: dict[str, Any]) -> dict[str, 
             "templates": [_serialise_email_template(t) for t in templates],
         }
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1395,7 +1395,7 @@ def _handle_get_email_template(uow: Any, params: dict[str, Any]) -> dict[str, An
     except EmailTemplateNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "EmailTemplateNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1420,7 +1420,7 @@ def _handle_update_email_template(uow: Any, params: dict[str, Any]) -> dict[str,
     except EmailTemplateNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "EmailTemplateNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1434,7 +1434,7 @@ def _handle_delete_email_template(uow: Any, params: dict[str, Any]) -> dict[str,
     except EmailTemplateNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "EmailTemplateNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 
@@ -1466,7 +1466,7 @@ def _handle_assign_auto_reply_template(uow: Any, params: dict[str, Any]) -> dict
     except RegistrationPageNotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "RegistrationPageNotFoundError"}
     except InsufficientPermissions as e:
-        return {"status": "error", "error": str(e), "error_type": "InsufficientPermissions"}
+        return {"status": "error", "error": e.user_msg(), "error_type": "InsufficientPermissions"}
     except NotFoundError as e:
         return {"status": "error", "error": str(e), "error_type": "NotFoundError"}
 

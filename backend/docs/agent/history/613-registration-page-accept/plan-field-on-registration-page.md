@@ -2,7 +2,7 @@
 
 **Branch:** `610-registration-page-html`
 **Date:** 2026-06-08
-**Elaborates:** `docs/agent/613-registration-page-accept/research.md` §6 Q14/Q15
+**Elaborates:** `docs/agent/history/613-registration-page-accept/research.md` §6 Q14/Q15
 (revised 2026-06-08)
 **Status:** Implemented — all phases complete (see the §12 checklist).
 
@@ -495,7 +495,7 @@ Each commit must pass `just check` and `CI=true just test`.
 
 ## 11. References
 
-- `docs/agent/613-registration-page-accept/research.md` §6 Q14/Q15
+- `docs/agent/history/613-registration-page-accept/research.md` §6 Q14/Q15
 - `src/opendlp/domain/respondent_field_schema.py` (enum, constructor,
   `FIXED_FIELD_TYPES`, `IN_SCHEMA_FIXED_FIELDS`)
 - `src/opendlp/domain/registration_page.py` (`_render_field`,

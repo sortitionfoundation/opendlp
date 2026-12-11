@@ -50,7 +50,7 @@ Never cloned:
 - respondents with status DELETED (see [Respondents](#respondents))
 - the `assemblies.config` JSON column - nothing reads or writes it, so there is
   nothing to copy. Dropping it is written up in
-  [future_work/unused_assembly_config_column.md](../future_work/unused_assembly_config_column.md).
+  [future_work/unused_assembly_config_column.md](../../future_work/unused_assembly_config_column.md).
 
 ## What has to change on copy
 

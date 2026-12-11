@@ -306,7 +306,7 @@ fields as data, not the editor, and needed no change.
   `docs/respondent_field_spec.md`, `docs/language.md`) for anything
   describing derived fields on the Fields tab or registration questions
   editor, and fix it. Add a pointer from
-  `docs/agent/793-derived-fields/plan-simple-ui.md` to this plan.
+  `docs/agent/history/793-derived-fields/plan-simple-ui.md` to this plan.
 
 ---
 

@@ -7,6 +7,9 @@ from opendlp.service_layer.exceptions import RateLimitExceeded
 from opendlp.service_layer.registration_bot_protection_service import (
     _KEY_PREFIX_EMAIL,
     _KEY_PREFIX_IP,
+    _KEY_PREFIX_TEST_EMAIL,
+    _KEY_PREFIX_TEST_IP,
+    TEST_PAGE_LIMIT_MULTIPLIER,
     check_registration_rate_limit,
     record_registration_submission,
 )
@@ -88,6 +91,12 @@ class TestRecordRegistrationSubmission:
         assert int(test_redis_client.get(f"{_KEY_PREFIX_EMAIL}alice@example.com")) == 1
         assert int(test_redis_client.get(f"{_KEY_PREFIX_EMAIL}bob@example.com")) == 1
 
+    @pytest.mark.parametrize("email", ["", "   "])
+    def test_blank_email_increments_only_the_ip_counter(self, test_redis_client, email):
+        record_registration_submission("1.2.3.4", email, redis_client=test_redis_client)
+        assert int(test_redis_client.get(f"{_KEY_PREFIX_IP}1.2.3.4")) == 1
+        assert test_redis_client.keys(f"{_KEY_PREFIX_EMAIL}*") == []
+
 
 class TestCheckRegistrationRateLimit:
     def test_allows_submission_with_no_prior_activity(self, test_redis_client):
@@ -154,3 +163,88 @@ class TestCheckRegistrationRateLimit:
                 redis_client=test_redis_client,
             )
         assert exc_info.value.retry_after_seconds == 1440 * 60
+
+    def test_blank_email_skips_the_email_check(self, test_redis_client):
+        # A stale counter under the blank address must not refuse anyone
+        test_redis_client.set(_KEY_PREFIX_EMAIL, 99)
+        for i in range(5):
+            record_registration_submission(f"10.0.0.{i}", "", redis_client=test_redis_client)
+        check_registration_rate_limit("1.2.3.4", "", max_per_email=5, redis_client=test_redis_client)
+
+    def test_blank_email_still_checks_the_ip(self, test_redis_client):
+        for _ in range(30):
+            record_registration_submission("1.2.3.4", "", redis_client=test_redis_client)
+        with pytest.raises(RateLimitExceeded):
+            check_registration_rate_limit("1.2.3.4", "", max_per_ip=30, redis_client=test_redis_client)
+
+
+class TestTestPageLimits:
+    """A page in test mode has its own counters and ten times the limits."""
+
+    def test_records_only_the_test_counters(self, test_redis_client):
+        record_registration_submission("1.2.3.4", "pm@example.com", redis_client=test_redis_client, is_test_page=True)
+
+        assert int(test_redis_client.get(f"{_KEY_PREFIX_TEST_IP}1.2.3.4")) == 1
+        assert int(test_redis_client.get(f"{_KEY_PREFIX_TEST_EMAIL}pm@example.com")) == 1
+        assert test_redis_client.get(f"{_KEY_PREFIX_IP}1.2.3.4") is None
+        assert test_redis_client.get(f"{_KEY_PREFIX_EMAIL}pm@example.com") is None
+
+    def test_blank_email_records_only_the_test_ip_counter(self, test_redis_client):
+        record_registration_submission("1.2.3.4", "", redis_client=test_redis_client, is_test_page=True)
+
+        assert int(test_redis_client.get(f"{_KEY_PREFIX_TEST_IP}1.2.3.4")) == 1
+        assert test_redis_client.keys(f"{_KEY_PREFIX_TEST_EMAIL}*") == []
+
+    def test_email_limit_is_multiplied(self, test_redis_client):
+        assert TEST_PAGE_LIMIT_MULTIPLIER == 10
+        for _ in range(49):
+            record_registration_submission(
+                f"10.0.0.{_}", "pm@example.com", redis_client=test_redis_client, is_test_page=True
+            )
+        check_registration_rate_limit(
+            "1.2.3.4", "pm@example.com", max_per_email=5, redis_client=test_redis_client, is_test_page=True
+        )
+
+        record_registration_submission("10.0.1.1", "pm@example.com", redis_client=test_redis_client, is_test_page=True)
+        with pytest.raises(RateLimitExceeded):
+            check_registration_rate_limit(
+                "1.2.3.4", "pm@example.com", max_per_email=5, redis_client=test_redis_client, is_test_page=True
+            )
+
+    def test_ip_limit_is_multiplied(self, test_redis_client):
+        for i in range(299):
+            record_registration_submission(
+                "1.2.3.4", f"user{i}@example.com", redis_client=test_redis_client, is_test_page=True
+            )
+        check_registration_rate_limit(
+            "1.2.3.4", "new@example.com", max_per_ip=30, redis_client=test_redis_client, is_test_page=True
+        )
+
+        record_registration_submission("1.2.3.4", "last@example.com", redis_client=test_redis_client, is_test_page=True)
+        with pytest.raises(RateLimitExceeded):
+            check_registration_rate_limit(
+                "1.2.3.4", "new@example.com", max_per_ip=30, redis_client=test_redis_client, is_test_page=True
+            )
+
+    def test_testing_does_not_use_up_the_live_limits(self, test_redis_client):
+        for _ in range(20):
+            record_registration_submission(
+                "1.2.3.4", "pm@example.com", redis_client=test_redis_client, is_test_page=True
+            )
+
+        check_registration_rate_limit(
+            "1.2.3.4", "pm@example.com", max_per_ip=5, max_per_email=5, redis_client=test_redis_client
+        )
+
+    def test_live_submissions_do_not_use_up_the_test_limits(self, test_redis_client):
+        for _ in range(5):
+            record_registration_submission("1.2.3.4", "pm@example.com", redis_client=test_redis_client)
+
+        check_registration_rate_limit(
+            "1.2.3.4",
+            "pm@example.com",
+            max_per_ip=1,
+            max_per_email=1,
+            redis_client=test_redis_client,
+            is_test_page=True,
+        )

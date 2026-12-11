@@ -1,7 +1,7 @@
 # Google Sheet Configuration - Manual Test Plan
 
 **Last Updated:** 2026-02-25
-**Related Spec:** [csv-upload-and-gsheet-flow-redesign-spec.md](../../../docs/agent/csv-upload-and-gsheet-flow-redesign-spec.md)
+**Related Spec:** [csv-upload-and-gsheet-flow-redesign-spec.md](../../../docs/agent/history/csv-upload-and-gsheet-flow-redesign-spec.md)
 
 > **Needs rewriting for sc-1024.** The steps below navigate by the Data Source
 > tab, which no longer exists. A Google Sheet's settings are now entered in
@@ -406,7 +406,7 @@ After testing, clean up:
 
 ## Selection Tab Test Cases (Phase 1)
 
-**Related Spec:** [selection-tab-spec.md](../../../docs/agent/selection-tab-spec.md)
+**Related Spec:** [selection-tab-spec.md](../../../docs/agent/history/selection-tab-spec.md)
 
 ### TC-S01: Selection Tab Navigation
 
@@ -708,6 +708,6 @@ After testing, clean up:
 
 ## Related Documentation
 
-- [Google Sheet Configuration Flow Spec](../../../docs/agent/csv-upload-and-gsheet-flow-redesign-spec.md)
-- [Selection Tab Spec](../../../docs/agent/selection-tab-spec.md)
+- [Google Sheet Configuration Flow Spec](../../../docs/agent/history/csv-upload-and-gsheet-flow-redesign-spec.md)
+- [Selection Tab Spec](../../../docs/agent/history/selection-tab-spec.md)
 - [Google Service Account Setup](google_service_account.md)

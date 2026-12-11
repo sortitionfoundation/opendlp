@@ -293,10 +293,10 @@ class TestPermissionErrorsStayCurated:
 
         with patch(
             "opendlp.entrypoints.blueprints.dev.publish_registration_page",
-            side_effect=InsufficientPermissions(action="publish registration page", required_role="organiser"),
+            side_effect=InsufficientPermissions(),
         ):
             result = _handle_publish_registration_page(shared_uow, {"assembly_id": str(page.assembly_id)})
 
         assert result["status"] == "error"
         assert result["error_type"] == "InsufficientPermissions"
-        assert "Insufficient permissions" in result["error"]
+        assert "You don't have permission to do this." in result["error"]

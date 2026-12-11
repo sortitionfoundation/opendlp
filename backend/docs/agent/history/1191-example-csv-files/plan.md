@@ -93,7 +93,7 @@ upload controls themselves, not the documentation site.
   "Allow new output values" is ticked. See
   [facts.md](facts.md#what-the-lookup-table-parser-accepts).
 - **Left out as well.** The legacy targets and respondents pages, which
-  [docs/language.md](../../language.md) lists among the legacy screens that are
+  [docs/language.md](../../../language.md) lists among the legacy screens that are
   due to be retired, and the documentation site, which the story rules out.
 
 ## Phases

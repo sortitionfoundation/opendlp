@@ -614,7 +614,7 @@ def update_number_to_select(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to edit this project"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except NotFoundError as e:
         logger.warning(
@@ -684,7 +684,7 @@ def remove_user_from_assembly(assembly_id: uuid.UUID, user_id: uuid.UUID) -> Res
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to remove users from this project"), "error")
+        flash(e.user_msg(), "error")
         return redirect(team_url)
     except Exception as e:
         logger.exception(
@@ -744,7 +744,7 @@ def archive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to archive this project"), "error")
+        flash(e.user_msg(), "error")
     except NotFoundError as e:
         logger.warning("Assembly not found to archive", assembly_id=str(assembly_id), error=str(e))
         flash(_("Project not found"), "error")
@@ -802,7 +802,7 @@ def unarchive_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to unarchive this project"), "error")
+        flash(e.user_msg(), "error")
     except NotFoundError as e:
         logger.warning("Assembly not found to unarchive", assembly_id=str(assembly_id), error=str(e))
         flash(_("Project not found"), "error")

@@ -25,7 +25,7 @@ def _wants_default_class(attrs: list[tuple[str, str | None]]) -> bool:
     """True unless the element already has a non-empty class.
 
     An inline `style` does not opt out (decision E14 in
-    docs/agent/767-registration-intro/tiptap-intro-editor-plan.md): the class
+    docs/agent/history/767-registration-intro/tiptap-intro-editor-plan.md): the class
     supplies the GOV.UK look and the inline style adjusts it. An empty
     `class=""` does not opt out either; any class of the author's own does.
     """

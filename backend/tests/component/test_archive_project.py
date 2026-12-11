@@ -2,16 +2,19 @@
 # ABOUTME: Covers the Status row's pencil, the routes, the banner, the cards' menu and the Archived view of Your projects
 
 import re
+import uuid
 
 import pytest
 from flask.testing import FlaskClient
 
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
-from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus
+from opendlp.domain.respondents import Respondent
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, RespondentStatus
 from opendlp.service_layer.assembly_service import archive_assembly
 from opendlp.service_layer.registration_page_service import create_registration_page_with_slugs
 from opendlp.service_layer.respondent_field_schema_service import initialise_empty_schema
+from opendlp.service_layer.respondent_service import create_respondent
 from opendlp.service_layer.user_service import assign_assembly_role
 from tests.fakes import FakeStore, FakeUnitOfWork
 
@@ -332,7 +335,7 @@ class TestArchiveRoute:
 
         response = reader.post(f"{_details(existing_assembly)}/archive", data={"force": "1"}, follow_redirects=True)
 
-        assert "You don&#39;t have permission to archive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
         assert _stored(fake_store, existing_assembly).status == AssemblyStatus.ACTIVE
         assert _page_status(fake_store, english) == RegistrationPageStatus.PUBLISHED
 
@@ -346,7 +349,7 @@ class TestArchiveRoute:
         response = reader.post(f"{_details(existing_assembly)}/archive", follow_redirects=True)
 
         assert response.request.path == _details(existing_assembly)
-        assert "You don&#39;t have permission to archive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
         assert _stored(fake_store, existing_assembly).status == AssemblyStatus.ACTIVE
 
     def test_without_force_a_published_page_is_refused_by_name(
@@ -398,7 +401,7 @@ class TestUnarchiveRoute:
         response = reader.post(f"{_details(existing_assembly)}/unarchive", follow_redirects=True)
 
         assert response.request.path == _details(existing_assembly)
-        assert "You don&#39;t have permission to unarchive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
         assert _stored(fake_store, existing_assembly).status == AssemblyStatus.ARCHIVED
 
     def test_an_unknown_project_goes_back_to_your_projects(self, logged_in_admin: FlaskClient) -> None:
@@ -778,7 +781,7 @@ class TestActionsFromACardComeBack:
         )
 
         assert response.request.path == DASHBOARD
-        assert "You don&#39;t have permission to archive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
 
 
 @pytest.fixture
@@ -803,7 +806,7 @@ class TestAnArchivedProjectOffersNoChanges:
     ) -> None:
         html = manager.get(_details(archived_project[0])).data.decode()
 
-        assert "You can still look through it, export from it, delete respondents" in html
+        assert "You can still look through it, export from it, correct or delete respondents" in html
 
     def test_the_details_have_no_pencils(
         self, fake_store: FakeStore, manager: FlaskClient, archived_project: tuple[Assembly, str]
@@ -886,6 +889,31 @@ class TestChangingAPagesUrlsWhileArchived:
         assert name_input is None
         assert "only this page's URLs can be changed" in html
 
+    def test_a_reader_is_not_offered_it(
+        self, reader: FlaskClient, existing_assembly: Assembly, closed_by_archiving: RegistrationPage
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}"
+
+        assert "Edit URLs" not in reader.get(url).data.decode()
+        assert not _button_tags(reader.get(f"{url}?section=page&edit=1").data.decode(), "Save")
+
+    def test_a_reader_who_posts_new_urls_anyway_is_refused(
+        self,
+        fake_store: FakeStore,
+        reader: FlaskClient,
+        existing_assembly: Assembly,
+        closed_by_archiving: RegistrationPage,
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}/save"
+
+        response = reader.post(
+            url, data={"step": "page", "action": "save", "url_slug": "taken-by-a-reader"}, follow_redirects=True
+        )
+
+        assert "You don&#39;t have permission to do this." in response.data.decode()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.registration_pages.get(closed_by_archiving.id).url_slug == closed_by_archiving.url_slug
+
     def test_the_other_steps_stay_read_only(
         self, manager: FlaskClient, existing_assembly: Assembly, closed_by_archiving: RegistrationPage
     ) -> None:
@@ -929,3 +957,191 @@ class TestAChangeAttemptedAnyway:
 
         assert response.request.path == _details(assembly)
         assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
+
+    def test_cancelling_a_task_is_not_refused_for_the_archiving(
+        self, manager: FlaskClient, archived_project: tuple[Assembly, str]
+    ) -> None:
+        """An unknown task is answered as unknown, which shows the archiving did not stop the call."""
+        assembly = archived_project[0]
+
+        response = manager.post(f"{_details(assembly)}/selection/db/{uuid.uuid4()}/cancel", follow_redirects=True)
+
+        html = response.data.decode()
+        assert "Task not found" in html
+        assert "This project is archived, so it can&#39;t be changed" not in html
+
+    def test_a_refusal_from_a_service_says_why_too(
+        self,
+        fake_store: FakeStore,
+        manager: FlaskClient,
+        existing_assembly: Assembly,
+        closed_by_archiving: RegistrationPage,
+    ) -> None:
+        """Deleting a page has no route decorator: the service refuses, and its reason reaches the page."""
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}/delete"
+
+        response = manager.post(url, follow_redirects=True)
+
+        html = response.data.decode()
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in html
+        assert "You don&#39;t have permission" not in html
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.registration_pages.get(closed_by_archiving.id) is not None
+
+
+@pytest.fixture
+def published_page(fake_store: FakeStore, admin_user, existing_assembly: Assembly) -> RegistrationPage:
+    """A published page on the existing project, with its HTML source."""
+    with FakeUnitOfWork(store=fake_store) as uow:
+        page = create_registration_page_with_slugs(uow, admin_user.id, existing_assembly.id, name="English")
+        uow.registration_pages.get(page.id).status = RegistrationPageStatus.PUBLISHED
+        uow.commit()
+    with FakeUnitOfWork(store=fake_store) as uow:
+        return uow.registration_pages.get(page.id).create_detached_copy()
+
+
+def _preview(assembly: Assembly, page: RegistrationPage) -> str:
+    return f"{_details(assembly)}/registration/{page.url_slug}?section=preview"
+
+
+def _post_action(client: FlaskClient, assembly: Assembly, page: RegistrationPage, action: str):
+    return client.post(
+        f"{_details(assembly)}/registration/{page.url_slug}/save", data={"action": action}, follow_redirects=True
+    )
+
+
+class TestClosingIsNotPublishing:
+    """Closing a page has its own permission, which an archived project keeps; unpublishing goes with publishing."""
+
+    def test_a_manager_of_an_active_project_is_offered_both(
+        self, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        html = manager.get(_preview(existing_assembly, published_page)).data.decode()
+
+        assert 'value="unpublish"' in html
+        assert "openConfirmClose()" in html
+        assert 'value="close"' in html
+
+    def test_a_reader_is_offered_neither(
+        self, reader: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        html = reader.get(_preview(existing_assembly, published_page)).data.decode()
+
+        assert 'value="unpublish"' not in html
+        assert "openConfirmClose()" not in html
+        assert 'value="close"' not in html
+
+    def test_a_reader_gets_no_close_in_the_pages_list(
+        self, reader: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        html = reader.get(f"{_details(existing_assembly)}/registration").data.decode()
+
+        assert published_page.name in html
+        assert 'value="close"' not in html
+
+    def test_a_page_still_live_on_an_archived_project_offers_only_close(
+        self, fake_store: FakeStore, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        """Archiving closes every page, so this should not happen; if it does, the page can be shut."""
+        _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+
+        html = manager.get(_preview(existing_assembly, published_page)).data.decode()
+
+        assert 'value="unpublish"' not in html
+        assert "openConfirmClose()" in html
+
+    def test_closing_it_works(
+        self, fake_store: FakeStore, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+
+        _post_action(manager, existing_assembly, published_page, "close")
+
+        assert _page_status(fake_store, published_page) == RegistrationPageStatus.CLOSED
+
+    def test_unpublishing_it_is_refused_saying_why(
+        self, fake_store: FakeStore, manager: FlaskClient, existing_assembly: Assembly, published_page: RegistrationPage
+    ) -> None:
+        _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+
+        response = _post_action(manager, existing_assembly, published_page, "unpublish")
+
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
+        assert _page_status(fake_store, published_page) == RegistrationPageStatus.PUBLISHED
+
+
+@pytest.fixture
+def archived_with_respondent(fake_store: FakeStore, admin_user, existing_assembly: Assembly) -> Respondent:
+    """The existing project, archived, with one selected respondent."""
+    with FakeUnitOfWork(store=fake_store) as uow:
+        initialise_empty_schema(uow, admin_user.id, existing_assembly.id)
+        respondent = create_respondent(
+            uow,
+            admin_user.id,
+            existing_assembly.id,
+            external_id="R001",
+            attributes={},
+            email="before@example.com",
+            selection_status=RespondentStatus.SELECTED,
+        )
+        uow.commit()
+    _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+    return respondent
+
+
+def _respondent_url(assembly: Assembly, respondent: Respondent) -> str:
+    return f"{_details(assembly)}/respondents/{respondent.id}"
+
+
+class TestCorrectingARespondentWhileArchived:
+    """Someone may ask for their details to be corrected for as long as we hold them."""
+
+    def test_the_respondent_page_offers_edit_and_no_status_move(
+        self, manager: FlaskClient, existing_assembly: Assembly, archived_with_respondent: Respondent
+    ) -> None:
+        html = manager.get(_respondent_url(existing_assembly, archived_with_respondent)).data.decode()
+
+        assert f"{_respondent_url(existing_assembly, archived_with_respondent)}/edit" in html
+        assert "Delete personal data" in html
+        assert 'name="new_status"' not in html
+
+    def test_saving_an_edit_changes_the_respondent(
+        self,
+        fake_store: FakeStore,
+        manager: FlaskClient,
+        existing_assembly: Assembly,
+        archived_with_respondent: Respondent,
+    ) -> None:
+        response = manager.post(
+            f"{_respondent_url(existing_assembly, archived_with_respondent)}/edit",
+            data={"email": "after@example.com", "comment": "They asked us to correct it"},
+            follow_redirects=True,
+        )
+
+        assert "Respondent updated" in response.data.decode()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.respondents.get(archived_with_respondent.id).email == "after@example.com"
+
+    def test_a_reader_is_not_offered_edit(
+        self, reader: FlaskClient, existing_assembly: Assembly, archived_with_respondent: Respondent
+    ) -> None:
+        html = reader.get(_respondent_url(existing_assembly, archived_with_respondent)).data.decode()
+
+        assert f"{_respondent_url(existing_assembly, archived_with_respondent)}/edit" not in html
+
+    def test_a_status_move_posted_anyway_is_refused(
+        self,
+        fake_store: FakeStore,
+        manager: FlaskClient,
+        existing_assembly: Assembly,
+        archived_with_respondent: Respondent,
+    ) -> None:
+        response = manager.post(
+            f"{_respondent_url(existing_assembly, archived_with_respondent)}/transition-status",
+            data={"new_status": RespondentStatus.CONFIRMED.value, "comment": "called them"},
+            follow_redirects=True,
+        )
+
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.respondents.get(archived_with_respondent.id).selection_status == RespondentStatus.SELECTED

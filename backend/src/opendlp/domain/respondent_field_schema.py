@@ -23,7 +23,7 @@ for the design rationale."""
 
 import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -499,3 +499,19 @@ def registration_email_field(
             return fd
     email_typed = [fd for fd in on_page if fd.effective_field_type == FieldType.EMAIL]
     return email_typed[0] if len(email_typed) == 1 else None
+
+
+def registration_email_answer(
+    answers: Mapping[str, Any],
+    field_definitions: Iterable[RespondentFieldDefinition],
+) -> str:
+    """The email address given in a registration page's answers, stripped.
+
+    Read from the question ``registration_email_field`` picks. When it picks
+    none, the answer keyed ``email`` is used, as a hand-written form may ask
+    for the address under that name without a matching question. The empty
+    string when no address was given.
+    """
+    email_field = registration_email_field(field_definitions)
+    key = email_field.field_key if email_field is not None else "email"
+    return str(answers.get(key, "") or "").strip()

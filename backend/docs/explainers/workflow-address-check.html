@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<!--
+ABOUTME: Explainer with embedded mermaid flow charts for the address check, as the people using it will see it.
+ABOUTME: Covers preparing and uploading the invited addresses, choosing the address questions, and reviewing addresses that need a check.
+-->
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Workflow: checking addresses</title>
+        <style>
+            :root {
+                --link: #1d70b8;
+                --ink: #0b0c0c;
+                --muted: #505a5f;
+                --paper: #ffffff;
+                --panel: #f3f2f1;
+                --highlight: #fff7d6;
+            }
+            body {
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+                max-width: 1100px;
+                margin: 2rem auto;
+                padding: 0 1.25rem 4rem;
+                color: var(--ink);
+                line-height: 1.5;
+                background: var(--paper);
+            }
+            h1, h2, h3 { color: var(--ink); line-height: 1.2; }
+            h1 { border-bottom: 3px solid var(--link); padding-bottom: .5rem; margin-top: 0; }
+            h2 { margin-top: 2.5rem; border-bottom: 1px solid #b1b4b6; padding-bottom: .25rem; }
+            h3 { margin-top: 1.75rem; }
+            a { color: var(--link); }
+            p.lede { font-size: 1.1rem; color: var(--muted); }
+
+            .legend {
+                display: flex;
+                gap: .5rem;
+                flex-wrap: wrap;
+                font-size: .85rem;
+                margin: 1rem 0 .5rem;
+            }
+            .legend span {
+                padding: .2rem .55rem;
+                border-radius: 3px;
+                border: 1px solid rgba(0,0,0,.15);
+            }
+            .leg-you    { background: #cce2f7; }
+            .leg-auto   { background: #e8e1f5; }
+            .leg-ok     { background: #c8e6c9; }
+            .leg-check  { background: #fad7a8; }
+            .leg-bad    { background: #f6c6c0; }
+            .leg-later  { background: #eeeeee; border-style: dashed !important; border-color: #505a5f !important; }
+            .leg-choice { background: #ffffff; border-color: #505a5f !important; }
+
+            .flowchart {
+                background: var(--panel);
+                padding: 1rem;
+                border-radius: 4px;
+                overflow-x: auto;
+                margin: 1rem 0 .5rem;
+            }
+            .hint {
+                font-size: .9rem;
+                color: var(--muted);
+                margin: 0 0 2rem;
+            }
+
+            .callout {
+                background: var(--highlight);
+                border-left: 4px solid #b58840;
+                padding: .75rem 1rem;
+                margin: 1rem 0;
+                border-radius: 2px;
+            }
+            .callout p:last-child { margin-bottom: 0; }
+
+            .glossary dt {
+                font-weight: 700;
+                margin-top: 1.25rem;
+                color: var(--link);
+            }
+            .glossary dd {
+                margin-left: 1.25rem;
+                margin-top: .25rem;
+            }
+            code {
+                background: #eef;
+                padding: 1px 5px;
+                border-radius: 2px;
+                font-size: .9em;
+            }
+            ul, ol { padding-left: 1.4rem; }
+            li { margin: .15rem 0; }
+
+            table {
+                border-collapse: collapse;
+                margin: .5rem 0;
+                font-size: .95rem;
+            }
+            th, td {
+                border: 1px solid #b1b4b6;
+                padding: .35rem .6rem;
+                text-align: left;
+                vertical-align: top;
+            }
+            th { background: var(--panel); }
+            table.file td { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
+            table.file td.pc { background: #cce2f7; font-weight: 600; }
+            table.file td.empty { background: #fafafa; }
+
+            /* A rough sketch of the review screen - not the final design */
+            .sketch {
+                border: 2px dashed #b1b4b6;
+                border-radius: 4px;
+                padding: 1rem 1.25rem;
+                margin: 1rem 0 .5rem;
+                background: #fff;
+            }
+            .sketch .sketch-label {
+                font-size: .8rem;
+                text-transform: uppercase;
+                letter-spacing: .05em;
+                color: var(--muted);
+                margin: 0 0 .5rem;
+            }
+            .sketch .progress { color: var(--muted); font-size: .9rem; margin: 0; }
+            .sketch .tabs { border-bottom: 1px solid #b1b4b6; margin: .75rem 0; font-size: .95rem; }
+            .sketch .tabs span { display: inline-block; padding: .25rem .75rem; margin-right: .25rem; }
+            .sketch .tabs .current { border: 1px solid #b1b4b6; border-bottom-color: #fff; margin-bottom: -1px; background: #fff; font-weight: 600; }
+            .sketch .typed { background: var(--panel); padding: .5rem .75rem; margin: .25rem 0 .75rem; }
+            .sketch .reason { border-left: 4px solid #f47738; padding: .25rem .75rem; margin: .5rem 0 1rem; }
+            .sketch .candidate {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 1rem;
+                border-top: 1px solid #e0e0e0;
+                padding: .4rem 0;
+            }
+            .sketch .btn {
+                display: inline-block;
+                padding: .3rem .7rem;
+                border-radius: 2px;
+                font-size: .9rem;
+                white-space: nowrap;
+                border: 1px solid #00703c;
+                background: #00703c;
+                color: #fff;
+            }
+            .sketch .btn.secondary { background: #f3f2f1; color: var(--ink); border-color: #b1b4b6; }
+            .sketch .btn.warning { background: #d4351c; border-color: #d4351c; }
+            .sketch .actions { margin-top: 1rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+            .sketch .note { font-size: .9rem; margin-top: 1rem; }
+
+            :target {
+                animation: flash 1.5s ease-out;
+            }
+            @keyframes flash {
+                0%   { background: var(--highlight); }
+                100% { background: transparent; }
+            }
+
+            .mermaid .node rect, .mermaid .node polygon { cursor: pointer; }
+        </style>
+        <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    </head>
+    <body>
+        <h1>Workflow: checking addresses</h1>
+        <p class="lede">
+            The address check asks one question of every <a href="#g-respondent">respondent</a>: did they register from an address we posted an invitation to? This page shows what a project manager does to set it up, and how they review the addresses OpenDLP can't match by itself.
+        </p>
+
+        <div class="callout">
+            <p>
+                <strong>This is a proposal, not something you can use yet.</strong> It follows the research for issue 1335 (<code>docs/agent/1335-address-check/research.md</code>), as agreed with the team by 10 December 2026. Screens and wording will change as it is built.
+            </p>
+            <p>
+                <strong>It replaces the spreadsheet check.</strong> Today about one respondent in five comes out as <a href="#g-check">CHECK</a>, and most of those turn out to be fine. The aim is for OpenDLP to recognise the plainly right addresses by itself, so people only look at the ones that really need a person.
+            </p>
+            <p>
+                <strong>Only a person can reject an address.</strong> OpenDLP says <a href="#g-ok">OK</a> or <a href="#g-check">CHECK</a>, never <a href="#g-bad">BAD</a>. When in doubt, reviewers give the benefit of the doubt: we don't want to exclude people who were really invited.
+            </p>
+        </div>
+
+        <div class="legend" aria-label="Flow chart legend">
+            <span class="leg-you">Something you do</span>
+            <span class="leg-auto">OpenDLP does it for you</span>
+            <span class="leg-choice">A check or a choice</span>
+            <span class="leg-ok">OK</span>
+            <span class="leg-check">CHECK &mdash; waiting for a person</span>
+            <span class="leg-bad">BAD</span>
+            <span class="leg-later">Not in the first version</span>
+        </div>
+
+        <h2 id="overview">The whole journey</h2>
+        <p>
+            Setting up happens once per project, before or soon after registration opens. Review happens throughout registration, and must be finished before the real selection.
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart LR
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef auto   fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+    classDef ok     fill:#c8e6c9,stroke:#2e7d32,color:#0b0c0c
+    classDef check  fill:#fad7a8,stroke:#b35c00,color:#0b0c0c
+    classDef bad    fill:#f6c6c0,stroke:#d4351c,color:#0b0c0c
+
+    subgraph SETUP["Set up, once"]
+        direction TB
+        A["Make the invite file&lt;br/&gt;and upload it"]:::you
+        B["Choose the postcode and&lt;br/&gt;address questions"]:::you
+        C["Switch the check on"]:::you
+        A --> B --> C
+    end
+
+    subgraph EVERY["For every respondent"]
+        direction TB
+        D["They register,&lt;br/&gt;or are imported"]:::auto
+        E{"OpenDLP finds their&lt;br/&gt;address on the list?"}:::choice
+        D --> E
+    end
+
+    SETUP --> EVERY
+    E -- "yes, clearly" --> OK(["OK"]):::ok
+    E -- "not sure" --> CHK(["CHECK"]):::check
+    CHK --> R["A project manager&lt;br/&gt;reviews it"]:::you
+    R -- "it's fine" --> OK
+    R -- "not invited" --> BAD(["BAD"]):::bad
+    OK --> S["Can be selected"]:::ok
+    BAD --> X["Left out of selection"]:::bad
+
+    click A "#prepare" "Preparing and uploading the invited addresses"
+    click B "#questions" "Choosing the address questions"
+    click C "#switch" "Switching the check on"
+    click E "#arrive" "What happens when someone registers"
+    click R "#review" "Reviewing addresses"
+    click X "#selection" "At selection"
+            </pre>
+        </div>
+        <p class="hint">
+            Click a box to jump to the part of the page that explains it.
+        </p>
+
+        <h2 id="setup-where">Where the set-up lives</h2>
+        <p>
+            On the project's <strong>Project Details</strong> tab there is a new <strong>Address checking</strong> section, between &ldquo;Registration link&rdquo; and &ldquo;Team&rdquo;. It shows whether the check is on and how many invited addresses are loaded. Its link opens a full-page settings screen with three parts:
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart LR
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+
+    PD["Project Details tab"]:::choice --> SEC["Address checking section&lt;br/&gt;On or off &middot; 23,410 addresses"]:::choice
+    SEC --> SET
+    subgraph SET["Address checking settings (full page)"]
+        direction TB
+        S1["The invited addresses&lt;br/&gt;upload &middot; download &middot; delete"]:::you
+        S2["The address questions&lt;br/&gt;postcode &middot; address lines, in order"]:::you
+        S3["On / off switch"]:::you
+    end
+
+    click S1 "#prepare" "The invited addresses"
+    click S2 "#questions" "The address questions"
+    click S3 "#switch" "Switching the check on"
+            </pre>
+        </div>
+        <p class="hint">
+            Only project managers can see and change the settings, and only they can review.
+        </p>
+
+        <h2 id="prepare">1. Preparing and uploading the invited addresses</h2>
+        <p>
+            We write the invite file ourselves, with our own software, from the Postcode Address File (or the Australian equivalent) &mdash; the same run that produces the addresses for the letters. So the file is always in one format we control.
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart TB
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef auto   fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+
+    PAF["Postcode Address File&lt;br/&gt;(or the Australian one)"]:::choice
+    PICK["Our software picks&lt;br/&gt;the addresses to invite"]:::you
+    LET["Letters printed&lt;br/&gt;and posted"]:::you
+    FILE["Invite file (CSV)&lt;br/&gt;one address per row"]:::you
+    UP["Upload it on the&lt;br/&gt;Address checking settings"]:::you
+    PRE["OpenDLP shows the first rows&lt;br/&gt;as they will be stored"]:::auto
+    Q{"Do they&lt;br/&gt;look right?"}:::choice
+    FIX["Fix the file&lt;br/&gt;and upload again"]:::you
+    SAVE["List saved.&lt;br/&gt;Every respondent checked again&lt;br/&gt;against the new list"]:::auto
+
+    PAF --> PICK
+    PICK --> LET
+    PICK --> FILE --> UP --> PRE --> Q
+    Q -- yes, confirm --> SAVE
+    Q -- "no (a header row,&lt;br/&gt;columns in the wrong order)" --> FIX --> UP
+            </pre>
+        </div>
+
+        <h3 id="file-format">What the file looks like</h3>
+        <ul>
+            <li><strong>No header row.</strong> The first row is already an address.</li>
+            <li><strong>First column: the postcode, on its own.</strong> For Australia that is <code>2000</code>, not <code>NSW 2000</code>.</li>
+            <li><strong>Then the address lines, in order</strong>, as many as the address has. Rows can be different lengths.</li>
+            <li><strong>Don't repeat the postcode at the end.</strong> If an older file does, OpenDLP drops it, so old files still work.</li>
+        </ul>
+        <p>Three made-up rows:</p>
+        <table class="file">
+            <tbody>
+                <tr><td class="pc">EH6 5AB</td><td>1F2</td><td>50 Some Street</td><td>Edinburgh</td></tr>
+                <tr><td class="pc">EH6 5AB</td><td>50/3 Some Street</td><td>Edinburgh</td><td class="empty"></td></tr>
+                <tr><td class="pc">2000</td><td>Unit 5</td><td>12 Sample St</td><td>Sydney NSW</td></tr>
+            </tbody>
+        </table>
+        <p class="hint">
+            The postcode column is shaded. There's no column mapping to do: the format fixes which column is which.
+        </p>
+
+        <h3 id="second-mailing">A second mailing</h3>
+        <p>
+            Uploading always <strong>replaces the whole list</strong>. To add a second mailing, download the current list, combine the two files outside OpenDLP, and upload the result.
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart LR
+    classDef you  fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef auto fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+
+    DL["Download the&lt;br/&gt;current list"]:::you --> COMB["Add the second mailing's&lt;br/&gt;addresses to it"]:::you --> UP["Upload the combined file:&lt;br/&gt;it replaces the old list"]:::you --> RE["Everyone checked&lt;br/&gt;again"]:::auto
+            </pre>
+        </div>
+        <p class="hint">
+            The download is also a handy way to check what was uploaded. Deleting the list switches the check off, and the page says so.
+        </p>
+
+        <h2 id="questions">2. Choosing the address questions</h2>
+        <p>
+            OpenDLP needs to know which of the project's registration questions hold the address. You choose:
+        </p>
+        <ul>
+            <li><strong>one postcode question</strong>, and</li>
+            <li><strong>the address-line questions, in order</strong> &mdash; for example &ldquo;Address line 1&rdquo;, then &ldquo;Address line 2&rdquo;.</li>
+        </ul>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart LR
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+
+    subgraph FORM["The project's questions"]
+        direction TB
+        F1["Postcode"]:::choice
+        F2["Address line 1"]:::choice
+        F3["Address line 2"]:::choice
+        F4["Town"]:::choice
+        F5["Age, gender, ..."]:::choice
+    end
+    subgraph CHOSEN["Address check settings"]
+        direction TB
+        P["Postcode question"]:::you
+        L["Address lines:&lt;br/&gt;1. Address line 1&lt;br/&gt;2. Address line 2"]:::you
+    end
+    F1 --> P
+    F2 --> L
+    F3 --> L
+            </pre>
+        </div>
+        <ul>
+            <li><strong>In the UK, town is usually not needed</strong>: the postcode already says where it is, and it's one more thing to mistype.</li>
+            <li><strong>In Australia, include the suburb</strong> as an address line: a postcode there can cover a whole town, and the suburb tells two streets of the same name apart.</li>
+            <li><strong>The form and the file don't need the same number of lines.</strong> OpenDLP looks for what the respondent typed inside the invited address, so leaving out a county or a town doesn't count against them.</li>
+            <li>A question chosen here can't be deleted while the address check uses it.</li>
+        </ul>
+
+        <h2 id="switch">3. Switching the check on</h2>
+        <p>
+            The check has its own on/off switch, so you can upload the list and choose the questions before anyone is affected.
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart TB
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef auto   fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+    classDef check  fill:#fad7a8,stroke:#b35c00,color:#0b0c0c
+
+    ON["Switch it on"]:::you --> READY{"List uploaded and&lt;br/&gt;questions chosen?"}:::choice
+    READY -- no --> WAIT["Can't switch on yet:&lt;br/&gt;the page says what's missing"]:::check
+    READY -- yes --> RUN["On. Everyone already in&lt;br/&gt;the project is checked now"]:::auto
+
+    OFF["Switch it off"]:::you --> KEEP["The list, results and decisions&lt;br/&gt;are all kept. Nobody is left out&lt;br/&gt;of selection for their address"]:::auto
+    KEEP -. switch on again .-> RUN
+            </pre>
+        </div>
+        <p class="hint">
+            Switching on can't leave you &ldquo;on, with nothing to check against&rdquo;, which would leave everybody out of selection.
+        </p>
+
+        <h2 id="arrive">4. When someone registers</h2>
+        <p>
+            Nothing changes for the person registering: the form works as usual, and <strong>they are never told the result</strong>. Behind the scenes OpenDLP compares their address with the list.
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart LR
+    classDef auto   fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+    classDef ok     fill:#c8e6c9,stroke:#2e7d32,color:#0b0c0c
+    classDef check  fill:#fad7a8,stroke:#b35c00,color:#0b0c0c
+
+    REG["Registration form,&lt;br/&gt;or an import"]:::auto --> M{"Exactly one invited address&lt;br/&gt;with the same numbers and&lt;br/&gt;much the same words?"}:::choice
+    M -- yes --> OK(["OK"]):::ok
+    M -- "anything else" --> CHK(["CHECK, with a reason&lt;br/&gt;and the closest addresses"]):::check
+    EDIT["The address is edited later"]:::auto -.-> M
+            </pre>
+        </div>
+        <p>
+            The house and flat numbers must match <strong>exactly</strong>: the people the check exists to catch are often next door, or across the landing. A CHECK comes with a reason, which tells the reviewer what to look at:
+        </p>
+        <ul>
+            <li>the postcode isn't on the list (often a typo &mdash; or a sign-up link that got out);</li>
+            <li>the postcode is on the list, but no house number matches;</li>
+            <li>the street number matches, but the flat is written differently (common with Scottish flats);</li>
+            <li>the numbers match, but the words are different;</li>
+            <li>more than one invited address fits;</li>
+            <li>no address was given.</li>
+        </ul>
+        <p>
+            If someone edits a respondent's address later, the check runs again, and any earlier review decision is cleared: it was about the old address.
+        </p>
+
+        <h2 id="review">5. Reviewing the addresses that need a check</h2>
+
+        <h3 id="review-start">Getting there</h3>
+        <p>
+            On the <strong>Respondents</strong> tab, a button shows how many are waiting: <strong>Address check review (12)</strong>. It opens a full-page screen that steps through them one at a time. Each respondent has their own web address, so the back button and reloading the page both work.
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart LR
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef auto   fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+
+    T["Respondents tab"]:::choice --> N{"Anyone&lt;br/&gt;waiting?"}:::choice
+    N -- "no" --> NONE["#quot;No addresses waiting&lt;br/&gt;for a check#quot;"]:::auto
+    N -- "yes" --> BTN["Address check review (12)"]:::you --> ONE["Step-through:&lt;br/&gt;1 of 12"]:::you
+    ONE -- "decide" --> NEXT["Moves on to the&lt;br/&gt;next one by itself"]:::auto --> ONE
+    NEXT -- "none left" --> DONE["Done: back to&lt;br/&gt;the Respondents tab"]:::auto
+            </pre>
+        </div>
+
+        <h3 id="review-screen">What the reviewer sees</h3>
+        <div class="sketch" aria-label="Sketch of the review screen">
+            <p class="sketch-label">Rough sketch &mdash; not the final design</p>
+            <p class="progress">Address check review &middot; 3 of 12</p>
+            <div class="tabs"><span class="current">This respondent</span><span>Whole invite list</span></div>
+            <strong>Jo Example typed:</strong>
+            <div class="typed">50/3 Some Street, Edinburgh, EH6 5AB</div>
+            <div class="reason"><strong>Why it needs checking:</strong> the street number matches, but the flat is written differently.</div>
+            <strong>Closest invited addresses</strong>
+            <div class="candidate"><span>1F1, 50 Some Street, Edinburgh &middot; EH6 5AB</span><span class="btn">OK &mdash; it is this one</span></div>
+            <div class="candidate"><span>1F2, 50 Some Street, Edinburgh &middot; EH6 5AB</span><span class="btn">OK &mdash; it is this one</span></div>
+            <div class="candidate"><span>2F1, 50 Some Street, Edinburgh &middot; EH6 5AB</span><span class="btn">OK &mdash; it is this one</span></div>
+            <div class="actions">
+                <span class="btn secondary">OK &mdash; none of these</span>
+                <span class="btn warning">BAD</span>
+                <span class="btn secondary">Skip</span>
+                <span class="btn secondary">Edit the address</span>
+            </div>
+            <p class="note">&#9432; Another respondent matched 1F2, 50 Some Street. <a href="#two-at-one">See them</a></p>
+        </div>
+        <p class="hint">
+            The &ldquo;Whole invite list&rdquo; tab is the full list as plain text, one address per line, sorted by postcode, so the browser's own find (Ctrl-F) can search it &mdash; the way reviewers search the spreadsheet today.
+        </p>
+
+        <h3 id="review-decide">Deciding</h3>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart TB
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef auto   fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+    classDef ok     fill:#c8e6c9,stroke:#2e7d32,color:#0b0c0c
+    classDef check  fill:#fad7a8,stroke:#b35c00,color:#0b0c0c
+    classDef bad    fill:#f6c6c0,stroke:#d4351c,color:#0b0c0c
+    classDef later  fill:#eeeeee,stroke:#505a5f,stroke-dasharray:5 5,color:#0b0c0c
+
+    SEE["Look at the typed address,&lt;br/&gt;the reason and the&lt;br/&gt;closest invited addresses"]:::you --> Q{"What do&lt;br/&gt;you see?"}:::choice
+
+    Q -- "one of the suggestions is it,&lt;br/&gt;even if written differently" --> A1["OK — it is this one"]:::ok
+    Q -- "plainly fine, but no&lt;br/&gt;suggestion quite fits" --> A2["OK — none of these"]:::ok
+    Q -- "the postcode is mistyped" --> ED["Edit the address:&lt;br/&gt;fix the postcode and save"]:::you
+    Q -- "the suggestions are wrong" --> HUNT["Search the whole invite&lt;br/&gt;list with Ctrl-F"]:::you
+    Q -- "not an invited address" --> B["BAD"]:::bad
+    Q -- "not sure yet" --> SK["Skip"]:::check
+    Q -. "later version" .-> USE["Use this address:&lt;br/&gt;copy the invited address&lt;br/&gt;over what they typed"]:::later
+
+    HUNT -- "found it" --> ED
+    HUNT -- "found it, typed&lt;br/&gt;another way" --> A2
+    HUNT -- "not there" --> B
+    ED --> AGAIN["Checked again;&lt;br/&gt;back to the review"]:::auto
+    AGAIN -- "now matches" --> OK2(["OK by itself"]):::ok
+    AGAIN -- "still unsure" --> SEE
+
+    A1 --> NX["Next respondent"]:::auto
+    A2 --> NX
+    B --> NX
+    OK2 --> NX
+    SK --> NX
+    USE -.-> NX
+            </pre>
+        </div>
+
+        <table>
+            <thead>
+                <tr><th>Button</th><th>Use it when</th><th>What happens to what they typed</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><strong>OK &mdash; it is this one</strong></td><td>One of the suggestions is their address. <strong>The usual choice</strong>, even when it is written differently &mdash; a Scottish flat as <code>50/3</code> instead of <code>1F2</code>, or <code>7 Some Street</code> for <code>7B</code>.</td><td>Left as typed. OpenDLP remembers which invited address it is.</td></tr>
+                <tr><td><strong>OK &mdash; none of these</strong></td><td>You're happy it's genuine but can't point at one address &mdash; for example, which flat it is can't be told.</td><td>Left as typed.</td></tr>
+                <tr><td><strong>Edit the address</strong></td><td>There's a typo, usually in the postcode. Opens the respondent's ordinary edit page; saving brings you back to the review.</td><td>Changed. The check runs again, and often comes out OK by itself.</td></tr>
+                <tr><td><strong>BAD</strong></td><td>It isn't an address we invited: outside the area, or a link that was passed on.</td><td>Left as typed. They are left out of selection.</td></tr>
+                <tr><td><strong>Skip</strong></td><td>You want to come back to it. It goes to the back of the queue.</td><td>Nothing changes; still CHECK.</td></tr>
+            </tbody>
+        </table>
+        <ul>
+            <li><strong>Every decision is recorded</strong> on the respondent's activity, with who made it and when. A note can be added &mdash; for example, &ldquo;client agreed&rdquo;.</li>
+            <li><strong>Mostly, leave what they typed.</strong> Correct it only for a postcode typo, or to make two people at the same address match (below).</li>
+            <li><strong>Fixing a postcode can change other answers</strong> worked out from it, such as region. The review screen says when it has.</li>
+        </ul>
+
+        <h3 id="two-at-one">Two people at one address</h3>
+        <p>
+            When two respondents are matched to the same invited address, however differently each typed it, the review shows <strong>&ldquo;Another respondent matched this address&rdquo;</strong> with a link to the other one &mdash; wherever they are in the queue. Today this is only spotted when the two rows happen to sit next to each other.
+        </p>
+        <p class="hint">
+            That is one reason to choose &ldquo;OK &mdash; it is this one&rdquo; over &ldquo;none of these&rdquo; when there is an address to point at.
+        </p>
+
+        <h2 id="after">6. After the review</h2>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart LR
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+    classDef ok     fill:#c8e6c9,stroke:#2e7d32,color:#0b0c0c
+    classDef check  fill:#fad7a8,stroke:#b35c00,color:#0b0c0c
+    classDef bad    fill:#f6c6c0,stroke:#d4351c,color:#0b0c0c
+
+    LIST["Respondents list,&lt;br/&gt;filtered by address check"]:::you --> F{"Show"}:::choice
+    F --> OK["OK"]:::ok
+    F --> CHK["CHECK"]:::check
+    F --> BAD["BAD"]:::bad
+    F --> NC["Not checked"]:::choice
+    BAD --> REC["Open a respondent's record"]:::you --> CH["Change the decision,&lt;br/&gt;or undo it"]:::you
+            </pre>
+        </div>
+        <ul>
+            <li><strong>&ldquo;Who did we reject?&rdquo; and &ldquo;who is still waiting?&rdquo;</strong> are answered by a filter on the ordinary Respondents list.</li>
+            <li><strong>A decision can always be changed</strong> from the respondent's own record, which shows their address-check state. Undo takes them back to what OpenDLP worked out by itself.</li>
+            <li>A typical case: a respondent marked BAD has answers that are hard to find for the targets, and the client agrees to let them in. Change the decision to OK, with a note saying the client agreed.</li>
+        </ul>
+
+        <h2 id="selection">7. At selection</h2>
+        <p>
+            While the check is on, only OK respondents go into the selection. Respondents still waiting for a check are left out too &mdash; but you are warned first, because most of them are probably genuine.
+        </p>
+        <div class="flowchart">
+            <pre class="mermaid">
+flowchart TB
+    classDef you    fill:#cce2f7,stroke:#1d70b8,color:#0b0c0c
+    classDef auto   fill:#e8e1f5,stroke:#6f4fa8,color:#0b0c0c
+    classDef choice fill:#ffffff,stroke:#505a5f,color:#0b0c0c
+    classDef check  fill:#fad7a8,stroke:#b35c00,color:#0b0c0c
+
+    ST["Selection tab"]:::choice --> W{"Anyone still&lt;br/&gt;CHECK?"}:::choice
+    W -- "no" --> GO["Run the selection:&lt;br/&gt;OK respondents only"]:::auto
+    W -- "yes" --> WARN["Warning, next to the button:&lt;br/&gt;#quot;12 respondents are waiting for an&lt;br/&gt;address check and will not be&lt;br/&gt;included. Most are probably eligible.#quot;"]:::check
+    WARN --> C{"Your choice"}:::choice
+    C -- "review them first" --> REV["Go to the review"]:::you
+    C -- "run anyway&lt;br/&gt;(a test, say)" --> GO
+    C -- "switch the check off&lt;br/&gt;for this selection" --> ALL["Run the selection&lt;br/&gt;ignoring addresses"]:::auto
+            </pre>
+        </div>
+        <p>
+            <strong>Switching the check off for one selection</strong> leaves the project's check running. It's for when the team would drop the check today:
+        </p>
+        <ul>
+            <li>a few BAD addresses, and targets that are hard to hit;</li>
+            <li>a very low response rate;</li>
+            <li>a <strong>database top-up</strong>: people from an earlier job, invited by email, who were never sent a letter and so have no invited address.</li>
+        </ul>
+        <p class="hint">
+            Nothing stops a selection from running: the warning makes the cost visible, and the choice is yours.
+        </p>
+
+        <h2 id="later">Not in the first version</h2>
+        <p>
+            These are wanted, and the first version leaves room for them:
+        </p>
+        <ul>
+            <li><strong>Use this address</strong> &mdash; one click to copy an invited address over what the respondent typed. Reviewers rarely need it, and fitting a seven-line invited address into a three-line form is fiddly.</li>
+            <li><strong>Bulk OK and bulk BAD</strong> &mdash; for example, rejecting a run of addresses from a sign-up link that got into a newspaper. Until then, the step-through makes it quick, one click each.</li>
+            <li><strong>An <code>address_check</code> column in exports and imports</strong> &mdash; so a pool checked in a spreadsheet can be brought in with its decisions, and an imported top-up can be marked OK.</li>
+            <li><strong>A registration page whose respondents aren't checked</strong> &mdash; a cleaner answer for top-ups than switching the check off.</li>
+            <li><strong>A country column in the invite file</strong>, for jobs spanning more than one country.</li>
+        </ul>
+
+        <h2 id="glossary">Glossary</h2>
+        <dl class="glossary">
+            <dt id="g-respondent">Respondent</dt>
+            <dd>
+                Anyone in a project's data, whatever their status: in the pool, selected, or confirmed.
+            </dd>
+            <dt id="g-invite-list">Invite list (invited addresses)</dt>
+            <dd>
+                The addresses this project's letters were posted to, uploaded as the invite file. It is kept with the project, and each upload replaces it.
+            </dd>
+            <dt id="g-ok">OK</dt>
+            <dd>
+                The address is one we invited: OpenDLP found it on the list, or a reviewer said so. OK respondents can be selected.
+            </dd>
+            <dt id="g-check">CHECK</dt>
+            <dd>
+                OpenDLP isn't sure and a person needs to look. Waiting respondents are left out of selection, with a warning.
+            </dd>
+            <dt id="g-bad">BAD</dt>
+            <dd>
+                A reviewer has decided the address isn't one we invited. Only a person can say BAD. BAD respondents are left out of selection while the check is on.
+            </dd>
+            <dt id="g-reviewer">Reviewer</dt>
+            <dd>
+                A project manager working through the respondents marked CHECK. For now, only project managers can review.
+            </dd>
+        </dl>
+
+        <script>
+            mermaid.initialize({
+                startOnLoad: true,
+                theme: 'default',
+                securityLevel: 'loose',
+                flowchart: { curve: 'basis', useMaxWidth: true }
+            });
+        </script>
+    </body>
+</html>

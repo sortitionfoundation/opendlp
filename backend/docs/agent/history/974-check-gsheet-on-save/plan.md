@@ -11,7 +11,7 @@ a selection, several pages later. By then the error is a long way from the
 place where it can be fixed.
 
 Issue 907 built the pieces needed to classify these failures (see
-[`history/907-not-shared-message/research.md`](../history/907-not-shared-message/research.md),
+[`history/907-not-shared-message/research.md`](../907-not-shared-message/research.md),
 section 3, "A preflight check on the Assembly data page"). This spec puts them
 on the page where the URL is entered.
 
@@ -141,7 +141,7 @@ returning an HTML fragment (the panel), not JSON.
   permission and read the URL and tab names, closes it, _then_ calls Google.
   Holding a database connection open for up to 40 seconds of waiting is exactly
   what the export route does today (see
-  [`future_work/gsheet_export_timeout.md`](../future_work/gsheet_export_timeout.md)).
+  [`future_work/gsheet_export_timeout.md`](../../future_work/gsheet_export_timeout.md)).
 - **No service account configured** (`get_service_account_email()` is
   empty): return the panel saying the check is unavailable. Don't build a
   client.
@@ -307,7 +307,7 @@ button.
   `service_layer/error_translation.py` that both callers use, rather than
   copying the msgid. New strings are needed only for OK, busy,
   unavailable, the tab warnings and the panel chrome. Check
-  [`docs/language.md`](../../language.md) for wording, and load the
+  [`docs/language.md`](../../../language.md) for wording, and load the
   `translate-catalogues` skill afterwards.
 - **Accessibility.** The result region is `aria-live="polite"`, so a screen
   reader announces the outcome. The button is disabled while a check is running

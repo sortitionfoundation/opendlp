@@ -1,7 +1,7 @@
 # Scroll Position Preservation - Manual Test Plan
 
 **Last Updated:** 2026-03-04
-**Related Spec:** [scroll-preservation-spec.md](../../../docs/agent/scroll-preservation-spec.md)
+**Related Spec:** [scroll-preservation-spec.md](../../../docs/agent/history/scroll-preservation-spec.md)
 
 ## Overview
 

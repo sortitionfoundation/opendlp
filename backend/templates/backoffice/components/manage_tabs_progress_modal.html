@@ -89,17 +89,19 @@ htmx_poll_url=htmx_poll_url
             {{ _("If you put the task in the background, you can find it later in the Selection History section below.") }}
         </p>
         <div class="flex gap-2 justify-end">
-            <form method="post"
-                  action="{{ url_for('gsheet_selection.cancel_manage_tabs', assembly_id=assembly.id, run_id=current_manage_tabs) }}"
-                  class="inline">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                {{ button(_("Cancel Task") , type="submit", variant="secondary") }}
-            </form>
+            {% if ProjectPermission.CANCEL_TASK in project_perms %}
+                <form method="post"
+                      action="{{ url_for('gsheet_selection.cancel_manage_tabs', assembly_id=assembly.id, run_id=current_manage_tabs) }}"
+                      class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {{ button(_("Cancel Task") , type="submit", variant="secondary") }}
+                </form>
+            {% endif %}
             {{ button(_("Put Task in Background") , href=close_url, variant="secondary") }}
         </div>
     </div>
 {% endif %}
-{% if manage_tabs_status and manage_tabs_status.is_list_completed and manage_tabs_tab_names %}
+{% if manage_tabs_status and manage_tabs_status.is_list_completed and manage_tabs_tab_names and ProjectPermission.RUN_SELECTION in project_perms %}
     <form method="post"
           action="{{ url_for('gsheet_selection.start_manage_tabs_delete', assembly_id=assembly.id) }}"
           class="inline">
