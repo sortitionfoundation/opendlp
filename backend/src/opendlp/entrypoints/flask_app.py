@@ -24,12 +24,14 @@ from opendlp.domain.users import MAX_NAME_LENGTH
 from opendlp.domain.value_objects import (
     DataSource,
     RespondentsSource,
+    RespondentStatus,
     TargetsSource,
     assembly_role_labels,
     assembly_status_labels,
     content_style_labels,
     data_source_labels,
     global_role_labels,
+    respondent_status_colours,
     respondent_status_labels,
     respondents_source_labels,
     targets_source_labels,
@@ -161,6 +163,9 @@ def register_context_processors(app: Flask) -> None:
     app.jinja_env.globals["assembly_role_labels"] = assembly_role_labels
     app.jinja_env.globals["content_style_labels"] = content_style_labels
     app.jinja_env.globals["respondent_status_labels"] = respondent_status_labels
+    app.jinja_env.globals["respondent_status_colours"] = respondent_status_colours
+    # table_cell_status takes a status by name too ("pool"), and looks it up with RespondentStatus.from_str.
+    app.jinja_env.globals["RespondentStatus"] = RespondentStatus
     # The data source dialogs build their dropdowns from the enums and labels.
     # Templates ask `ProjectPermission.X in project_perms`, imported macros included.
     app.jinja_env.globals["ProjectPermission"] = ProjectPermission

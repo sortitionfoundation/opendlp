@@ -13,9 +13,9 @@ ABOUTME: Shared between the view-respondent and edit-respondent pages
    the change is only made once the form is sent with a reason.
 
    The badge and the menu dots use the colours the Respondents table gives the
-   statuses (table_cell_status): Selected amber, Confirmed green, Withdrawn
-   red, Pool grey. The behaviour is the statusTransition component
-   (src/js/components/status-transition.js).
+   statuses, from respondent_status_colours (domain/value_objects.py):
+   Selected amber, Confirmed green, Withdrawn red, Pool grey. The behaviour is
+   the statusTransition component (src/js/components/status-transition.js).
 
 Args:
   assembly: Assembly the respondent belongs to (used for url_for).
@@ -29,16 +29,7 @@ Args:
                the round does in the Respondents table.
 #}
 {% macro respondent_status_form(assembly, respondent, allowed_transitions, selected_in=none) %}
-    {% set selection_status_colours = {"POOL": "grey", "SELECTED": "yellow", "CONFIRMED": "green", "WITHDRAWN": "red", "TEST_SUBMISSION": "blue"} %}
-    {% set selection_status_dots = {
-    "POOL": "var(--color-secondary-text)",
-    "SELECTED": "var(--color-warning-400)",
-    "CONFIRMED": "var(--color-success-400)",
-    "WITHDRAWN": "var(--color-error-400)",
-    "TEST_SUBMISSION": "var(--color-info-400)",
-    } %}
-    {% set status_key = respondent.selection_status.value %}
-    {% set status_colour = selection_status_colours.get(status_key, "grey") %}
+    {% set status_colour = respondent_status_colours[respondent.selection_status].tag %}
     <div x-data="statusTransition" class="relative">
         <details id="selection-status-details" open>
             {{ collapsible_summary(_("Selection status"), classes="mb-4 pr-48") }}
@@ -102,7 +93,7 @@ Args:
                 {% for target_status in allowed_transitions %}
                     {% set _ignored = items.append({
                     "text": respondent_status_labels[target_status],
-                    "dot_color": selection_status_dots.get(target_status.value, "var(--color-borders-dividers)"),
+                    "dot_color": respondent_status_colours[target_status].dot,
                     "type": "button",
                     "attrs": 'x-on:click="pick(\'' ~ target_status.value ~ '\')"',
                     }) %}
