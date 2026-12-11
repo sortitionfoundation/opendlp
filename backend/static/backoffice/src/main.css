@@ -44,6 +44,28 @@
     textarea::placeholder {
         color: var(--color-placeholder-text);
     }
+
+    /* A select's list. Left to the platform, optgroup labels came out grey,
+       so a group heading looked disabled. Group labels take the input text
+       colour in bold; options the input text colour; a disabled option the
+       placeholder grey. Browsers that draw their own popup (Chrome, Edge and
+       Firefox on Windows and Linux, Firefox on macOS) apply this; the macOS
+       system menu used by Safari and Chrome may not. See
+       docs/agent/1088-ui-visibility/plan.md. */
+    optgroup {
+        color: var(--color-input-text);
+        font-weight: 700;
+        font-style: normal;
+    }
+
+    option {
+        color: var(--color-input-text);
+        font-weight: 400;
+    }
+
+    option:disabled {
+        color: var(--color-placeholder-text);
+    }
 }
 
 /*
@@ -282,10 +304,13 @@
         color: var(--color-primary-action);
     }
 
-    /* Variant: tertiary — ghost, transparent when disabled */
+    /* Variant: tertiary — transparent with a resting border, so it
+       reads as a button before it is hovered. The border is the same 1px as
+       the secondary button's, so swapping the two never moves a layout. */
     .btn--tertiary {
         background-color: var(--color-button-tertiary-bg);
         color: var(--color-button-tertiary-text);
+        border: 1px solid var(--color-button-tertiary-border);
     }
 
     .btn--tertiary:hover:not(:disabled):not([aria-disabled="true"]):not(.is-loading) {
@@ -296,6 +321,7 @@
     .btn--tertiary[aria-disabled="true"]:not(.is-loading) {
         background-color: transparent;
         color: var(--color-placeholder-text);
+        border-color: var(--color-disabled-borders);
     }
 
     /* Variant: danger — transparent, red text */
@@ -314,7 +340,10 @@
         color: var(--color-placeholder-text);
     }
 
-    /* Variant: icon — square-ish, tertiary look, tighter horizontal padding */
+    /* Variant: icon — square-ish, tertiary look, tighter horizontal padding.
+       No resting border, unlike .btn--tertiary: icon buttons sit in toolbars,
+       table rows and dialog headers, where a box round each one would be
+       noise, and the glyph already marks them as controls. */
     .btn--icon {
         padding: 12px 8px;
         background-color: var(--color-button-tertiary-bg);
@@ -1943,7 +1972,7 @@ body {
         overflow: auto;
         resize: vertical;
         padding: 0.75rem 1rem;
-        border: 1px solid var(--color-borders-dividers);
+        border: 1px solid var(--color-input-border);
         border-radius: 0.5rem;
         background-color: var(--color-page-background);
         color: var(--color-body-text);

@@ -29,6 +29,14 @@
     --color-tables-cards: var(--color-neutral-0);
     --color-borders-dividers: var(--color-neutral-200);
     --color-disabled-borders: var(--color-neutral-300);
+    /* The edge of a form control (input, select, textarea, and a button
+       that is part of one). neutral-450 is the lightest neutral with 3:1
+       against the page and the panel backgrounds (3.41:1 on white, 3.18:1
+       on neutral-50), the contrast WCAG 1.4.11 asks of a control's
+       boundary; --color-borders-dividers (1.30:1) is too faint for it on
+       many Windows screens, and neutral-500 read too heavy across a whole
+       form. Dividers, cards and tables keep the lighter token. */
+    --color-input-border: var(--color-neutral-450);
     /* Text colours, as the Figma typography pairs them with the type
        classes: display titles and the values typed into form fields one
        step darker than headings and body text. */
@@ -85,6 +93,12 @@
     --color-button-tertiary-bg: transparent;
     --color-button-tertiary-bg-hover: var(--color-neutral-200);
     --color-button-tertiary-text: var(--color-neutral-700);
+    /* A resting border, so a tertiary button reads as clickable before it
+       is hovered. neutral-450 is lighter than the secondary button's
+       neutral-700 and than the form fields' neutral-500, so the two button
+       variants stay apart, and still 3:1 against white and neutral-50.
+       Icon-only buttons have none: see main.css. */
+    --color-button-tertiary-border: var(--color-neutral-450);
 
     /* Danger (destructive ghost) Button */
     --color-button-danger-bg: transparent;

@@ -70,6 +70,10 @@
     --color-neutral-200: #E1E2E5;
     --color-neutral-300: #C8CAD0;
     --color-neutral-400: #9EA2AC;
+    /* Between 400 and 500: the lightest grey that keeps 3:1 against white
+       and neutral-50 (WCAG 1.4.11). Form-control edges and tertiary button
+       borders. */
+    --color-neutral-450: #878B96;
     --color-neutral-500: #6F7482;
     --color-neutral-600: #4E5361;
     --color-neutral-700: #2F3442;

@@ -133,7 +133,7 @@
                                x-model="createAssemblyTitle"
                                placeholder="My Citizens' Assembly"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <div>
                         <label class="text-label-md block mb-1">Question</label>
@@ -141,7 +141,7 @@
                                x-model="createAssemblyQuestion"
                                placeholder="How should we address climate change?"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <div>
                         <label class="text-label-md block mb-1">Number to Select</label>
@@ -149,7 +149,7 @@
                                x-model="createAssemblyNumberToSelect"
                                placeholder="10"
                                class="w-32 px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <button @click="executeCreateAssembly()"
                             class="px-4 py-2 rounded text-button-sm"
@@ -238,7 +238,7 @@
                         <label class="text-label-md block mb-1">Assembly</label>
                         <select x-model="getAssemblyId"
                                 class="w-full px-3 py-2 rounded text-body-sm"
-                                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
                             <option value="">Select an assembly...</option>
                             {% for assembly in assemblies %}
                                 <option value="{{ assembly.id }}">{{ assembly.title }}</option>
@@ -346,7 +346,7 @@
                         <label class="text-label-md block mb-1">Assembly</label>
                         <select x-model="updateAssemblyId"
                                 class="w-full px-3 py-2 rounded text-body-sm"
-                                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
                             <option value="">Select an assembly...</option>
                             {% for assembly in assemblies %}
                                 <option value="{{ assembly.id }}">{{ assembly.title }}</option>
@@ -359,7 +359,7 @@
                                x-model="updateAssemblyTitle"
                                placeholder="Leave empty to keep current"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <div>
                         <label class="text-label-md block mb-1">New Question (optional)</label>
@@ -367,7 +367,7 @@
                                x-model="updateAssemblyQuestion"
                                placeholder="Leave empty to keep current"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <button @click="executeUpdateAssembly()"
                             class="px-4 py-2 rounded text-button-sm"
