@@ -37,6 +37,15 @@ msgstr ""
 " nincsenek jelentkezők."
 
 #: src/opendlp/domain/assembly.py
+#, fuzzy
+msgid ""
+"Close or unpublish this project's registration pages before making it a "
+"template."
+msgstr ""
+"Zárd le a projekt regisztrációs oldalait, vagy vond vissza a "
+"közzétételüket, mielőtt sablonná alakítod."
+
+#: src/opendlp/domain/assembly.py
 msgid "Reading spreadsheet…"
 msgstr "Táblázat olvasása…"
 
@@ -3518,6 +3527,17 @@ msgid "This project is archived, so it can't be changed. Unarchive it first."
 msgstr ""
 
 #: src/opendlp/service_layer/exceptions.py
+#, fuzzy
+msgid ""
+"This project is a template, and templates never hold respondents. Clone "
+"it into a live project to import respondents, run selections or publish "
+"its registration pages."
+msgstr ""
+"Ez a projekt sablon, és a sablonokban soha nincsenek jelentkezők. Klónozd"
+" éles projektbe, ha jelentkezőket szeretnél importálni, sorsolást "
+"futtatni vagy a regisztrációs oldalait közzétenni."
+
+#: src/opendlp/service_layer/exceptions.py
 #, python-format
 msgid "Invalid password reset token: %(reason)s"
 msgstr "Érvénytelen jelszó-visszaállító token: %(reason)s"
@@ -3638,17 +3658,6 @@ msgid ""
 "%(task)s is still running on this project. Wait for it to finish before "
 "archiving."
 msgstr ""
-
-#: src/opendlp/service_layer/exceptions.py
-#, fuzzy
-msgid ""
-"This project is a template, and templates never hold respondents. Clone "
-"it into a live project to import respondents, run selections or publish "
-"its registration pages."
-msgstr ""
-"Ez a projekt sablon, és a sablonokban soha nincsenek jelentkezők. Klónozd"
-" éles projektbe, ha jelentkezőket szeretnél importálni, sorsolást "
-"futtatni vagy a regisztrációs oldalait közzétenni."
 
 #: src/opendlp/service_layer/exceptions.py
 #, fuzzy

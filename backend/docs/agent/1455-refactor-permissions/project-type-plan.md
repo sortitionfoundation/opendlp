@@ -3,7 +3,7 @@
 Follow-up to [the archive permissions plan](archive-plan.md), applied to the
 project types of sc-1456 (branch `1456-project-type-permissions`).
 
-Status: plan, reviewed and agreed. Nothing is implemented.
+Status: implemented. Each step below is marked done, with notes on what was found.
 
 ## The problem
 
@@ -246,7 +246,7 @@ As implemented:
 - The save route keeps naming the three refusals it sends back to the editor
   step.
 
-### 5. Documents and catalogues
+### 5. Documents and catalogues (done)
 
 - `docs/roles-and-permissions.md`: the permissions table gains
   `EDIT_SELECTION_SETTINGS`; the Project types section says a template withholds
@@ -303,6 +303,9 @@ No `just check` rule is proposed. The smells are a naming habit and a call
 order, which a checker would match by guesswork; the two documents and two
 worked examples in the code are the proportionate fix. If a third rule arrives
 the wrong way, that is the time for a checker.
+
+As implemented: the new sentence of step 3 has a Hungarian proposal, marked
+fuzzy like the branch's other proposals, for a Hungarian speaker to confirm.
 
 ## Deploy
 
