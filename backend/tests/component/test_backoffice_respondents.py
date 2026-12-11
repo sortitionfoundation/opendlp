@@ -2001,6 +2001,32 @@ class TestActivitySelectionEntries:
             rf'Selected in\s*<a href="[^"]*current_selection={missing_run}[^"]*"[^>]*>Unknown selection</a>', activity
         )
 
+    def test_hungarian_puts_the_round_after_a_colon(
+        self, app, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        """The round's name is a link, so no case ending can go on it: Hungarian reads "Kiválasztva: <round>".
+
+        LANGUAGES is set because tests/conftest.py leaves the suite on config.py's default languages, which
+        leave out "hu". Needs the compiled catalogues (`just translate-compile`).
+        """
+        app.config["LANGUAGES"] = ["en", "hu"]
+        initial_id, _ = _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._with_comments(
+            fake_store,
+            existing_assembly.id,
+            admin_user.id,
+            [(GENERATED_SELECTION_COMMENT, RespondentAction.SELECT, initial_id)],
+        )
+
+        response = logged_in_admin.get(
+            f"/backoffice/project/{existing_assembly.id}/respondents/{respondent_id}",
+            headers=[("Accept-Language", "hu")],
+        )
+
+        body = _text(response)
+        assert re.search(rf'Kiválasztva:\s*<a href="[^"]*current_selection={initial_id}[^"]*"[^>]*>', body)
+        assert "Állapot módosítása" in body
+
     def test_selections_generated_comment_is_not_repeated(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
     ) -> None:
