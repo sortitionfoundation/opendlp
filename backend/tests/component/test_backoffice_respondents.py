@@ -1472,13 +1472,16 @@ class TestSelectionStatusBlock:
     def test_the_edit_page_names_the_round_too(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
     ) -> None:
-        _seed_rounds(fake_store, existing_assembly.id)
+        _, replacement_id = _seed_rounds(fake_store, existing_assembly.id)
         respondent_id = self._respondent_id(fake_store, existing_assembly.id, "R-REPL-1")
 
         block = self._block(logged_in_admin, existing_assembly.id, respondent_id, edit=True)
 
         assert "Selected in:" in block
-        assert "Replacement selection (round 1)" in block
+        assert re.search(
+            rf'<a href="[^"]*current_selection={replacement_id}[^"]*"[^>]*>\s*Replacement selection \(round 1\)\s*</a>',
+            block,
+        )
 
     def test_no_round_for_someone_in_the_pool(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly, fake_store: FakeStore
