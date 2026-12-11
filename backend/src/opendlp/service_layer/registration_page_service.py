@@ -185,13 +185,11 @@ def _load_manageable_page(
     user_id: uuid.UUID,
     page_id: uuid.UUID,
     permission: ProjectPermission = ProjectPermission.EDIT_REGISTRATION,
-    *,
-    even_if_archived: bool = False,
 ) -> tuple[User, RegistrationPage]:
     """Load a page the user may change, holding `permission` on its assembly.
 
-    While the assembly is archived, editing is refused with ProjectArchived,
-    unless `even_if_archived` is set (see check_project_permission()).
+    A permission the assembly withholds while archived is refused with
+    ProjectArchived (see check_project_permission()).
 
     A user who cannot even view the assembly gets the same
     RegistrationPageNotFoundError as an unknown id, so page ids cannot be probed
@@ -209,7 +207,7 @@ def _load_manageable_page(
     assembly = uow.assemblies.get(page.assembly_id)
     if assembly is None or not has_project_permission(user, assembly, ProjectPermission.VIEW_PROJECT):
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
-    check_project_permission(user, assembly, permission, even_if_archived=even_if_archived)
+    check_project_permission(user, assembly, permission)
     return user, page
 
 
@@ -668,15 +666,17 @@ def update_registration_page(
 ) -> RegistrationPage:
     """Update the page's URL slugs. Raises if a slug is taken or the page has been published.
 
-    The one edit allowed while the project is archived, published page or
-    not: archiving closes every page, and an organiser may then want to give
-    an address up, or move it out of the way of one taken in the meantime.
+    Asks EDIT_REGISTRATION_URLS, which an archived project does not withhold,
+    and there the URLs may change on a published page too: archiving closes
+    every page, and an organiser may then want to give an address up, or move
+    it out of the way of one another project has taken in the meantime, before
+    unarchiving.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     url_slug = url_slug.strip() if url_slug is not None else None
     short_url_slug = short_url_slug.strip() if short_url_slug is not None else None
-    user, page = _load_manageable_page(uow, user_id, page_id, even_if_archived=True)
+    user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.EDIT_REGISTRATION_URLS)
     assembly = uow.assemblies.get(page.assembly_id)
     project_archived = assembly is not None and not assembly.is_active()
 

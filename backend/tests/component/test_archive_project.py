@@ -887,6 +887,31 @@ class TestChangingAPagesUrlsWhileArchived:
         assert name_input is None
         assert "only this page's URLs can be changed" in html
 
+    def test_a_reader_is_not_offered_it(
+        self, reader: FlaskClient, existing_assembly: Assembly, closed_by_archiving: RegistrationPage
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}"
+
+        assert "Edit URLs" not in reader.get(url).data.decode()
+        assert not _button_tags(reader.get(f"{url}?section=page&edit=1").data.decode(), "Save")
+
+    def test_a_reader_who_posts_new_urls_anyway_is_refused(
+        self,
+        fake_store: FakeStore,
+        reader: FlaskClient,
+        existing_assembly: Assembly,
+        closed_by_archiving: RegistrationPage,
+    ) -> None:
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}/save"
+
+        response = reader.post(
+            url, data={"step": "page", "action": "save", "url_slug": "taken-by-a-reader"}, follow_redirects=True
+        )
+
+        assert "You don&#39;t have permission to do this." in response.data.decode()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.registration_pages.get(closed_by_archiving.id).url_slug == closed_by_archiving.url_slug
+
     def test_the_other_steps_stay_read_only(
         self, manager: FlaskClient, existing_assembly: Assembly, closed_by_archiving: RegistrationPage
     ) -> None:

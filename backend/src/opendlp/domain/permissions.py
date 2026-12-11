@@ -30,6 +30,7 @@ class ProjectPermission(Enum):
     CANCEL_TASK = "cancel-task"
     EXPORT_REPORTS = "export-reports"
     EDIT_REGISTRATION = "edit-registration"
+    EDIT_REGISTRATION_URLS = "edit-registration-urls"
     PUBLISH_REGISTRATION = "publish-registration"
     CLOSE_REGISTRATION = "close-registration"
 
