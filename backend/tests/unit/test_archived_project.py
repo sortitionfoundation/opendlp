@@ -136,7 +136,8 @@ class TestWhatStaysAllowed:
         assert project.uow.respondents.get(project.respondent.id).selection_status == RespondentStatus.DELETED
 
     def test_changing_a_closed_pages_urls(self, project):
-        """Its addresses were frozen once published; while archived they can be changed, to give one up."""
+        """Its addresses were frozen once published; while archived they can be changed, to give one up
+        or to move out of the way of a project that took one in the meantime."""
         page = registration_page_service.update_registration_page(
             project.uow, project.admin.id, project.page.id, url_slug="climate-2026-old", short_url_slug="old123"
         )

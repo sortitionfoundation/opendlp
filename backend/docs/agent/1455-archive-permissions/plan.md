@@ -196,7 +196,7 @@ Why cancelling must work on an archived project: archiving waits only for
 writing tasks, so a reading task (loading a sheet, listing tabs) can still be
 running afterwards.
 
-### 4. Split the page URLs from the rest of registration editing
+### 4. Split the page URLs from the rest of registration editing (done)
 
 - Add `EDIT_REGISTRATION_URLS`.
 - `update_registration_page` asks it, through `_load_manageable_page`, which

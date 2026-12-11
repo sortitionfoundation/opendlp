@@ -23,6 +23,7 @@ from werkzeug.exceptions import HTTPException
 
 from opendlp import bootstrap
 from opendlp.config import get_max_image_upload_mb, get_max_pdf_upload_mb
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_document import (
     PDF_FILE_EXTENSION,
     DocumentValidationError,
@@ -339,7 +340,8 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
         # archived project allows (see update_registration_page).
         urls_only = nav.assembly is not None and not nav.assembly.is_active()
         edit_mode = request.args.get("edit") == "1" and (
-            (registration_status != "CLOSED" and not urls_only) or (urls_only and active_section == "page")
+            (registration_status != "CLOSED" and not urls_only)
+            or (urls_only and active_section == "page" and ProjectPermission.EDIT_REGISTRATION_URLS in project_perms)
         )
 
         return render_template(
