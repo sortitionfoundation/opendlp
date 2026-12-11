@@ -100,8 +100,8 @@ def _archived_assembly() -> Assembly:
 
 
 class TestAnArchivedProject:
-    """An archived project withholds what would change it, from everyone; looking, exporting,
-    deleting respondents, closing pages, the team and unarchiving stay."""
+    """An archived project withholds what would change it, from everyone; looking, exporting, editing and
+    deleting respondents, closing pages, cancelling a task, page URLs, the team and unarchiving stay."""
 
     # What stays on an archived project. Listed rather than derived, so a new
     # permission has to be placed on one side or the other on purpose.
@@ -118,6 +118,7 @@ class TestAnArchivedProject:
         ProjectPermission.CLOSE_REGISTRATION,
         ProjectPermission.CANCEL_TASK,
         ProjectPermission.EDIT_REGISTRATION_URLS,
+        ProjectPermission.EDIT_RESPONDENTS,
     })
 
     def test_every_permission_is_either_withheld_or_still_held(self):
@@ -132,6 +133,17 @@ class TestAnArchivedProject:
         _give_role(user, assembly.id, AssemblyRole.ASSEMBLY_MANAGER)
 
         assert project_permissions_for(user, assembly) == self.STILL_HELD
+
+    def test_a_confirmation_caller_keeps_editing_respondents_and_nothing_else_that_changes_it(self):
+        user, assembly = _user(GlobalRole.USER), _archived_assembly()
+        _give_role(user, assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+
+        assert project_permissions_for(user, assembly) == {
+            ProjectPermission.VIEW_PROJECT,
+            ProjectPermission.VIEW_RESPONDENT_STATISTICS,
+            ProjectPermission.VIEW_RESPONDENTS,
+            ProjectPermission.EDIT_RESPONDENTS,
+        }
 
     def test_an_active_project_withholds_nothing(self):
         assembly = _archived_assembly()

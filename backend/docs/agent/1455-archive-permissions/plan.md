@@ -223,15 +223,16 @@ No caller passes it after steps 2 to 4.
   places that choose between `ProjectArchived` and the plain refusal
   (`check_project_permission` and the route decorator).
 
-### 6. Editing respondents on an archived project
+### 6. Editing respondents on an archived project (done)
 
 - Remove `EDIT_RESPONDENTS` from `WITHHELD_WHILE_ARCHIVED`.
-- Check the three template gates on `EDIT_RESPONDENTS` in
-  `assembly_view_respondent.html` (lines 20, 128 and 314). Line 128 passes the
-  status moves on offer; they should come back empty on an archived project,
-  because `RUN_SELECTION` and `RECORD_CONFIRMATIONS` stay withheld, but that
-  needs confirming. Line 314 has not been traced. Nothing gated on
-  `EDIT_RESPONDENTS` may offer a comment or a status move while archived.
+- The three template gates on `EDIT_RESPONDENTS` in
+  `assembly_view_respondent.html` were checked. Lines 20 and 314 are the two
+  Edit buttons. Line 128 passes the status moves on offer, which the route
+  builds with `status_transitions_open_to(project_perms, ...)`; that comes back
+  empty on an archived project, because `RUN_SELECTION` and
+  `RECORD_CONFIRMATIONS` stay withheld. A test asserts the page offers no status
+  move, and another that one posted anyway is refused as archived.
 - The edit's required change note is written by `apply_edit`, not through
   `COMMENT_ON_RESPONDENTS`, so it works with comments withheld.
 - The edit records `RespondentsChanged`, so the automatic Google Sheets export

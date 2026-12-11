@@ -9,10 +9,12 @@ from flask.testing import FlaskClient
 
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
-from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus
+from opendlp.domain.respondents import Respondent
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, RespondentStatus
 from opendlp.service_layer.assembly_service import archive_assembly
 from opendlp.service_layer.registration_page_service import create_registration_page_with_slugs
 from opendlp.service_layer.respondent_field_schema_service import initialise_empty_schema
+from opendlp.service_layer.respondent_service import create_respondent
 from opendlp.service_layer.user_service import assign_assembly_role
 from tests.fakes import FakeStore, FakeUnitOfWork
 
@@ -804,7 +806,7 @@ class TestAnArchivedProjectOffersNoChanges:
     ) -> None:
         html = manager.get(_details(archived_project[0])).data.decode()
 
-        assert "You can still look through it, export from it, delete respondents" in html
+        assert "You can still look through it, export from it, correct or delete respondents" in html
 
     def test_the_details_have_no_pencils(
         self, fake_store: FakeStore, manager: FlaskClient, archived_project: tuple[Assembly, str]
@@ -1066,3 +1068,80 @@ class TestClosingIsNotPublishing:
 
         assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
         assert _page_status(fake_store, published_page) == RegistrationPageStatus.PUBLISHED
+
+
+@pytest.fixture
+def archived_with_respondent(fake_store: FakeStore, admin_user, existing_assembly: Assembly) -> Respondent:
+    """The existing project, archived, with one selected respondent."""
+    with FakeUnitOfWork(store=fake_store) as uow:
+        initialise_empty_schema(uow, admin_user.id, existing_assembly.id)
+        respondent = create_respondent(
+            uow,
+            admin_user.id,
+            existing_assembly.id,
+            external_id="R001",
+            attributes={},
+            email="before@example.com",
+            selection_status=RespondentStatus.SELECTED,
+        )
+        uow.commit()
+    _set_status(fake_store, existing_assembly, AssemblyStatus.ARCHIVED)
+    return respondent
+
+
+def _respondent_url(assembly: Assembly, respondent: Respondent) -> str:
+    return f"{_details(assembly)}/respondents/{respondent.id}"
+
+
+class TestCorrectingARespondentWhileArchived:
+    """Someone may ask for their details to be corrected for as long as we hold them."""
+
+    def test_the_respondent_page_offers_edit_and_no_status_move(
+        self, manager: FlaskClient, existing_assembly: Assembly, archived_with_respondent: Respondent
+    ) -> None:
+        html = manager.get(_respondent_url(existing_assembly, archived_with_respondent)).data.decode()
+
+        assert f"{_respondent_url(existing_assembly, archived_with_respondent)}/edit" in html
+        assert "Delete personal data" in html
+        assert 'name="new_status"' not in html
+
+    def test_saving_an_edit_changes_the_respondent(
+        self,
+        fake_store: FakeStore,
+        manager: FlaskClient,
+        existing_assembly: Assembly,
+        archived_with_respondent: Respondent,
+    ) -> None:
+        response = manager.post(
+            f"{_respondent_url(existing_assembly, archived_with_respondent)}/edit",
+            data={"email": "after@example.com", "comment": "They asked us to correct it"},
+            follow_redirects=True,
+        )
+
+        assert "Respondent updated" in response.data.decode()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.respondents.get(archived_with_respondent.id).email == "after@example.com"
+
+    def test_a_reader_is_not_offered_edit(
+        self, reader: FlaskClient, existing_assembly: Assembly, archived_with_respondent: Respondent
+    ) -> None:
+        html = reader.get(_respondent_url(existing_assembly, archived_with_respondent)).data.decode()
+
+        assert f"{_respondent_url(existing_assembly, archived_with_respondent)}/edit" not in html
+
+    def test_a_status_move_posted_anyway_is_refused(
+        self,
+        fake_store: FakeStore,
+        manager: FlaskClient,
+        existing_assembly: Assembly,
+        archived_with_respondent: Respondent,
+    ) -> None:
+        response = manager.post(
+            f"{_respondent_url(existing_assembly, archived_with_respondent)}/transition-status",
+            data={"new_status": RespondentStatus.CONFIRMED.value, "comment": "called them"},
+            follow_redirects=True,
+        )
+
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.respondents.get(archived_with_respondent.id).selection_status == RespondentStatus.SELECTED

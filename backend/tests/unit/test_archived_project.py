@@ -1,5 +1,5 @@
 """ABOUTME: What can and cannot be done to an archived project, asked of the services that do it
-ABOUTME: Changes are refused with ProjectArchived; looking, exporting, deleting respondents, closing pages and URLs stay"""
+ABOUTME: Changes are refused with ProjectArchived; looking, exporting, editing and deleting respondents, closing pages and URLs stay"""
 
 import uuid
 from collections.abc import Callable
@@ -7,10 +7,11 @@ from typing import Any
 
 import pytest
 
+from opendlp.domain import events
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.domain.respondents import Respondent
-from opendlp.domain.users import User
+from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus
 from opendlp.service_layer import (
     assembly_service,
@@ -78,9 +79,6 @@ REFUSED: dict[str, Callable[[_Project, Any], Any]] = {
     "add a respondent": lambda p, _r: respondent_service.create_respondent(
         p.uow, p.admin.id, p.assembly.id, "R002", {}
     ),
-    "edit a respondent": lambda p, _r: respondent_service.update_respondent(
-        p.uow, p.admin.id, p.assembly.id, p.respondent.id, "typo", email="new@example.com"
-    ),
     "change a respondent's status": lambda p, _r: respondent_service.transition_respondent_status(
         p.uow, p.admin.id, p.assembly.id, p.respondent.id, RespondentStatus.CONFIRMED, "called them"
     ),
@@ -134,6 +132,28 @@ class TestWhatStaysAllowed:
         )
 
         assert project.uow.respondents.get(project.respondent.id).selection_status == RespondentStatus.DELETED
+
+    def test_correcting_a_respondents_details(self, project):
+        """Someone may ask for their details to be put right for as long as we hold them."""
+        respondent_service.update_respondent(
+            project.uow, project.admin.id, project.assembly.id, project.respondent.id, "typo", email="new@example.com"
+        )
+
+        assert project.uow.respondents.get(project.respondent.id).email == "new@example.com"
+        assert events.RespondentsChanged(project.assembly.id) in project.uow.events
+
+    def test_a_confirmation_caller_may_correct_them_too(self, project):
+        caller = User(email="caller@example.com", global_role=GlobalRole.USER, password_hash="hash")
+        caller.assembly_roles.append(
+            UserAssemblyRole(user_id=caller.id, assembly_id=project.assembly.id, role=AssemblyRole.CONFIRMATION_CALLER)
+        )
+        project.uow.users.add(caller)
+
+        respondent_service.update_respondent(
+            project.uow, caller.id, project.assembly.id, project.respondent.id, "typo", email="new@example.com"
+        )
+
+        assert project.uow.respondents.get(project.respondent.id).email == "new@example.com"
 
     def test_changing_a_closed_pages_urls(self, project):
         """Its addresses were frozen once published; while archived they can be changed, to give one up
