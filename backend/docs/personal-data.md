@@ -173,11 +173,13 @@ The reply-to name and address on an auto-reply email are free text typed by the 
 be a team member's own address. They are not linked to a user account, so deleting a user does
 not blank them; like a name typed into an email body, they have to be found and edited by hand.
 
-`opendlp projects clone --respondents` copies respondents into a new project, as separate rows
-with their own IDs. Erasing someone from one project does not touch the other. That is why the
-command copies respondents only out of a demo or training project (a project type that never
-holds real personal data, and warns so on every page), and asks for confirmation before it does. Deleted respondents are never
-copied. See [Command Line Interface](cli.md#projects).
+Cloning a project with its respondents (the Clone project form, or `opendlp projects clone
+--respondents`) copies them into a new project, as separate rows with their own IDs. Erasing
+someone from one project does not touch the other. That is why respondents are copied only out of
+a demo or training project (a project type that never holds real personal data, and warns so on
+every page), only into another one, and only after a confirmation that names the count and states
+they hold no real personal data. Deleted respondents are never copied. See
+[Command Line Interface](cli.md#projects).
 
 When adding a table that holds personal data, add a corresponding `DELETE` to
 `_delete_all_test_data()` in `tests/conftest.py` and to `delete_all_except_standard_users()` in

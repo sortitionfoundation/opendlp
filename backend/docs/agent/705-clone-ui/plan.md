@@ -1,6 +1,8 @@
 # 705 - Clone a project from the web UI
 
-Status: in progress - the service changes, the CLI's `--type` and the web form are in; the docs follow. Builds on the clone service from
+Status: implemented - the service changes, the CLI's `--type`, the web form and
+the docs are in; see [As built](#as-built) for where they differ from the plan below.
+Builds on the clone service from
 [1282-clone-cli](../history/1282-clone-cli/plan.md) and on project types (1456).
 The screens follow the Figma frames linked on the story (not final); the form
 below is the behaviour they need to carry.
@@ -108,3 +110,39 @@ are extended for each type rather than changed.
 
 - The Figma frames are not final; the entry point and the form's layout follow
   them once they are.
+
+## As built
+
+Where the implementation differs from the plan above, and why:
+
+- **`CloneOptions.project_type` is `ProjectType | None`, default `None`**, not
+  `ProjectType.LIVE`. `None` takes the default rule (`default_clone_type`: Live
+  from a template, otherwise the source's type), so a caller that says nothing
+  - the CLI without `--type`, older tests - gets the rule rather than Live.
+- **It replaces `as_template`** from 1456. The CLI keeps `--as-template` as a
+  hidden alias for `--type template`, refused together with another `--type`.
+- **A demo or training project is never saved as a template**, the rule 1456
+  set, kept: the form does not offer Template for a demo, and the service
+  refuses it.
+- **Respondents**: 1456 replaced `confirm_no_personal_data` with "only out of
+  a demo or training project". Both that and "only into one" now hold in the
+  service. The personal data confirmation lives in the web form (a required
+  box once respondents are ticked, beside the count) and in the CLI's prompt.
+- **The title**: `clone_assembly` and `choose_clone_title` take a `copy_title`
+  builder; the web route passes `translated_copy_title` ("%(title)s (copy)",
+  "%(title)s (copy %(number)d)"), the CLI keeps `english_copy_title`.
+  `suggest_clone_title` gives the form its pre-filled title.
+- **The form is a page**, `/backoffice/project/<id>/clone`, reached from a
+  "Clone project" button in the project details page's header, rather than a
+  dialog: the layout is kept simple until the Figma frames are final. Its rules
+  (`entrypoints/clone_project_form.py`) are redrawn over htmx as a type or part
+  changes: the changed field is named by `HX-Trigger-Name`, so ticking the
+  registration pages or the respondents ticks the questions, and unticking the
+  questions unticks both. Without JavaScript the form still posts, and the
+  service's refusal comes back on it.
+- **Respondents offered** only when the source and the chosen type are both
+  demo or training and the user may see the respondents
+  (`VIEW_RESPONDENTS`). Otherwise posted respondents are dropped, not refused,
+  since the form never offered them.
+- **Translations**: Hungarian proposals for the new strings, marked fuzzy for
+  review.

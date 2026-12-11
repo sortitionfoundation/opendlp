@@ -139,7 +139,7 @@ ABOUTME: Covers which parts can be copied, which combinations are allowed or blo
     <body>
         <h1>Workflow: cloning a project</h1>
         <p class="lede">
-            Cloning makes a copy of an existing <a href="#g-project">project</a>, for demos and training. You choose which parts come with it. This page shows what can and can't be copied, which choices fit together, and what is different about the copy.
+            Cloning makes a new <a href="#g-project">project</a> out of an existing one: a live project from a template, a template from a live project, or a demo or training project. You choose what the copy is and which parts come with it. This page shows what can and can't be copied, which choices fit together, what the copy's type decides, and what is different about the copy.
         </p>
 
         <div class="callout">
@@ -150,7 +150,7 @@ ABOUTME: Covers which parts can be copied, which combinations are allowed or blo
                 <strong>Only projects held in OpenDLP can be cloned.</strong> A project whose <a href="#g-data-source">data source</a> is Google Sheets is refused.
             </p>
             <p>
-                <strong>An admin does it, for now.</strong> Cloning is a command an admin runs on the server; there is no button for it in the app yet. If you want a project cloned, ask an admin and tell them which parts you want &mdash; see <a href="#asking">asking for a clone</a>.
+                <strong>From the project's page.</strong> Anyone who can create projects can clone a project they can see, with the <strong>Clone project</strong> button on its page. An admin can also clone from the command line &mdash; see <a href="#asking">cloning from the app or the command line</a>.
             </p>
         </div>
 
@@ -175,19 +175,21 @@ flowchart LR
     classDef blocked fill:#f6c6c0,stroke:#d4351c,color:#0b0c0c
 
     A["Pick the project&lt;br/&gt;to clone"]:::check
+    T["Choose what&lt;br/&gt;the copy is"]:::check
     B["Choose which&lt;br/&gt;parts to copy"]:::check
     C{"Checks pass?"}:::check
     D["Choose the&lt;br/&gt;copy's title"]:::check
     E["Copy the parts,&lt;br/&gt;with the changes&lt;br/&gt;a copy needs"]:::always
-    F(["New project, ready to use.&lt;br/&gt;The admin who cloned it&lt;br/&gt;is its Project Manager."]):::always
+    F(["New project, ready to use.&lt;br/&gt;Whoever cloned it&lt;br/&gt;is its Project Manager."]):::always
     X(["Nothing is created"]):::blocked
 
-    A --> B --> C
+    A --> T --> B --> C
     C -- yes --> D --> E --> F
     C -- no --> X
     D -- no free title --> X
 
     click A "#checks" "Which projects can be cloned"
+    click T "#type" "The copy's type"
     click B "#parts" "What can be copied"
     click C "#checks" "The checks"
     click D "#title" "Choosing the title"
@@ -215,9 +217,13 @@ flowchart LR
 
     subgraph ALWAYS["Always copied"]
         direction TB
-        A1["Framing question,&lt;br/&gt;first event date"]:::always
-        A2["Number of people&lt;br/&gt;to select"]:::always
         A3["Selection settings"]:::always
+    end
+
+    subgraph TYPE["Copied or not, by the copy's type"]
+        direction TB
+        Y1["Framing question,&lt;br/&gt;first event date,&lt;br/&gt;number to select"]:::always
+        Y2["Reply-to name&lt;br/&gt;and email"]:::always
     end
 
     subgraph ON["Copied unless you say not"]
@@ -238,12 +244,12 @@ flowchart LR
         N1["Selection history"]:::never
         N2["Record of emails&lt;br/&gt;sent to respondents"]:::never
         N3["Google Sheets&lt;br/&gt;export settings"]:::never
-        N4["Reply-to name&lt;br/&gt;and email"]:::never
         N5["Comments on&lt;br/&gt;respondents"]:::never
         N6["Deleted respondents"]:::never
     end
 
     P --> ALWAYS
+    P --> TYPE
     P --> ON
     P --> OFF
     P -.-x NEVER
@@ -256,7 +262,8 @@ flowchart LR
     click N1 "#never" "Why some parts are never copied"
     click N2 "#never" "Why some parts are never copied"
     click N3 "#never" "Why some parts are never copied"
-    click N4 "#never" "Why some parts are never copied"
+    click Y1 "#type" "The copy's type"
+    click Y2 "#type" "The copy's type"
     click N5 "#never" "Why some parts are never copied"
     click N6 "#never" "Why some parts are never copied"
             </pre>
@@ -271,11 +278,29 @@ flowchart LR
                 <li><strong>Selection history.</strong> The copy hasn't run any selections. Its history starts empty.</li>
                 <li><strong>Record of emails sent.</strong> It records real emails sent to real people from the original. It says nothing true about the copy.</li>
                 <li><strong>Google Sheets export settings.</strong> If the original sends its respondents to a spreadsheet automatically, copying that would send the copy's demo respondents into the original's real spreadsheet.</li>
-                <li><strong>Reply-to name and email</strong>, on the project and on each of its emails. Left blank so that emails sent from a demo never invite replies to the real organiser.</li>
                 <li><strong>Comments on respondents.</strong> They are history about the original's selections.</li>
                 <li><strong>Deleted respondents.</strong> All that is left of a deleted respondent is an empty row, kept so the original's records still make sense after their details were removed. The copy has no such records.</li>
             </ul>
         </details>
+
+        <h2 id="type">The copy's type</h2>
+        <p>
+            A copy is a live project, a template, or a demo or training project, like any other project. It starts as a <strong>live project when the original is a template</strong> &mdash; that is what templates are for &mdash; and otherwise as the original's own type. You can choose another, except that a demo or training project is never saved as a template. The type decides more than the label:
+        </p>
+        <table>
+            <thead>
+                <tr><th>The copy is</th><th>Respondents</th><th>Reply-to name and email, on the project and its emails</th><th>Framing question, first event date, number to select</th></tr>
+            </thead>
+            <tbody>
+                <tr><td>Live</td><td>Never</td><td>Copied</td><td>Left blank, to fill in</td></tr>
+                <tr><td>Template</td><td>Never</td><td>Copied</td><td>Left blank</td></tr>
+                <tr><td>Demo or training</td><td>If you ask, from a demo or training project</td><td>Left blank</td><td>Copied, so the demo is ready to use</td></tr>
+            </tbody>
+        </table>
+        <ul>
+            <li><strong>Reply-to.</strong> A live project made from a template, or a template made from a live project, keeps who replies go to. A demo's are left blank, so that its emails never invite replies to the real organiser.</li>
+            <li><strong>Question, dates and size.</strong> A live project or a template is a new piece of work, with its own question, dates and number to select. A demo wants to be ready to show.</li>
+        </ul>
 
         <h2 id="combinations">Which choices fit together</h2>
         <p>
@@ -397,12 +422,12 @@ flowchart TD
     classDef ok      fill:#c8e6c9,stroke:#2e7d32,color:#0b0c0c
     classDef blocked fill:#f6c6c0,stroke:#d4351c,color:#0b0c0c
 
-    S(["Admin runs the clone"])
-    C1{"Respondents asked for?&lt;br/&gt;Then: stated they hold&lt;br/&gt;no real personal data?"}:::check
+    S(["Someone asks for a clone"])
+    C1{"Respondents asked for?&lt;br/&gt;Then: is the copy a&lt;br/&gt;demo or training project?"}:::check
     C2{"Do the chosen parts&lt;br/&gt;fit together?"}:::check
-    C3{"Is the person named&lt;br/&gt;an active admin?"}:::check
-    C4{"Does the project exist,&lt;br/&gt;and is it held in OpenDLP&lt;br/&gt;rather than Google Sheets?"}:::check
-    C5{"Respondents asked for?&lt;br/&gt;Then: confirm the count&lt;br/&gt;on screen"}:::check
+    C3{"May they create projects,&lt;br/&gt;and see this one?"}:::check
+    C4{"Does the project exist,&lt;br/&gt;and is it held in OpenDLP&lt;br/&gt;rather than Google Sheets?&lt;br/&gt;Is the copy's type allowed?"}:::check
+    C5{"Respondents asked for?&lt;br/&gt;Then: is the original a demo,&lt;br/&gt;and is the count confirmed&lt;br/&gt;to hold no real personal data?"}:::check
     C6{"Is there a free title?"}:::check
     OK(["Clone goes ahead"]):::ok
 
@@ -414,16 +439,16 @@ flowchart TD
     X6(["Refused"]):::blocked
 
     S --> C1
-    C1 -- "not asked, or stated" --> C2
-    C1 -- "asked, not stated" --> X1
+    C1 -- "not asked, or yes" --> C2
+    C1 -- "asked, no" --> X1
     C2 -- yes --> C3
     C2 -- no --> X2
     C3 -- yes --> C4
     C3 -- no --> X3
     C4 -- yes --> C5
     C4 -- no --> X4
-    C5 -- "not asked, or confirmed" --> C6
-    C5 -- "answered no" --> X5
+    C5 -- "not asked, or yes" --> C6
+    C5 -- "no" --> X5
     C6 -- yes --> OK
     C6 -- no --> X6
 
@@ -437,7 +462,7 @@ flowchart TD
             </pre>
         </div>
         <ul>
-            <li><strong>An active admin.</strong> The clone is made in the name of an admin, who must be named and must have an active account. That admin becomes the copy's creator and its Project Manager.</li>
+            <li><strong>Who may clone.</strong> Anyone who may create projects (an organiser or an admin) and can see the original. They become the copy's creator and its Project Manager. From the command line the clone is made in the name of an active admin.</li>
             <li><strong>Held in OpenDLP.</strong> A project with Google Sheets as its data source is refused &mdash; its respondents and targets live in the spreadsheet, not in OpenDLP, so there is nothing here to copy. A project that hasn't chosen a data source yet can be cloned.</li>
             <li><strong>Archived projects</strong> can be cloned. The copy is always active.</li>
             <li><strong>No check on publishing.</strong> It doesn't matter whether the original's registration page was ever published.</li>
@@ -470,16 +495,17 @@ flowchart TD
             </pre>
         </div>
         <p class="hint">
-            The admin running the clone can see every project, so in practice the title is checked against every project that isn't archived. The &ldquo;(copy)&rdquo; ending is always in English.
+            In the app the form fills in the first free &ldquo;(copy)&rdquo; title, in your language, and you can change it. From the command line the admin running the clone can see every project, so the title is checked against every project that isn't archived, and the &ldquo;(copy)&rdquo; ending is in English.
         </p>
 
         <h2 id="respondents">Copying respondents</h2>
         <p>
-            Respondents are the one part of a project that can hold real people's details. Copying them makes a second copy that would have to be found and blanked if someone asked for their details to be deleted. So it is never the default, and it takes two deliberate steps:
+            Respondents are the one part of a project that can hold real people's details. Copying them makes a second copy that would have to be found and blanked if someone asked for their details to be deleted. So it is never the default, and it takes these together:
         </p>
         <ol>
-            <li>Asking for respondents is refused unless you also state that the project is <strong>for training or a demo</strong> &mdash; that the respondents hold no real personal data.</li>
-            <li>Then a confirmation on screen names how many will be copied: &ldquo;This will copy 412 respondents. Confirm they contain no real personal data&rdquo;. Answering no cancels the clone. (A script can skip this question.)</li>
+            <li>The original is a <strong>demo or training project</strong>, a type that never holds real personal data. A live project's respondents are never copied.</li>
+            <li>The copy is a demo or training project too. A live project or a template never holds copied respondents.</li>
+            <li>A confirmation names how many will be copied, and that they contain no real personal data: a box to tick on the form, or a question on the command line (which a script can skip).</li>
         </ol>
         <p>
             Each respondent copied:
@@ -533,7 +559,7 @@ flowchart LR
 
         <h2 id="team">Team members</h2>
         <p>
-            Only copied if you ask. Everyone on the original's team gets the same role on the copy. The admin who runs the clone is always the copy's Project Manager, even if they had a different role on the original.
+            Only copied if you ask. Everyone on the original's team gets the same role on the copy. Whoever runs the clone is always the copy's Project Manager, even if they had a different role on the original.
         </p>
 
         <h2 id="changes">What is different about the copy</h2>
@@ -550,8 +576,8 @@ flowchart LR
         direction TB
         P1["New title"]:::always
         P2["Active, even if the&lt;br/&gt;original is archived"]:::always
-        P3["Created by, and managed by,&lt;br/&gt;the admin who cloned it"]:::always
-        P4["Reply-to name and&lt;br/&gt;email left blank"]:::always
+        P3["Created by, and managed by,&lt;br/&gt;whoever cloned it"]:::always
+        P4["Reply-to left blank&lt;br/&gt;in a demo copy"]:::always
     end
 
     subgraph PAGES["Registration pages"]
@@ -560,36 +586,29 @@ flowchart LR
         R2["New web addresses&lt;br/&gt;and short codes"]:::on
         R3["Images and documents&lt;br/&gt;point at the copy's own"]:::on
         R4["Activity log starts afresh:&lt;br/&gt;#quot;cloned from ...#quot;"]:::on
-        R5["Emails keep their wording,&lt;br/&gt;reply-to left blank"]:::on
+        R5["Emails keep their wording;&lt;br/&gt;reply-to left blank&lt;br/&gt;in a demo copy"]:::on
     end
             </pre>
         </div>
         <ul>
             <li><strong>Always in test.</strong> Copying a published page would put a second live registration page on the internet without anyone pressing publish. A test page also keeps its web address editable. If the demo needs a published page, publish the copy's page in the usual way.</li>
-            <li><strong>New web addresses.</strong> Every registration page needs its own web address and short code, so the copy's are made fresh from its new title. The admin gets a list of the new addresses when the clone finishes.</li>
+            <li><strong>New web addresses.</strong> Every registration page needs its own web address and short code, so the copy's are made fresh from its new title. They are on the copy's Registration tab; from the command line the admin gets a list of them when the clone finishes.</li>
             <li><strong>Images and documents.</strong> The copy gets its own copy of every image and document, and its pages and emails are changed to use them. So the copy keeps working even if the original is deleted.</li>
             <li><strong>Activity log.</strong> The original's log names people who never touched the copy, so it isn't copied. The copy's log starts with one entry saying where it was cloned from.</li>
             <li><strong>&ldquo;Registration page needs updating&rdquo;.</strong> If the original's page was behind its questions, so is the copy's; if it was up to date, so is the copy's.</li>
         </ul>
 
-        <h2 id="asking">Asking for a clone</h2>
+        <h2 id="asking">Cloning from the app or the command line</h2>
         <p>
-            When you ask an admin for a clone, tell them:
+            On the project's page, <strong>Clone project</strong> opens a form: what the copy is, its title, and which parts to copy. As you change it, a part that needs another switches with it &mdash; leaving out the registration questions leaves out the registration pages too &mdash; and respondents are offered only where they may be copied. When the clone is made you land on the copy's page, with a message naming what was copied. The button is greyed out on a Google Sheets project, and says why.
         </p>
-        <ul>
-            <li>which project to copy (its web address in the backoffice is enough);</li>
-            <li>the title you want, if not &ldquo;&hellip; (copy)&rdquo;;</li>
-            <li>which of the targets, registration questions and registration pages to <strong>leave out</strong>, if any;</li>
-            <li>whether to copy the respondents &mdash; and if so, that they hold no real personal data, and whether to keep their statuses;</li>
-            <li>whether to copy the team members.</li>
-        </ul>
         <details>
-            <summary>For the admin running it</summary>
+            <summary>For an admin on the command line</summary>
             <p>
                 <code>opendlp projects list</code> finds the project's ID. Then:
             </p>
             <p>
-                <code>opendlp projects clone PROJECT_ID --user-email admin@example.com [--title "..."] [--no-targets] [--no-questions] [--no-registration] [--respondents --for-training-or-demo] [--preserve-respondent-status] [--team] [--yes]</code>
+                <code>opendlp projects clone PROJECT_ID --user-email admin@example.com [--type live|template|demo] [--title "..."] [--no-targets] [--no-questions] [--no-registration] [--respondents] [--preserve-respondent-status] [--team] [--yes]</code>
             </p>
             <p>
                 See <code>docs/cli.md</code> for the details.
