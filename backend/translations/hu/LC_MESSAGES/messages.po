@@ -1867,11 +1867,6 @@ msgid "Panel size updated to %(number)s"
 msgstr "Kiválasztandó létszám módosítva: %(number)s"
 
 #: src/opendlp/entrypoints/blueprints/backoffice.py
-#: src/opendlp/entrypoints/blueprints/target_sources.py
-msgid "You don't have permission to edit this project"
-msgstr "Nincs jogosultságod a projekt szerkesztéséhez"
-
-#: src/opendlp/entrypoints/blueprints/backoffice.py
 #, python-format
 msgid "%(user)s removed from project"
 msgstr "%(user)s eltávolítva a projektből"
@@ -1880,10 +1875,6 @@ msgstr "%(user)s eltávolítva a projektből"
 #, python-format
 msgid "Could not remove user from project: %(error)s"
 msgstr "Nem sikerült eltávolítani a felhasználót a projektből: %(error)s"
-
-#: src/opendlp/entrypoints/blueprints/backoffice.py
-msgid "You don't have permission to remove users from this project"
-msgstr "Nincs jogosultságod felhasználókat eltávolítani ebből a projektből"
 
 #: src/opendlp/entrypoints/blueprints/backoffice.py
 msgid "An error occurred while removing the user from the project"
@@ -1903,18 +1894,8 @@ msgstr "Projekt archiválva"
 
 #: src/opendlp/entrypoints/blueprints/backoffice.py
 #, fuzzy
-msgid "You don't have permission to archive this project"
-msgstr "Nincs jogosultságod a projekt archiválásához"
-
-#: src/opendlp/entrypoints/blueprints/backoffice.py
-#, fuzzy
 msgid "Project unarchived"
 msgstr "A projekt archiválása visszavonva"
-
-#: src/opendlp/entrypoints/blueprints/backoffice.py
-#, fuzzy
-msgid "You don't have permission to unarchive this project"
-msgstr "Nincs jogosultságod a projekt archiválásának visszavonásához"
 
 #: src/opendlp/entrypoints/blueprints/backoffice_registration.py
 #, python-format
@@ -1976,10 +1957,6 @@ msgstr "A regisztrációs oldal mentve és újra közzétéve"
 #: src/opendlp/entrypoints/blueprints/backoffice_registration.py
 msgid "Registration page saved"
 msgstr "A regisztrációs oldal mentve"
-
-#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
-msgid "You don't have permission to modify this project"
-msgstr "Nincs jogosultságod a projekt módosításához"
 
 #: src/opendlp/entrypoints/blueprints/backoffice_registration.py
 msgid "An error occurred while saving registration settings"
@@ -2293,12 +2270,6 @@ msgid "Failed to start selection task: %(error)s"
 msgstr "A kiválasztás futtatásának indítása sikertelen: %(error)s"
 
 #: src/opendlp/entrypoints/blueprints/db_selection.py
-#: src/opendlp/entrypoints/blueprints/gsheet_selection.py
-#: src/opendlp/entrypoints/blueprints/targets.py
-msgid "You don't have permission to manage this project"
-msgstr "Nincs jogosultságod a projekt kezeléséhez"
-
-#: src/opendlp/entrypoints/blueprints/db_selection.py
 msgid "An unexpected error occurred while starting the selection task"
 msgstr "Hiba történt a kiválasztás futtatásának indítása közben"
 
@@ -2330,11 +2301,6 @@ msgstr "A feladat nem található"
 
 #: src/opendlp/entrypoints/blueprints/db_selection.py
 #: src/opendlp/entrypoints/blueprints/gsheet_selection.py
-msgid "You don't have permission to cancel this task"
-msgstr "Nincs jogosultságod a feladat megszakításához"
-
-#: src/opendlp/entrypoints/blueprints/db_selection.py
-#: src/opendlp/entrypoints/blueprints/gsheet_selection.py
 msgid "An error occurred while cancelling the task"
 msgstr "Hiba történt a feladat megszakítása közben"
 
@@ -2345,6 +2311,10 @@ msgstr "Nincs jogosultságod az adatok letöltéséhez"
 #: src/opendlp/entrypoints/blueprints/db_selection.py
 msgid "An error occurred while generating the download"
 msgstr "Hiba történt a letöltés előállítása közben"
+
+#: src/opendlp/entrypoints/blueprints/db_selection.py
+msgid "You don't have permission to manage this project"
+msgstr "Nincs jogosultságod a projekt kezeléséhez"
 
 #: src/opendlp/entrypoints/blueprints/db_selection.py
 msgid "Selection settings saved successfully"
@@ -2361,10 +2331,6 @@ msgid "Reset %(count)s respondents to the pool"
 msgstr "%(count)s fő visszaállítva Jelentkező állapotba"
 
 #: src/opendlp/entrypoints/blueprints/db_selection.py
-msgid "You don't have permission to reset selection status"
-msgstr "Nincs jogosultságod a kiválasztási állapot visszaállításához"
-
-#: src/opendlp/entrypoints/blueprints/db_selection.py
 msgid "An error occurred while resetting respondent status"
 msgstr "Hiba történt a jelentkezői állapot visszaállítása közben"
 
@@ -2373,20 +2339,12 @@ msgid "Please configure Google Sheets first"
 msgstr "Előbb állítsd be a Google Táblázatot"
 
 #: src/opendlp/entrypoints/blueprints/gsheet_selection.py
-msgid "You don't have permission to run selection"
-msgstr "Nincs jogosultságod a kiválasztás futtatásához"
-
-#: src/opendlp/entrypoints/blueprints/gsheet_selection.py
 msgid "An error occurred while starting the validation task"
 msgstr "Hiba történt az ellenőrzési feladat indítása közben"
 
 #: src/opendlp/entrypoints/blueprints/gsheet_selection.py
 msgid "An error occurred while starting the selection task"
 msgstr "Hiba történt a kiválasztási feladat indítása közben"
-
-#: src/opendlp/entrypoints/blueprints/gsheet_selection.py
-msgid "You don't have permission to manage tabs"
-msgstr "Nincs jogosultságod a munkalapok kezeléséhez"
 
 #: src/opendlp/entrypoints/blueprints/gsheet_selection.py
 msgid "An error occurred while starting the list tabs task"
@@ -2609,10 +2567,6 @@ msgid "Too many registrations from your location. Please try again later."
 msgstr "Túl sok regisztráció érkezett a helyedről. Kérjük, próbáld újra később."
 
 #: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
-msgid "You don't have permission to edit the schema"
-msgstr "Nincs jogosultságod a séma szerkesztéséhez"
-
-#: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
 msgid "Checkbox (can be left unanswered)"
 msgstr "Jelölőnégyzet (üresen hagyható)"
 
@@ -2707,10 +2661,6 @@ msgid "Schema already exists"
 msgstr "A séma már létezik"
 
 #: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
-msgid "You don't have permission to initialise the schema"
-msgstr "Nincs jogosultságod a séma inicializálásához"
-
-#: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
 msgid "Field not found"
 msgstr "A mező nem található"
 
@@ -2789,10 +2739,6 @@ msgid "That question or heading is no longer on the list"
 msgstr "Ez a kérdés vagy címsor már nem szerepel a listán"
 
 #: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
-msgid "You don't have permission to reorder fields"
-msgstr "Nincs jogosultságod a mezők átrendezéséhez"
-
-#: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
 #, python-format
 msgid "Moved to position %(position)d of %(total)d"
 msgstr "Új pozíció: %(position)d / %(total)d"
@@ -2842,10 +2788,6 @@ msgid "Upload session expired. Please upload the CSV again."
 msgstr "A feltöltési munkamenet lejárt. Töltsd fel újra a CSV-t."
 
 #: src/opendlp/entrypoints/blueprints/respondents.py
-msgid "You don't have permission to upload respondents"
-msgstr "Nincs jogosultságod jelentkezők feltöltéséhez"
-
-#: src/opendlp/entrypoints/blueprints/respondents.py
 msgid "Upload cancelled"
 msgstr "A feltöltés megszakítva"
 
@@ -2853,10 +2795,6 @@ msgstr "A feltöltés megszakítva"
 #, python-format
 msgid "Respondents deleted: %(count)d"
 msgstr "Jelentkezők törölve: %(count)d"
-
-#: src/opendlp/entrypoints/blueprints/respondents.py
-msgid "You don't have permission to delete respondents"
-msgstr "Nincs jogosultságod jelentkezők törléséhez"
 
 #: src/opendlp/entrypoints/blueprints/respondents.py
 msgid "An error occurred while deleting respondents"
@@ -2904,10 +2842,6 @@ msgid "Respondents exported to Google Sheets"
 msgstr "A jelentkezők exportálva a Google Táblázatba"
 
 #: src/opendlp/entrypoints/blueprints/respondents.py
-msgid "You don't have permission to change the export settings"
-msgstr "Nincs jogosultságod az exportálási beállítások módosításához"
-
-#: src/opendlp/entrypoints/blueprints/respondents.py
 msgid "Automatic export stopped"
 msgstr "Az automatikus exportálás leállítva"
 
@@ -2942,12 +2876,12 @@ msgid "An error occurred while loading the respondent"
 msgstr "Hiba történt a jelentkező betöltése közben"
 
 #: src/opendlp/entrypoints/blueprints/respondents.py
-msgid "You don't have permission to edit respondents"
-msgstr "Nincs jogosultságod jelentkezők szerkesztéséhez"
-
-#: src/opendlp/entrypoints/blueprints/respondents.py
 msgid "Respondent updated"
 msgstr "A jelentkező frissítve"
+
+#: src/opendlp/entrypoints/blueprints/respondents.py
+msgid "You don't have permission to edit respondents"
+msgstr "Nincs jogosultságod jelentkezők szerkesztéséhez"
 
 #: src/opendlp/entrypoints/blueprints/respondents.py
 msgid "Cannot edit a deleted respondent"
@@ -2964,10 +2898,6 @@ msgstr "Érvénytelen célállapot"
 #: src/opendlp/entrypoints/blueprints/respondents.py
 msgid "Status updated"
 msgstr "Az állapot frissítve"
-
-#: src/opendlp/entrypoints/blueprints/respondents.py
-msgid "You don't have permission to change this respondent's status"
-msgstr "Nincs jogosultságod ennek a jelentkezőnek az állapotát módosítani"
 
 #: src/opendlp/entrypoints/blueprints/selection.py
 msgid "An error occurred while loading the selection page"
@@ -3183,10 +3113,6 @@ msgid "Targets deleted: %(count)d"
 msgstr "Kiválasztási szempontok törölve: %(count)d"
 
 #: src/opendlp/entrypoints/blueprints/targets.py
-msgid "You don't have permission to delete targets"
-msgstr "Nincs jogosultságod célszámok törléséhez"
-
-#: src/opendlp/entrypoints/blueprints/targets.py
 msgid "An error occurred while deleting targets"
 msgstr "Hiba történt a célszámok törlése közben"
 
@@ -3240,10 +3166,6 @@ msgstr "A célszámok mentve"
 #, python-format
 msgid "Error: %(error)s"
 msgstr "Hiba: %(error)s"
-
-#: src/opendlp/entrypoints/blueprints/targets.py
-msgid "You don't have permission to edit these targets"
-msgstr "Nincs jogosultságod ezeknek a célszámoknak a szerkesztéséhez"
 
 #: src/opendlp/entrypoints/blueprints/targets.py
 msgid "An error occurred while saving the targets"
@@ -3501,27 +3423,8 @@ msgid "Invalid invite code"
 msgstr "Érvénytelen meghívókód"
 
 #: src/opendlp/service_layer/exceptions.py
-#, python-format
-msgid ""
-"Insufficient permissions for action: %(action)s (requires role: "
-"%(required_role)s)"
-msgstr ""
-"Nincs elegendő jogosultság a következő művelethez: %(action)s (szükséges "
-"szerepkör: %(required_role)s)"
-
-#: src/opendlp/service_layer/exceptions.py
-#, python-format
-msgid "Insufficient permissions for action: %(action)s"
-msgstr "Nincs elegendő jogosultság a következő művelethez: %(action)s"
-
-#: src/opendlp/service_layer/exceptions.py
-#, python-format
-msgid "Insufficient permissions (requires role: %(required_role)s)"
-msgstr "Nincsenek megfelelő jogosultságok (szükséges szerepkör: %(required_role)s)"
-
-#: src/opendlp/service_layer/exceptions.py
-msgid "Insufficient permissions"
-msgstr "Nincsenek megfelelő jogosultságok"
+msgid "You don't have permission to do this."
+msgstr "Nincs jogosultságod ehhez a művelethez."
 
 #: src/opendlp/service_layer/exceptions.py
 msgid "This project is archived, so it can't be changed. Unarchive it first."
@@ -3647,14 +3550,6 @@ msgstr[1] ""
 msgid ""
 "%(task)s is still running on this project. Wait for it to finish before "
 "archiving."
-msgstr ""
-
-#: src/opendlp/service_layer/exceptions.py
-#: templates/backoffice/project_details/_registration_card.html
-#: templates/backoffice/registration/_step_preview.html
-msgid ""
-"This project is archived. Unarchive it to publish or reopen its "
-"registration pages."
 msgstr ""
 
 #: src/opendlp/service_layer/exceptions.py
@@ -6471,7 +6366,7 @@ msgstr "Ez a projekt archiválva van. Nem jelenik meg a projektlistákban."
 #: templates/backoffice/components/archived_banner.html
 msgid ""
 "It can't be changed. You can still look through it, export from it, "
-"delete respondents, and change its registration pages' URLs."
+"correct or delete respondents, and change its registration pages' URLs."
 msgstr ""
 
 #: templates/backoffice/components/assembly_tabs.html
@@ -8238,6 +8133,13 @@ msgstr[1] ""
 #: templates/backoffice/project_details/_registration_card.html
 msgid "Registration link"
 msgstr "Regisztrációs link"
+
+#: templates/backoffice/project_details/_registration_card.html
+#: templates/backoffice/registration/_step_preview.html
+msgid ""
+"This project is archived. Unarchive it to publish or reopen its "
+"registration pages."
+msgstr ""
 
 #: templates/backoffice/project_details/_registration_card.html
 msgid "Registration is closed. These links tell visitors so."

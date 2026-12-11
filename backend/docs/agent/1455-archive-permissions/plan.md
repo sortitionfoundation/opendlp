@@ -239,7 +239,7 @@ No caller passes it after steps 2 to 4.
   runs. That is intended.
 - Reword the archived banner to say respondents can still be corrected.
 
-### 7. Documentation and catalogues
+### 7. Documentation and catalogues (done)
 
 - `docs/roles-and-permissions.md`: three new rows, three reworded rows, and
   the "An archived project can't be changed" section rewritten around the rule
@@ -253,6 +253,18 @@ No caller passes it after steps 2 to 4.
 - Run the `translate-catalogues` skill. New or changed strings: the generic
   refusal, the banner. Removed: the `CannotPublishWhileArchived` message, and
   the hand-written refusals that step 1 replaces.
+
+As implemented:
+
+- `CLAUDE.md` needed no change.
+- The Hungarian catalogue lost the 20 or so hand-written refusals that step 1
+  replaced. The one sentence that replaces them, "You don't have permission to
+  do this.", is translated ("Nincs jogosultságod ehhez a művelethez."), modelled
+  on the wording of the ones it replaces; a Hungarian speaker should confirm
+  it. The reworded banner sentence has no Hungarian yet, as its previous wording
+  had none either.
+- `docs/agent/1425-archiving-ux/plan.md` still names `CannotPublishWhileArchived`.
+  It records what was built then, so it is left as it is.
 
 ## Tests
 
