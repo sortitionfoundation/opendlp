@@ -116,6 +116,18 @@ class TestTheTypeRow:
         assert "A live project cannot become a demo or training project" in response.get_data(as_text=True)
         assert _type(fake_store, existing_assembly) is ProjectType.LIVE
 
+    def test_a_published_page_stops_it_becoming_a_template(
+        self, logged_in_admin: FlaskClient, fake_store: FakeStore, existing_assembly: Assembly
+    ) -> None:
+        _ready_page(fake_store, existing_assembly, RegistrationPageStatus.PUBLISHED)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{existing_assembly.id}/type", data={"project_type": "TEMPLATE"}, follow_redirects=True
+        )
+
+        assert "Close or unpublish this project&#39;s registration pages" in response.get_data(as_text=True)
+        assert _type(fake_store, existing_assembly) is ProjectType.LIVE
+
     def test_a_manager_cannot_post_it(
         self, logged_in_organiser: FlaskClient, fake_store: FakeStore, managed_by_organiser: Assembly
     ) -> None:

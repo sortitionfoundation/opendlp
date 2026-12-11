@@ -67,7 +67,7 @@ class TestChangeTypeRules:
     def test_allowed(self, old, new, has_respondents):
         assembly = Assembly(title="A project", project_type=old)
 
-        assembly.change_type(new, has_respondents)
+        assembly.change_type(new, has_respondents, has_published_pages=False)
 
         assert assembly.project_type is new
 
@@ -75,7 +75,7 @@ class TestChangeTypeRules:
         assembly = Assembly(title="A project")
 
         with pytest.raises(ProjectTypeChangeNotAllowed, match="real people"):
-            assembly.change_type(ProjectType.DUMMY, has_respondents=False)
+            assembly.change_type(ProjectType.DUMMY, has_respondents=False, has_published_pages=False)
 
         assert assembly.project_type is ProjectType.LIVE
 
@@ -83,7 +83,9 @@ class TestChangeTypeRules:
         """The command line's way to mark the demo projects made before there were types."""
         assembly = Assembly(title="A project")
 
-        assembly.change_type(ProjectType.DUMMY, has_respondents=True, confirmed_no_real_data=True)
+        assembly.change_type(
+            ProjectType.DUMMY, has_respondents=True, has_published_pages=True, confirmed_no_real_data=True
+        )
 
         assert assembly.project_type is ProjectType.DUMMY
 
@@ -92,7 +94,17 @@ class TestChangeTypeRules:
         assembly = Assembly(title="A project", project_type=old)
 
         with pytest.raises(ProjectTypeChangeNotAllowed, match="Templates never hold respondents"):
-            assembly.change_type(ProjectType.TEMPLATE, has_respondents=True)
+            assembly.change_type(ProjectType.TEMPLATE, has_respondents=True, has_published_pages=False)
+
+    @pytest.mark.parametrize("old", [ProjectType.LIVE, ProjectType.DUMMY])
+    def test_a_project_with_a_published_page_never_becomes_a_template(self, old):
+        """A template withholds publishing, and unpublishing with it, so the page could only be closed."""
+        assembly = Assembly(title="A project", project_type=old)
+
+        with pytest.raises(ProjectTypeChangeNotAllowed, match="Close or unpublish"):
+            assembly.change_type(ProjectType.TEMPLATE, has_respondents=False, has_published_pages=True)
+
+        assert assembly.project_type is old
 
     def test_only_a_template_takes_no_respondents(self):
         assert [t for t in ProjectType if not Assembly(title="A", project_type=t).takes_respondents()] == [
@@ -132,6 +144,31 @@ class TestChangeProjectTypeService:
             change_project_type(uow, assembly.id, admin.id, ProjectType.TEMPLATE)
 
         assert "Templates never hold respondents" in exc_info.value.user_msg()
+
+    def test_a_published_page_stops_it_becoming_a_template(self, uow):
+        admin = _user(uow, GlobalRole.ADMIN)
+        assembly = _project(uow, ProjectType.LIVE)
+        page_id = _ready_test_page(uow, admin, assembly)
+        registration_page_service.publish_registration_page(uow, admin.id, page_id)
+
+        with pytest.raises(CannotChangeProjectType) as exc_info:
+            change_project_type(uow, assembly.id, admin.id, ProjectType.TEMPLATE)
+
+        assert "Close or unpublish this project's registration pages" in exc_info.value.user_msg()
+
+    def test_a_closed_page_does_not(self, uow):
+        """Re-opening is withheld from a template, so a closed page stays closed."""
+        admin = _user(uow, GlobalRole.ADMIN)
+        assembly = _project(uow, ProjectType.LIVE)
+        page_id = _ready_test_page(uow, admin, assembly)
+        registration_page_service.publish_registration_page(uow, admin.id, page_id)
+        registration_page_service.close_registration_page(uow, admin.id, page_id)
+
+        assert (
+            change_project_type(uow, assembly.id, admin.id, ProjectType.TEMPLATE).project_type is ProjectType.TEMPLATE
+        )
+        with pytest.raises(ProjectIsTemplate):
+            registration_page_service.reopen_registration_page(uow, admin.id, page_id)
 
 
 class TestCreatingAProject:

@@ -178,7 +178,7 @@ As implemented:
 - `refuse_to_go_live_unconfirmed` no longer checks for a template: the
   permission check before it does.
 
-### 3. A project with a published page does not become a template
+### 3. A project with a published page does not become a template (done)
 
 With `PUBLISH_REGISTRATION` withheld, a template's page cannot be unpublished.
 That only matters if a template can have a published page, and today it can: a
@@ -201,6 +201,14 @@ out.
 
 Tests: unit tests for the new refusal in `change_type` and through the service;
 the CLI `set-type` shows the message.
+
+As implemented:
+
+- Checked: a clone never copies a page's status. `_clone_registration` builds
+  each page without one, so it starts in TEST.
+- The template note in `_step_preview.html` keeps its condition on the
+  project's type. The archived note above it tests `assembly.is_active()` the
+  same way, so the two already match.
 
 ### 4. The demo confirmation, as a precondition of going live
 

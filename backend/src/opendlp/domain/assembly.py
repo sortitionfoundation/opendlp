@@ -133,7 +133,13 @@ class Assembly:
         """Whether respondents may be added to this project, by any route. A template never holds any."""
         return self.project_type is not ProjectType.TEMPLATE
 
-    def change_type(self, new_type: ProjectType, has_respondents: bool, confirmed_no_real_data: bool = False) -> None:
+    def change_type(
+        self,
+        new_type: ProjectType,
+        has_respondents: bool,
+        has_published_pages: bool,
+        confirmed_no_real_data: bool = False,
+    ) -> None:
         """Change what the project is for, within the rules.
 
         A live project never becomes a demo or training project, since a demo's
@@ -141,8 +147,9 @@ class Assembly:
         ``confirmed_no_real_data`` states otherwise, which only the command line
         offers, for the demo projects made before there were types. It may
         become a template only while it holds no respondents, as a template
-        never does. A demo becomes live freely; it is a live project's rules that
-        are the stricter ones.
+        never does, and while none of its registration pages is published, as a
+        template's never are. A demo becomes live freely; it is a live project's
+        rules that are the stricter ones.
 
         Raises:
             ProjectTypeChangeNotAllowed: if the rules refuse the change
@@ -156,6 +163,10 @@ class Assembly:
         if new_type is ProjectType.TEMPLATE and has_respondents:
             raise ProjectTypeChangeNotAllowed(
                 _l("A project with respondents cannot become a template. Templates never hold respondents.")
+            )
+        if new_type is ProjectType.TEMPLATE and has_published_pages:
+            raise ProjectTypeChangeNotAllowed(
+                _l("Close or unpublish this project's registration pages before making it a template.")
             )
         self.project_type = new_type
         self.updated_at = datetime.now(UTC)

@@ -377,8 +377,8 @@ def change_project_type(
     Change what a project is for: live, a template, or a demo or training project.
 
     Only admins may, within the rules of Assembly.change_type(): a live project
-    never becomes a demo or training project, and a project with respondents
-    never becomes a template. ``confirmed_no_real_data`` lifts the first rule for
+    never becomes a demo or training project, and a project with respondents or
+    a published registration page never becomes a template. ``confirmed_no_real_data`` lifts the first rule for
     the command line, which states that a live project holds no real personal
     data (the demo projects made before there were types).
 
@@ -395,8 +395,11 @@ def change_project_type(
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
     check_global_permission(user, GlobalPermission.CHANGE_PROJECT_TYPE)
     has_respondents = uow.respondents.count_by_assembly_id(assembly_id) > 0
+    has_published_pages = bool(published_registration_pages(uow.registration_pages.list_by_assembly_id(assembly_id)))
     try:
-        assembly.change_type(new_type, has_respondents, confirmed_no_real_data=confirmed_no_real_data)
+        assembly.change_type(
+            new_type, has_respondents, has_published_pages, confirmed_no_real_data=confirmed_no_real_data
+        )
     except ProjectTypeChangeNotAllowed as e:
         raise CannotChangeProjectType(str(e)) from e
 

@@ -324,3 +324,26 @@ class TestProjectsSetType:
 
         assert result.exit_code != 0
         assert "cannot become a template" in result.output
+
+    def test_a_project_with_a_published_page_never_becomes_a_template(
+        self, admin_user, postgres_session_factory, cli_with_session_factory
+    ):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            project = create_assembly(uow, title="Taking registrations", created_by_user_id=admin_user.id).id
+            uow.registration_pages.add(
+                RegistrationPage(
+                    assembly_id=project,
+                    url_slug="taking-registrations",
+                    status=RegistrationPageStatus.PUBLISHED,
+                    name="English",
+                )
+            )
+            uow.commit()
+
+        result = cli_with_session_factory(
+            cli, ["projects", "set-type", str(project), "template", "--user-email", admin_user.email]
+        )
+
+        assert result.exit_code != 0
+        assert "Close or unpublish this project's registration pages" in result.output
+        assert self._type(postgres_session_factory, project) is ProjectType.LIVE
