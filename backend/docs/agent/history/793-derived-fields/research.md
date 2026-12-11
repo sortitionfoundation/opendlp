@@ -23,7 +23,7 @@ The options below are kept for the record, but each now records the decision tak
 | `derived_from`    | `list[str] \| None` | Source field keys. Required non-empty when `is_derived`.                    |
 | `derivation_kind` | `str` (max 100)     | Free-form label, e.g. `"age_bracket_from_dob"`.                             |
 
-The design note that introduced them ([446 respondent_field_schema.md](../history/446-grouped-registrant-view/respondent_field_schema.md)) says explicitly: _"Derived-field placeholders ship now, derivation logic does not."_
+The design note that introduced them ([446 respondent_field_schema.md](../446-grouped-registrant-view/respondent_field_schema.md)) says explicitly: _"Derived-field placeholders ship now, derivation logic does not."_
 
 Everywhere `is_derived` is consulted today, the field is simply skipped or badged (line numbers re-checked 2026-09-08):
 
@@ -246,7 +246,7 @@ Work the `DATE` type implies, none of it derivation-specific (the `INTEGER` year
 5. **Type-guessing.** `guess_field_types` could learn to spot ISO dates; not required, and arguably it should _not_ auto-convert, since flipping a field to DATE has consequences. Leave it alone.
 6. **CSV import.** Imported DOB values are free text. Parse leniently (ISO, `dd/mm/yyyy`), and where parsing fails the derived field takes its fallback rather than the import failing. Worth reporting the count in the import's `errors` list, which is already a general "things you should know" channel.
 
-**PII note.** Date of birth is personal data of a more sensitive kind than most of what we hold. It lands in `Respondent.attributes`, so `delete_personal_data()` blanks it along with everything else (`dict.fromkeys(self.attributes, "")`) — the right-to-erasure path is already correct, no change needed. Two things to flag in the eventual UI copy: the age bracket is itself blanked by erasure (correct — it is derived from PII), and **year of birth (§3.1) should be offered as the default**, with full date of birth the deliberate opt-up for organisers who need it. Collecting a year rather than a full date is a genuine data-minimisation win for no loss of bracketing accuracy in most configurations, and it is the kind of default we should be setting rather than merely permitting. Nothing here changes the cookie/analytics conclusions in [docs/personal-data.md](../../personal-data.md).
+**PII note.** Date of birth is personal data of a more sensitive kind than most of what we hold. It lands in `Respondent.attributes`, so `delete_personal_data()` blanks it along with everything else (`dict.fromkeys(self.attributes, "")`) — the right-to-erasure path is already correct, no change needed. Two things to flag in the eventual UI copy: the age bracket is itself blanked by erasure (correct — it is derived from PII), and **year of birth (§3.1) should be offered as the default**, with full date of birth the deliberate opt-up for organisers who need it. Collecting a year rather than a full date is a genuine data-minimisation win for no loss of bracketing accuracy in most configurations, and it is the kind of default we should be setting rather than merely permitting. Nothing here changes the cookie/analytics conclusions in [docs/personal-data.md](../../../personal-data.md).
 
 **As-of date — decided: a fixed date, always. There is no "today" option.**
 
@@ -331,8 +331,8 @@ Config UI: pick the source choice field, declare the output values, then one row
 
 - Two columns. Match headers by normalised name (`normalise_field_name` in `domain/respondents.py` already does the lowercase/strip work) against the source field key and the derived field key — your "postcode" / "region" example. Fall back to positional (first = input, second = output) with a warning if the headers don't match, rather than rejecting.
 - Validate outputs against the declared option list; report unknown outputs with counts and offer "add these as options" vs "reject".
-- Hundreds of thousands of rows is a real case, not a hypothetical (§5.3): a recent Scotland table held over 220,000 full postcodes. Upload is a normal form POST parsed in memory then `bulk_add`. Suggest a row cap around 500,000 with a clear error above it — the original 250,000 proposal was too close to that real 220k table for comfort, and half a million two-column rows is still a manageable request-cycle upload. Beyond that we would want the Celery path ([docs/background_tasks.md](../../background_tasks.md)), which is not MVP. Worth timing the delete-then-`bulk_add` replace at the 250k scale during implementation, since it now sits on the synchronous path.
-- **GDPR:** a postcode→region table is reference data, not personal data, so storing it long-term is fine and does not touch the erasure story in [docs/personal-data.md](../../personal-data.md). The _uploaded file_ must not be persisted — parse to rows, discard the file. That is the existing rule and this path obeys it naturally.
+- Hundreds of thousands of rows is a real case, not a hypothetical (§5.3): a recent Scotland table held over 220,000 full postcodes. Upload is a normal form POST parsed in memory then `bulk_add`. Suggest a row cap around 500,000 with a clear error above it — the original 250,000 proposal was too close to that real 220k table for comfort, and half a million two-column rows is still a manageable request-cycle upload. Beyond that we would want the Celery path ([docs/background_tasks.md](../../../background_tasks.md)), which is not MVP. Worth timing the delete-then-`bulk_add` replace at the 250k scale during implementation, since it now sits on the synchronous path.
+- **GDPR:** a postcode→region table is reference data, not personal data, so storing it long-term is fine and does not touch the erasure story in [docs/personal-data.md](../../../personal-data.md). The _uploaded file_ must not be persisted — parse to rows, discard the file. That is the existing rule and this path obeys it naturally.
 
 ### 5.3 Match modes — the postcode problem
 
@@ -432,7 +432,7 @@ Constraints that are not obvious from the screens, and that the backend will enf
 3. **The 1 January assumption must be stated on the page** whenever the source is a year-of-birth field (§3.1) — it moves people between brackets and organisers should not discover it by accident.
 4. **Year of birth is the recommended source, full date of birth the opt-up** (§3.3 PII note). The copy should lead with the data-minimising choice.
 5. **Saving a derivation triggers a recompute of the whole pool** and returns counts to display (§6). No dry-run step to design.
-6. Accessibility per [component_accessibility.md](../component_accessibility.md); the GOV.UK date input pattern has a documented fieldset/legend structure to copy rather than invent.
+6. Accessibility per [component_accessibility.md](../../component_accessibility.md); the GOV.UK date input pattern has a documented fieldset/legend structure to copy rather than invent.
 
 ---
 

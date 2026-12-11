@@ -392,7 +392,7 @@ def render_selection_page(
         selection_waiting = selection_waiting_for(csv_status, selection_settings_problem)
         # The settings dialog is drawn with the page when a save was refused
         # without htmx, or the address asks for it (?settings=1).
-        selection_settings_open = ProjectPermission.RUN_SELECTION in project_perms and (
+        selection_settings_open = ProjectPermission.EDIT_SELECTION_SETTINGS in project_perms and (
             selection_settings_form is not None or request.args.get("settings") == "1"
         )
         if selection_settings_open:

@@ -6,7 +6,7 @@ Issue 916 (blank columns in uploaded CSVs) added `service_layer/tabular_data.py`
 every CSV upload is read into a list of rows and cleaned before it is used,
 and problems with the *columns* are reported together, by spreadsheet column
 letter, in a curated `TabularDataError`. See
-[`916-blank-columns/plan.md`](../916-blank-columns/plan.md).
+[`916-blank-columns/plan.md`](../history/916-blank-columns/plan.md).
 
 The survey made for that issue found other ways a file's contents end in a
 generic message, a 500, or a silently wrong result. The ones about

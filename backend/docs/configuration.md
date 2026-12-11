@@ -203,6 +203,8 @@ MAX_DOCUMENTS_PER_ASSEMBLY=5
 Bot protection for the public registration form is tuneable at runtime via
 the variables below (no deployment needed to tighten or loosen limits). See
 [docs/bot-protection.md](bot-protection.md) for the full feature description.
+These are the limits for a published page; a page in test mode allows ten
+times each of them, counted separately.
 
 ```bash
 # Max registration submissions per source IP per window (default: 30)

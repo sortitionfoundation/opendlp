@@ -174,7 +174,7 @@ which is what the pattern is for.
   is how connection pools run dry.
 - A path that only reads still needs the block today, because the repositories
   are bound there. It does not need to be a read-write transaction; see the
-  read-only workstream in `docs/agent/clean-uow-usage/research.md`.
+  read-only workstream in `docs/agent/history/clean-uow-usage/research.md`.
 - Never let a broad `except Exception` swallow a database error inside a block:
   the transaction is poisoned and every statement after it fails somewhere
   unrelated. Catch the domain exceptions.

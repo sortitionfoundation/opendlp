@@ -39,7 +39,7 @@ The one outstanding gate is legal sign-off before merge.
 
 ## 1. Method
 
-- Read `docs/agent/614-bot-protection/{plan,research}.md` and the shipped implementation.
+- Read `docs/agent/history/614-bot-protection/{plan,research}.md` and the shipped implementation.
 - Full static audit of `config.py`, `extensions.py`, `flask_app.py`, all blueprints, all
   templates, and all of `static/` for `document.cookie` / `localStorage` / `sessionStorage`.
 - **Empirical verification** with the Flask test client, observing real `Set-Cookie` headers.
@@ -106,7 +106,7 @@ you choose a language, sign in, or fill in a form."
 
 ### 2.3 Correction: bot protection uses no cookies
 
-`docs/agent/614-bot-protection/plan.md` (status: COMPLETE) and the shipped code confirm the
+`docs/agent/history/614-bot-protection/plan.md` (status: COMPLETE) and the shipped code confirm the
 mechanism is entirely server-side and stateless with respect to the user's device:
 
 1. **Honeypot** — hidden `_opendlp_ttoken_` input (`registration.py:80-94`). A form field.

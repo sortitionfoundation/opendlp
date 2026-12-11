@@ -89,8 +89,8 @@ def start_db_selection(assembly_id: uuid.UUID) -> ResponseReturnValue:
     except NotFoundError as e:
         flash(_("Failed to start selection task: %(error)s", error=str(e)), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to manage this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except TaskDispatchError as e:
         flash(e.user_msg(), "error")
@@ -152,8 +152,8 @@ def start_db_replacement(assembly_id: uuid.UUID) -> ResponseReturnValue:
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to manage this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except TaskDispatchError as e:
         flash(e.user_msg(), "error")
@@ -224,7 +224,7 @@ def db_selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Re
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/selection/db/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
+@require_project_permission(ProjectPermission.CANCEL_TASK)
 def cancel_db_selection(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running DB selection task."""
     try:
@@ -250,7 +250,7 @@ def cancel_db_selection(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseRe
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning("Insufficient permissions to cancel task", error=str(e))
-        flash(_("You don't have permission to cancel this task"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.exception("Cancel DB selection error", error=str(e))
@@ -393,7 +393,7 @@ def _render_settings_dialog(
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/data/csv/settings")
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.EDIT_SELECTION_SETTINGS)
 def db_settings_dialog(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """The selection settings dialog of a project held in OpenDLP.
 
@@ -414,7 +414,7 @@ def db_settings_dialog(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/data/csv/settings", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.EDIT_SELECTION_SETTINGS)
 def save_db_settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Save the selection settings of a project held in OpenDLP, from their dialog.
 
@@ -479,8 +479,8 @@ def save_db_settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
     except NotFoundError:
         flash(_("Project not found"), "error")
         return htmx_redirect(url_for("backoffice.dashboard"))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to manage this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return htmx_redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.exception("Save DB settings error", assembly_id=str(assembly_id), error=str(e))
@@ -506,8 +506,8 @@ def reset_db_selection(assembly_id: uuid.UUID) -> ResponseReturnValue:
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to reset selection status"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except Exception as e:
         logger.exception("Reset DB selection error", assembly_id=str(assembly_id), error=str(e))

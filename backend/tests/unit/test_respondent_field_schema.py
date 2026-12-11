@@ -24,6 +24,7 @@ from opendlp.domain.respondent_field_schema import (
     TargetLinkedFieldError,
     humanise_field_key,
     normalise_field_key,
+    registration_email_answer,
     registration_email_field,
 )
 
@@ -923,3 +924,32 @@ class TestRegistrationEmailField:
 
     def test_no_email_question_gives_none(self):
         assert registration_email_field([_email_candidate("name", field_type=FieldType.TEXT)]) is None
+
+
+class TestRegistrationEmailAnswer:
+    def test_reads_the_fixed_email_field(self):
+        answers = {"email": "ada@example.com", "contact_address": "other@example.com"}
+
+        assert registration_email_answer(answers, [_email_candidate("email")]) == "ada@example.com"
+
+    def test_reads_a_sole_email_question_under_its_own_key(self):
+        answers = {"email_address": "ada@example.com"}
+
+        assert registration_email_answer(answers, [_email_candidate("email_address")]) == "ada@example.com"
+
+    def test_falls_back_to_the_email_key_without_an_email_question(self):
+        assert registration_email_answer({"email": "ada@example.com"}, []) == "ada@example.com"
+
+    def test_two_email_questions_fall_back_to_the_email_key(self):
+        answers = {"home": "a@example.com", "work": "b@example.com"}
+
+        assert registration_email_answer(answers, [_email_candidate("home"), _email_candidate("work")]) == ""
+
+    def test_strips_whitespace(self):
+        assert registration_email_answer({"e_mail": "  ada@example.com "}, [_email_candidate("e_mail")]) == (
+            "ada@example.com"
+        )
+
+    def test_missing_or_none_answer_is_blank(self):
+        assert registration_email_answer({}, [_email_candidate("e_mail")]) == ""
+        assert registration_email_answer({"e_mail": None}, [_email_candidate("e_mail")]) == ""

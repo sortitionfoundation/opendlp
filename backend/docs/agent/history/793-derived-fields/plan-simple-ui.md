@@ -1,12 +1,12 @@
 # Fields tab redesign — spike plan for an "OK UI"
 
 > **Superseded:** the UI described here was replaced by the two-step flow in
-> [`docs/agent/793-two-step-fields/`](../793-two-step-fields/plan.md) — derived
+> [`docs/agent/history/793-two-step-fields/`](../793-two-step-fields/plan.md) — derived
 > fields are now created on the target data sources step, the Fields tab entry
 > is gone, and the editor is registration step 2. The modal/HTMX conventions
 > and parse helpers built here were retargeted, not discarded. The derived
 > panel, lookup-table upload and recompute routes left behind in the editor
-> were retired in [`docs/agent/793-large-mapping-flow/`](../793-large-mapping-flow/plan.md),
+> were retired in [`docs/agent/history/793-large-mapping-flow/`](../793-large-mapping-flow/plan.md),
 > and the parse helpers now live in the `target_sources` blueprint.
 
 **Branch:** `793-derived-fields-ui` (spike). **Scope:** rework the Fields tab so rows are
@@ -59,7 +59,7 @@ as a **Decision**, and collected in §12. §11 is the implementation order.
     `action` and `hx-post`; route branches on the `HX-Request` header; validation
     errors come back as a 422 fragment; works with JS off), plus the worked
     `json-to-htmx` spike branch and the
-    [htmx-first direction doc](../frontend-architecture/htmx-first.md).
+    [htmx-first direction doc](../../frontend-architecture/htmx-first.md).
 - Targets link to fields by **case-insensitive name match** between
   `TargetCategory.name` and the field's `field_key`
   (`respondent_field_spec_service.build_field_spec`). There is no foreign key.

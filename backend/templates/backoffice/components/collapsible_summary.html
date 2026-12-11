@@ -1,0 +1,36 @@
+{#
+ABOUTME: Collapsible summary component - a section heading with a chevron that opens and closes its <details>
+ABOUTME: Used on the respondent pages, where each section can be folded away
+#}
+{% from "backoffice/components/icons.html" import icon_chevron_down %}
+{% macro collapsible_summary(title, heading_level=2, classes="mb-4", attrs="") %}
+    {#
+    The <summary> of a collapsible section, as the respondent details design
+    draws it (Figma 6378-8948): a chevron, then the title. The chevron points
+    down while the section is open and right while it is closed (the
+    .collapsible-summary rules in main.css), in place of the browser's marker.
+
+    The title is a heading inside the <summary> (a summary may hold one), so
+    the section stays in the page's heading outline: people who move through
+    a page by its headings still find it.
+
+    Args:
+        title: The section title.
+        heading_level: The level of the title's heading, 1-6 (default 2, an
+            <h2>). Pick the level that fits where the section sits on the page.
+        classes: Extra classes for the summary (default "mb-4").
+        attrs: Extra attributes, raw (e.g. an Alpine @click).
+
+    Usage:
+        <details open>
+            {{ collapsible_summary(_("Activity"), heading_level=2) }}
+            ...
+        </details>
+    #}
+    <summary class="collapsible-summary text-display-sm {{ classes }}"
+             style="color: var(--color-display-text);"
+             {{ attrs | safe }}>
+        <span class="collapsible-summary__chevron" aria-hidden="true">{{ icon_chevron_down(classes="w-6 h-6") }}</span>
+        <h{{ heading_level }}>{{ title }}</h{{ heading_level }}>
+    </summary>
+{% endmacro %}

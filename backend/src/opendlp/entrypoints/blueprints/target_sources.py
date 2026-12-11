@@ -730,8 +730,8 @@ def configure_view(assembly_id: uuid.UUID, category_id: uuid.UUID) -> ResponseRe
     except FieldDefinitionNotFoundError:
         # The message names internal ids - show a generic one.
         return _setup_error_response(assembly_id, category_id, values, _("Question not found"))
-    except InsufficientPermissions:
-        return _dashboard_redirect(_("You don't have permission to edit this project"))
+    except InsufficientPermissions as e:
+        return _dashboard_redirect(e.user_msg())
     except NotFoundError:
         return _dashboard_redirect(_("Project not found"))
 
@@ -774,8 +774,8 @@ def adopt_view(assembly_id: uuid.UUID, category_id: uuid.UUID) -> ResponseReturn
         # A malformed id, or one the service does not know; its message names internal ids.
         flash(_("Question not found"), "error")
         return redirect(_sources_url(assembly_id))
-    except InsufficientPermissions:
-        return _dashboard_redirect(_("You don't have permission to edit this project"))
+    except InsufficientPermissions as e:
+        return _dashboard_redirect(e.user_msg())
     except NotFoundError:
         return _dashboard_redirect(_("Project not found"))
     return _close_modal_response(assembly_id, page_ctx, _("Question linked to its target"))
@@ -801,8 +801,8 @@ def resync_view(assembly_id: uuid.UUID, category_id: uuid.UUID) -> ResponseRetur
         # The linked field's stored derivation no longer parses, so there is no rule to re-sync.
         flash(_("This question could not be re-synced — set it up again"), "error")
         return redirect(_sources_url(assembly_id))
-    except InsufficientPermissions:
-        return _dashboard_redirect(_("You don't have permission to edit this project"))
+    except InsufficientPermissions as e:
+        return _dashboard_redirect(e.user_msg())
     except NotFoundError:
         return _dashboard_redirect(_("Project not found"))
     return _saved_response(
@@ -835,8 +835,8 @@ def recompute_view(assembly_id: uuid.UUID, category_id: uuid.UUID) -> ResponseRe
         # The message names internal ids - show a generic one.
         flash(_("No question is linked to this target"), "error")
         return redirect(_sources_url(assembly_id))
-    except InsufficientPermissions:
-        return _dashboard_redirect(_("You don't have permission to edit this project"))
+    except InsufficientPermissions as e:
+        return _dashboard_redirect(e.user_msg())
     except NotFoundError:
         return _dashboard_redirect(_("Project not found"))
     if report.total == 0:
@@ -918,8 +918,8 @@ def _defer_upload_response(assembly_id: uuid.UUID, category_id: uuid.UUID, setup
         uow = bootstrap.get_flask_uow()
         with uow:
             page_ctx = _page_context(uow, assembly_id)
-    except InsufficientPermissions:
-        return _dashboard_redirect(_("You don't have permission to edit this project"))
+    except InsufficientPermissions as e:
+        return _dashboard_redirect(e.user_msg())
     except NotFoundError:
         return _dashboard_redirect(_("Project not found"))
     source_status = _status_for(page_ctx["statuses"], category_id)
@@ -982,8 +982,8 @@ def upload_view(assembly_id: uuid.UUID, category_id: uuid.UUID) -> ResponseRetur
         return _upload_modal_response(
             assembly_id, category_id, error=_("Question not found"), status=422, setup_step=setup_step
         )
-    except InsufficientPermissions:
-        return _dashboard_redirect(_("You don't have permission to edit this project"))
+    except InsufficientPermissions as e:
+        return _dashboard_redirect(e.user_msg())
     except NotFoundError:
         return _dashboard_redirect(_("Project not found"))
     return _report_response(assembly_id, page_ctx, report, _("Lookup table uploaded"), upload_report=upload_report)
@@ -998,8 +998,8 @@ def unlink_view(assembly_id: uuid.UUID, category_id: uuid.UUID) -> ResponseRetur
         with uow:
             _unlinked, deleted = unlink(uow, current_user.id, assembly_id, category_id)
             page_ctx = _page_context(uow, assembly_id)
-    except InsufficientPermissions:
-        return _dashboard_redirect(_("You don't have permission to edit this project"))
+    except InsufficientPermissions as e:
+        return _dashboard_redirect(e.user_msg())
     except AssemblyNotFoundError:
         return _dashboard_redirect(_("Project not found"))
     except NotFoundError:

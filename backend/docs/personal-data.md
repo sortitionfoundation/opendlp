@@ -9,7 +9,7 @@ before they ship it.
 analytics, third-party scripts, or data retention, read [What would change the
 answer](#what-would-change-the-answer) first.**
 
-Full reasoning behind the cookie conclusions: [docs/agent/656-cookies/research.md](agent/656-cookies/research.md).
+Full reasoning behind the cookie conclusions: [docs/agent/history/656-cookies/research.md](agent/history/656-cookies/research.md).
 
 ## Why "personal data" and not "user data"
 
@@ -79,7 +79,7 @@ Notes:
   production the cookie inherits Flask-Login's default of **365 days**. Production is what
   the public sees, so the published page is accurate — but a non-production deployment with
   real people on it would hand out year-long cookies. Worth fixing; see
-  [research.md §8.10](agent/656-cookies/research.md).
+  [research.md §8.10](agent/history/656-cookies/research.md).
 
 ### We do not need a cookie banner
 
@@ -95,7 +95,7 @@ UK and EU law:
 - **The language choice** rides on the `session` cookie. We rely on the argument that a user
   who clicks "Español" has explicitly requested the service of being shown Spanish, which puts
   it back inside _strictly necessary_. This is the one place a lawyer might quibble; the
-  reasoning is set out in [research.md §4.1](agent/656-cookies/research.md).
+  reasoning is set out in [research.md §4.1](agent/history/656-cookies/research.md).
 
 GOV.UK guidance is explicit that an essential-cookies-only service may skip the banner, but
 must still have a cookies page linked from the footer. That is what we do — all three footers
@@ -138,7 +138,7 @@ The code-level rules — `structlog.get_logger`, structured key/value fields, `h
 the trap in `error=str(e)` — live in
 [docs/agent/code_quality_rules.md](agent/code_quality_rules.md#logging-pii--secrets). That is
 the right altitude split: this file says what you may do and why, that one says how to write
-the log call. Design notes: [docs/agent/617-log-redaction/](agent/617-log-redaction/).
+the log call. Design notes: [docs/agent/history/617-log-redaction/](agent/history/617-log-redaction/).
 
 Note that our bot-protection rate-limit keys contain **IP addresses**, which are personal
 data. They are retained only for the counter's TTL.
@@ -150,6 +150,11 @@ find every persistent copy of someone's details easily.
 
 **The strategy is to blank the details but keep the row**, with its unique ID intact. Anything
 referring to that ID keeps a valid reference, and learns that the details are gone.
+
+People may also ask for their details to be corrected, for as long as we hold them. So both
+editing a respondent and deleting one stay possible on an archived project, which otherwise
+cannot be changed: `EDIT_RESPONDENTS` and `DELETE_RESPONDENTS` are not among the permissions
+archiving withholds. See [Roles and Permissions](roles-and-permissions.md).
 
 The consequence, which is a hard constraint: **we must not hold copies of personal data in
 long-term storage that cannot be easily found and blanked.** In particular, no long-term copies
@@ -301,7 +306,7 @@ The reasoning:
 ## What would change the answer
 
 **If you are about to do any of the following, this document is now wrong, and you must revisit
-[issue #656](agent/656-cookies/research.md) before shipping.**
+[issue #656](agent/history/656-cookies/research.md) before shipping.**
 
 - Adding **any analytics**, or any third-party script or embed — including a font, a map, a
   video player, or an error reporter such as Sentry. The two existing exceptions are
@@ -329,7 +334,7 @@ need a decision, not a commit.
 
 ## Related documentation
 
-- [docs/agent/656-cookies/research.md](agent/656-cookies/research.md) — the full legal analysis
+- [docs/agent/history/656-cookies/research.md](agent/history/656-cookies/research.md) — the full legal analysis
 - [docs/analytics.md](analytics.md) — why we have none, and what to do if you add some
 - [docs/bot-protection.md](bot-protection.md) — honeypot, timing token, rate limits
 - [docs/translations.md](translations.md) — language detection and the session preference

@@ -68,10 +68,14 @@ Read-only (no personal data) holds the first two rows and nothing else.
 | `EXPORT_RESPONDENTS` | export respondents; download the selected and remaining | ✓ | | |
 | `COMMENT_ON_RESPONDENTS` | comment on a respondent | ✓ | ✓ | |
 | `RECORD_CONFIRMATIONS` | move a respondent among selected, confirmed and withdrawn | ✓ | ✓ | |
-| `RUN_SELECTION` | run, replace, cancel and reset selections; moves into or out of the pool; selection settings | ✓ | | |
+| `RUN_SELECTION` | run, replace and reset selections; moves into or out of the pool | ✓ | | |
+| `EDIT_SELECTION_SETTINGS` | the selection settings | ✓ | | |
+| `CANCEL_TASK` | cancel a pending or running task | ✓ | | |
 | `EXPORT_REPORTS` | export the dashboard; download a selection report | ✓ | | |
 | `EDIT_REGISTRATION` | registration pages, images, documents, email templates, auto-reply | ✓ | | |
-| `PUBLISH_REGISTRATION` | open, close and reopen registration pages | ✓ | | |
+| `EDIT_REGISTRATION_URLS` | a registration page's URL and short URL | ✓ | | |
+| `PUBLISH_REGISTRATION` | publish, unpublish and reopen registration pages | ✓ | | |
+| `CLOSE_REGISTRATION` | close registration pages | ✓ | | |
 
 ### `GlobalPermission` — held everywhere
 
@@ -143,8 +147,8 @@ some services take the user being acted on in that parameter, and must not
 wear the decorator (see
 [future_work/service_actor_argument.md](agent/future_work/service_actor_argument.md)).
 
-A refusal raises `InsufficientPermissions` with a generic message; the refused
-permission, user and project go to the log, not to the person refused.
+A refusal raises `InsufficientPermissions`, whose `user_msg()` is generic; the
+refused permission, user and project go to the log, not to the person refused.
 
 **In routes**, use `require_project_permission(ProjectPermission.X)` or
 `require_global_permission(GlobalPermission.X)` from `entrypoints/decorators.py`.
@@ -182,6 +186,40 @@ every global role with every project role through the resolver.
   but has the same deploy constraint as one: the release that writes it must
   come after the release that can read it.
 
+## A rule about a project's state
+
+A project's state is its status (archived or not) and its type. When a state
+should stop something, ask these in order:
+
+1. **Does the rule depend only on the user and the project?** Then it is a
+   withheld permission. Add the permission to the set for that state
+   (`WITHHELD_WHILE_ARCHIVED`, or the type's row of `WITHHELD_BY_PROJECT_TYPE`,
+   in `domain/permissions.py`). The check that already asks the permission then
+   refuses, and every page built from `project_perms` stops offering the
+   action. Do not add a second check beside the permission check, and do not
+   add an argument that lets a call past one.
+2. **Does the permission cover an action that must stay allowed?** Split it, so
+   the allowed action has a permission of its own. List everything the
+   permission covers before deciding: that is how the selection settings were
+   found under `RUN_SELECTION` when templates came to withhold it.
+3. **Should the refusal say why?** Give it a subclass of
+   `InsufficientPermissions` with its own `curated_msg()`, returned by
+   `withheld_refusal()`, as `ProjectArchived` and `ProjectIsTemplate` are.
+4. **Does the rule depend on something in the request** - a tickbox, the
+   options chosen, the state of a page? Then it is validation, not permission.
+   It lives with the action's other preconditions and raises its own exception.
+   The demo confirmation before a page goes live
+   (`_require_demo_confirmation`) and the clone options are the examples.
+5. **Is there no user**, as on a public registration page? No permission is
+   asked. Ask the domain object, as `Assembly.takes_respondents()` does for a
+   test submission to a template's page.
+
+Two things to stop at when writing or reviewing: a function named
+`refuse_if_…` that takes an assembly and is called straight after a permission
+check, and an argument on a permission function that names a project state.
+Both have been written here before and taken out again; see
+[the plans](agent/1455-refactor-permissions/).
+
 ## Project types
 
 Every project has a type, chosen when it is created (Live is preselected) and changed afterwards
@@ -191,15 +229,22 @@ only by admins (`CHANGE_PROJECT_TYPE`), on the Project details page or with
 | Type | For | What it allows |
 |---|---|---|
 | Live | a real project, with real personal data | everything; its respondents are never cloned |
-| Template | a starting point for live projects | no respondents by any route: no imports, no adding them, no selections, no published registration page, no test submissions. Clones into a live project |
+| Template | a starting point for live projects | no respondents by any route: no imports, no adding them, no selections, no published registration page, no test submissions. Its selection settings stay editable, as a clone takes them. Clones into a live project |
 | Demo or training (`dummy`) | demos, trainings and trying things out | made-up respondents, which may be cloned into another demo. Every page warns not to use real personal data, and putting a registration page live asks to confirm it collects none |
 
 - A live project never becomes a demo or training project on the page, since a demo's respondents
   may be cloned. The command line allows it with `--confirm-no-real-personal-data`, for demos
   made before there were types.
-- A project with respondents never becomes a template.
-- The checks are in the services (`service_layer/project_type_rules.py`, and
-  `Assembly.change_type()` for the changes), so the pages and the command line follow them alike.
+- A project with respondents never becomes a template, and neither does one with a published
+  registration page: close or unpublish it first.
+- A template withholds `ADD_RESPONDENTS`, `RUN_SELECTION` and `PUBLISH_REGISTRATION` from
+  everyone, admins included: its row of `WITHHELD_BY_PROJECT_TYPE` (`domain/permissions.py`).
+  So the checks that ask those permissions refuse, with `ProjectIsTemplate`, and the pages do
+  not offer the actions. A test submission to a template's page has no user to ask a permission
+  of, so the submission service asks `Assembly.takes_respondents()`.
+- The demo confirmation is a precondition of going live, asked in `registration_page_service`
+  beside the readiness check. The rules for changing type are in `Assembly.change_type()`.
+  The pages and the command line follow all of them alike.
 
 ## Things worth knowing
 
@@ -224,28 +269,48 @@ remove a project's only manager nor change them to another role
 project — an admin, today — can do both, because they can put a manager back.
 The Team card hides the bin and the pencil that would be refused.
 
-**An archived project can't be changed.** It withholds the permissions in
+**An archived project is frozen.** It withholds the permissions in
 `WITHHELD_WHILE_ARCHIVED` (`domain/permissions.py`) from everyone, admins
 included: `EDIT_PROJECT_DETAILS`, `EDIT_TARGETS`, `EDIT_RESPONDENT_FIELDS`,
-`EDIT_RESPONDENTS`, `ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`,
-`RECORD_CONFIRMATIONS`, `RUN_SELECTION`, `EDIT_REGISTRATION` and
-`PUBLISH_REGISTRATION`. What stays is looking, every export, deleting
-respondents (an erasure request must still be honoured), the team, and
-`ARCHIVE_PROJECT` itself, which archiving and unarchiving ask. Closing and
-unpublishing registration pages stay allowed too: they ask
-`PUBLISH_REGISTRATION` with `even_if_archived`, while publishing, reopening and
-publishing all are refused with `CannotPublishWhileArchived`.
+`ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`, `RECORD_CONFIRMATIONS`,
+`RUN_SELECTION`, `EDIT_SELECTION_SETTINGS`, `EDIT_REGISTRATION` and
+`PUBLISH_REGISTRATION`. What stays:
+
+- looking, and every export;
+- what a data subject can ask for: `EDIT_RESPONDENTS` (correcting someone's
+  details) and `DELETE_RESPONDENTS` (erasing them);
+- taking things down: `CLOSE_REGISTRATION` and `CANCEL_TASK`;
+- `EDIT_REGISTRATION_URLS`, so a page's address can be given up, or moved out of
+  the way of one another project took in the meantime, before unarchiving. An
+  archived project allows this even on a page that was published;
+- the team, and `ARCHIVE_PROJECT` itself, which archiving and unarchiving ask.
 
 `project_permissions_for()` leaves the withheld ones out, so every check and
 every page built from `project_perms` follows without asking about the status.
-A refusal caused only by the archiving raises `ProjectArchived`, an
-`InsufficientPermissions` whose message says why; the route decorator answers
-it with that message and the project page. Two calls pass `even_if_archived`:
-cancelling a task, and changing a registration page's URLs, which an archived
-project allows even on a page that was published, so an address can be given
-up. Archiving waits for any writing task to finish, and closes test pages as
-well as published ones. A view that is not built from `project_perms` asks
-`assembly.is_active()` itself. See [the archiving plan](agent/1379-archive-project/plan.md).
+Archiving waits for any writing task to finish, and closes test pages as well
+as published ones. A view that is not built from `project_perms` asks
+`assembly.is_active()` itself.
+
+**Nothing overrides a withheld set.** There is no argument that lets one call
+past the archived set or a project type's. When part of what a permission
+covers should stay allowed, split the permission: that is why closing a page is
+not `PUBLISH_REGISTRATION`, cancelling a task is not `RUN_SELECTION`, a page's
+URLs are not `EDIT_REGISTRATION`, and the selection settings, which a template
+keeps, are not `RUN_SELECTION`. A new project state that withholds things works
+the same way, with a set of its own: see
+[A rule about a project's state](#a-rule-about-a-projects-state).
+
+**A refusal has two messages.** `InsufficientPermissions` carries the refused
+permission: `str(e)` names it, for the logs, and `e.user_msg()` is the sentence
+for the user, which never does. A refusal caused only by the archiving raises
+`ProjectArchived`, a subclass whose `user_msg()` says the project is archived
+and to unarchive it first; one caused only by the project's type raises
+`ProjectIsTemplate`, which says that. `withheld_refusal()` is how the checks
+tell them from a plain refusal, archiving first. The route decorator answers
+either with its message and the project page, and a route that catches `InsufficientPermissions` from a
+service that changes a project flashes `e.user_msg()`, so the reason reaches
+the user either way. See [the archiving plan](agent/1379-archive-project/plan.md)
+and [the plan that split the permissions](agent/1455-refactor-permissions/archive-plan.md).
 
 **Adding members can leak account existence.** A project manager searching for
 a colleague matches on a *full email address only*; partial search over email

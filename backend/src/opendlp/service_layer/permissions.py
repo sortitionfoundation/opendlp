@@ -13,13 +13,20 @@ from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import (
     GLOBAL_ROLE_GRANTS,
     PROJECT_ROLE_GRANTS,
+    WITHHELD_BY_PROJECT_TYPE,
     WITHHELD_WHILE_ARCHIVED,
     GlobalPermission,
     ProjectPermission,
 )
 from opendlp.domain.users import User
 
-from .exceptions import AssemblyNotFoundError, InsufficientPermissions, ProjectArchived, UserNotFoundError
+from .exceptions import (
+    AssemblyNotFoundError,
+    InsufficientPermissions,
+    ProjectArchived,
+    ProjectIsTemplate,
+    UserNotFoundError,
+)
 
 if TYPE_CHECKING:
     from .unit_of_work import AbstractUnitOfWork
@@ -41,29 +48,62 @@ def load_user_and_assembly(uow: AbstractUnitOfWork, user_id: Any, assembly_id: A
     return user, assembly
 
 
-def project_permissions_for(
-    user: User, assembly: Assembly, *, even_if_archived: bool = False
-) -> frozenset[ProjectPermission]:
-    """Everything this user may do on this project, from every source of grants.
-
-    An archived project withholds WITHHELD_WHILE_ARCHIVED, whatever the roles
-    grant, so pages built from this set offer nothing that would change it.
-    `even_if_archived` asks what the roles grant regardless.
-    """
+def _granted_by_roles(user: User, assembly: Assembly) -> frozenset[ProjectPermission]:
+    """What the user's global role and their roles on this project grant, before anything is withheld."""
     granted = set(GLOBAL_ROLE_GRANTS[user.global_role].project_permissions_everywhere)
     for role in user.assembly_roles:
         if role.assembly_id == assembly.id:
             granted |= PROJECT_ROLE_GRANTS[role.role]
-    if not even_if_archived and not assembly.is_active():
-        granted -= WITHHELD_WHILE_ARCHIVED
     return frozenset(granted)
 
 
-def has_project_permission(
-    user: User, assembly: Assembly, permission: ProjectPermission, *, even_if_archived: bool = False
-) -> bool:
-    """Whether the user may do this on this project. See project_permissions_for() for `even_if_archived`."""
-    return permission in project_permissions_for(user, assembly, even_if_archived=even_if_archived)
+def project_permissions_for(user: User, assembly: Assembly) -> frozenset[ProjectPermission]:
+    """Everything this user may do on this project, from every source of grants.
+
+    An archived project withholds WITHHELD_WHILE_ARCHIVED, and a project's type
+    withholds its row of WITHHELD_BY_PROJECT_TYPE, whatever the roles grant, so
+    pages built from this set offer nothing the project refuses.
+    """
+    granted = _granted_by_roles(user, assembly) - WITHHELD_BY_PROJECT_TYPE[assembly.project_type]
+    if not assembly.is_active():
+        granted -= WITHHELD_WHILE_ARCHIVED
+    return granted
+
+
+def has_project_permission(user: User, assembly: Assembly, permission: ProjectPermission) -> bool:
+    """Whether the user may do this on this project."""
+    return permission in project_permissions_for(user, assembly)
+
+
+def withheld_by_archiving(user: User, assembly: Assembly, permission: ProjectPermission) -> bool:
+    """Whether the user would hold this permission were the project not archived.
+
+    It tells a refusal that unarchiving would lift from one it would not.
+    """
+    return (
+        not assembly.is_active()
+        and permission in WITHHELD_WHILE_ARCHIVED
+        and permission in _granted_by_roles(user, assembly)
+    )
+
+
+def withheld_by_project_type(user: User, assembly: Assembly, permission: ProjectPermission) -> bool:
+    """Whether the user would hold this permission were the project of another type."""
+    return permission in WITHHELD_BY_PROJECT_TYPE[assembly.project_type] and permission in _granted_by_roles(
+        user, assembly
+    )
+
+
+def withheld_refusal(user: User, assembly: Assembly, permission: ProjectPermission) -> InsufficientPermissions | None:
+    """The refusal that says why the project withholds a permission the user's roles grant, if it does.
+
+    Archiving comes first: it is the first thing the user would have to undo.
+    """
+    if withheld_by_archiving(user, assembly, permission):
+        return ProjectArchived(permission)
+    if withheld_by_project_type(user, assembly, permission):
+        return ProjectIsTemplate(permission)
+    return None
 
 
 def holds_everywhere(user: User, permission: ProjectPermission) -> bool:
@@ -108,38 +148,38 @@ def _bind_by_name(decorator_name: str, func: Callable[..., Any]) -> Callable[...
     return read
 
 
-def check_project_permission(
-    user: User, assembly: Assembly, permission: ProjectPermission, *, even_if_archived: bool = False
-) -> None:
+def check_project_permission(user: User, assembly: Assembly, permission: ProjectPermission) -> None:
     """Raise InsufficientPermissions unless the user holds the permission on this project.
 
     The message is generic; the refused permission goes to the log. Refused
-    only because the project is archived, it raises ProjectArchived instead,
-    whose message says so.
+    only because the project is archived, or because of its type, it raises
+    ProjectArchived or ProjectIsTemplate instead, whose message says so.
     """
-    if not has_project_permission(user, assembly, permission, even_if_archived=even_if_archived):
-        if has_project_permission(user, assembly, permission, even_if_archived=True):
+    if not has_project_permission(user, assembly, permission):
+        refusal = withheld_refusal(user, assembly, permission)
+        if refusal is not None:
             logger.info(
-                "Project permission withheld while archived",
+                "Project permission withheld by the project",
                 user_id=str(user.id),
                 assembly_id=str(assembly.id),
                 permission=permission.value,
+                reason=type(refusal).__name__,
             )
-            raise ProjectArchived()
+            raise refusal
         logger.warning(
             "Project permission refused",
             user_id=str(user.id),
             assembly_id=str(assembly.id),
             permission=permission.value,
         )
-        raise InsufficientPermissions()
+        raise InsufficientPermissions(permission)
 
 
 def check_global_permission(user: User, permission: GlobalPermission) -> None:
     """Raise InsufficientPermissions unless the user holds the global permission."""
     if not has_global_permission(user, permission):
         logger.warning("Global permission refused", user_id=str(user.id), permission=permission.value)
-        raise InsufficientPermissions()
+        raise InsufficientPermissions(permission)
 
 
 def require_project_permission_for(
@@ -147,8 +187,6 @@ def require_project_permission_for(
     user_id: Any,
     assembly_id: Any,
     permission: ProjectPermission,
-    *,
-    even_if_archived: bool = False,
 ) -> tuple[User, Assembly]:
     """Load the user and project, and refuse unless the user holds the permission there.
 
@@ -157,17 +195,16 @@ def require_project_permission_for(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, assembly = load_user_and_assembly(uow, user_id, assembly_id)
-    check_project_permission(user, assembly, permission, even_if_archived=even_if_archived)
+    check_project_permission(user, assembly, permission)
     return user, assembly
 
 
-def require_project_permission(
-    permission: ProjectPermission, *, even_if_archived: bool = False
-) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+def require_project_permission(permission: ProjectPermission) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Decorator requiring a project permission for a service function.
 
     A permission in WITHHELD_WHILE_ARCHIVED is refused on an archived project
-    with ProjectArchived, unless `even_if_archived` is set.
+    with ProjectArchived, and one the project's type withholds with
+    ProjectIsTemplate.
 
     The decorated function must have parameters named `uow`, `user_id` and
     `assembly_id`, where `user_id` is the user performing the action - not a
@@ -189,7 +226,7 @@ def require_project_permission(
         @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             uow, user_id, assembly_id = read(*args, **kwargs)
-            require_project_permission_for(uow, user_id, assembly_id, permission, even_if_archived=even_if_archived)
+            require_project_permission_for(uow, user_id, assembly_id, permission)
             return func(*args, **kwargs)
 
         return wrapper

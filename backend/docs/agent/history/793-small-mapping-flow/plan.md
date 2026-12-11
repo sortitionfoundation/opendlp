@@ -345,10 +345,10 @@ The "Map from more options" method help text stays as it is.
 
 ### 3.7 Docs ✅
 
-- `docs/agent/793-two-step-fields/plan.md` §3 implementation note ("the
+- `docs/agent/history/793-two-step-fields/plan.md` §3 implementation note ("the
   small-mapping method reuses an existing choice field only"): add a pointer
   to this plan.
-- `docs/agent/793-derived-fields/plan-simple-ui.md` if it still describes
+- `docs/agent/history/793-derived-fields/plan-simple-ui.md` if it still describes
   the small-mapping constraint; grep for "registration questions step first".
 - Memory note update at the end.
 

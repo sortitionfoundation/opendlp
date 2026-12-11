@@ -403,7 +403,7 @@ class TestBackofficeSelectionTab:
 
         with patch(
             "opendlp.entrypoints.blueprints.gsheet_selection.start_gsheet_load_task",
-            side_effect=InsufficientPermissions(action="load_gsheet", required_role="admin"),
+            side_effect=InsufficientPermissions(),
         ):
             csrf_token = get_csrf_token(logged_in_admin, f"/backoffice/project/{assembly.id}/selection")
             response = logged_in_admin.post(
@@ -504,7 +504,7 @@ class TestBackofficeSelectionTab:
 
         with patch(
             "opendlp.entrypoints.blueprints.gsheet_selection.get_assembly_with_permissions",
-            side_effect=InsufficientPermissions("No access"),
+            side_effect=InsufficientPermissions(),
         ):
             response = logged_in_admin.get(
                 f"/backoffice/project/{existing_assembly.id}/selection/modal-progress/{run_id}"

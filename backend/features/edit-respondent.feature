@@ -31,12 +31,14 @@ Feature: Edit a respondent
     When I open the respondents list of that assembly
     Then I am not offered "Export"
 
-  Scenario: An archived project offers deleting a respondent's details, and no changes
+  Scenario: An archived project still lets a respondent's details be corrected or deleted
     Given there is an assembly with a respondent who answered yes to "Attending"
     And I am signed in as a project manager on that assembly
     And that assembly is archived
     When I open the page for that respondent
     Then I am offered "Delete personal data"
-    And I am not offered "Edit"
+    And I am offered "Edit"
+    When I correct that respondent with the change note "They asked us to correct it"
+    Then I am told "Respondent updated"
     When I open the selection tab of that assembly
     Then I am not offered "Selection settings"

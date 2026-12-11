@@ -40,13 +40,12 @@ from opendlp.service_layer.permissions import (
     check_project_permission,
     require_project_permission_for,
 )
-from opendlp.service_layer.project_type_rules import refuse_if_template
 from opendlp.service_layer.respondent_field_schema_service import (
     check_id_column_in_headers,
     respondent_header_check,
     update_schema_from_headers,
 )
-from opendlp.service_layer.selection_history import SelectionRound, selection_rounds
+from opendlp.service_layer.selection_history import SelectionRound, name_history, round_name_for, selection_rounds
 from opendlp.service_layer.tabular_data import PROBLEM_EMPTY, TableProblem, TabularDataError, clean_table, rows_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.service_layer.writing_guard import refuse_if_writing_run_unfinished
@@ -65,8 +64,7 @@ def create_respondent(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
-    refuse_if_template(assembly)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
 
     # Check for duplicate
     existing = uow.respondents.get_by_external_id(assembly_id, external_id)
@@ -103,7 +101,6 @@ def _assembly_to_import_into(
     DELETE_RESPONDENTS. A template takes no respondents at all.
     """
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
-    refuse_if_template(assembly)
     if replace_existing:
         check_project_permission(user, assembly, ProjectPermission.DELETE_RESPONDENTS)
     return cast("Assembly", assembly)
@@ -422,6 +419,30 @@ def get_selection_rounds(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> lis
     if not counts:
         return []
     return selection_rounds(uow.selection_run_records.get_history_summaries(assembly_id), counts)
+
+
+def get_selection_run_names(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """Every run of an assembly by its name in the history ("Replacement selection (round 2)"), keyed by run id.
+
+    The names the Respondents tab, its round filter and the selection page use. A page that names several runs
+    (a respondent's activity) builds this once. No permission check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    return name_history(uow.selection_run_records.get_history_summaries(assembly_id)).names
+
+
+def get_selection_round_name(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, run_id: uuid.UUID | None) -> str | None:
+    """The name of the selection run that picked a respondent, as the Respondents tab's round filter names it.
+
+    None when there is no run: the respondent is in the pool, or was moved out of it by hand. No permission
+    check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    if run_id is None:
+        return None
+    return round_name_for(get_selection_run_names(uow, assembly_id), run_id)
 
 
 def get_respondent_attribute_columns(

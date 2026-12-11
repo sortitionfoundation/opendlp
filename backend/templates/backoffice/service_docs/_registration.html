@@ -432,7 +432,7 @@ ABOUTME: Documents the registration page lifecycle, the Jinja form helpers, and 
     {% endcall %}
 
     {# update_registration_page #}
-    {% call doc_card(name="update_registration_page()", code_ref="registration_page_service.py:121", permission="🔒 EDIT_REGISTRATION", description=_("Update the registration page's URL slugs. Validates slug uniqueness and raises SlugError if already taken.")) %}
+    {% call doc_card(name="update_registration_page()", code_ref="registration_page_service.py:121", permission="🔒 EDIT_REGISTRATION_URLS", description=_("Update the registration page's URL slugs. Validates slug uniqueness and raises SlugError if already taken.")) %}
         {{ param_table([
         ("assembly_id", "UUID", true, "Target assembly ID"),
         ("url_slug", "str | None", false, "New URL slug for /register/<slug>"),
@@ -515,7 +515,7 @@ ABOUTME: Documents the registration page lifecycle, the Jinja form helpers, and 
     {% endcall %}
 
     {# close_registration_page #}
-    {% call doc_card(name="close_registration_page()", code_ref="registration_page_service.py:248", permission="🔒 PUBLISH_REGISTRATION", description=_("Close the registration page (PUBLISHED → CLOSED). Used when the registration period is over. Visitors see a 'registration closed' message. Logs a CLOSE activity entry.")) %}
+    {% call doc_card(name="close_registration_page()", code_ref="registration_page_service.py:248", permission="🔒 CLOSE_REGISTRATION", description=_("Close the registration page (PUBLISHED → CLOSED). Used when the registration period is over. Visitors see a 'registration closed' message. Logs a CLOSE activity entry.")) %}
         {{ param_table([
         ("assembly_id", "UUID", true, "Target assembly ID"),
         ("text", "str", false, 'Optional reason/note for the activity log (e.g. "Registration period ended")'),

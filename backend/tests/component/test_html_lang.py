@@ -53,7 +53,7 @@ class TestNoTemplateHardcodesItsLanguage:
         )
         # An email's language is fixed when it is sent, not negotiated per
         # request, and it renders with no request context to negotiate from.
-        # See docs/agent/898-translate-skill/page-language.md.
+        # See docs/agent/history/898-translate-skill/page-language.md.
         assert hardcoded == [
             "emails/account_reenabled.html",
             "emails/assembly_role_assigned.html",

@@ -3,6 +3,8 @@ ABOUTME: Defines business logic exceptions with proper error messages and codes"
 
 from typing import Protocol, runtime_checkable
 
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
+
 # Re-exported so service-layer callers import it from the usual exceptions module.
 from opendlp.domain.registration_page import RegistrationPageNotReady
 from opendlp.domain.validators import SlugError
@@ -13,7 +15,6 @@ __all__ = [
     "AssemblyNotFoundError",
     "CannotArchiveWhileTaskRunning",
     "CannotArchiveWithPublishedPages",
-    "CannotPublishWhileArchived",
     "CannotRemoveLastAssemblyManager",
     "CannotRemoveLastAuthMethod",
     "CuratedMessage",
@@ -150,28 +151,21 @@ class InvalidInvite(CuratedMessage, ServiceLayerError):
         self.reason = reason
 
 
-class InsufficientPermissions(CuratedMessage, ServiceLayerError):
-    """Raised when a user lacks permissions for an operation."""
+class InsufficientPermissions(ServiceLayerError):
+    """Raised when a user lacks permissions for an operation.
 
-    def __init__(self, action: str = "", required_role: str = "", message: str = "") -> None:
-        # A subclass with a message of its own (ProjectArchived) passes it whole.
-        if message:
-            pass
-        elif action and required_role:
-            message = _(
-                "Insufficient permissions for action: %(action)s (requires role: %(required_role)s)",
-                action=action,
-                required_role=required_role,
-            )
-        elif action:
-            message = _("Insufficient permissions for action: %(action)s", action=action)
-        elif required_role:
-            message = _("Insufficient permissions (requires role: %(required_role)s)", required_role=required_role)
-        else:
-            message = _("Insufficient permissions")
-        super().__init__(message)
-        self.action = action
-        self.required_role = required_role
+    ``str()`` is for the logs, and names the refused permission. What the user
+    reads is ``user_msg()``, which never names it.
+    """
+
+    _log_message = "Insufficient permissions"
+
+    def __init__(self, permission: ProjectPermission | GlobalPermission | None = None) -> None:
+        super().__init__(f"{self._log_message}: {permission.value}" if permission else self._log_message)
+        self.permission = permission
+
+    def curated_msg(self) -> str:
+        return _("You don't have permission to do this.")
 
 
 class ProjectArchived(InsufficientPermissions):
@@ -179,14 +173,32 @@ class ProjectArchived(InsufficientPermissions):
 
     An archived project withholds the permissions in WITHHELD_WHILE_ARCHIVED
     from everyone, so this is a permission refusal: code that catches
-    InsufficientPermissions treats it as one. Its message says why, and what
-    to do about it.
+    InsufficientPermissions treats it as one. Its ``user_msg()`` says why, and
+    what to do about it.
     """
 
-    def __init__(self) -> None:
-        # The parent's generic message is built from an action and a role; this
-        # refusal has a message of its own.
-        super().__init__(message=_("This project is archived, so it can't be changed. Unarchive it first."))
+    _log_message = "Project archived, permission withheld"
+
+    def curated_msg(self) -> str:
+        return _("This project is archived, so it can't be changed. Unarchive it first.")
+
+
+class ProjectIsTemplate(InsufficientPermissions):
+    """Raised when a template withholds a permission the user's roles grant.
+
+    A template is a starting point for live projects and never holds
+    respondents, by any route: no imports, no adding them by hand, no
+    selections and no published registration page. A live project cloned from
+    it takes them instead.
+    """
+
+    _log_message = "Project is a template, permission withheld"
+
+    def curated_msg(self) -> str:
+        return _(
+            "This project is a template, and templates never hold respondents. Clone it into a live project "
+            "to import respondents, run selections or publish its registration pages."
+        )
 
 
 class InvalidResetToken(CuratedMessage, ServiceLayerError):
@@ -411,24 +423,6 @@ class CannotArchiveWhileTaskRunning(CuratedMessage, ServiceLayerError):
         )
 
 
-class TemplateTakesNoRespondents(CuratedMessage, InvalidSelection):
-    """Raised when something would bring respondents into a template project.
-
-    A template is a starting point for live projects and never holds
-    respondents, by any route: no imports, no adding them by hand, no
-    selections, no published registration page, and no test submissions on its
-    test pages. A live project cloned from it takes them instead.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(
-            _(
-                "This project is a template, and templates never hold respondents. Clone it into a live project "
-                "to import respondents, run selections or publish its registration pages."
-            )
-        )
-
-
 class DemoPublishNeedsConfirmation(CuratedMessage, ServiceLayerError):
     """Raised when a demo or training project's registration page would go live unconfirmed.
 
@@ -451,18 +445,6 @@ class CannotChangeProjectType(CuratedMessage, ServiceLayerError):
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
-
-
-class CannotPublishWhileArchived(CuratedMessage, ServiceLayerError):
-    """Raised when publishing or reopening a registration page of an archived project.
-
-    Archiving closes a project's published pages, so publishing one again would
-    take registrations for a project nobody sees in the project lists. The
-    project is unarchived first.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(_("This project is archived. Unarchive it to publish or reopen its registration pages."))
 
 
 class FieldDefinitionNotFoundError(NotFoundError):

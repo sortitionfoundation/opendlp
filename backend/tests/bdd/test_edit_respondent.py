@@ -145,6 +145,21 @@ def open_respondent_page(caller_page: Page, edit_target: dict[str, str]) -> None
     )
 
 
+@when(parsers.parse('I correct that respondent with the change note "{note}"'))
+def correct_respondent(caller_page: Page, note: str) -> None:
+    main = caller_page.get_by_role("main")
+    main.get_by_role("button", name="Edit", exact=True).or_(
+        main.get_by_role("link", name="Edit", exact=True)
+    ).first.click()
+    caller_page.locator("textarea#comment").fill(note)
+    caller_page.get_by_role("button", name="Save changes").click()
+
+
+@then(parsers.parse('I am told "{text}"'))
+def told(caller_page: Page, text: str) -> None:
+    expect(caller_page.get_by_text(text)).to_be_visible()
+
+
 @when("I open the respondents list of that assembly")
 def open_respondents_list(caller_page: Page, edit_target: dict[str, str]) -> None:
     caller_page.goto(f"{Urls.base}/backoffice/project/{edit_target['assembly_id']}/respondents")

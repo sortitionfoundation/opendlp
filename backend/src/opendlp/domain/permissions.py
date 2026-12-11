@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole
+from opendlp.domain.value_objects import AssemblyRole, GlobalRole, ProjectType
 
 
 class ProjectPermission(Enum):
@@ -27,9 +27,13 @@ class ProjectPermission(Enum):
     COMMENT_ON_RESPONDENTS = "comment-on-respondents"
     RECORD_CONFIRMATIONS = "record-confirmations"
     RUN_SELECTION = "run-selection"
+    EDIT_SELECTION_SETTINGS = "edit-selection-settings"
+    CANCEL_TASK = "cancel-task"
     EXPORT_REPORTS = "export-reports"
     EDIT_REGISTRATION = "edit-registration"
+    EDIT_REGISTRATION_URLS = "edit-registration-urls"
     PUBLISH_REGISTRATION = "publish-registration"
+    CLOSE_REGISTRATION = "close-registration"
 
 
 class GlobalPermission(Enum):
@@ -68,24 +72,35 @@ PROJECT_ROLE_GRANTS: Mapping[AssemblyRole, frozenset[ProjectPermission]] = {
     AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: frozenset({P.VIEW_PROJECT, P.VIEW_RESPONDENT_STATISTICS}),
 }
 
-# What an archived project withholds from everyone, admins included: anything
-# that changes its data. What stays is looking (the views and every export),
-# deleting respondents (an erasure request must still be honoured), closing or
-# unpublishing registration pages, archiving and unarchiving, and the team.
-# A page's URLs also stay editable while archived, so an address can be given
-# up; that one check passes `even_if_archived`.
+# What an archived project withholds from everyone, admins included: what
+# would change it. What stays is looking (the views and every export), editing
+# and deleting respondents (a request to correct or erase someone's details
+# must still be honoured), closing registration pages, cancelling a task,
+# archiving and unarchiving, and the team. A page's URLs also stay editable
+# while archived, so an address can be given up. An action that stays allowed
+# has a permission of its own: nothing overrides this set.
 WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.EDIT_PROJECT_DETAILS,
     P.EDIT_TARGETS,
     P.EDIT_RESPONDENT_FIELDS,
-    P.EDIT_RESPONDENTS,
     P.ADD_RESPONDENTS,
     P.COMMENT_ON_RESPONDENTS,
     P.RECORD_CONFIRMATIONS,
     P.RUN_SELECTION,
+    P.EDIT_SELECTION_SETTINGS,
     P.EDIT_REGISTRATION,
     P.PUBLISH_REGISTRATION,
 })
+
+# What a project's type withholds from everyone, admins included. A template
+# never holds respondents, so it withholds every way of bringing them in:
+# adding or importing them, running a selection, and putting a registration
+# page live. Every type has a row, so a new type has to say what it withholds.
+WITHHELD_BY_PROJECT_TYPE: Mapping[ProjectType, frozenset[ProjectPermission]] = {
+    ProjectType.LIVE: frozenset(),
+    ProjectType.TEMPLATE: frozenset({P.ADD_RESPONDENTS, P.RUN_SELECTION, P.PUBLISH_REGISTRATION}),
+    ProjectType.DUMMY: frozenset(),
+}
 
 GLOBAL_ROLE_GRANTS: Mapping[GlobalRole, GlobalRoleGrants] = {
     GlobalRole.ADMIN: GlobalRoleGrants(

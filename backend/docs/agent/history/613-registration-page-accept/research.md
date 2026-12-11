@@ -75,7 +75,7 @@ questions that need answering before a detailed plan can be cut.
   `value(key)`, `checked(key, val)`, `selected(key, val)`, `field_errors(key)`,
   `has_error(key)`, `first_error(key)`, `form_errors()`. **This helper API is the
   seam story 613 feeds its validation results into** — the canonical shape is
-  `docs/agent/610-registration-page-html/example-form-d-jinja-helpers.html`. See
+  `docs/agent/history/610-registration-page-html/example-form-d-jinja-helpers.html`. See
   §4.7 and §5 — Q3.
 - `HtmlSource` protocol so future source types (form builder, A/B variants,
   translations) plug in without touching the page aggregate.
@@ -518,7 +518,7 @@ This question — originally framed around a "raw HTML can't carry inline errors
 constraint — is **settled by the Jinja-sandbox rendering 610 shipped**. The
 author's form HTML is a Jinja template, and the generated starter already wires
 in the per-field error and re-population helpers (see
-`docs/agent/610-registration-page-html/example-form-d-jinja-helpers.html` and
+`docs/agent/history/610-registration-page-html/example-form-d-jinja-helpers.html` and
 `RegistrationPageHtml.render` in `domain/registration_page.py`):
 
 - `field_errors(key)` renders a system-owned `<p class="error">…</p>` block per
@@ -1109,13 +1109,13 @@ play.
 
 ## 8. References
 
-- `docs/agent/613-registration-page-accept/story-notes.md`
-- `docs/agent/610-registration-page-html/plan-data-service.md`
-- `docs/agent/610-registration-page-html/plan-data-service-detailed.md`
-- `docs/agent/610-registration-page-html/plan-frontend.md`
-- `docs/agent/610-registration-page-html/deltas-to-fix.md`
-- `docs/agent/610-registration-page-html/example-form-a-raw-html.html`
-- `docs/agent/610-registration-page-html/example-form-d-jinja-helpers.html`
+- `docs/agent/history/613-registration-page-accept/story-notes.md`
+- `docs/agent/history/610-registration-page-html/plan-data-service.md`
+- `docs/agent/history/610-registration-page-html/plan-data-service-detailed.md`
+- `docs/agent/history/610-registration-page-html/plan-frontend.md`
+- `docs/agent/history/610-registration-page-html/deltas-to-fix.md`
+- `docs/agent/history/610-registration-page-html/example-form-a-raw-html.html`
+- `docs/agent/history/610-registration-page-html/example-form-d-jinja-helpers.html`
   (the shape 613's error/value round-trip renders through — see §5 Q3/Q8)
 - `docs/architecture.md`
 - `src/opendlp/domain/registration_page.py`

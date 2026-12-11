@@ -743,7 +743,7 @@ from opendlp.service_layer.registration_page_service import generate_starter_for
 
 #### 6.4.2 Output contract (what the helper must produce)
 
-The canonical reference is `docs/agent/610-registration-page-html/example-form-a-raw-html.html`
+The canonical reference is `docs/agent/history/610-registration-page-html/example-form-a-raw-html.html`
 (now using `{{ form_action }}` post-6.1). A starter for any 16-field schema should produce HTML
 in the same shape — not byte-identical to the example, but in the same _shape_:
 
@@ -945,11 +945,11 @@ the "review surface".)
 
 After 6.1–6.4 are merged, do a final pass:
 
-- `docs/agent/610-registration-page-html/plan-data-service.md` — already aligned (see the
+- `docs/agent/history/610-registration-page-html/plan-data-service.md` — already aligned (see the
   2026-05-15 status line). No change.
 - This file (`plan-data-service-detailed.md`) — mark the four sub-phases above as `✅ COMPLETE`
   as they land, and update the file-by-file summary below.
-- `docs/agent/610-registration-page-html/example-form-a-raw-html.html` — already updated to
+- `docs/agent/history/610-registration-page-html/example-form-a-raw-html.html` — already updated to
   use `{{ form_action }}`. No further change.
 - Spot-check `docs/configuration.md` and `env.example` — they should still reference
   `REGISTRATION_FORM_HTML_MAX_BYTES` and `REGISTRATION_THANK_YOU_HTML_MAX_BYTES` (Phase 3

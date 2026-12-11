@@ -149,7 +149,7 @@ and status classification for each of the five states.
 > happens on the registration fields step first. The modal says so.
 >
 > Superseded: the set-up modal now creates the choice question, its answers
-> and the mapping in one save — see `docs/agent/793-small-mapping-flow/plan.md`.
+> and the mapping in one save — see `docs/agent/history/793-small-mapping-flow/plan.md`.
 
 Files: extend `entrypoints/blueprints/respondent_field_schema.py` (or a new
 `target_sources.py` blueprint — prefer new, the existing file is already
@@ -250,7 +250,7 @@ place.
 5. **Docs**: update `docs/respondent_field_spec.md` (new `feeds_target`
    key); note in `docs/explainers/workflow-targets-and-fields.html` is
    *not* needed (it's a design artefact), but
-   `docs/agent/793-derived-fields/plan-simple-ui.md` gets a pointer that
+   `docs/agent/history/793-derived-fields/plan-simple-ui.md` gets a pointer that
    its UI has been superseded by this flow.
 6. **Housekeeping**: `../.secrets.baseline` regen if test line numbers
    shift; conftest delete-order untouched (no new table); `just check` and

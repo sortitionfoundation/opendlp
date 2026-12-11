@@ -703,7 +703,7 @@ records, asserting only the most-recent `keep` survive.
 ### Step 12 — Documentation + `env.example`
 
 No tests, but the operator-facing deliverables. The
-`docs/agent/582-monitor-selection-working/` folder is a *working*
+`docs/agent/history/582-monitor-selection-working/` folder is a *working*
 directory and gets moved to `docs/agent/history/` after this work is
 merged — so any artefact that needs to live long-term goes into the
 top-level `docs/` tree, not under `docs/agent/`.
@@ -750,7 +750,7 @@ top-level `docs/` tree, not under `docs/agent/`.
   for `docs/monitoring.md`.
 
 After merge, archive the working directory:
-`git mv docs/agent/582-monitor-selection-working docs/agent/history/582-monitor-selection-working`.
+`git mv docs/agent/history/582-monitor-selection-working docs/agent/history/582-monitor-selection-working`.
 Anything Doctor Chewie wants to keep referencing later already lives
 in `docs/monitoring.md` and `docs/fixtures/monitoring/`.
 
@@ -1161,7 +1161,7 @@ walkthrough. Run on staging before promoting to prod.
 
 After everything is merged and verified.
 
-- [ ] 📄 `git mv docs/agent/582-monitor-selection-working
+- [ ] 📄 `git mv docs/agent/history/582-monitor-selection-working
       docs/agent/history/582-monitor-selection-working`.
 - [ ] 📄 Verify no doc anywhere still links to the working-dir path
       (search for `582-monitor-selection-working`).
@@ -1194,5 +1194,5 @@ After everything is merged and verified.
 - **Long-term docs land in `docs/monitoring.md`** (covering both the
   pre-existing `/health` endpoint and the new monitor feature) plus
   `docs/fixtures/monitoring/` for sample CSVs.
-  `docs/agent/582-monitor-selection-working/` is treated as a working
+  `docs/agent/history/582-monitor-selection-working/` is treated as a working
   directory and archived to `docs/agent/history/` after merge.

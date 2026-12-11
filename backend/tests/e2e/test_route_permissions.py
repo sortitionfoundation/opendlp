@@ -3,7 +3,7 @@ ABOUTME: Signs in as a project member without some permission and checks what is
 
 import pytest
 
-from opendlp.domain.value_objects import AssemblyRole, RespondentStatus, respondent_status_labels
+from opendlp.domain.value_objects import AssemblyRole, RespondentStatus
 from opendlp.service_layer import respondent_service
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from opendlp.service_layer.user_service import assign_assembly_role
@@ -44,7 +44,7 @@ def respondent_id(postgres_session_factory, admin_user, existing_assembly):
 
 class TestRouteDecorators:
     def test_caller_is_refused_a_selection_route(self, caller_client, existing_assembly):
-        """The settings dialog asks RUN_SELECTION, which a caller does not hold."""
+        """The settings dialog asks EDIT_SELECTION_SETTINGS, which a caller does not hold."""
         response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/data/csv/settings")
 
         assert response.status_code == 403
@@ -75,16 +75,16 @@ class TestCallerSeesOnlyWhatTheyMayDo:
         response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/respondents/{respondent_id}")
         page = response.data.decode()
 
-        assert f"Change to {respondent_status_labels[RespondentStatus.CONFIRMED]}" in page
-        assert f"Change to {respondent_status_labels[RespondentStatus.POOL]}" not in page
+        assert f"pick('{RespondentStatus.CONFIRMED.value}')" in page
+        assert f"pick('{RespondentStatus.POOL.value}')" not in page
 
     def test_edit_page_offers_only_the_moves_a_caller_may_make(self, caller_client, existing_assembly, respondent_id):
         response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/respondents/{respondent_id}/edit")
         page = response.data.decode()
 
         assert response.status_code == 200
-        assert f"Change to {respondent_status_labels[RespondentStatus.CONFIRMED]}" in page
-        assert f"Change to {respondent_status_labels[RespondentStatus.POOL]}" not in page
+        assert f"pick('{RespondentStatus.CONFIRMED.value}')" in page
+        assert f"pick('{RespondentStatus.POOL.value}')" not in page
 
     def test_respondents_list_offers_no_export(self, caller_client, existing_assembly, respondent_id):
         response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/respondents")
@@ -107,7 +107,7 @@ class TestCallerSeesOnlyWhatTheyMayDo:
         assert b"Delete personal data" in respondent_page.data
         assert b'data-focus-id="respondents-export"' in respondents_list.data
         assert f'/backoffice/project/{existing_assembly.id}/archive"'.encode() in details_page.data
-        assert f"Change to {respondent_status_labels[RespondentStatus.POOL]}".encode() in respondent_page.data
+        assert f"pick('{RespondentStatus.POOL.value}')".encode() in respondent_page.data
 
 
 class TestReadOnlyWithoutPersonalData:

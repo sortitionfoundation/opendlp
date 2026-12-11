@@ -2,6 +2,7 @@
 ABOUTME: Covers the validation-error and success paths for submit_registration_by_assembly_id"""
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.domain.respondent_field_schema import (
     ChoiceOption,
     DerivationType,
@@ -12,7 +13,9 @@ from opendlp.domain.respondent_field_schema import (
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import AssemblyStatus, GlobalRole, RespondentAction, RespondentStatus
 from opendlp.service_layer.registration_submission_service import (
+    registration_page_is_in_test,
     submit_registration_by_assembly_id,
+    submitted_email_address,
 )
 from tests.fakes import FakeUnitOfWork
 
@@ -143,6 +146,71 @@ class TestSubmitRegistrationEmail:
         respondent = self._submit(uow, assembly, {"home_email": "a@example.com", "work_email": "b@example.com"})
 
         assert respondent.email == ""
+
+
+class TestSubmittedEmailAddress:
+    """The address the bot protection counts submissions against is found the way
+    the respondent's email is, whatever the page calls its email question."""
+
+    def _page(self, uow, assembly) -> RegistrationPage:
+        page = RegistrationPage(assembly_id=assembly.id, url_slug="a-page", status=RegistrationPageStatus.PUBLISHED)
+        uow.registration_pages.add(page)
+        return page
+
+    def test_reads_the_fixed_email_field(self, uow):
+        uow, assembly = _uow_with_assembly(uow)
+        self._page(uow, assembly)
+        _add_field(uow, assembly, "email", field_type=FieldType.EMAIL, is_fixed=True)
+
+        assert submitted_email_address(uow, url_slug="a-page", form_data={"email": "ada@example.com"}) == (
+            "ada@example.com"
+        )
+
+    def test_reads_a_sole_email_question_under_another_name(self, uow):
+        uow, assembly = _uow_with_assembly(uow)
+        self._page(uow, assembly)
+        _add_field(
+            uow,
+            assembly,
+            "email",
+            field_type=FieldType.EMAIL,
+            is_fixed=True,
+            on_registration_page=FieldOnRegistrationPage.NO,
+        )
+        _add_field(uow, assembly, "email_address", field_type=FieldType.EMAIL)
+
+        assert submitted_email_address(uow, url_slug="a-page", form_data={"email_address": "ada@example.com"}) == (
+            "ada@example.com"
+        )
+
+    def test_no_address_given_is_blank(self, uow):
+        uow, assembly = _uow_with_assembly(uow)
+        self._page(uow, assembly)
+        _add_field(uow, assembly, "email_address", field_type=FieldType.EMAIL)
+
+        assert submitted_email_address(uow, url_slug="a-page", form_data={"name": "Ada"}) == ""
+
+    def test_unknown_page_is_blank(self, uow):
+        assert submitted_email_address(uow, url_slug="no-such-page", form_data={"email": "ada@example.com"}) == ""
+
+
+class TestRegistrationPageIsInTest:
+    def _page(self, uow, status: RegistrationPageStatus) -> None:
+        uow, assembly = _uow_with_assembly(uow)
+        uow.registration_pages.add(RegistrationPage(assembly_id=assembly.id, url_slug="a-page", status=status))
+
+    def test_a_page_in_test_mode_is_in_test(self, uow):
+        self._page(uow, RegistrationPageStatus.TEST)
+
+        assert registration_page_is_in_test(uow, url_slug="a-page") is True
+
+    def test_a_published_page_is_not_in_test(self, uow):
+        self._page(uow, RegistrationPageStatus.PUBLISHED)
+
+        assert registration_page_is_in_test(uow, url_slug="a-page") is False
+
+    def test_an_unknown_page_is_not_in_test(self, uow):
+        assert registration_page_is_in_test(uow, url_slug="no-such-page") is False
 
 
 class TestSubmitRegistrationCreateComment:

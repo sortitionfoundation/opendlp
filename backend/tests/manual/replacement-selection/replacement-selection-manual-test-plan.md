@@ -1,7 +1,7 @@
 # Replacement Selection - Manual Test Plan
 
 **Last Updated:** 2026-03-05
-**Related Spec:** [selection-tab-spec.md](../../../docs/agent/selection-tab-spec.md) (Phase 3)
+**Related Spec:** [selection-tab-spec.md](../../../docs/agent/history/selection-tab-spec.md) (Phase 3)
 
 ## Overview
 
@@ -487,6 +487,6 @@ If replacement selection isn't working:
 
 ## Related Documentation
 
-- [Selection Tab Spec](../../../docs/agent/selection-tab-spec.md)
+- [Selection Tab Spec](../../../docs/agent/history/selection-tab-spec.md)
 - [Google Sheet Configuration Tests](../backoffice-gsheet/gsheet-manual-test-plan.md)
 - [Service Layer Sortition](../../../src/opendlp/service_layer/sortition.py)

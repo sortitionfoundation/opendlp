@@ -227,3 +227,44 @@ def csv_holds_replacements(downloaded_csv: str) -> None:
     rows = list(csv.DictReader(io.StringIO(downloaded_csv.lstrip("\ufeff"))))
     assert [row["external_id"] for row in rows] == ["R003"]
     assert rows[0]["selection_round"] == "Replacement selection (round 1)"
+
+
+@when(parsers.parse('I open the record of respondent "{external_id}"'))
+def open_respondent_record(admin_logged_in_page: Page, export_assembly_id: str, external_id: str) -> None:
+    page = admin_logged_in_page
+    page.goto(f"{Urls.base}/backoffice/project/{export_assembly_id}/respondents?source=csv")
+    # The row also links its round to the selection page; this is the link to the record.
+    page.locator("tr", has_text=external_id).locator("a[href*='/respondents/']").first.click()
+    page.wait_for_load_state("networkidle")
+    expect(page.get_by_text("Selection status")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+def _selection_status_block(page: Page):
+    return page.locator("#selection-status-details")
+
+
+@then(parsers.parse('the record says the respondent was selected in "{round_name}"'))
+def record_names_the_round(admin_logged_in_page: Page, round_name: str) -> None:
+    block = _selection_status_block(admin_logged_in_page)
+    expect(block.get_by_text("Selected in:")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+    expect(block.get_by_text(round_name, exact=True)).to_be_visible()
+
+
+@when(parsers.parse('I pick "{status}" from the Change status menu with the reason "{reason}"'))
+def pick_status_from_menu(admin_logged_in_page: Page, status: str, reason: str) -> None:
+    page = admin_logged_in_page
+    page.get_by_role("button", name="Change status").click()
+    page.get_by_role("menuitem", name=status).click()
+    # The reason field of the picked status takes the focus.
+    reason_field = page.get_by_role("textbox", name="Reason (required)")
+    expect(reason_field).to_be_focused()
+    reason_field.fill(reason)
+    with page.expect_navigation():
+        page.get_by_role("button", name="Confirm").click()
+    page.wait_for_load_state("networkidle")
+
+
+@then(parsers.parse('the record shows the status "{status}"'))
+def record_shows_status(admin_logged_in_page: Page, status: str) -> None:
+    status_row = _selection_status_block(admin_logged_in_page).locator("dd").first
+    expect(status_row).to_have_text(status, timeout=PLAYWRIGHT_TIMEOUT)

@@ -19,7 +19,9 @@ from opendlp.domain.respondent_field_schema import CHOICE_TYPES, FieldType
 from opendlp.domain.respondents import _UNSET as _RESPONDENT_UNSET
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import (
+    GENERATED_SELECTION_COMMENT,
     DataSource,
+    RespondentAction,
     RespondentsSource,
     RespondentStatus,
     respondent_status_labels,
@@ -78,13 +80,15 @@ from opendlp.service_layer.respondent_service import (
     get_respondent,
     get_respondent_with_comment_authors,
     get_respondents_for_assembly_paginated,
+    get_selection_round_name,
     get_selection_rounds,
+    get_selection_run_names,
     import_respondents_from_csv,
     status_transitions_open_to,
     transition_respondent_status,
     update_respondent,
 )
-from opendlp.service_layer.selection_history import SelectionRound, unknown_round_name
+from opendlp.service_layer.selection_history import SelectionRound, round_name_for, unknown_round_name
 from opendlp.translations import gettext as _
 
 respondents_bp = Blueprint("respondents", __name__)
@@ -201,7 +205,7 @@ def confirm_upload_diff(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to upload respondents"), "error")
+        flash(e.user_msg(), "error")
         clear_stashed_upload(user_id=current_user.id, assembly_id=assembly_id)
         return redirect(data_source_return_url(assembly_id))
     except NotFoundError as e:
@@ -284,7 +288,7 @@ def apply_upload_diff(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to upload respondents"), "error")
+        flash(e.user_msg(), "error")
         return redirect(data_source_return_url(assembly_id))
     except NotFoundError as e:
         logger.warning("Assembly not found applying respondents upload", assembly_id=str(assembly_id), error=str(e))
@@ -327,7 +331,7 @@ def delete_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to delete respondents"), "error")
+        flash(e.user_msg(), "error")
         return redirect_preserving_scroll(data_source_return_url(assembly_id))
     except NotFoundError as e:
         logger.warning("Assembly not found for respondents deletion", assembly_id=str(assembly_id), error=str(e))
@@ -574,8 +578,8 @@ def stop_auto_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             disable_auto_export(uow, current_user.id, assembly_id)
-    except InsufficientPermissions:
-        flash(_("You don't have permission to change the export settings"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(respondents_url)
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -801,7 +805,7 @@ def delete_respondent_route(assembly_id: uuid.UUID, respondent_id: uuid.UUID) ->
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to delete respondents"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except RespondentNotFoundError as e:
         logger.warning(
@@ -844,6 +848,14 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
 
             # The fields in sections at each heading on the questions list.
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
+            # The runs by name, once: for "Selected in" and for each selection in the activity.
+            run_names = get_selection_run_names(uow, assembly_id)
+            selected_in = round_name_for(run_names, respondent.selection_run_id)
+            activity_round_names = {
+                comment.selection_run_id: round_name_for(run_names, comment.selection_run_id)
+                for comment in respondent.comments
+                if comment.action == RespondentAction.SELECT and comment.selection_run_id
+            }
 
         allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
@@ -855,6 +867,9 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             project_perms=project_perms,
             comment_authors=comment_authors,
             allowed_transitions=allowed_transitions,
+            selected_in=selected_in,
+            activity_round_names=activity_round_names,
+            generated_selection_comment=GENERATED_SELECTION_COMMENT,
         ), 200
     except RespondentNotFoundError as e:
         logger.warning(
@@ -960,8 +975,8 @@ def _edit_respondent_post(
     except ValueError as e:
         flash(str(e), "error")
         return None
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit respondents"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id))
     flash(_("Respondent updated"), "success")
     return redirect(url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id))
@@ -988,6 +1003,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             respondent = get_respondent(uow, current_user.id, assembly_id, respondent_id)
             schema = get_schema(uow, current_user.id, assembly_id)
             ordered_sections = get_respondent_sections(uow, current_user.id, assembly_id)
+            selected_in = get_selection_round_name(uow, assembly_id, respondent.selection_run_id)
 
         if respondent.selection_status == RespondentStatus.DELETED:
             flash(_("Cannot edit a deleted respondent"), "error")
@@ -1024,6 +1040,7 @@ def edit_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             ordered_sections=ordered_sections,
             attr_prefix=ATTR_FIELD_PREFIX,
             allowed_transitions=allowed_transitions,
+            selected_in=selected_in,
             error_summary=error_summary,
         ), status_code
     except RespondentNotFoundError:
@@ -1071,8 +1088,8 @@ def transition_status(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respo
         flash(_("Status updated"), "success")
     except ValueError as e:
         flash(str(e), "error")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to change this respondent's status"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except RespondentNotFoundError:
         flash(_("Respondent not found"), "error")
         return redirect(url_for("respondents.view_assembly_respondents", assembly_id=assembly_id))

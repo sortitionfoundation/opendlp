@@ -108,6 +108,7 @@ See [docs/configuration.md](docs/configuration.md) for complete configuration re
 - Assembly roles: assembly-manager, confirmation-caller, read-only
 - Creating an assembly makes you its assembly manager
 - Ask a permission, not a role - see [Roles and permissions](docs/roles-and-permissions.md). `just check` fails on comparing `global_role` or an `AssemblyRole` outside the permission tables
+- A rule about a project's state (archived, its type) is a withheld permission, never a second check after the permission check or an argument that overrides one - see [A rule about a project's state](docs/roles-and-permissions.md#a-rule-about-a-projects-state)
 - OAuth and password authentication both supported
 - A project has one registration page unless its `allow_multiple_registration_pages`
   is on (the switch under the pages list on the Registration tab); it cannot be
@@ -304,7 +305,7 @@ This approach maintains the separation between domain objects (plain Python) and
 - `log_redaction.censor_pii` redacts emails and sensitive fields from all log
   output as a backstop — treat it as a safety net, not a licence to log PII.
 - See [docs/personal-data.md](docs/personal-data.md) for why, and
-  [docs/agent/617-log-redaction/](docs/agent/617-log-redaction/) for the design.
+  [docs/agent/history/617-log-redaction/](docs/agent/history/617-log-redaction/) for the design.
 
 ### GDPR and the right to be forgotten
 
