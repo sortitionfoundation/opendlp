@@ -617,7 +617,7 @@ def save_assembly_registration(assembly_id: uuid.UUID, url_slug: str) -> Respons
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to modify this project"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except NotFoundError as e:
         logger.warning(
@@ -829,8 +829,8 @@ def save_assembly_registration_email(assembly_id: uuid.UUID, url_slug: str) -> R
     except RegistrationPageNotFoundError:
         flash(_("That registration page could not be found"), "warning")
         return redirect(_list_url(assembly_id))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to modify this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -899,8 +899,8 @@ def send_assembly_registration_test_email(assembly_id: uuid.UUID, url_slug: str)
     except RegistrationPageNotFoundError:
         flash(_("That registration page could not be found"), "warning")
         return redirect(_list_url(assembly_id))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to modify this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -965,8 +965,8 @@ def create_assembly_registration_page(assembly_id: uuid.UUID) -> ResponseReturnV
             "success",
         )
         return redirect(editor_url(assembly_id, page.url_slug))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to modify this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -1005,8 +1005,8 @@ def set_registration_form_auto_generate(assembly_id: uuid.UUID, url_slug: str) -
     except RegistrationPageNotFoundError:
         flash(_("That registration page could not be found"), "warning")
         return redirect(_list_url(assembly_id))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to modify this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -1050,8 +1050,8 @@ def set_assembly_allow_multiple_registration_pages(assembly_id: uuid.UUID) -> Re
                 + render_flashes_oob()
             ), 200
         return redirect(_list_url(assembly_id))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to modify this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return htmx_redirect(url_for("backoffice.dashboard"))
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -1100,7 +1100,7 @@ def delete_assembly_registration_page(assembly_id: uuid.UUID, url_slug: str) -> 
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to modify this project"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except NotFoundError as e:
         logger.warning(
@@ -1288,8 +1288,8 @@ def upload_registration_image(assembly_id: uuid.UUID) -> ResponseReturnValue:
         return jsonify({"error": e.user_msg()}), 400
     except RegistrationPageNotFoundError:
         return jsonify({"error": _("Please create a registration page first from the Details tab.")}), 400
-    except InsufficientPermissions:
-        return jsonify({"error": _("You don't have permission to modify this project")}), 403
+    except InsufficientPermissions as e:
+        return jsonify({"error": e.user_msg()}), 403
     except NotFoundError:
         return jsonify({"error": _("Project not found")}), 404
     except Exception as e:
@@ -1316,8 +1316,8 @@ def update_assembly_registration_image(assembly_id: uuid.UUID, image_id: uuid.UU
         return jsonify({"error": _("Image not found")}), 404
     except RegistrationPageNotFoundError:
         return jsonify({"error": _("Registration page not found")}), 404
-    except InsufficientPermissions:
-        return jsonify({"error": _("You don't have permission to modify this project")}), 403
+    except InsufficientPermissions as e:
+        return jsonify({"error": e.user_msg()}), 403
     except NotFoundError:
         return jsonify({"error": _("Project not found")}), 404
     except Exception as e:
@@ -1339,8 +1339,8 @@ def delete_assembly_registration_image(assembly_id: uuid.UUID, image_id: uuid.UU
         return jsonify({"error": _("Image not found")}), 404
     except RegistrationPageNotFoundError:
         return jsonify({"error": _("Registration page not found")}), 404
-    except InsufficientPermissions:
-        return jsonify({"error": _("You don't have permission to modify this project")}), 403
+    except InsufficientPermissions as e:
+        return jsonify({"error": e.user_msg()}), 403
     except NotFoundError:
         return jsonify({"error": _("Project not found")}), 404
     except Exception as e:
@@ -1387,8 +1387,8 @@ def upload_registration_document(assembly_id: uuid.UUID) -> ResponseReturnValue:
         return jsonify({"error": e.user_msg()}), 400
     except RegistrationPageNotFoundError:
         return jsonify({"error": _("Please create a registration page first from the Details tab.")}), 400
-    except InsufficientPermissions:
-        return jsonify({"error": _("You don't have permission to modify this project")}), 403
+    except InsufficientPermissions as e:
+        return jsonify({"error": e.user_msg()}), 403
     except NotFoundError:
         return jsonify({"error": _("Project not found")}), 404
     except Exception as e:
@@ -1417,8 +1417,8 @@ def update_assembly_registration_document(assembly_id: uuid.UUID, document_id: u
         return jsonify({"error": _("Document not found")}), 404
     except RegistrationPageNotFoundError:
         return jsonify({"error": _("Registration page not found")}), 404
-    except InsufficientPermissions:
-        return jsonify({"error": _("You don't have permission to modify this project")}), 403
+    except InsufficientPermissions as e:
+        return jsonify({"error": e.user_msg()}), 403
     except NotFoundError:
         return jsonify({"error": _("Project not found")}), 404
     except Exception as e:
@@ -1444,8 +1444,8 @@ def delete_assembly_registration_document(assembly_id: uuid.UUID, document_id: u
         return jsonify({"error": _("Document not found")}), 404
     except RegistrationPageNotFoundError:
         return jsonify({"error": _("Registration page not found")}), 404
-    except InsufficientPermissions:
-        return jsonify({"error": _("You don't have permission to modify this project")}), 403
+    except InsufficientPermissions as e:
+        return jsonify({"error": e.user_msg()}), 403
     except NotFoundError:
         return jsonify({"error": _("Project not found")}), 404
     except Exception as e:

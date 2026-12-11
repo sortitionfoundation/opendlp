@@ -125,21 +125,21 @@ def check_project_permission(
                 assembly_id=str(assembly.id),
                 permission=permission.value,
             )
-            raise ProjectArchived()
+            raise ProjectArchived(permission)
         logger.warning(
             "Project permission refused",
             user_id=str(user.id),
             assembly_id=str(assembly.id),
             permission=permission.value,
         )
-        raise InsufficientPermissions()
+        raise InsufficientPermissions(permission)
 
 
 def check_global_permission(user: User, permission: GlobalPermission) -> None:
     """Raise InsufficientPermissions unless the user holds the global permission."""
     if not has_global_permission(user, permission):
         logger.warning("Global permission refused", user_id=str(user.id), permission=permission.value)
-        raise InsufficientPermissions()
+        raise InsufficientPermissions(permission)
 
 
 def require_project_permission_for(

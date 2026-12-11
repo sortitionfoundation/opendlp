@@ -10,6 +10,7 @@ import pytest
 
 from opendlp.adapters.sortition_algorithms import GoogleSheetSourceFactory
 from opendlp.domain.assembly import SelectionRunRecord
+from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
@@ -204,16 +205,22 @@ class TestWrapperTimeout:
 
 class TestServiceFunctionExceptions:
     @pytest.mark.parametrize(
-        "exc_cls",
-        [AssemblyNotFoundError, GoogleSheetConfigNotFoundError, InvalidSelection, InsufficientPermissions],
+        "exc",
+        [
+            AssemblyNotFoundError("boom"),
+            GoogleSheetConfigNotFoundError("boom"),
+            InvalidSelection("boom"),
+            InsufficientPermissions(ProjectPermission.RUN_SELECTION),
+        ],
+        ids=lambda exc: type(exc).__name__,
     )
-    def test_typed_exceptions_become_failure_results(self, task_runner, temp_env_vars, exc_cls):
+    def test_typed_exceptions_become_failure_results(self, task_runner, temp_env_vars, exc):
         assembly_id = uuid.uuid4()
         user_id = uuid.uuid4()
         temp_env_vars(MONITOR_ASSEMBLY_ID=str(assembly_id), MONITOR_USER_ID=str(user_id))
 
         def bad_select(*args: Any, **kwargs: Any) -> uuid.UUID:
-            raise exc_cls("boom")
+            raise exc
 
         def spy_cleanup(*args: Any, **kwargs: Any) -> uuid.UUID:
             return uuid.uuid4()
@@ -227,7 +234,7 @@ class TestServiceFunctionExceptions:
         )
 
         assert result.success is False
-        assert exc_cls.__name__ in result.message
+        assert type(exc).__name__ in result.message
 
     def test_a_task_that_could_not_be_sent_becomes_a_failure_result(self, task_runner, temp_env_vars):
         temp_env_vars(MONITOR_ASSEMBLY_ID=str(uuid.uuid4()), MONITOR_USER_ID=str(uuid.uuid4()))

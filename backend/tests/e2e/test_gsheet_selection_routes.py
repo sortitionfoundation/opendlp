@@ -134,7 +134,7 @@ class TestReplacementProgressModal:
 
         with patch(
             "opendlp.entrypoints.blueprints.gsheet_selection.get_assembly_with_permissions",
-            side_effect=InsufficientPermissions("No access"),
+            side_effect=InsufficientPermissions(),
         ):
             response = logged_in_admin.get(
                 f"/backoffice/project/{existing_assembly.id}/selection/replacement-modal-progress/{run_id}"
@@ -473,7 +473,7 @@ class TestManageTabsProgress:
 
         with patch(
             "opendlp.entrypoints.blueprints.gsheet_selection.get_assembly_with_permissions",
-            side_effect=InsufficientPermissions("No access"),
+            side_effect=InsufficientPermissions(),
         ):
             response = logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/manage-tabs/{run_id}/progress")
             assert response.status_code == 403

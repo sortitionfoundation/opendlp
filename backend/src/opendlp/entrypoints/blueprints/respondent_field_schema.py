@@ -102,8 +102,8 @@ def _refusals_go_to_the_dashboard(view: Callable[..., ResponseReturnValue]) -> C
     def guarded(*args: Any, **kwargs: Any) -> ResponseReturnValue:
         try:
             return view(*args, **kwargs)
-        except InsufficientPermissions:
-            flash(_("You don't have permission to edit the schema"), "error")
+        except InsufficientPermissions as e:
+            flash(e.user_msg(), "error")
             return redirect(url_for("backoffice.dashboard"))
         except NotFoundError:
             flash(_("Project not found"), "error")
@@ -713,8 +713,8 @@ def initialise_schema(assembly_id: uuid.UUID) -> ResponseReturnValue:
             flash(_("Schema initialised with %(count)d built-in questions", count=inserted), "success")
         else:
             flash(_("Schema already exists"), "info")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to initialise the schema"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
@@ -848,8 +848,8 @@ def _try_add_field(assembly_id: uuid.UUID, add_kwargs: dict[str, Any]) -> tuple[
                 page_ctx = _schema_page_context(uow, assembly_id)
     except FieldDefinitionConflictError as e:
         return {}, e.user_msg()
-    except InsufficientPermissions:
-        return {}, _("You don't have permission to edit the schema")
+    except InsufficientPermissions as e:
+        return {}, e.user_msg()
     except NotFoundError:
         return {}, _("Project not found")
     return page_ctx, ""
@@ -1050,8 +1050,8 @@ def _try_update_field(
         # Domain validation (e.g. a choice type without options) — the message
         # is developer-written and safe to show.
         attempt.error = str(e)
-    except InsufficientPermissions:
-        attempt.error = _("You don't have permission to edit the schema")
+    except InsufficientPermissions as e:
+        attempt.error = e.user_msg()
     except NotFoundError:
         attempt.error = _("Project not found")
     return attempt
@@ -1072,8 +1072,8 @@ def guess_types_view(assembly_id: uuid.UUID) -> ResponseReturnValue:
             flash(_("Guessed types for %(count)d questions", count=len(changed)), "success")
         else:
             flash(_("No question types were guessed — no untouched text rows to update"), "info")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit the schema"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
@@ -1101,8 +1101,8 @@ def add_option_view(assembly_id: uuid.UUID, field_id: uuid.UUID) -> ResponseRetu
         flash(e.user_msg(), "error")
     except FieldDefinitionNotFoundError:
         flash(_("Field not found"), "error")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit the schema"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
@@ -1142,8 +1142,8 @@ def update_option_view(assembly_id: uuid.UUID, field_id: uuid.UUID) -> ResponseR
         flash(e.user_msg(), "error")
     except FieldDefinitionNotFoundError:
         flash(_("Option not found"), "error")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit the schema"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
@@ -1170,8 +1170,8 @@ def remove_option_view(assembly_id: uuid.UUID, field_id: uuid.UUID) -> ResponseR
         flash(e.user_msg(), "error")
     except FieldDefinitionNotFoundError:
         flash(_("Option not found"), "error")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit the schema"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
@@ -1202,8 +1202,8 @@ def _move_item(assembly_id: uuid.UUID, ref: FormItemRef) -> ResponseReturnValue:
     except FieldDefinitionNotFoundError, ContentBlockNotFoundError:
         flash(_("That question or heading is no longer on the list"), "error")
         return _schema_page_redirect(assembly_id)
-    except InsufficientPermissions:
-        flash(_("You don't have permission to reorder fields"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return _schema_page_redirect(assembly_id)
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -1239,8 +1239,8 @@ def reorder_items(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 page_ctx = _schema_page_context(uow, assembly_id)
     except FieldDefinitionConflictError as e:
         error, status = e.user_msg(), 422
-    except InsufficientPermissions:
-        error, status = _("You don't have permission to reorder fields"), 422
+    except InsufficientPermissions as e:
+        error, status = e.user_msg(), 422
     if not is_htmx():
         flash(error or _("Order saved"), "error" if error else "success")
         return _schema_page_redirect(assembly_id)
@@ -1269,8 +1269,8 @@ def delete_field_view(assembly_id: uuid.UUID, field_id: uuid.UUID) -> ResponseRe
         flash(e.user_msg(), "error")
     except FieldDefinitionNotFoundError:
         flash(_("Field not found"), "error")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit the schema"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
@@ -1374,8 +1374,8 @@ def add_block_view(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 page_ctx = _schema_page_context(uow, assembly_id)
     except ContentBlockInvalidError as e:
         error = e.user_msg()
-    except InsufficientPermissions:
-        error = _("You don't have permission to edit the schema")
+    except InsufficientPermissions as e:
+        error = e.user_msg()
     if error:
         return _modal_response(
             assembly_id, lambda uow: _block_modal_ctx(assembly_id, None, values, error=error), status=422
@@ -1410,8 +1410,8 @@ def update_block_view(assembly_id: uuid.UUID, block_id: uuid.UUID) -> ResponseRe
         return _block_missing_response(assembly_id)
     except ContentBlockInvalidError as e:
         error = e.user_msg()
-    except InsufficientPermissions:
-        error = _("You don't have permission to edit the schema")
+    except InsufficientPermissions as e:
+        error = e.user_msg()
     if error:
 
         def dialog(uow: AbstractUnitOfWork) -> dict[str, Any] | None:
@@ -1446,8 +1446,8 @@ def delete_block_view(assembly_id: uuid.UUID, block_id: uuid.UUID) -> ResponseRe
         flash(_("Heading or text removed"), "success")
     except ContentBlockNotFoundError:
         flash(_("That heading or text is no longer on the list"), "error")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit the schema"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))

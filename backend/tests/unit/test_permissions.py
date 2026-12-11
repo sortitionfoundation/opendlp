@@ -572,7 +572,8 @@ class TestRequireProjectPermissionFor:
         with pytest.raises(InsufficientPermissions) as exc_info:
             require_project_permission_for(uow, user.id, assembly.id, ProjectPermission.DELETE_RESPONDENTS)
 
-        assert str(exc_info.value) == "Insufficient permissions"
+        assert exc_info.value.user_msg() == "You don't have permission to do this."
+        assert exc_info.value.permission is ProjectPermission.DELETE_RESPONDENTS
 
     def test_logs_the_refused_permission(self, uow, caplog):
         user, assembly = _user(GlobalRole.USER), _assembly()

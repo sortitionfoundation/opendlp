@@ -331,7 +331,7 @@ class TestPermissions:
         )
 
         assert response.status_code == 422
-        assert "You don&#39;t have permission to edit the schema" in response.get_data(as_text=True)
+        assert "You don&#39;t have permission to do this." in response.get_data(as_text=True)
         assert _layout(fake_store, admin_user, existing_assembly).count("# Sneaky") == 0
 
 
