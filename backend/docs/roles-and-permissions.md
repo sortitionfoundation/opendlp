@@ -264,7 +264,7 @@ two apart. The route decorator answers `ProjectArchived` with that message and
 the project page, and a route that catches `InsufficientPermissions` from a
 service that changes a project flashes `e.user_msg()`, so the reason reaches
 the user either way. See [the archiving plan](agent/1379-archive-project/plan.md)
-and [the plan that split the permissions](agent/1455-archive-permissions/plan.md).
+and [the plan that split the permissions](agent/1455-refactor-permissions/archive-plan.md).
 
 **Adding members can leak account existence.** A project manager searching for
 a colleague matches on a *full email address only*; partial search over email
