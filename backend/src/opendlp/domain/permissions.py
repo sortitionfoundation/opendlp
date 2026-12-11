@@ -72,10 +72,11 @@ PROJECT_ROLE_GRANTS: Mapping[AssemblyRole, frozenset[ProjectPermission]] = {
 
 # What an archived project withholds from everyone, admins included: anything
 # that changes its data. What stays is looking (the views and every export),
-# deleting respondents (an erasure request must still be honoured), closing or
-# unpublishing registration pages, archiving and unarchiving, and the team.
-# A page's URLs also stay editable while archived, so an address can be given
-# up; that one check passes `even_if_archived`.
+# deleting respondents (an erasure request must still be honoured), closing
+# registration pages, cancelling a task, archiving and unarchiving, and the
+# team. A page's URLs also stay editable while archived, so an address can be
+# given up. An action that stays allowed has a permission of its own: nothing
+# overrides this set.
 WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.EDIT_PROJECT_DETAILS,
     P.EDIT_TARGETS,
