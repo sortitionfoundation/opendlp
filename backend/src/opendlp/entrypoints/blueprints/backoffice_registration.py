@@ -72,13 +72,13 @@ from opendlp.service_layer.email_template_service import (
     update_email_template,
 )
 from opendlp.service_layer.exceptions import (
-    CannotPublishWhileArchived,
     DocumentQuotaExceeded,
     EmailTemplateInvalid,
     EmailTemplateNotFoundError,
     ImageQuotaExceeded,
     InsufficientPermissions,
     NotFoundError,
+    ProjectArchived,
     RegistrationDocumentNotFoundError,
     RegistrationImageNotFoundError,
     RegistrationPageNotFoundError,
@@ -326,7 +326,7 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             questions_updated_at = nav.assembly.questions_updated_at if nav.assembly else None
             fields_changed_after_save = questions_updated_at is not None and questions_updated_at > html.form_updated_at
             generation = form_generation(uow, current_user.id, page.id)
-        page_rows = registration_page_rows(all_pages, assembly_id, deletable_ids, counts_by_page)
+        page_rows = registration_page_rows(all_pages, assembly_id, deletable_ids, counts_by_page, project_perms)
 
         # Sub-section within the Registration tab (stepper). Default to step 1, the name and URLs.
         active_section = request.args.get("section", "page")
@@ -603,8 +603,8 @@ def save_assembly_registration(assembly_id: uuid.UUID, url_slug: str) -> Respons
         )
         flash(error_message, "error")
         return redirect_preserving_scroll(error_redirect_url)
-    except CannotPublishWhileArchived as e:
-        logger.info("Refused to put a registration page live in an archived project", assembly_id=str(assembly_id))
+    except ProjectArchived as e:
+        logger.info("Refused to change a registration page in an archived project", assembly_id=str(assembly_id))
         flash(e.user_msg(), "error")
         return redirect_preserving_scroll(error_redirect_url)
     except RegistrationPageNotFoundError:

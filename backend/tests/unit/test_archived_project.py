@@ -21,7 +21,7 @@ from opendlp.service_layer import (
     target_csv_import,
     target_service,
 )
-from opendlp.service_layer.exceptions import CannotPublishWhileArchived, InvalidSelection, ProjectArchived
+from opendlp.service_layer.exceptions import InvalidSelection, ProjectArchived
 from opendlp.service_layer.user_service import grant_user_assembly_role
 
 
@@ -99,6 +99,15 @@ REFUSED: dict[str, Callable[[_Project, Any], Any]] = {
     "rename a registration page": lambda p, _r: registration_page_service.rename_registration_page(
         p.uow, p.admin.id, p.page.id, name="Cymraeg"
     ),
+    "reopen a registration page": lambda p, _r: registration_page_service.reopen_registration_page(
+        p.uow, p.admin.id, p.page.id
+    ),
+    "publish every registration page": lambda p, _r: registration_page_service.publish_all_registration_pages(
+        p.uow, p.admin.id, p.assembly.id
+    ),
+    "unpublish every registration page": lambda p, _r: registration_page_service.unpublish_all_registration_pages(
+        p.uow, p.admin.id, p.assembly.id
+    ),
     "edit the project details": lambda p, _r: assembly_service.update_assembly_reporting_changes(
         p.uow, p.assembly.id, p.admin.id, title="A new title"
     ),
@@ -136,14 +145,9 @@ class TestWhatStaysAllowed:
         assert (page.url_slug, page.short_url_slug) == ("climate-2026-old", "old123")
         assert "climate-2026" in project.uow.registration_pages.get(project.page.id).activity[-1].text
 
-    def test_taking_pages_down(self, project):
-        """Publishing is withheld, but unpublishing and closing every page still get past the archived check."""
-        registration_page_service.unpublish_all_registration_pages(project.uow, project.admin.id, project.assembly.id)
+    def test_closing_pages(self, project):
+        """Closing has a permission of its own, which an archived project does not withhold."""
         registration_page_service.close_all_registration_pages(project.uow, project.admin.id, project.assembly.id)
-
-    def test_reopening_a_page_is_refused_with_its_own_message(self, project):
-        with pytest.raises(CannotPublishWhileArchived):
-            registration_page_service.reopen_registration_page(project.uow, project.admin.id, project.page.id)
 
     def test_managing_the_team(self, project):
         newcomer = User(email="newcomer@example.com", global_role=GlobalRole.USER, password_hash="hash")

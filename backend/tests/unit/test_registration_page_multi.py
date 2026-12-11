@@ -16,8 +16,8 @@ from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, ContentStyle, GlobalRole
 from opendlp.service_layer import registration_page_service as service
 from opendlp.service_layer.exceptions import (
-    CannotPublishWhileArchived,
     InsufficientPermissions,
+    ProjectArchived,
     RegistrationPageNotFoundError,
 )
 from tests.fakes import FakeUnitOfWork
@@ -607,11 +607,33 @@ class TestBulkStatusChanges:
         _ready_page(uow, admin, assembly, "English", "climate-en")
         assembly.archive()
 
-        with pytest.raises(CannotPublishWhileArchived):
+        with pytest.raises(ProjectArchived):
             service.publish_all_registration_pages(uow, admin.id, assembly.id)
 
         pages = service.list_registration_pages(uow, admin.id, assembly.id)
         assert all(p.status is RegistrationPageStatus.TEST for p in pages)
+
+    def test_unpublish_all_is_refused_while_the_project_is_archived(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = _ready_page(uow, admin, assembly, "English", "climate-en")
+        service.publish_registration_page(uow, admin.id, page.id)
+        assembly.archive()
+
+        with pytest.raises(ProjectArchived):
+            service.unpublish_all_registration_pages(uow, admin.id, assembly.id)
+
+        pages = service.list_registration_pages(uow, admin.id, assembly.id)
+        assert all(p.status is RegistrationPageStatus.PUBLISHED for p in pages)
+
+    def test_close_all_is_allowed_while_the_project_is_archived(self, uow):
+        admin, assembly = _admin(uow), _assembly(uow)
+        page = _ready_page(uow, admin, assembly, "English", "climate-en")
+        service.publish_registration_page(uow, admin.id, page.id)
+        assembly.archive()
+
+        results = service.close_all_registration_pages(uow, admin.id, assembly.id)
+
+        assert [r.outcome for r in results] == [service.BulkStatusOutcome.MOVED]
 
     def test_publish_all_is_best_effort_over_a_mixed_set(self, uow):
         """One unfinished draft must not stop its siblings going live."""
