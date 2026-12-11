@@ -322,6 +322,30 @@ respondent_status_labels = {
     RespondentStatus.DELETED: _l("Deleted"),
 }
 
+
+@dataclass(frozen=True)
+class StatusColour:
+    """How a status is coloured on the page: the colour of its tag, and of its dot."""
+
+    tag: str  # a colour the tag component knows: "grey", "blue", "green", "yellow" or "red"
+    dot: str  # a CSS colour for the dot before a status (a table cell, a menu item)
+
+
+# The colour of each status wherever one is shown: the Respondents table, the
+# selection progress, a respondent's status badge and its Change status menu.
+# Kept beside the labels so a new status gets a colour where it gets a label,
+# rather than quietly turning grey in one of those places. A traffic light: in
+# the pool grey, selected (waiting to be confirmed) amber, confirmed green,
+# withdrawn red.
+respondent_status_colours = {
+    RespondentStatus.POOL: StatusColour(tag="grey", dot="var(--color-secondary-text)"),
+    RespondentStatus.SELECTED: StatusColour(tag="yellow", dot="var(--color-warning-400)"),
+    RespondentStatus.CONFIRMED: StatusColour(tag="green", dot="var(--color-success-400)"),
+    RespondentStatus.WITHDRAWN: StatusColour(tag="red", dot="var(--color-error-400)"),
+    RespondentStatus.TEST_SUBMISSION: StatusColour(tag="blue", dot="var(--color-info-400)"),
+    RespondentStatus.DELETED: StatusColour(tag="grey", dot="var(--color-borders-dividers)"),
+}
+
 # The statuses that make someone one of the assembly's respondents: in the pool,
 # picked from it, or picked and confirmed. A withdrawn person is no longer part
 # of the pool a target is measured against, a test submission was never in it,
@@ -402,6 +426,11 @@ class RespondentAction(Enum):
     SELECT = "SELECT"
     RESET = "RESET"
     DELETE = "DELETE"
+
+
+# The comment text selection stores on each respondent it picks (with action SELECT and the run's id). Stored in
+# English; the respondent page shows the round's name in its place.
+GENERATED_SELECTION_COMMENT = "Selected in run"
 
 
 class RespondentSourceType(Enum):

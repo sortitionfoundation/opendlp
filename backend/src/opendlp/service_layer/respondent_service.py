@@ -45,7 +45,7 @@ from opendlp.service_layer.respondent_field_schema_service import (
     respondent_header_check,
     update_schema_from_headers,
 )
-from opendlp.service_layer.selection_history import SelectionRound, selection_rounds
+from opendlp.service_layer.selection_history import SelectionRound, name_history, round_name_for, selection_rounds
 from opendlp.service_layer.tabular_data import PROBLEM_EMPTY, TableProblem, TabularDataError, clean_table, rows_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.service_layer.writing_guard import refuse_if_writing_run_unfinished
@@ -419,6 +419,30 @@ def get_selection_rounds(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> lis
     if not counts:
         return []
     return selection_rounds(uow.selection_run_records.get_history_summaries(assembly_id), counts)
+
+
+def get_selection_run_names(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """Every run of an assembly by its name in the history ("Replacement selection (round 2)"), keyed by run id.
+
+    The names the Respondents tab, its round filter and the selection page use. A page that names several runs
+    (a respondent's activity) builds this once. No permission check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    return name_history(uow.selection_run_records.get_history_summaries(assembly_id)).names
+
+
+def get_selection_round_name(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, run_id: uuid.UUID | None) -> str | None:
+    """The name of the selection run that picked a respondent, as the Respondents tab's round filter names it.
+
+    None when there is no run: the respondent is in the pool, or was moved out of it by hand. No permission
+    check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    if run_id is None:
+        return None
+    return round_name_for(get_selection_run_names(uow, assembly_id), run_id)
 
 
 def get_respondent_attribute_columns(

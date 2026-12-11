@@ -13,6 +13,7 @@ from opendlp.domain.respondent_field_schema import (
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import (
     COUNTED_RESPONDENT_STATUSES,
+    GENERATED_SELECTION_COMMENT,
     SELECTED_RESPONDENT_STATUSES,
     RespondentAction,
     RespondentStatus,
@@ -187,7 +188,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             if r.assembly_id == assembly_id and r.external_id in external_ids:
                 r.mark_as_selected(selection_run_id)
                 r.add_comment(
-                    text="Selected in run",
+                    text=GENERATED_SELECTION_COMMENT,
                     author_id=author_id,
                     action=RespondentAction.SELECT,
                     selection_run_id=selection_run_id,

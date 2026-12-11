@@ -724,7 +724,6 @@ msgstr "Mindenki visszaállítása Jelentkező állapotba"
 
 #: src/opendlp/domain/value_objects.py
 #: src/opendlp/entrypoints/blueprints/respondents.py
-#: templates/backoffice/components/table.html
 msgid "Pool"
 msgstr "Jelentkezők"
 
@@ -735,7 +734,6 @@ msgstr "Jelentkezők"
 #: src/opendlp/service_layer/selection_report.py
 #: templates/backoffice/assembly_dashboard.html
 #: templates/backoffice/assembly_view_respondent.html
-#: templates/backoffice/components/table.html
 #: templates/backoffice/targets/table_cells.html
 #: templates/public/_hero_demo.html
 msgid "Selected"
@@ -746,27 +744,23 @@ msgstr "Kiválasztva"
 #: src/opendlp/entrypoints/blueprints/respondents.py
 #: src/opendlp/service_layer/dashboard_stats.py
 #: templates/backoffice/assembly_dashboard.html
-#: templates/backoffice/components/table.html
 #: templates/backoffice/project_details/_selection_settings_card.html
 msgid "Confirmed"
 msgstr "Megerősítve"
 
 #: src/opendlp/domain/value_objects.py
 #: src/opendlp/entrypoints/blueprints/respondents.py
-#: templates/backoffice/components/table.html
 msgid "Withdrawn"
 msgstr "Visszalépett"
 
 #: src/opendlp/domain/value_objects.py
 #: src/opendlp/entrypoints/blueprints/respondents.py
-#: templates/backoffice/components/table.html
 msgid "Test submission"
 msgstr "Tesztbeküldés"
 
 #: src/opendlp/domain/value_objects.py
 #: src/opendlp/entrypoints/blueprints/respondents.py
 #: templates/backoffice/assembly_view_respondent.html
-#: templates/backoffice/components/table.html
 msgid "Deleted"
 msgstr "Törölve"
 
@@ -5827,8 +5821,9 @@ msgid "Stop automatic export"
 msgstr "Automatikus exportálás leállítása"
 
 #: templates/backoffice/assembly_respondents.html
+#: templates/backoffice/components/respondent_status_form.html
 msgid "Selected in:"
-msgstr ""
+msgstr "Kiválasztva:"
 
 #: templates/backoffice/assembly_respondents.html
 msgid ""
@@ -5845,6 +5840,7 @@ msgstr ""
 #: templates/backoffice/assembly_respondents.html
 #: templates/backoffice/components/manage_tabs_progress_modal.html
 #: templates/backoffice/components/replacement_modal.html
+#: templates/backoffice/components/respondent_status_form.html
 msgid "Status:"
 msgstr "Állapot:"
 
@@ -6256,6 +6252,11 @@ msgstr "Mikor"
 #: templates/backoffice/assembly_view_respondent.html
 msgid "Author"
 msgstr "Szerző"
+
+#: templates/backoffice/assembly_view_respondent.html
+#, python-format
+msgid "Selected in %(round)s"
+msgstr "Kiválasztva: %(round)s"
 
 #: templates/backoffice/assembly_view_respondent.html
 #, python-format
@@ -7209,19 +7210,6 @@ msgid "Selection status"
 msgstr "Kiválasztási állapot"
 
 #: templates/backoffice/components/respondent_status_form.html
-msgid "Current status:"
-msgstr "Jelenlegi állapot:"
-
-#: templates/backoffice/components/respondent_status_form.html
-msgid "Selection run ID:"
-msgstr "Kiválasztási futtatás azonosítója:"
-
-#: templates/backoffice/components/respondent_status_form.html
-#, python-format
-msgid "Change to %(status)s"
-msgstr "Módosítás erre: %(status)s"
-
-#: templates/backoffice/components/respondent_status_form.html
 #, python-format
 msgid ""
 "This will mark the respondent as <strong>%(status)s</strong>. The change "
@@ -7237,6 +7225,11 @@ msgstr "például: telefonon megerősítette a résztvevő"
 #: templates/backoffice/components/respondent_status_form.html
 msgid "Confirm"
 msgstr "Megerősítés"
+
+#: templates/backoffice/components/respondent_status_form.html
+#: templates/backoffice/project_details/_status_control.html
+msgid "Change status"
+msgstr "Állapot módosítása"
 
 #: templates/backoffice/components/rich_editor.html
 msgid ""
@@ -8313,10 +8306,6 @@ msgstr ""
 
 #: templates/backoffice/project_details/_selection_settings_card.html
 msgid "Not reviewed"
-msgstr ""
-
-#: templates/backoffice/project_details/_status_control.html
-msgid "Change status"
 msgstr ""
 
 #: templates/backoffice/project_details/_status_control.html
