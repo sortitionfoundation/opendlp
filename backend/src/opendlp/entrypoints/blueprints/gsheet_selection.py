@@ -185,7 +185,7 @@ def start_selection_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning("Insufficient permissions for load task", error=str(e))
-        flash(_("You don't have permission to run selection"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except TaskDispatchError as e:
         flash(e.user_msg(), "error")
@@ -231,7 +231,7 @@ def start_selection_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning("Insufficient permissions for selection task", error=str(e))
-        flash(_("You don't have permission to run selection"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except TaskDispatchError as e:
         flash(e.user_msg(), "error")
@@ -270,7 +270,7 @@ def cancel_selection_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning("Insufficient permissions to cancel task", error=str(e))
-        flash(_("You don't have permission to cancel this task"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except Exception as e:
         logger.exception("Cancel selection run error", error=str(e))
@@ -307,7 +307,7 @@ def start_manage_tabs_list(assembly_id: uuid.UUID) -> ResponseReturnValue:
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning("Insufficient permissions for manage tabs list", error=str(e))
-        flash(_("You don't have permission to manage tabs"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except TaskDispatchError as e:
         flash(e.user_msg(), "error")
@@ -346,7 +346,7 @@ def start_manage_tabs_delete(assembly_id: uuid.UUID) -> ResponseReturnValue:
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning("Insufficient permissions for manage tabs delete", error=str(e))
-        flash(_("You don't have permission to manage tabs"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except TaskDispatchError as e:
         flash(e.user_msg(), "error")
@@ -437,7 +437,7 @@ def cancel_manage_tabs(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseRet
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except InsufficientPermissions as e:
         logger.warning("Insufficient permissions to cancel manage tabs task", error=str(e))
-        flash(_("You don't have permission to cancel this task"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("selection.view_assembly_selection", assembly_id=assembly_id))
     except Exception as e:
         logger.exception("Cancel manage tabs error", error=str(e))
@@ -485,7 +485,7 @@ def start_replacement_load(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to manage this project"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
 
     except TaskDispatchError as e:
@@ -558,7 +558,7 @@ def start_replacement_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to manage this project"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
 
     except TaskDispatchError as e:
@@ -602,7 +602,7 @@ def cancel_replacement_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Respons
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to cancel this task"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
 
     except Exception as e:

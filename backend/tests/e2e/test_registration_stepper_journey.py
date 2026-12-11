@@ -304,7 +304,7 @@ def test_send_test_email_requires_manage_permission(logged_in_user, regular_user
         data={"test_email_to": "someone@example.com"},
         follow_redirects=True,
     ).get_data(as_text=True)
-    assert "permission to modify this project" in text
+    assert "You don&#39;t have permission to do this." in text
 
     # The view-only member can still open the page, but the manage-only test-send
     # card is not rendered for them.

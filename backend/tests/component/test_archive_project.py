@@ -332,7 +332,7 @@ class TestArchiveRoute:
 
         response = reader.post(f"{_details(existing_assembly)}/archive", data={"force": "1"}, follow_redirects=True)
 
-        assert "You don&#39;t have permission to archive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
         assert _stored(fake_store, existing_assembly).status == AssemblyStatus.ACTIVE
         assert _page_status(fake_store, english) == RegistrationPageStatus.PUBLISHED
 
@@ -346,7 +346,7 @@ class TestArchiveRoute:
         response = reader.post(f"{_details(existing_assembly)}/archive", follow_redirects=True)
 
         assert response.request.path == _details(existing_assembly)
-        assert "You don&#39;t have permission to archive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
         assert _stored(fake_store, existing_assembly).status == AssemblyStatus.ACTIVE
 
     def test_without_force_a_published_page_is_refused_by_name(
@@ -398,7 +398,7 @@ class TestUnarchiveRoute:
         response = reader.post(f"{_details(existing_assembly)}/unarchive", follow_redirects=True)
 
         assert response.request.path == _details(existing_assembly)
-        assert "You don&#39;t have permission to unarchive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
         assert _stored(fake_store, existing_assembly).status == AssemblyStatus.ARCHIVED
 
     def test_an_unknown_project_goes_back_to_your_projects(self, logged_in_admin: FlaskClient) -> None:
@@ -778,7 +778,7 @@ class TestActionsFromACardComeBack:
         )
 
         assert response.request.path == DASHBOARD
-        assert "You don&#39;t have permission to archive this project" in response.data.decode()
+        assert "You don&#39;t have permission to do this." in response.data.decode()
 
 
 @pytest.fixture
@@ -929,3 +929,21 @@ class TestAChangeAttemptedAnyway:
 
         assert response.request.path == _details(assembly)
         assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
+
+    def test_a_refusal_from_a_service_says_why_too(
+        self,
+        fake_store: FakeStore,
+        manager: FlaskClient,
+        existing_assembly: Assembly,
+        closed_by_archiving: RegistrationPage,
+    ) -> None:
+        """Deleting a page has no route decorator: the service refuses, and its reason reaches the page."""
+        url = f"{_details(existing_assembly)}/registration/{closed_by_archiving.url_slug}/delete"
+
+        response = manager.post(url, follow_redirects=True)
+
+        html = response.data.decode()
+        assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in html
+        assert "You don&#39;t have permission" not in html
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.registration_pages.get(closed_by_archiving.id) is not None

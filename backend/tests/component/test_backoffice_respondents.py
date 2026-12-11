@@ -293,7 +293,7 @@ class TestUploadCsvCleaning:
         response = logged_in_user.get(self._confirm_url(existing_assembly.id), follow_redirects=False)
 
         assert response.status_code == 302
-        assert self._flashes(logged_in_user) == [("error", "You don't have permission to upload respondents")]
+        assert self._flashes(logged_in_user) == [("error", "You don't have permission to do this.")]
         assert csv_upload_stash.fetch(regular_user.id, existing_assembly.id) is None
 
     def test_an_unexpected_error_applying_the_upload_is_not_a_500(
@@ -319,7 +319,7 @@ class TestUploadCsvCleaning:
         response = self._apply(logged_in_user, existing_assembly.id)
 
         assert response.status_code == 302
-        assert self._flashes(logged_in_user) == [("error", "You don't have permission to upload respondents")]
+        assert self._flashes(logged_in_user) == [("error", "You don't have permission to do this.")]
         assert csv_upload_stash.fetch(regular_user.id, existing_assembly.id) is None
 
 

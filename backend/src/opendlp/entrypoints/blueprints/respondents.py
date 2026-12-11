@@ -201,7 +201,7 @@ def confirm_upload_diff(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to upload respondents"), "error")
+        flash(e.user_msg(), "error")
         clear_stashed_upload(user_id=current_user.id, assembly_id=assembly_id)
         return redirect(data_source_return_url(assembly_id))
     except NotFoundError as e:
@@ -284,7 +284,7 @@ def apply_upload_diff(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to upload respondents"), "error")
+        flash(e.user_msg(), "error")
         return redirect(data_source_return_url(assembly_id))
     except NotFoundError as e:
         logger.warning("Assembly not found applying respondents upload", assembly_id=str(assembly_id), error=str(e))
@@ -327,7 +327,7 @@ def delete_respondents(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to delete respondents"), "error")
+        flash(e.user_msg(), "error")
         return redirect_preserving_scroll(data_source_return_url(assembly_id))
     except NotFoundError as e:
         logger.warning("Assembly not found for respondents deletion", assembly_id=str(assembly_id), error=str(e))
@@ -574,8 +574,8 @@ def stop_auto_export(assembly_id: uuid.UUID) -> ResponseReturnValue:
         uow = bootstrap.get_flask_uow()
         with uow:
             disable_auto_export(uow, current_user.id, assembly_id)
-    except InsufficientPermissions:
-        flash(_("You don't have permission to change the export settings"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(respondents_url)
     except NotFoundError:
         flash(_("Project not found"), "error")
@@ -801,7 +801,7 @@ def delete_respondent_route(assembly_id: uuid.UUID, respondent_id: uuid.UUID) ->
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to delete respondents"), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except RespondentNotFoundError as e:
         logger.warning(
@@ -960,8 +960,8 @@ def _edit_respondent_post(
     except ValueError as e:
         flash(str(e), "error")
         return None
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit respondents"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id))
     flash(_("Respondent updated"), "success")
     return redirect(url_for("respondents.view_respondent", assembly_id=assembly_id, respondent_id=respondent_id))
@@ -1071,8 +1071,8 @@ def transition_status(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respo
         flash(_("Status updated"), "success")
     except ValueError as e:
         flash(str(e), "error")
-    except InsufficientPermissions:
-        flash(_("You don't have permission to change this respondent's status"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
     except RespondentNotFoundError:
         flash(_("Respondent not found"), "error")
         return redirect(url_for("respondents.view_assembly_respondents", assembly_id=assembly_id))

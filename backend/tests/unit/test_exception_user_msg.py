@@ -6,6 +6,7 @@ import uuid
 import pytest
 
 from opendlp.domain.assembly import SelectionRunRecord
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPageNotReady
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.service_layer.exceptions import (
@@ -70,7 +71,6 @@ CURATED = [
     UserAlreadyExists("someone@example.org"),
     InvalidCredentials(),
     InvalidInvite(code="ABC123", reason="expired"),
-    InsufficientPermissions(action="publish", required_role="organiser"),
     InvalidResetToken(reason="already used"),
     EmailNotConfirmed(),
     InvalidConfirmationToken(reason="expired"),
@@ -86,7 +86,6 @@ CURATED = [
     CannotArchiveWithPublishedPages(["English", "Welsh"]),
     CannotPublishWhileArchived(),
     CannotArchiveWhileTaskRunning("Selection"),
-    ProjectArchived(),
     FieldDefinitionConflictError("A choice field must keep at least one option"),
     ContentBlockInvalidError("Add a heading, some text, or both"),
     SelectionAlreadyRunning(_RUNNING_SELECTION),
@@ -96,6 +95,16 @@ CURATED = [
     CannotCloneGSheetAssembly(),
     InvalidCloneOptions("Respondents need the registration questions. Clone the questions too."),
     TargetsCsvError("Invalid percentage 'lots' for Region / North"),
+]
+
+# str() is written for the logs and names the refused permission; user_msg()
+# is a sentence of its own that never does.
+OWN_USER_MESSAGE = [
+    InsufficientPermissions(ProjectPermission.PUBLISH_REGISTRATION),
+    InsufficientPermissions(GlobalPermission.MANAGE_USERS),
+    InsufficientPermissions(),
+    ProjectArchived(ProjectPermission.EDIT_TARGETS),
+    ProjectArchived(),
 ]
 
 UNCURATED = [
@@ -143,6 +152,35 @@ class TestCuratedExceptions:
         assert isinstance(exc, CuratedMessage)
 
 
+class TestExceptionsWithTheirOwnUserMessage:
+    """A permission refusal logs the permission, and tells the user only that they were refused."""
+
+    @pytest.mark.parametrize("exc", OWN_USER_MESSAGE, ids=repr)
+    def test_user_msg_is_not_the_log_message(self, exc: InsufficientPermissions) -> None:
+        assert exc.user_msg() != str(exc)
+        assert "Something went wrong" not in exc.user_msg()
+
+    @pytest.mark.parametrize("exc", OWN_USER_MESSAGE, ids=repr)
+    def test_user_msg_never_names_the_permission(self, exc: InsufficientPermissions) -> None:
+        for permission in [*ProjectPermission, *GlobalPermission]:
+            assert permission.value not in exc.user_msg()
+
+    def test_the_log_message_names_the_refused_permission(self) -> None:
+        exc = InsufficientPermissions(ProjectPermission.PUBLISH_REGISTRATION)
+
+        assert str(exc) == "Insufficient permissions: publish-registration"
+        assert exc.permission is ProjectPermission.PUBLISH_REGISTRATION
+
+    def test_a_plain_refusal_says_so(self) -> None:
+        assert InsufficientPermissions().user_msg() == "You don't have permission to do this."
+
+    def test_a_refusal_caused_by_archiving_says_why(self) -> None:
+        exc = ProjectArchived(ProjectPermission.EDIT_TARGETS)
+
+        assert exc.user_msg() == "This project is archived, so it can't be changed. Unarchive it first."
+        assert str(exc) == "Project archived, permission withheld: edit-targets"
+
+
 class TestUncuratedExceptions:
     """Everything else gets the generic message, whatever its str() happens to hold."""
 
@@ -175,11 +213,11 @@ class TestEveryExceptionIsClassified:
         # Only our own classes: a subclass defined inside a test would otherwise show up
         # here, its presence depending on which test modules had been imported.
         ours = {cls for cls in _all_subclasses(OpenDLPError) if cls.__module__.startswith("opendlp")}
-        classified = {type(exc) for exc in CURATED + UNCURATED}
+        classified = {type(exc) for exc in CURATED + OWN_USER_MESSAGE + UNCURATED}
         unclassified = sorted(cls.__name__ for cls in ours - classified)
 
         assert not unclassified, (
-            f"Not listed in CURATED or UNCURATED: {', '.join(unclassified)}. "
+            f"Not listed in CURATED, OWN_USER_MESSAGE or UNCURATED: {', '.join(unclassified)}. "
             "Decide for each whether its message is written for a user to read - if it is, "
             "mix in CuratedMessage and add it to CURATED; if not, add it to UNCURATED."
         )

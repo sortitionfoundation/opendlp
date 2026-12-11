@@ -244,7 +244,7 @@ def delete_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
             user_id=str(current_user.id),
             error=str(e),
         )
-        flash(_("You don't have permission to delete targets"), "error")
+        flash(e.user_msg(), "error")
         return redirect_preserving_scroll(data_source_return_url(assembly_id))
     except NotFoundError as e:
         logger.warning("Assembly not found for targets deletion", assembly_id=str(assembly_id), error=str(e))
@@ -334,7 +334,7 @@ def add_categories_from_columns(assembly_id: uuid.UUID) -> ResponseReturnValue:
         return redirect(url_for("targets.view_assembly_targets", assembly_id=assembly_id))
 
     except (NotFoundError, InsufficientPermissions) as e:
-        flash(str(e), "error")
+        flash(e.user_msg(), "error")
         return redirect(url_for("targets.view_assembly_targets", assembly_id=assembly_id))
 
 
@@ -524,8 +524,8 @@ def accept_suggestions(assembly_id: uuid.UUID) -> ResponseReturnValue:
     except NotFoundError:
         flash(_("Project not found"), "error")
         return redirect(url_for("backoffice.dashboard"))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to manage this project"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("backoffice.dashboard"))
     except Exception as e:
         logger.exception("Error accepting target suggestions", assembly_id=str(assembly_id), error=str(e))
@@ -654,8 +654,8 @@ def save_all(assembly_id: uuid.UUID) -> ResponseReturnValue:
     except (ValueError, NotFoundError) as e:
         flash(_("Error: %(error)s", error=str(e)), "error")
         return redirect(url_for("targets.view_assembly_targets", assembly_id=assembly_id))
-    except InsufficientPermissions:
-        flash(_("You don't have permission to edit these targets"), "error")
+    except InsufficientPermissions as e:
+        flash(e.user_msg(), "error")
         return redirect(url_for("targets.view_assembly_targets", assembly_id=assembly_id))
     except Exception as e:
         # A whole page of edits is at stake, so an unexpected failure gets a
