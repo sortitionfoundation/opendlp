@@ -210,7 +210,7 @@ As implemented:
   project's type. The archived note above it tests `assembly.is_active()` the
   same way, so the two already match.
 
-### 4. The demo confirmation, as a precondition of going live
+### 4. The demo confirmation, as a precondition of going live (done)
 
 - `project_type_rules.py` is deleted. The one rule left moves into
   `registration_page_service` beside the readiness check, as a private function
@@ -232,6 +232,19 @@ As implemented:
 
 Tests: the existing demo publish tests in `test_project_types.py` keep passing
 unchanged.
+
+As implemented:
+
+- The check is `_require_demo_confirmation(assembly, confirmed_demo)` in
+  `registration_page_service`.
+- `_load_manageable_page` keeps its return value: it has sixteen callers and
+  two want the assembly. Publish and reopen fetch it from the unit of work,
+  which already holds it.
+- `_bulk_status_change` takes an optional `precondition`, asked of the
+  assembly after the permission. `publish_all` passes the demo confirmation,
+  so the permission is still asked first.
+- The save route keeps naming the three refusals it sends back to the editor
+  step.
 
 ### 5. Documents and catalogues
 

@@ -32,11 +32,12 @@ from opendlp.domain.registration_page import (
 )
 from opendlp.domain.registration_page import generate_starter_form_html as _build_starter_html
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import ContentStyle
+from opendlp.domain.value_objects import ContentStyle, ProjectType
 from opendlp.translations import gettext as _
 
 from .exceptions import (
     AssemblyNotFoundError,
+    DemoPublishNeedsConfirmation,
     RegistrationPageNotFoundError,
     SlugError,
     UserNotFoundError,
@@ -47,7 +48,6 @@ from .permissions import (
     load_user_and_assembly,
     require_project_permission_for,
 )
-from .project_type_rules import refuse_to_go_live_unconfirmed
 from .registration_form_sync import regenerate_form
 from .unit_of_work import AbstractUnitOfWork
 
@@ -210,20 +210,6 @@ def _load_manageable_page(
         raise RegistrationPageNotFoundError(f"Registration page {page_id} not found")
     check_project_permission(user, assembly, permission)
     return user, page
-
-
-def _refuse_to_go_live_unconfirmed(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, confirmed_demo: bool) -> None:
-    """Refuse to put a page live when its project's type does not allow it.
-
-    A template's pages never go live; a demo or training project's go live once
-    ``confirmed_demo`` says the page will not collect real personal data (see
-    project_type_rules).
-
-    The caller is expected to manage the `uow` context (`with uow: ...`).
-    """
-    assembly = uow.assemblies.get(assembly_id)
-    if assembly is not None:
-        refuse_to_go_live_unconfirmed(assembly, confirmed_demo)
 
 
 def _load_viewable_page(
@@ -917,6 +903,17 @@ def _source_ready_to_go_live(uow: AbstractUnitOfWork, page: RegistrationPage) ->
     return source
 
 
+def _require_demo_confirmation(assembly: Assembly | None, confirmed_demo: bool) -> None:
+    """A demo or training project's page goes live only once the person
+    publishing it confirms that it will not collect real personal data.
+
+    A published page takes registrations from anyone who has its address, and
+    a demo's respondents may be cloned. Raises DemoPublishNeedsConfirmation.
+    """
+    if assembly is not None and assembly.project_type is ProjectType.DUMMY and not confirmed_demo:
+        raise DemoPublishNeedsConfirmation()
+
+
 def publish_registration_page(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = "", confirmed_demo: bool = False
 ) -> RegistrationPage:
@@ -929,7 +926,7 @@ def publish_registration_page(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
-    _refuse_to_go_live_unconfirmed(uow, page.assembly_id, confirmed_demo)
+    _require_demo_confirmation(uow.assemblies.get(page.assembly_id), confirmed_demo)
     page.publish(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -974,7 +971,7 @@ def reopen_registration_page(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
-    _refuse_to_go_live_unconfirmed(uow, page.assembly_id, confirmed_demo)
+    _require_demo_confirmation(uow.assemblies.get(page.assembly_id), confirmed_demo)
     page.reopen(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
     return page.create_detached_copy()
 
@@ -1043,19 +1040,20 @@ def _bulk_status_change(
     assembly_id: uuid.UUID,
     transition: Callable[[AbstractUnitOfWork, RegistrationPage, uuid.UUID], BulkStatusResult],
     permission: ProjectPermission,
-    going_live: bool = False,
-    confirmed_demo: bool = False,
+    precondition: Callable[[Assembly], None] | None = None,
 ) -> list[BulkStatusResult]:
     """Apply a transition to every page of an assembly, best effort.
 
     Pages that cannot make the transition are reported rather than raised, so one
     unfinished page never stops its siblings moving. Whatever moved is committed.
+    A ``precondition`` of the whole change is asked of the assembly once the
+    permission is held, and raises to refuse it.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, permission)
-    if going_live:
-        refuse_to_go_live_unconfirmed(assembly, confirmed_demo)
+    if precondition is not None:
+        precondition(assembly)
 
     return [transition(uow, page, user.id) for page in uow.registration_pages.list_by_assembly_id(assembly_id)]
 
@@ -1077,8 +1075,7 @@ def publish_all_registration_pages(
         assembly_id,
         _bulk_publish_one,
         ProjectPermission.PUBLISH_REGISTRATION,
-        going_live=True,
-        confirmed_demo=confirmed_demo,
+        precondition=lambda assembly: _require_demo_confirmation(assembly, confirmed_demo),
     )
 
 
