@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole
+from opendlp.domain.value_objects import AssemblyRole, GlobalRole, ProjectType
 
 
 class ProjectPermission(Enum):
@@ -91,6 +91,16 @@ WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.EDIT_REGISTRATION,
     P.PUBLISH_REGISTRATION,
 })
+
+# What a project's type withholds from everyone, admins included. A template
+# never holds respondents, so it withholds every way of bringing them in:
+# adding or importing them, running a selection, and putting a registration
+# page live. Every type has a row, so a new type has to say what it withholds.
+WITHHELD_BY_PROJECT_TYPE: Mapping[ProjectType, frozenset[ProjectPermission]] = {
+    ProjectType.LIVE: frozenset(),
+    ProjectType.TEMPLATE: frozenset({P.ADD_RESPONDENTS, P.RUN_SELECTION, P.PUBLISH_REGISTRATION}),
+    ProjectType.DUMMY: frozenset(),
+}
 
 GLOBAL_ROLE_GRANTS: Mapping[GlobalRole, GlobalRoleGrants] = {
     GlobalRole.ADMIN: GlobalRoleGrants(

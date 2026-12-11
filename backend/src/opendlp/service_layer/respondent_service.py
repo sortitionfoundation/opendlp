@@ -40,7 +40,6 @@ from opendlp.service_layer.permissions import (
     check_project_permission,
     require_project_permission_for,
 )
-from opendlp.service_layer.project_type_rules import refuse_if_template
 from opendlp.service_layer.respondent_field_schema_service import (
     check_id_column_in_headers,
     respondent_header_check,
@@ -65,8 +64,7 @@ def create_respondent(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
-    refuse_if_template(assembly)
+    require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
 
     # Check for duplicate
     existing = uow.respondents.get_by_external_id(assembly_id, external_id)
@@ -103,7 +101,6 @@ def _assembly_to_import_into(
     DELETE_RESPONDENTS. A template takes no respondents at all.
     """
     user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.ADD_RESPONDENTS)
-    refuse_if_template(assembly)
     if replace_existing:
         check_project_permission(user, assembly, ProjectPermission.DELETE_RESPONDENTS)
     return cast("Assembly", assembly)

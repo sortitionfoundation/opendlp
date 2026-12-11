@@ -103,7 +103,7 @@ nothing overrides a withheld set.
 - Tests: the grant table rows; settings refused on an archived project as
   before; a read-only member is not offered the dialog.
 
-### 2. Withhold permissions by project type
+### 2. Withhold permissions by project type (done)
 
 In `domain/permissions.py`, beside `WITHHELD_WHILE_ARCHIVED`:
 
@@ -166,6 +166,17 @@ archived wins when both apply); `tests/unit/test_exception_user_msg.py` moves
 the class to the list of exceptions with their own user message; a component
 test that a template's pages do not offer Import, Add respondent or Run
 selection, and that a posted attempt is refused with the template sentence.
+
+As implemented:
+
+- `withheld_refusal(user, assembly, permission)` returns the refusal to raise
+  (`ProjectArchived`, `ProjectIsTemplate` or none), so the service check and
+  the route decorator share the order and neither repeats it.
+- The Selection tab's Run, Test, Reset and Select replacements buttons were
+  not gated on any permission, so a template (and an archived project, and a
+  read-only member) was still offered them. They now ask `RUN_SELECTION`.
+- `refuse_to_go_live_unconfirmed` no longer checks for a template: the
+  permission check before it does.
 
 ### 3. A project with a published page does not become a template
 

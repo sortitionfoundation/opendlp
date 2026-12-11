@@ -245,3 +245,57 @@ class TestATemplateRefusesRespondentsOnItsPages:
         )
 
         assert "templates never hold respondents" in response.get_data(as_text=True)
+
+    def test_the_selection_tab_offers_no_selection(
+        self, logged_in_admin: FlaskClient, fake_store: FakeStore, existing_assembly: Assembly
+    ) -> None:
+        """Running a selection is a permission a template withholds, so the buttons are not drawn."""
+        url = f"/backoffice/project/{existing_assembly.id}/selection"
+        body = logged_in_admin.get(url).get_data(as_text=True)
+        assert "Run Selection" in body
+        assert 'aria-describedby="replacement-step-hint"' in body
+
+        _set_type(fake_store, existing_assembly, ProjectType.TEMPLATE)
+        body = logged_in_admin.get(url).get_data(as_text=True)
+
+        assert "Run Selection" not in body
+        assert "Run Test Selection" not in body
+        assert 'aria-describedby="replacement-step-hint"' not in body
+
+    def test_the_respondents_tab_offers_no_upload(
+        self, logged_in_admin: FlaskClient, fake_store: FakeStore, existing_assembly: Assembly
+    ) -> None:
+        url = f"/backoffice/project/{existing_assembly.id}/respondents"
+        assert "Upload respondents" in logged_in_admin.get(url).get_data(as_text=True)
+
+        _set_type(fake_store, existing_assembly, ProjectType.TEMPLATE)
+
+        assert "Upload respondents" not in logged_in_admin.get(url).get_data(as_text=True)
+
+    def test_a_posted_upload_is_refused_saying_why(
+        self, logged_in_admin: FlaskClient, fake_store: FakeStore, existing_assembly: Assembly
+    ) -> None:
+        """The route's own permission check refuses before the upload is read."""
+        _set_type(fake_store, existing_assembly, ProjectType.TEMPLATE)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{existing_assembly.id}/data-source/upload-respondents", follow_redirects=True
+        )
+
+        assert "templates never hold respondents" in response.get_data(as_text=True)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.respondents.count_by_assembly_id(existing_assembly.id) == 0
+
+    def test_the_selection_settings_stay_open(
+        self, logged_in_admin: FlaskClient, fake_store: FakeStore, existing_assembly: Assembly
+    ) -> None:
+        """A template's selection settings are copied into the projects cloned from it."""
+        _set_type(fake_store, existing_assembly, ProjectType.TEMPLATE)
+
+        body = logged_in_admin.get(f"/backoffice/project/{existing_assembly.id}/selection").get_data(as_text=True)
+        dialog = logged_in_admin.get(
+            f"/backoffice/project/{existing_assembly.id}/data/csv/settings", headers={"HX-Request": "true"}
+        )
+
+        assert 'data-focus-id="selection-settings-cog"' in body
+        assert dialog.status_code == 200

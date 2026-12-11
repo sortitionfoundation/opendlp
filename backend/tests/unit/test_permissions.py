@@ -7,13 +7,19 @@ from datetime import date, timedelta
 import pytest
 
 from opendlp.domain.assembly import Assembly
-from opendlp.domain.permissions import WITHHELD_WHILE_ARCHIVED, GlobalPermission, ProjectPermission
+from opendlp.domain.permissions import (
+    WITHHELD_BY_PROJECT_TYPE,
+    WITHHELD_WHILE_ARCHIVED,
+    GlobalPermission,
+    ProjectPermission,
+)
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GlobalRole
+from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, GlobalRole, ProjectType
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
     InsufficientPermissions,
     ProjectArchived,
+    ProjectIsTemplate,
     UserNotFoundError,
 )
 from opendlp.service_layer.permissions import (
@@ -27,6 +33,8 @@ from opendlp.service_layer.permissions import (
     require_project_permission,
     require_project_permission_for,
     withheld_by_archiving,
+    withheld_by_project_type,
+    withheld_refusal,
 )
 
 
@@ -91,6 +99,91 @@ class TestProjectPermissionsFor:
 
         assert has_project_permission(user, assembly, ProjectPermission.EDIT_RESPONDENTS) is True
         assert has_project_permission(user, assembly, ProjectPermission.DELETE_RESPONDENTS) is False
+
+
+def _template() -> Assembly:
+    assembly = _assembly()
+    assembly.project_type = ProjectType.TEMPLATE
+    return assembly
+
+
+class TestAProjectsType:
+    """A project's type withholds permissions from everyone, as archiving does: a template, every way
+    respondents arrive."""
+
+    WITHHELD_FROM_A_TEMPLATE = frozenset({
+        ProjectPermission.ADD_RESPONDENTS,
+        ProjectPermission.RUN_SELECTION,
+        ProjectPermission.PUBLISH_REGISTRATION,
+    })
+
+    def test_every_type_says_what_it_withholds(self):
+        assert set(WITHHELD_BY_PROJECT_TYPE) == set(ProjectType)
+
+    def test_a_template_withholds_every_way_respondents_arrive(self):
+        assert WITHHELD_BY_PROJECT_TYPE[ProjectType.TEMPLATE] == self.WITHHELD_FROM_A_TEMPLATE
+
+    @pytest.mark.parametrize("project_type", [ProjectType.LIVE, ProjectType.DUMMY])
+    def test_the_other_types_withhold_nothing(self, project_type):
+        assembly = _assembly()
+        assembly.project_type = project_type
+
+        assert project_permissions_for(_user(GlobalRole.ADMIN), assembly) == frozenset(ProjectPermission)
+
+    def test_an_admin_holds_everything_else_on_a_template(self):
+        assert (
+            project_permissions_for(_user(GlobalRole.ADMIN), _template())
+            == frozenset(ProjectPermission) - self.WITHHELD_FROM_A_TEMPLATE
+        )
+
+    def test_a_template_keeps_its_selection_settings_editable(self):
+        """They are copied into every project cloned from it."""
+        user, assembly = _user(GlobalRole.USER), _template()
+        _give_role(user, assembly.id, AssemblyRole.ASSEMBLY_MANAGER)
+
+        assert has_project_permission(user, assembly, ProjectPermission.EDIT_SELECTION_SETTINGS)
+
+    @pytest.mark.parametrize("permission", sorted(WITHHELD_FROM_A_TEMPLATE, key=lambda p: p.value))
+    def test_a_withheld_permission_is_refused_saying_the_project_is_a_template(self, permission):
+        with pytest.raises(ProjectIsTemplate) as exc_info:
+            check_project_permission(_user(GlobalRole.ADMIN), _template(), permission)
+
+        assert exc_info.value.user_msg().startswith("This project is a template")
+        assert isinstance(exc_info.value, InsufficientPermissions)
+
+    def test_someone_who_never_held_it_gets_the_plain_refusal(self):
+        user, assembly = _user(GlobalRole.USER), _template()
+        _give_role(user, assembly.id, AssemblyRole.READ_ONLY)
+
+        with pytest.raises(InsufficientPermissions) as exc_info:
+            check_project_permission(user, assembly, ProjectPermission.RUN_SELECTION)
+
+        assert not isinstance(exc_info.value, ProjectIsTemplate)
+        assert not withheld_by_project_type(user, assembly, ProjectPermission.RUN_SELECTION)
+
+    def test_what_a_template_keeps_is_not_withheld(self):
+        assert not withheld_by_project_type(_user(GlobalRole.ADMIN), _template(), ProjectPermission.EDIT_TARGETS)
+        assert withheld_refusal(_user(GlobalRole.ADMIN), _template(), ProjectPermission.EDIT_TARGETS) is None
+
+    def test_an_archived_template_says_it_is_archived_first(self):
+        """Unarchiving is the first thing the user would have to do."""
+        assembly = _template()
+        assembly.archive()
+
+        with pytest.raises(ProjectArchived):
+            check_project_permission(_user(GlobalRole.ADMIN), assembly, ProjectPermission.RUN_SELECTION)
+
+    def test_the_decorator_refuses_what_a_template_withholds(self, uow):
+        user, assembly = _user(GlobalRole.ADMIN), _template()
+        uow.users.add(user)
+        uow.assemblies.add(assembly)
+
+        @require_project_permission(ProjectPermission.RUN_SELECTION)
+        def start(uow, user_id, assembly_id):
+            return "ran"  # pragma: no cover
+
+        with pytest.raises(ProjectIsTemplate):
+            start(uow, user.id, assembly.id)
 
 
 def _archived_assembly() -> Assembly:

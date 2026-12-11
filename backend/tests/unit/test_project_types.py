@@ -16,8 +16,7 @@ from opendlp.service_layer.exceptions import (
     CannotChangeProjectType,
     DemoPublishNeedsConfirmation,
     InsufficientPermissions,
-    InvalidSelection,
-    TemplateTakesNoRespondents,
+    ProjectIsTemplate,
 )
 from opendlp.service_layer.registration_submission_service import submit_registration
 from opendlp.service_layer.respondent_service import create_respondent, import_respondents_from_csv
@@ -151,20 +150,20 @@ class TestCreatingAProject:
 
 
 class TestATemplateTakesNoRespondents:
-    """Every way respondents arrive is refused for a template, with one message."""
+    """Every way respondents arrive is a permission a template withholds, refused with one message."""
 
     def test_adding_one(self, uow):
         admin = _user(uow, GlobalRole.ADMIN)
         assembly = _project(uow, ProjectType.TEMPLATE)
 
-        with pytest.raises(TemplateTakesNoRespondents):
+        with pytest.raises(ProjectIsTemplate):
             create_respondent(uow, admin.id, assembly.id, external_id="r1", attributes={})
 
     def test_importing_them(self, uow):
         admin = _user(uow, GlobalRole.ADMIN)
         assembly = _project(uow, ProjectType.TEMPLATE)
 
-        with pytest.raises(TemplateTakesNoRespondents):
+        with pytest.raises(ProjectIsTemplate):
             import_respondents_from_csv(uow, admin.id, assembly.id, "id,name\nr1,Ann\n")
 
         assert uow.respondents.count_by_assembly_id(assembly.id) == 0
@@ -173,18 +172,19 @@ class TestATemplateTakesNoRespondents:
         admin = _user(uow, GlobalRole.ADMIN)
         assembly = _project(uow, ProjectType.TEMPLATE)
 
-        with pytest.raises(TemplateTakesNoRespondents):
+        with pytest.raises(ProjectIsTemplate):
             start_db_select_task(uow, admin.id, assembly.id, task_runner=object())  # type: ignore[arg-type]
 
-    def test_it_is_an_invalid_selection_so_the_selection_routes_show_it(self):
-        assert issubclass(TemplateTakesNoRespondents, InvalidSelection)
+    def test_it_is_a_refused_permission_so_every_route_that_asks_one_shows_it(self):
+        assert issubclass(ProjectIsTemplate, InsufficientPermissions)
+        assert "This project is a template" in ProjectIsTemplate().user_msg()
 
     def test_publishing_a_page(self, uow):
         admin = _user(uow, GlobalRole.ADMIN)
         assembly = _project(uow, ProjectType.TEMPLATE)
         page_id = _ready_test_page(uow, admin, assembly)
 
-        with pytest.raises(TemplateTakesNoRespondents):
+        with pytest.raises(ProjectIsTemplate):
             registration_page_service.publish_registration_page(uow, admin.id, page_id, confirmed_demo=True)
 
         assert uow.registration_pages.get(page_id).status is RegistrationPageStatus.TEST
@@ -194,7 +194,7 @@ class TestATemplateTakesNoRespondents:
         assembly = _project(uow, ProjectType.TEMPLATE)
         _ready_test_page(uow, admin, assembly)
 
-        with pytest.raises(TemplateTakesNoRespondents):
+        with pytest.raises(ProjectIsTemplate):
             registration_page_service.publish_all_registration_pages(uow, admin.id, assembly.id)
 
     def test_a_test_submission_on_its_test_page_saves_nothing(self, uow):

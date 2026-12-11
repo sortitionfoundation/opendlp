@@ -922,7 +922,7 @@ def publish_registration_page(
 ) -> RegistrationPage:
     """Publish the page. Raises RegistrationPageNotReady if it is not ready,
     ProjectArchived while its project is archived,
-    TemplateTakesNoRespondents for a template's page, and
+    ProjectIsTemplate for a template's page, and
     DemoPublishNeedsConfirmation for a demo or training project's page unless
     ``confirmed_demo`` is set.
 

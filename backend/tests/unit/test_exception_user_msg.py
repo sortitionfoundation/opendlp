@@ -45,6 +45,7 @@ from opendlp.service_layer.exceptions import (
     OpenDLPError,
     PasswordTooWeak,
     ProjectArchived,
+    ProjectIsTemplate,
     RateLimitExceeded,
     RegistrationDocumentNotFoundError,
     RegistrationImageNotFoundError,
@@ -52,7 +53,6 @@ from opendlp.service_layer.exceptions import (
     RespondentNotFoundError,
     SelectionRunRecordNotFoundError,
     ServiceLayerError,
-    TemplateTakesNoRespondents,
     UserAlreadyExists,
     UserNotFoundError,
 )
@@ -87,7 +87,6 @@ CURATED = [
     CannotRemoveLastAssemblyManager(),
     CannotArchiveWithPublishedPages(["English", "Welsh"]),
     CannotArchiveWhileTaskRunning("Selection"),
-    TemplateTakesNoRespondents(),
     DemoPublishNeedsConfirmation(),
     CannotChangeProjectType("A project with respondents cannot become a template."),
     FieldDefinitionConflictError("A choice field must keep at least one option"),
@@ -109,6 +108,7 @@ OWN_USER_MESSAGE = [
     InsufficientPermissions(),
     ProjectArchived(ProjectPermission.EDIT_TARGETS),
     ProjectArchived(),
+    ProjectIsTemplate(ProjectPermission.RUN_SELECTION),
 ]
 
 UNCURATED = [
@@ -183,6 +183,12 @@ class TestExceptionsWithTheirOwnUserMessage:
 
         assert exc.user_msg() == "This project is archived, so it can't be changed. Unarchive it first."
         assert str(exc) == "Project archived, permission withheld: edit-targets"
+
+    def test_a_refusal_caused_by_the_project_being_a_template_says_why(self) -> None:
+        exc = ProjectIsTemplate(ProjectPermission.RUN_SELECTION)
+
+        assert exc.user_msg().startswith("This project is a template, and templates never hold respondents.")
+        assert str(exc) == "Project is a template, permission withheld: run-selection"
 
 
 class TestUncuratedExceptions:

@@ -183,6 +183,24 @@ class ProjectArchived(InsufficientPermissions):
         return _("This project is archived, so it can't be changed. Unarchive it first.")
 
 
+class ProjectIsTemplate(InsufficientPermissions):
+    """Raised when a template withholds a permission the user's roles grant.
+
+    A template is a starting point for live projects and never holds
+    respondents, by any route: no imports, no adding them by hand, no
+    selections and no published registration page. A live project cloned from
+    it takes them instead.
+    """
+
+    _log_message = "Project is a template, permission withheld"
+
+    def curated_msg(self) -> str:
+        return _(
+            "This project is a template, and templates never hold respondents. Clone it into a live project "
+            "to import respondents, run selections or publish its registration pages."
+        )
+
+
 class InvalidResetToken(CuratedMessage, ServiceLayerError):
     """Raised when a password reset token is invalid, expired, or already used."""
 
@@ -402,24 +420,6 @@ class CannotArchiveWhileTaskRunning(CuratedMessage, ServiceLayerError):
         self.task_label = task_label
         super().__init__(
             _("%(task)s is still running on this project. Wait for it to finish before archiving.", task=task_label)
-        )
-
-
-class TemplateTakesNoRespondents(CuratedMessage, InvalidSelection):
-    """Raised when something would bring respondents into a template project.
-
-    A template is a starting point for live projects and never holds
-    respondents, by any route: no imports, no adding them by hand, no
-    selections, no published registration page, and no test submissions on its
-    test pages. A live project cloned from it takes them instead.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(
-            _(
-                "This project is a template, and templates never hold respondents. Clone it into a live project "
-                "to import respondents, run selections or publish its registration pages."
-            )
         )
 
 

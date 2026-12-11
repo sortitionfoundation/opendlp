@@ -13,13 +13,20 @@ from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import (
     GLOBAL_ROLE_GRANTS,
     PROJECT_ROLE_GRANTS,
+    WITHHELD_BY_PROJECT_TYPE,
     WITHHELD_WHILE_ARCHIVED,
     GlobalPermission,
     ProjectPermission,
 )
 from opendlp.domain.users import User
 
-from .exceptions import AssemblyNotFoundError, InsufficientPermissions, ProjectArchived, UserNotFoundError
+from .exceptions import (
+    AssemblyNotFoundError,
+    InsufficientPermissions,
+    ProjectArchived,
+    ProjectIsTemplate,
+    UserNotFoundError,
+)
 
 if TYPE_CHECKING:
     from .unit_of_work import AbstractUnitOfWork
@@ -53,10 +60,11 @@ def _granted_by_roles(user: User, assembly: Assembly) -> frozenset[ProjectPermis
 def project_permissions_for(user: User, assembly: Assembly) -> frozenset[ProjectPermission]:
     """Everything this user may do on this project, from every source of grants.
 
-    An archived project withholds WITHHELD_WHILE_ARCHIVED, whatever the roles
-    grant, so pages built from this set offer nothing that would change it.
+    An archived project withholds WITHHELD_WHILE_ARCHIVED, and a project's type
+    withholds its row of WITHHELD_BY_PROJECT_TYPE, whatever the roles grant, so
+    pages built from this set offer nothing the project refuses.
     """
-    granted = _granted_by_roles(user, assembly)
+    granted = _granted_by_roles(user, assembly) - WITHHELD_BY_PROJECT_TYPE[assembly.project_type]
     if not assembly.is_active():
         granted -= WITHHELD_WHILE_ARCHIVED
     return granted
@@ -77,6 +85,25 @@ def withheld_by_archiving(user: User, assembly: Assembly, permission: ProjectPer
         and permission in WITHHELD_WHILE_ARCHIVED
         and permission in _granted_by_roles(user, assembly)
     )
+
+
+def withheld_by_project_type(user: User, assembly: Assembly, permission: ProjectPermission) -> bool:
+    """Whether the user would hold this permission were the project of another type."""
+    return permission in WITHHELD_BY_PROJECT_TYPE[assembly.project_type] and permission in _granted_by_roles(
+        user, assembly
+    )
+
+
+def withheld_refusal(user: User, assembly: Assembly, permission: ProjectPermission) -> InsufficientPermissions | None:
+    """The refusal that says why the project withholds a permission the user's roles grant, if it does.
+
+    Archiving comes first: it is the first thing the user would have to undo.
+    """
+    if withheld_by_archiving(user, assembly, permission):
+        return ProjectArchived(permission)
+    if withheld_by_project_type(user, assembly, permission):
+        return ProjectIsTemplate(permission)
+    return None
 
 
 def holds_everywhere(user: User, permission: ProjectPermission) -> bool:
@@ -125,18 +152,20 @@ def check_project_permission(user: User, assembly: Assembly, permission: Project
     """Raise InsufficientPermissions unless the user holds the permission on this project.
 
     The message is generic; the refused permission goes to the log. Refused
-    only because the project is archived, it raises ProjectArchived instead,
-    whose message says so.
+    only because the project is archived, or because of its type, it raises
+    ProjectArchived or ProjectIsTemplate instead, whose message says so.
     """
     if not has_project_permission(user, assembly, permission):
-        if withheld_by_archiving(user, assembly, permission):
+        refusal = withheld_refusal(user, assembly, permission)
+        if refusal is not None:
             logger.info(
-                "Project permission withheld while archived",
+                "Project permission withheld by the project",
                 user_id=str(user.id),
                 assembly_id=str(assembly.id),
                 permission=permission.value,
+                reason=type(refusal).__name__,
             )
-            raise ProjectArchived(permission)
+            raise refusal
         logger.warning(
             "Project permission refused",
             user_id=str(user.id),
@@ -174,7 +203,8 @@ def require_project_permission(permission: ProjectPermission) -> Callable[[Calla
     """Decorator requiring a project permission for a service function.
 
     A permission in WITHHELD_WHILE_ARCHIVED is refused on an archived project
-    with ProjectArchived.
+    with ProjectArchived, and one the project's type withholds with
+    ProjectIsTemplate.
 
     The decorated function must have parameters named `uow`, `user_id` and
     `assembly_id`, where `user_id` is the user performing the action - not a

@@ -74,6 +74,8 @@ ABOUTME: Database rows show the held count and only the actions that apply; Goog
                         {{ button(_("View Running Selection") ,
                         href=url_for('selection.view_assembly_selection', assembly_id=assembly.id, current_selection=active_initial_selection_run_id),
                         variant="primary") }}
+                    {% elif ProjectPermission.RUN_SELECTION not in project_perms %}
+                        {# Nothing to offer: this person, or this project, does not run selections #}
                     {% elif is_db and held > 0 %}
                         {# Someone holds a place, so the only way to a fresh selection is a reset #}
                         {# TODO: Replace browser confirm with proper JS confirmation dialog #}
@@ -139,11 +141,13 @@ ABOUTME: Database rows show the held count and only the actions that apply; Goog
                 </div>
                 <div class="flex flex-wrap gap-2 lg:justify-end">
                     {% set replacement_blocked = is_db and not replacement_enabled %}
-                    {{ button(_("Select replacements") ,
-                    href=url_for('selection.view_assembly_selection', assembly_id=assembly.id, replacement_modal='open'),
-                    variant="primary",
-                    disabled=replacement_blocked,
-                    aria_describedby="replacement-step-hint" if replacement_blocked else "") }}
+                    {% if ProjectPermission.RUN_SELECTION in project_perms %}
+                        {{ button(_("Select replacements") ,
+                        href=url_for('selection.view_assembly_selection', assembly_id=assembly.id, replacement_modal='open'),
+                        variant="primary",
+                        disabled=replacement_blocked,
+                        aria_describedby="replacement-step-hint" if replacement_blocked else "") }}
+                    {% endif %}
                 </div>
             </div>
         </div>

@@ -81,10 +81,10 @@ from opendlp.service_layer.exceptions import (
     InsufficientPermissions,
     NotFoundError,
     ProjectArchived,
+    ProjectIsTemplate,
     RegistrationDocumentNotFoundError,
     RegistrationImageNotFoundError,
     RegistrationPageNotFoundError,
-    TemplateTakesNoRespondents,
 )
 from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.qr_codes import generate_qr_code_base64, generate_qr_code_png
@@ -610,7 +610,7 @@ def save_assembly_registration(assembly_id: uuid.UUID, url_slug: str) -> Respons
         )
         flash(error_message, "error")
         return redirect_preserving_scroll(error_redirect_url)
-    except (ProjectArchived, TemplateTakesNoRespondents, DemoPublishNeedsConfirmation) as e:
+    except (ProjectArchived, ProjectIsTemplate, DemoPublishNeedsConfirmation) as e:
         logger.info("Refused to put a registration page live", assembly_id=str(assembly_id), reason=type(e).__name__)
         flash(e.user_msg(), "error")
         return redirect_preserving_scroll(error_redirect_url)
