@@ -4,7 +4,7 @@ ABOUTME: One form the server redraws at every step; loaded over htmx into the pa
 #}
 {% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/button.html" import button %}
-{% from "backoffice/components/input.html" import input, textarea %}
+{% from "backoffice/components/input.html" import input, radio_group, textarea %}
 {% from "backoffice/components/modal.html" import dialog_body, dialog_close_icon, dialog_footer, dialog_header %}
 {% from "backoffice/components/select_dropdown.html" import select_dropdown %}
 {% from "backoffice/components/stepper.html" import stepper %}
@@ -120,6 +120,14 @@ ABOUTME: One form the server redraws at every step; loaded over htmx into the pa
                                     error=details.number_to_select.errors | join("\n"),
                                     attrs='min="0" step="1" inputmode="numeric"') }}
                                 </div>
+                                {# What the project is for. Live is preselected; only admins
+                                   change the type once the project exists. #}
+                                {{ radio_group(details.project_type.name,
+                                label=details.project_type.label.text,
+                                options=details.project_type.choices,
+                                value=(details.project_type.data.name if details.project_type.data else "LIVE"),
+                                option_help_text=ds.project_type_help,
+                                error=details.project_type.errors | join("\n")) }}
                             </div>
                             {{ carried("location", ds.location) }}
                             {{ carried("targets_source", ds.targets_source.value) }}
@@ -128,6 +136,7 @@ ABOUTME: One form the server redraws at every step; loaded over htmx into the pa
                             {{ carried("title", details.title.data) }}
                             {{ carried("question", details.question.data) }}
                             {{ carried("number_to_select", details.number_to_select.data) }}
+                            {{ carried("project_type", (details.project_type.data.name if details.project_type.data else "LIVE")) }}
                         {% endif %}
                         {% if step == 2 %}
                             {{ location_label("project-location") }}

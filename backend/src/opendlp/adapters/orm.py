@@ -49,6 +49,7 @@ from opendlp.domain.value_objects import (
     DataSource,
     GlobalRole,
     GSheetExportKind,
+    ProjectType,
     RespondentSourceType,
     RespondentsSource,
     RespondentStatus,
@@ -324,6 +325,14 @@ assemblies = Table(
     Column("respondents_source", EnumAsString(RespondentsSource, 20), nullable=False, server_default=""),
     # Off until the organiser asks for more than one registration page.
     Column("allow_multiple_registration_pages", Boolean, nullable=False, default=False, server_default=text("false")),
+    Column(
+        "project_type",
+        EnumAsString(ProjectType, 20),
+        nullable=False,
+        default=ProjectType.LIVE,
+        server_default=text("'live'"),
+        index=True,
+    ),
     # JSON column for flexible assembly configuration
     Column("config", JSON, nullable=True),
 )

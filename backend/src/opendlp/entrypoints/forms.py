@@ -39,7 +39,14 @@ from opendlp.domain.user_signup_surveys import SIGNUP_SURVEY_QUESTIONS, SignupSu
 from opendlp.domain.users import MAX_NAME_LENGTH
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator
 from opendlp.domain.validators import validate_email as domain_validate_email
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole, assembly_role_options, global_role_options
+from opendlp.domain.value_objects import (
+    AssemblyRole,
+    GlobalRole,
+    ProjectType,
+    assembly_role_options,
+    global_role_options,
+    project_type_options,
+)
 from opendlp.feature_flags import has_feature
 from opendlp.translations import gettext as _
 from opendlp.translations import lazy_gettext as _l
@@ -378,6 +385,16 @@ class ProjectDetailsStepForm(FlaskForm):  # type: ignore[no-any-unimported]
         _l("Panel size"),
         validators=[Optional(), NonNegativeValidator()],
         description=_l("The number of people to select"),
+    )
+
+    # Live unless the person creating it says otherwise. Anyone who may create a
+    # project may create any type; only admins change it afterwards.
+    project_type = RadioField(
+        _l("Project type"),
+        choices=_select_choices(project_type_options),
+        coerce=coerce_for_enum(ProjectType),
+        default=ProjectType.LIVE,
+        validators=[DataRequired()],
     )
 
 

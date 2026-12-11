@@ -11,7 +11,7 @@ from opendlp.domain.registration_image import RegistrationImage
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageHtml, RegistrationPageStatus
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User, UserAssemblyRole
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus
+from opendlp.domain.value_objects import AssemblyRole, GlobalRole, ProjectType, RespondentStatus
 from opendlp.entrypoints.cli import cli
 from opendlp.feature_flags import reload_flags
 from opendlp.service_layer.assembly_service import create_assembly
@@ -49,21 +49,21 @@ class TestProjectsList:
 
         assert result.exit_code == 0, result.output
         assert result.output.splitlines() == [
-            f"{projects['database']}\tactive\tcsv\tDatabase project",
-            f"{projects['empty']}\tactive\tcsv\tEmpty project",
+            f"{projects['database']}\tactive\tlive\tcsv\tDatabase project",
+            f"{projects['empty']}\tactive\tlive\tcsv\tEmpty project",
         ]
 
     def test_include_archived(self, projects, cli_with_session_factory):
         result = cli_with_session_factory(cli, ["projects", "list", "--include-archived"])
 
         assert result.exit_code == 0, result.output
-        assert f"{projects['archived']}\tarchived\tcsv\tArchived project" in result.output.splitlines()
+        assert f"{projects['archived']}\tarchived\tlive\tcsv\tArchived project" in result.output.splitlines()
 
     def test_member_filter(self, projects, cli_with_session_factory):
         result = cli_with_session_factory(cli, ["projects", "list", "--member", "member@example.com"])
 
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == [f"{projects['empty']}\tactive\tcsv\tEmpty project"]
+        assert result.output.splitlines() == [f"{projects['empty']}\tactive\tlive\tcsv\tEmpty project"]
 
     def test_unknown_member_refused(self, projects, cli_with_session_factory):
         result = cli_with_session_factory(cli, ["projects", "list", "--member", "nobody@example.com"])
@@ -84,9 +84,11 @@ FORM_HTML = """
 class TestProjectsClone:
     @pytest.fixture
     def source(self, postgres_session_factory, admin_user):
-        """A database project with a published page showing an image, and respondents."""
+        """A demo database project with a published page showing an image, and respondents."""
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
-            assembly = create_assembly(uow, title="Climate Assembly", created_by_user_id=admin_user.id)
+            assembly = create_assembly(
+                uow, title="Climate Assembly", created_by_user_id=admin_user.id, project_type=ProjectType.DUMMY
+            )
             image = RegistrationImage(
                 assembly_id=assembly.id, byte_size=4, width=1, height=1, sha256="c" * 64, data=b"\x89PNG"
             )
@@ -171,16 +173,46 @@ class TestProjectsClone:
         assert result.exit_code != 0
         assert "active user with the ADMIN role" in result.output
 
-    def test_respondents_need_the_training_flag(
+    def test_respondents_only_from_a_demo_or_training_project(
         self, source, admin_user, postgres_session_factory, cli_with_session_factory
     ):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            uow.assemblies.get(source).project_type = ProjectType.LIVE
+            uow.commit()
+
         result = cli_with_session_factory(
-            cli, ["projects", "clone", str(source), "--user-email", admin_user.email, "--respondents"]
+            cli, ["projects", "clone", str(source), "--user-email", admin_user.email, "--respondents", "--yes"]
         )
 
         assert result.exit_code != 0
-        assert "--for-training-or-demo" in result.output
+        assert "only from a demo or training project" in result.output
         assert self._clone_ids(postgres_session_factory, source) == []
+
+    def test_the_old_training_flag_is_still_accepted(
+        self, source, admin_user, postgres_session_factory, cli_with_session_factory
+    ):
+        """Scripts written before project types pass it; it changes nothing now."""
+        args = ["projects", "clone", str(source), "--user-email", admin_user.email]
+        result = cli_with_session_factory(cli, [*args, "--respondents", "--for-training-or-demo", "--yes"])
+
+        assert result.exit_code == 0, result.output
+        [clone_id] = self._clone_ids(postgres_session_factory, source)
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(clone_id).project_type is ProjectType.DUMMY
+
+    def test_as_template_makes_a_template(self, source, admin_user, postgres_session_factory, cli_with_session_factory):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            uow.assemblies.get(source).project_type = ProjectType.LIVE
+            uow.commit()
+
+        result = cli_with_session_factory(
+            cli, ["projects", "clone", str(source), "--user-email", admin_user.email, "--as-template"]
+        )
+
+        assert result.exit_code == 0, result.output
+        [clone_id] = self._clone_ids(postgres_session_factory, source)
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(clone_id).project_type is ProjectType.TEMPLATE
 
     def test_invalid_option_combination_refused(self, source, admin_user, cli_with_session_factory):
         result = cli_with_session_factory(
@@ -194,7 +226,7 @@ class TestProjectsClone:
         self, source, admin_user, postgres_session_factory, cli_with_session_factory
     ):
         args = ["projects", "clone", str(source), "--user-email", admin_user.email]
-        result = cli_with_session_factory(cli, [*args, "--respondents", "--for-training-or-demo"], input="y\n")
+        result = cli_with_session_factory(cli, [*args, "--respondents"], input="y\n")
 
         assert result.exit_code == 0, result.output
         assert "This will copy 1 respondents" in result.output
@@ -207,7 +239,7 @@ class TestProjectsClone:
         self, source, admin_user, postgres_session_factory, cli_with_session_factory
     ):
         args = ["projects", "clone", str(source), "--user-email", admin_user.email]
-        result = cli_with_session_factory(cli, [*args, "--respondents", "--for-training-or-demo"], input="n\n")
+        result = cli_with_session_factory(cli, [*args, "--respondents"], input="n\n")
 
         assert "Operation cancelled" in result.output
         assert self._clone_ids(postgres_session_factory, source) == []
@@ -216,7 +248,7 @@ class TestProjectsClone:
         self, source, admin_user, postgres_session_factory, cli_with_session_factory
     ):
         args = ["projects", "clone", str(source), "--user-email", admin_user.email]
-        flags = ["--respondents", "--for-training-or-demo", "--preserve-respondent-status", "--yes"]
+        flags = ["--respondents", "--preserve-respondent-status", "--yes"]
         result = cli_with_session_factory(cli, [*args, *flags])
 
         assert result.exit_code == 0, result.output
@@ -246,3 +278,49 @@ class TestProjectsClone:
         assert response.status_code == 200
         assert f"/register-assets/images/{image_id}.png".encode() in response.data
         assert client.get(f"/register-assets/images/{image_id}.png").status_code == 200
+
+
+class TestProjectsSetType:
+    @pytest.fixture
+    def project(self, postgres_session_factory, admin_user):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assembly = create_assembly(uow, title="Old demo", created_by_user_id=admin_user.id)
+            uow.respondents.add(Respondent(assembly_id=assembly.id, external_id="r1"))
+            uow.commit()
+            return assembly.id
+
+    def _type(self, postgres_session_factory, project_id):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            return uow.assemblies.get(project_id).project_type
+
+    def test_a_live_project_becomes_a_demo_once_confirmed(
+        self, project, admin_user, postgres_session_factory, cli_with_session_factory
+    ):
+        """The way to mark the demo projects made before there were types."""
+        args = ["projects", "set-type", str(project), "dummy", "--user-email", admin_user.email]
+        result = cli_with_session_factory(cli, [*args, "--confirm-no-real-personal-data"])
+
+        assert result.exit_code == 0, result.output
+        assert "'Old demo' is now dummy" in result.output
+        assert self._type(postgres_session_factory, project) is ProjectType.DUMMY
+
+    def test_without_the_confirmation_the_rule_holds(
+        self, project, admin_user, postgres_session_factory, cli_with_session_factory
+    ):
+        result = cli_with_session_factory(
+            cli, ["projects", "set-type", str(project), "dummy", "--user-email", admin_user.email]
+        )
+
+        assert result.exit_code != 0
+        assert "cannot become a demo or training project" in result.output
+        assert self._type(postgres_session_factory, project) is ProjectType.LIVE
+
+    def test_a_project_with_respondents_never_becomes_a_template(
+        self, project, admin_user, postgres_session_factory, cli_with_session_factory
+    ):
+        result = cli_with_session_factory(
+            cli, ["projects", "set-type", str(project), "template", "--user-email", admin_user.email]
+        )
+
+        assert result.exit_code != 0
+        assert "cannot become a template" in result.output

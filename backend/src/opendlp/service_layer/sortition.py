@@ -39,6 +39,7 @@ from opendlp.service_layer.exceptions import (
 from opendlp.service_layer.permissions import (
     require_project_permission,
 )
+from opendlp.service_layer.project_type_rules import refuse_if_template
 from opendlp.service_layer.report_translation import translate_run_report_to_html
 from opendlp.service_layer.respondent_export_service import respondent_export_table
 from opendlp.service_layer.task_runner import Dispatch, TaskDispatchError, TaskRunner, TaskStatus
@@ -163,6 +164,7 @@ def start_gsheet_load_task(
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+    refuse_if_template(assembly)
 
     gsheet = uow.assembly_gsheets.get_by_assembly_id(assembly_id)
     if not gsheet:
@@ -215,6 +217,7 @@ def start_gsheet_select_task(
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+    refuse_if_template(assembly)
 
     if assembly.number_to_select < 1:
         raise InvalidSelection(_("The project needs a panel size above zero before a selection can run"))
@@ -297,6 +300,7 @@ def start_gsheet_replace_load_task(
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+    refuse_if_template(assembly)
 
     gsheet = uow.assembly_gsheets.get_by_assembly_id(assembly_id)
     if not gsheet:
@@ -361,6 +365,7 @@ def start_gsheet_replace_task(
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+    refuse_if_template(assembly)
 
     gsheet = uow.assembly_gsheets.get_by_assembly_id(assembly_id)
     if not gsheet:
@@ -552,6 +557,7 @@ def start_db_select_task(
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+    refuse_if_template(assembly)
 
     if assembly.number_to_select < 1:
         raise InvalidSelection(_("The project needs a panel size above zero before a selection can run"))
@@ -628,6 +634,7 @@ def start_db_replace_task(
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
+    refuse_if_template(assembly)
 
     if number_to_select < 1:
         raise InvalidSelection(_("The number of replacements to select must be at least one"))

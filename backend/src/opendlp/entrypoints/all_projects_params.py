@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qsl
 
-from opendlp.domain.value_objects import AssemblyStatus
+from opendlp.domain.value_objects import AssemblyStatus, ProjectType
 from opendlp.service_layer.project_listing import DEFAULT_PER_PAGE, MAX_PER_PAGE
 from opendlp.service_layer.repositories import AssemblyListQuery, AssemblySort
 
@@ -21,6 +21,8 @@ REGISTRATION_CHOICES = {
     "published": True,
     "unpublished": False,
 }
+# "" for every type, else a type's value: live, template, dummy.
+PROJECT_TYPE_CHOICES: dict[str, ProjectType | None] = {"": None, **{t.value: t for t in ProjectType}}
 SORT_CHOICES = {sort.value: sort for sort in AssemblySort}
 DIRECTIONS = ("asc", "desc")
 # Newest first for the dates, A to Z for the title, unless the URL says otherwise.
@@ -35,6 +37,7 @@ class AllProjectsParams:
     registration: str = ""
     # The id of the user whose projects these are, as the URL carries it; empty for no such filter.
     member: str = ""
+    project_type: str = ""
     sort: str = AssemblySort.CREATED.value
     direction: str = "desc"
     page: int = 1
@@ -44,6 +47,7 @@ class AllProjectsParams:
     def from_args(cls, args: Mapping[str, str]) -> AllProjectsParams:
         status = args.get("status", "active")
         registration = args.get("registration", "")
+        project_type = args.get("type", "")
         sort = args.get("sort", AssemblySort.CREATED.value)
         if sort not in SORT_CHOICES:
             sort = AssemblySort.CREATED.value
@@ -54,6 +58,7 @@ class AllProjectsParams:
             status=status if status in STATUS_CHOICES else "active",
             registration=registration if registration in REGISTRATION_CHOICES else "",
             member=_user_id(args.get("member")),
+            project_type=project_type if project_type in PROJECT_TYPE_CHOICES else "",
             sort=sort,
             direction=direction,
             page=_positive_int(args.get("page"), 1),
@@ -67,13 +72,14 @@ class AllProjectsParams:
 
     @property
     def is_filtered(self) -> bool:
-        return self.status != "active" or bool(self.registration) or bool(self.member)
+        return self.status != "active" or bool(self.registration) or bool(self.member) or bool(self.project_type)
 
     def list_query(self) -> AssemblyListQuery:
         return AssemblyListQuery(
             status=STATUS_CHOICES[self.status],
             registration_published=REGISTRATION_CHOICES[self.registration],
             member_user_id=uuid.UUID(self.member) if self.member else None,
+            project_type=PROJECT_TYPE_CHOICES[self.project_type],
             sort=SORT_CHOICES[self.sort],
             descending=self.direction == "desc",
         )
@@ -87,6 +93,8 @@ class AllProjectsParams:
             url_args["registration"] = self.registration
         if self.member:
             url_args["member"] = self.member
+        if self.project_type:
+            url_args["type"] = self.project_type
         if self.sort != AssemblySort.CREATED.value or self.direction != "desc":
             url_args["sort"] = self.sort
             url_args["dir"] = self.direction

@@ -97,7 +97,7 @@ class TestWhoMayOpenIt:
 
 
 class TestTable:
-    def test_shows_the_six_columns_and_a_menu_per_row(
+    def test_shows_the_seven_columns_and_a_menu_per_row(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
     ) -> None:
         mine = _project(fake_store, "Climate Jury", day=2)
@@ -113,7 +113,16 @@ class TestTable:
 
         head = html[html.index("<thead") : html.index("</thead>")]
         headers = re.findall(r"<th[^>]*>\s*([^<]+?)\s*</th>", head)
-        assert headers == ["Title", "Status", "Registration", "Data source", "Respondents", "Created", "Actions"]
+        assert headers == [
+            "Title",
+            "Status",
+            "Type",
+            "Registration",
+            "Data source",
+            "Respondents",
+            "Created",
+            "Actions",
+        ]
         mine_row = _row(html, mine)
         assert ">Member</strong>" in mine_row
         assert ">Active</strong>" in mine_row

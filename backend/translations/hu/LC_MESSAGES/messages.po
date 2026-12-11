@@ -19,6 +19,24 @@ msgstr ""
 "Generated-By: Babel 2.18.0\n"
 
 #: src/opendlp/domain/assembly.py
+#, fuzzy
+msgid ""
+"A live project cannot become a demo or training project: its respondents "
+"are real people."
+msgstr ""
+"Éles projektből nem lehet bemutató vagy képzési projekt: a jelentkezői "
+"valódi emberek."
+
+#: src/opendlp/domain/assembly.py
+#, fuzzy
+msgid ""
+"A project with respondents cannot become a template. Templates never hold"
+" respondents."
+msgstr ""
+"Jelentkezőkkel rendelkező projektből nem lehet sablon. A sablonokban soha"
+" nincsenek jelentkezők."
+
+#: src/opendlp/domain/assembly.py
 msgid "Reading spreadsheet…"
 msgstr "Táblázat olvasása…"
 
@@ -647,6 +665,40 @@ msgid "Archived"
 msgstr "Archivált"
 
 #: src/opendlp/domain/value_objects.py
+#, fuzzy
+msgid "Live"
+msgstr "Éles"
+
+#: src/opendlp/domain/value_objects.py
+#, fuzzy
+msgid "Template"
+msgstr "Sablon"
+
+#: src/opendlp/domain/value_objects.py
+#, fuzzy
+msgid "Demo or training"
+msgstr "Bemutató vagy képzés"
+
+#: src/opendlp/domain/value_objects.py
+#, fuzzy
+msgid "A real project, with real personal data."
+msgstr "Valódi projekt, valódi személyes adatokkal."
+
+#: src/opendlp/domain/value_objects.py
+#, fuzzy
+msgid "A starting point for live projects. It never holds respondents."
+msgstr "Kiindulópont éles projektekhez. Soha nincsenek benne jelentkezők."
+
+#: src/opendlp/domain/value_objects.py
+#, fuzzy
+msgid ""
+"For demos, trainings and trying things out. Never use real personal data "
+"in it."
+msgstr ""
+"Bemutatókhoz, képzésekhez és kipróbáláshoz. Soha ne használj benne valódi"
+" személyes adatokat."
+
+#: src/opendlp/domain/value_objects.py
 msgid "In OpenDLP"
 msgstr "Az OpenDLP-ben"
 
@@ -1048,6 +1100,11 @@ msgstr "Az eseményre kiválasztandó résztvevők száma"
 #: templates/backoffice/project_details/_rows.html
 msgid "The number of people to select"
 msgstr "A kiválasztandó emberek száma"
+
+#: src/opendlp/entrypoints/forms.py templates/backoffice/assembly_details.html
+#, fuzzy
+msgid "Project type"
+msgstr "Projekt típusa"
 
 #: src/opendlp/entrypoints/forms.py
 msgid "Google Sheets URL"
@@ -1905,6 +1962,21 @@ msgstr "Projekt archiválva"
 #, fuzzy
 msgid "You don't have permission to archive this project"
 msgstr "Nincs jogosultságod a projekt archiválásához"
+
+#: src/opendlp/entrypoints/blueprints/backoffice.py
+#, fuzzy
+msgid "Choose a project type"
+msgstr "Válassz projekttípust"
+
+#: src/opendlp/entrypoints/blueprints/backoffice.py
+#, fuzzy, python-format
+msgid "Project type changed to %(type)s"
+msgstr "A projekt típusa mostantól: %(type)s"
+
+#: src/opendlp/entrypoints/blueprints/backoffice.py
+#, fuzzy
+msgid "Only admins can change a project's type"
+msgstr "A projekt típusát csak adminisztrátor módosíthatja"
 
 #: src/opendlp/entrypoints/blueprints/backoffice.py
 #, fuzzy
@@ -3284,14 +3356,35 @@ msgid "Respondents need the registration questions. Clone the questions too."
 msgstr ""
 
 #: src/opendlp/service_layer/assembly_clone_service.py
+#, fuzzy
 msgid ""
-"Respondents can only be cloned once you confirm they hold no real "
-"personal data, for training or a demo."
+"A template never holds respondents. Leave out the respondents to save as "
+"template."
 msgstr ""
+"Sablonban soha nincsenek jelentkezők. Sablonként mentéshez hagyd ki a "
+"jelentkezőket."
 
 #: src/opendlp/service_layer/assembly_clone_service.py
 msgid "Keeping respondent statuses only makes sense when cloning respondents."
 msgstr ""
+
+#: src/opendlp/service_layer/assembly_clone_service.py
+#, fuzzy
+msgid ""
+"A demo or training project cannot be saved as a template. Clone a live "
+"project or a template."
+msgstr ""
+"Bemutató vagy képzési projekt nem menthető sablonként. Éles projektet "
+"vagy sablont klónozz."
+
+#: src/opendlp/service_layer/assembly_clone_service.py
+#, fuzzy
+msgid ""
+"Respondents are cloned only from a demo or training project. This "
+"project's respondents may be real people."
+msgstr ""
+"Jelentkezőket csak bemutató vagy képzési projektből lehet klónozni. Ennek"
+" a projektnek a jelentkezői valódi emberek lehetnek."
 
 #: src/opendlp/service_layer/dashboard_stats.py
 msgid "Not in targets"
@@ -3650,6 +3743,26 @@ msgid ""
 msgstr ""
 
 #: src/opendlp/service_layer/exceptions.py
+#, fuzzy
+msgid ""
+"This project is a template, and templates never hold respondents. Clone "
+"it into a live project to import respondents, run selections or publish "
+"its registration pages."
+msgstr ""
+"Ez a projekt sablon, és a sablonokban soha nincsenek jelentkezők. Klónozd"
+" éles projektbe, ha jelentkezőket szeretnél importálni, sorsolást "
+"futtatni vagy a regisztrációs oldalait közzétenni."
+
+#: src/opendlp/service_layer/exceptions.py
+#, fuzzy
+msgid ""
+"This is a demo or training project. Confirm that its registration page "
+"will not collect real personal data before putting it live."
+msgstr ""
+"Ez bemutató vagy képzési projekt. Mielőtt élesíted, erősítsd meg, hogy a "
+"regisztrációs oldala nem gyűjt valódi személyes adatokat."
+
+#: src/opendlp/service_layer/exceptions.py
 #: templates/backoffice/project_details/_registration_card.html
 #: templates/backoffice/registration/_step_preview.html
 msgid ""
@@ -3749,6 +3862,15 @@ msgstr ""
 #: src/opendlp/service_layer/registration_page_service.py
 msgid "intro HTML"
 msgstr "bevezető HTML"
+
+#: src/opendlp/service_layer/registration_submission_service.py
+#, fuzzy
+msgid ""
+"This registration page belongs to a project template, which never takes "
+"registrations, not even test ones. Nothing was saved."
+msgstr ""
+"Ez a regisztrációs oldal egy projektsablonhoz tartozik, amely semmilyen "
+"regisztrációt nem fogad, tesztet sem. Semmi nem lett mentve."
 
 #: src/opendlp/service_layer/replacement_targets.py
 msgid "The targets have changed since this dialog opened. Review them again."
@@ -5106,6 +5228,17 @@ msgid "Not published"
 msgstr ""
 
 #: templates/admin/projects.html
+#, fuzzy
+msgid "All types"
+msgstr "Minden típus"
+
+#: templates/admin/projects.html templates/backoffice/assembly_details.html
+#: templates/backoffice/respondent_field_schema/_editor.html
+#: templates/backoffice/respondent_field_schema/_field_modal.html
+msgid "Type"
+msgstr "Típus"
+
+#: templates/admin/projects.html
 msgid "Team member's email"
 msgstr ""
 
@@ -5632,6 +5765,11 @@ msgstr "Projekt részletei"
 #: templates/backoffice/assembly_details.html
 msgid "Basic details"
 msgstr "Alapadatok"
+
+#: templates/backoffice/assembly_details.html
+#, fuzzy
+msgid "Change type"
+msgstr "Típus módosítása"
 
 #: templates/backoffice/assembly_details.html
 #, python-format
@@ -6825,6 +6963,24 @@ msgstr "Feladat háttérbe helyezése"
 #: templates/backoffice/components/db_selection_progress_modal.html
 msgid "Adjust targets"
 msgstr "Célszámok módosítása"
+
+#: templates/backoffice/components/demo_project_banner.html
+#, fuzzy
+msgid "Demo or training project: don't use real personal data in it."
+msgstr ""
+"Bemutató vagy képzési projekt: ne használj benne valódi személyes "
+"adatokat."
+
+#: templates/backoffice/components/demo_project_banner.html
+#, fuzzy
+msgid ""
+"This project is a template. It never holds respondents: clone it into a "
+"live project to import respondents, run selections or publish its "
+"registration pages."
+msgstr ""
+"Ez a projekt sablon. Soha nincsenek benne jelentkezők: klónozd éles "
+"projektbe, ha jelentkezőket szeretnél importálni, sorsolást futtatni vagy"
+" a regisztrációs oldalait közzétenni."
 
 #: templates/backoffice/components/edit_number_to_select_modal.html
 #: templates/backoffice/project_details/_rows.html
@@ -9276,6 +9432,20 @@ msgid "PNG format, 400x400 pixels"
 msgstr "PNG formátum, 400x400 képpont"
 
 #: templates/backoffice/registration/_step_preview.html
+#, fuzzy
+msgid ""
+"This project is a template, so its registration pages are never "
+"published. Clone it into a live project to publish them."
+msgstr ""
+"Ez a projekt sablon, ezért a regisztrációs oldalai soha nem kerülnek "
+"közzétételre. Klónozd éles projektbe a közzétételhez."
+
+#: templates/backoffice/registration/_step_preview.html
+#, fuzzy
+msgid "This demo or training page will not collect real personal data"
+msgstr "Ez a bemutató vagy képzési oldal nem gyűjt valódi személyes adatokat"
+
+#: templates/backoffice/registration/_step_preview.html
 msgid "Publish"
 msgstr "Közzététel"
 
@@ -9459,11 +9629,6 @@ msgstr ""
 #: templates/backoffice/respondent_field_schema/_editor.html
 msgid "Item"
 msgstr "Elem"
-
-#: templates/backoffice/respondent_field_schema/_editor.html
-#: templates/backoffice/respondent_field_schema/_field_modal.html
-msgid "Type"
-msgstr "Típus"
 
 #: templates/backoffice/respondent_field_schema/_editor.html
 msgid "Remove this heading or text from the list?"

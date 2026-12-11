@@ -37,6 +37,7 @@ class GlobalPermission(Enum):
 
     CREATE_PROJECT = "create-project"
     SEE_ALL_PROJECTS = "see-all-projects"
+    CHANGE_PROJECT_TYPE = "change-project-type"
     MANAGE_USERS = "manage-users"
     MANAGE_INVITES = "manage-invites"
     VIEW_SIGNUP_SURVEYS = "view-signup-surveys"

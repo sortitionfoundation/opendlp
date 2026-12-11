@@ -9,6 +9,9 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
 {% from "backoffice/components/assembly_tabs.html" import assembly_tabs %}
 {% from "backoffice/components/archived_banner.html" import archived_banner %}
 {% from "backoffice/components/tag.html" import tag %}
+{% from "backoffice/components/project_type_tag.html" import project_type_tag %}
+{% from "backoffice/components/select_dropdown.html" import select_dropdown %}
+{% from "backoffice/components/demo_project_banner.html" import demo_project_banner %}
 {% from "backoffice/project_details/_rows.html" import plain_row, project_field_row, updated_row %}
 
 {% block title %}{{ assembly.title }} - {{ _("Project details") }}{% endblock %}
@@ -37,6 +40,7 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
 
 {% block page_content %}
     {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
+    {{ demo_project_banner(assembly) }}
     {# One column of cards, the width the design gives them. #}
     <div class="flex flex-col gap-6 max-w-2xl">
         {# Basic details: four values edited in place, three only read. #}
@@ -51,6 +55,34 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
                             {% include "backoffice/project_details/_status_control.html" %}
                         {% else %}
                             {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey", dot=true) }}
+                        {% endif %}
+                    </dd>
+                {% endcall %}
+                {# The type: a badge, and for admins a dropdown to change it. The rules
+                   (a live project never becomes a demo, a project with respondents
+                   never becomes a template) come back as a flash. #}
+                {% call plain_row(_("Type"), row_id="project-type-row") %}
+                    <dd class="flex-1 flex flex-col gap-2">
+                        {% if GlobalPermission.CHANGE_PROJECT_TYPE in perms %}
+                            <form method="post"
+                                  action="{{ url_for('backoffice.change_type_of_project', assembly_id=assembly.id) }}"
+                                  class="flex items-end gap-3">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <div class="flex-1 min-w-0">
+                                    {% set type_options = [] %}
+                                    {% for project_type, label in project_type_labels.items() %}
+                                        {% set _ignored = type_options.append({"value": project_type.name, "label": label}) %}
+                                    {% endfor %}
+                                    <label for="project-type-select" class="sr-only">{{ _("Project type") }}</label>
+                                    {{ select_dropdown(name="project_type",
+                                    options=type_options,
+                                    value=assembly.project_type.name,
+                                    id="project-type-select") }}
+                                </div>
+                                {{ button(_("Change type") , type="submit", variant="outline", id="change-project-type") }}
+                            </form>
+                        {% else %}
+                            <span>{{ project_type_tag(assembly.project_type) }}</span>
                         {% endif %}
                     </dd>
                 {% endcall %}

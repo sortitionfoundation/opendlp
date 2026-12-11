@@ -1,5 +1,5 @@
 """ABOUTME: CLI commands for project (assembly) operations
-ABOUTME: Lists projects one per line, and clones a project for demos and training"""
+ABOUTME: Lists projects one per line, clones a project, and sets a project's type"""
 
 import uuid
 from typing import NoReturn
@@ -8,6 +8,7 @@ import click
 
 from opendlp import bootstrap
 from opendlp.domain.permissions import GlobalPermission
+from opendlp.domain.value_objects import ProjectType
 from opendlp.service_layer.assembly_clone_service import (
     CloneOptions,
     CloneResult,
@@ -15,7 +16,7 @@ from opendlp.service_layer.assembly_clone_service import (
     count_respondents_to_clone,
     validate_clone_options,
 )
-from opendlp.service_layer.assembly_service import list_assemblies
+from opendlp.service_layer.assembly_service import change_project_type, list_assemblies
 from opendlp.service_layer.exceptions import AssemblyTitleTaken, OpenDLPError
 from opendlp.service_layer.permissions import has_global_permission
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
@@ -33,7 +34,7 @@ def projects(ctx: click.Context) -> None:
 @click.option("--include-archived", is_flag=True, help="Include archived projects")
 @click.pass_context
 def list_projects(ctx: click.Context, member_email: str, include_archived: bool) -> None:
-    """List projects, newest first, one per line: id, status, data source, title - separated by tabs."""
+    """List projects, newest first, one per line: id, status, type, data source, title - separated by tabs."""
     session_factory = ctx.obj.get("session_factory") if ctx.obj else None
     uow = bootstrap.bootstrap(session_factory=session_factory)
     with uow:
@@ -49,7 +50,10 @@ def list_projects(ctx: click.Context, member_email: str, include_archived: bool)
 
     for listing in listings:
         assembly = listing.assembly
-        click.echo(f"{assembly.id}\t{assembly.status.value}\t{listing.data_source or '-'}\t{assembly.title}")
+        click.echo(
+            f"{assembly.id}\t{assembly.status.value}\t{assembly.project_type.value}\t"
+            f"{listing.data_source or '-'}\t{assembly.title}"
+        )
 
 
 @projects.command("clone")
@@ -59,8 +63,11 @@ def list_projects(ctx: click.Context, member_email: str, include_archived: bool)
 @click.option("--targets/--no-targets", default=True, help="Clone the targets, and the derived fields feeding them")
 @click.option("--questions/--no-questions", default=True, help="Clone the registration questions")
 @click.option("--registration/--no-registration", default=True, help="Clone the registration pages and their assets")
-@click.option("--respondents", is_flag=True, help="Clone the respondents (needs --for-training-or-demo)")
-@click.option("--for-training-or-demo", is_flag=True, help="State that the respondents hold no real personal data")
+@click.option("--respondents", is_flag=True, help="Clone the respondents (only from a demo or training project)")
+# Kept so that existing scripts still run: the project's type now decides whether
+# its respondents may be cloned, so this flag no longer changes anything.
+@click.option("--for-training-or-demo", is_flag=True, hidden=True)
+@click.option("--as-template", is_flag=True, help="Make the copy a template (no respondents)")
 @click.option("--preserve-respondent-status", is_flag=True, help="Keep respondent statuses instead of resetting")
 @click.option("--team", is_flag=True, help="Clone the team members and their roles")
 @click.option("--yes", is_flag=True, help="Skip the confirmation prompt")
@@ -77,11 +84,17 @@ def clone_project(
     for_training_or_demo: bool,
     preserve_respondent_status: bool,
     team: bool,
+    as_template: bool,
     yes: bool,
 ) -> None:
-    """Copy a project held in OpenDLP, for demos and training. Selection history is never copied."""
-    if respondents and not for_training_or_demo:
-        _fail("Cloning respondents needs --for-training-or-demo, to state they hold no real personal data.")
+    """Copy a project held in OpenDLP. Selection history is never copied.
+
+    The copy's type follows the original's: a live project or a template gives a
+    live project, a demo or training project another demo. --as-template makes a
+    template instead. Respondents are cloned only out of a demo or training
+    project.
+    """
+    del for_training_or_demo  # accepted for old scripts; the project type decides now
     options = CloneOptions(
         title=title,
         targets=targets,
@@ -90,7 +103,7 @@ def clone_project(
         respondents=respondents,
         preserve_respondent_status=preserve_respondent_status,
         team=team,
-        confirm_no_personal_data=for_training_or_demo,
+        as_template=as_template,
     )
     session_factory = ctx.obj.get("session_factory") if ctx.obj else None
     uow = bootstrap.bootstrap(session_factory=session_factory)
@@ -121,6 +134,43 @@ def clone_project(
         _fail(e.user_msg())
 
     _print_result(result)
+
+
+@projects.command("set-type")
+@click.argument("project_id", type=click.UUID)
+@click.argument("project_type", type=click.Choice([t.value for t in ProjectType]))
+@click.option("--user-email", required=True, help="Email of the admin making the change")
+@click.option(
+    "--confirm-no-real-personal-data",
+    is_flag=True,
+    help="State that a live project holds no real personal data, so it may become a demo or training project",
+)
+@click.pass_context
+def set_project_type(
+    ctx: click.Context, project_id: uuid.UUID, project_type: str, user_email: str, confirm_no_real_personal_data: bool
+) -> None:
+    """Change a project's type: live, template or dummy (demo or training).
+
+    The same rules as the Project details page, except that a live project may
+    become a demo or training project here, once --confirm-no-real-personal-data
+    states that it holds no real personal data: the way to mark the demo
+    projects made before there were types.
+    """
+    session_factory = ctx.obj.get("session_factory") if ctx.obj else None
+    uow = bootstrap.bootstrap(session_factory=session_factory)
+    try:
+        with uow:
+            admin_id = _admin_id(uow, user_email)
+            assembly = change_project_type(
+                uow,
+                project_id,
+                admin_id,
+                ProjectType(project_type),
+                confirmed_no_real_data=confirm_no_real_personal_data,
+            )
+    except OpenDLPError as e:
+        _fail(e.user_msg())
+    click.echo(click.style(f"✓ '{assembly.title}' is now {assembly.project_type.value}.", "green"))
 
 
 def _fail(message: str) -> NoReturn:

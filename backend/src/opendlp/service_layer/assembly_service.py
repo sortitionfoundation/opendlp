@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from typing import Any, cast
 
 from opendlp.domain import events
-from opendlp.domain.assembly import Assembly, AssemblyGSheet
+from opendlp.domain.assembly import Assembly, AssemblyGSheet, ProjectTypeChangeNotAllowed
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
@@ -24,6 +24,7 @@ from opendlp.domain.selection_settings import (
 from opendlp.domain.value_objects import (
     AssemblyRole,
     DataSource,
+    ProjectType,
     RespondentsSource,
     TargetsSource,
 )
@@ -33,6 +34,7 @@ from .exceptions import (
     AssemblyTitleTaken,
     CannotArchiveWhileTaskRunning,
     CannotArchiveWithPublishedPages,
+    CannotChangeProjectType,
     GoogleSheetConfigNotFoundError,
     UserNotFoundError,
 )
@@ -60,6 +62,7 @@ def create_assembly(
     data_source: DataSource = DataSource.UNDECIDED,
     targets_source: TargetsSource = TargetsSource.UNDECIDED,
     respondents_source: RespondentsSource = RespondentsSource.UNDECIDED,
+    project_type: ProjectType = ProjectType.LIVE,
 ) -> Assembly:
     """
     Create a new assembly.
@@ -71,6 +74,8 @@ def create_assembly(
         question: Assembly question (optional, defaults to empty string)
         first_assembly_date: Date of first assembly meeting (optional)
         number_to_select: Number of participants to select (optional)
+        project_type: Live (the default), a template, or a demo or training
+            project. Anyone who may create a project may create any type.
 
     Returns:
         Created Assembly instance
@@ -99,6 +104,7 @@ def create_assembly(
         data_source=data_source,
         targets_source=targets_source,
         respondents_source=respondents_source,
+        project_type=project_type,
     )
 
     uow.assemblies.add(assembly)
@@ -355,6 +361,44 @@ def archive_assembly(
             if page.status is RegistrationPageStatus.TEST:
                 close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING, from_test=True)
         assembly.archive()
+
+    detached: Assembly = assembly.create_detached_copy()
+    return detached
+
+
+def change_project_type(
+    uow: AbstractUnitOfWork,
+    assembly_id: uuid.UUID,
+    user_id: uuid.UUID,
+    new_type: ProjectType,
+    confirmed_no_real_data: bool = False,
+) -> Assembly:
+    """
+    Change what a project is for: live, a template, or a demo or training project.
+
+    Only admins may, within the rules of Assembly.change_type(): a live project
+    never becomes a demo or training project, and a project with respondents
+    never becomes a template. ``confirmed_no_real_data`` lifts the first rule for
+    the command line, which states that a live project holds no real personal
+    data (the demo projects made before there were types).
+
+    Returns:
+        The Assembly, detached
+
+    Raises:
+        UserNotFoundError, AssemblyNotFoundError: If the user or assembly is not found
+        InsufficientPermissions: If the user is not an admin
+        CannotChangeProjectType: If the rules refuse the change
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
+    check_global_permission(user, GlobalPermission.CHANGE_PROJECT_TYPE)
+    has_respondents = uow.respondents.count_by_assembly_id(assembly_id) > 0
+    try:
+        assembly.change_type(new_type, has_respondents, confirmed_no_real_data=confirmed_no_real_data)
+    except ProjectTypeChangeNotAllowed as e:
+        raise CannotChangeProjectType(str(e)) from e
 
     detached: Assembly = assembly.create_detached_copy()
     return detached

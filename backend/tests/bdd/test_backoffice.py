@@ -2879,3 +2879,16 @@ def card_has_no_menu(page: Page, title: str):
     card = _project_card(page, title)
     expect(card).to_have_count(1)
     expect(card.get_by_role("button", name=f"Actions for {title}")).to_have_count(0)
+
+
+@when(parsers.parse('I change the project type to "{label}"'))
+def change_project_type_on_the_page(page: Page, label: str):
+    """The Type row of the project details page: an admin's dropdown and its button."""
+    page.get_by_label("Project type").select_option(label=label)
+    page.get_by_role("button", name="Change type", exact=True).click()
+    page.wait_for_load_state("networkidle")
+
+
+@then("I should not be offered to publish the registration page")
+def not_offered_to_publish(page: Page):
+    expect(page.get_by_role("button", name="Publish", exact=True)).to_have_count(0)

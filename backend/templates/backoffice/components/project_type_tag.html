@@ -1,0 +1,17 @@
+{#
+ABOUTME: Project type tag - Live, Template, or Demo or training, as a dot badge
+ABOUTME: Used on the project cards, the All projects table and the project details page
+#}
+{% from "backoffice/components/tag.html" import tag %}
+{% macro project_type_tag(project_type) %}
+    {#
+    The project's type as a badge, in one colour per type wherever it shows:
+    Live green, Template blue, Demo or training yellow (it carries a warning
+    not to use real personal data).
+
+    Args:
+        project_type: a ProjectType member
+    #}
+    {% set colours = {"live": "green", "template": "blue", "dummy": "yellow"} %}
+    {{ tag(project_type_labels[project_type], colour=colours.get(project_type.value, "grey"), dot=true) }}
+{% endmacro %}

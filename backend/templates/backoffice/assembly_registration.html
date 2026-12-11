@@ -8,6 +8,7 @@ ABOUTME: Allows assembly managers to configure RSVP/registration forms with cust
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/assembly_tabs.html" import assembly_tabs %}
 {% from "backoffice/components/archived_banner.html" import archived_banner %}
+{% from "backoffice/components/demo_project_banner.html" import demo_project_banner %}
 {% from "backoffice/components/modal.html" import dialog_close_icon %}
 {% from "backoffice/components/stepper.html" import stepper %}
 {% from "backoffice/components/registration_page_list.html" import registration_page_list %}
@@ -48,6 +49,7 @@ ABOUTME: Allows assembly managers to configure RSVP/registration forms with cust
 {% endblock %}
 {% block page_content %}
     {{ archived_banner(assembly, can_unarchive=ProjectPermission.ARCHIVE_PROJECT in project_perms) }}
+    {{ demo_project_banner(assembly) }}
     {# The editor renders as a takeover modal (see the page_overlay block); this block
        only paints the registration pages list behind it. The view passes page_takeover,
        so base_page marks this content inert — a dimmed, non-interactive backdrop. #}

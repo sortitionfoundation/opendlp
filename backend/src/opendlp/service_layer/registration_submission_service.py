@@ -30,6 +30,7 @@ from opendlp.service_layer.registration_page_service import (
     resolve_visibility,
 )
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
+from opendlp.translations import gettext as _
 
 
 @dataclass(frozen=True)
@@ -280,6 +281,23 @@ def submit_registration(
         raise RegistrationNotFoundError(f"Registration page not available: {url_slug}")
 
     is_test = visibility.is_test
+
+    # A template never holds respondents, so its test pages take no test
+    # submissions either: the page can be tried out, but nothing is saved.
+    assembly = uow.assemblies.get(page.assembly_id)
+    if assembly is not None and not assembly.takes_respondents():
+        return RegistrationSubmissionResult(
+            respondent=None,
+            values=submitted_values,
+            field_errors={},
+            form_errors=[
+                _(
+                    "This registration page belongs to a project template, which never takes registrations, "
+                    "not even test ones. Nothing was saved."
+                )
+            ],
+            is_test=is_test,
+        )
 
     # Get field definitions for validation
     field_definitions = uow.respondent_field_definitions.list_by_assembly(page.assembly_id)

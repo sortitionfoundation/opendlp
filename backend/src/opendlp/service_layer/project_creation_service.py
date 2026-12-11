@@ -8,7 +8,7 @@ from typing import Any
 
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.respondents import Respondent
-from opendlp.domain.value_objects import DataSource, RespondentsSource, TargetsSource
+from opendlp.domain.value_objects import DataSource, ProjectType, RespondentsSource, TargetsSource
 
 from .assembly_service import add_assembly_gsheet, create_assembly, update_csv_config
 from .respondent_service import import_respondents_from_csv
@@ -23,6 +23,7 @@ class ProjectDetails:
     title: str
     question: str = ""
     number_to_select: int = 0
+    project_type: ProjectType = ProjectType.LIVE
 
 
 def create_project(
@@ -43,6 +44,7 @@ def create_project(
         created_by_user_id=user_id,
         question=details.question,
         number_to_select=details.number_to_select,
+        project_type=details.project_type,
         data_source=data_source,
         targets_source=targets_source,
         respondents_source=respondents_source,

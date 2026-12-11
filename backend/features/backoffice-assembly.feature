@@ -25,6 +25,26 @@ Feature: Backoffice Assembly Management
 
   # Editing a project's details is in project-details.feature
 
+  # Project types
+
+  Scenario: An admin makes a project a template, and its registration page is never published
+    Given I am logged in as an admin user
+    And there is an assembly called "Starter Panel" with a registration page
+    When I visit the assembly details page for "Starter Panel"
+    And I change the project type to "Template"
+    Then I should see "Project type changed to Template"
+    And I should see "This project is a template. It never holds respondents"
+    When I visit the registration preview step for "Starter Panel"
+    Then I should see "its registration pages are never published"
+    And I should not be offered to publish the registration page
+
+  Scenario: A live project cannot be turned into a demo from its page
+    Given I am logged in as an admin user
+    And there is an assembly called "Real Panel"
+    When I visit the assembly details page for "Real Panel"
+    And I change the project type to "Demo or training"
+    Then I should see "A live project cannot become a demo or training project"
+
   # Archiving
 
   Scenario: A project manager archives a project and unarchives it

@@ -1,0 +1,25 @@
+{#
+ABOUTME: The banner a demo or training project, or a template, shows at the top of every one of its tabs
+ABOUTME: A demo warns not to use real personal data; a template says it never holds respondents
+#}
+{% from "backoffice/components/alert.html" import alert %}
+{% macro demo_project_banner(assembly) %}
+    {#
+    Renders nothing for a live project, so every tab can call it. It sits under
+    the archived banner, for the same reason that one sits in the tab's content.
+
+    Args:
+        assembly: The project the tab shows
+    #}
+    {% if assembly.project_type.value == "dummy" %}
+        {% call alert(variant="warning", id="project-type-banner", use_caller=true) %}
+            <p>{{ _("Demo or training project: don't use real personal data in it.") }}</p>
+        {% endcall %}
+    {% elif assembly.project_type.value == "template" %}
+        {% call alert(variant="info", id="project-type-banner", use_caller=true) %}
+            <p>
+                {{ _("This project is a template. It never holds respondents: clone it into a live project to import respondents, run selections or publish its registration pages.") }}
+            </p>
+        {% endcall %}
+    {% endif %}
+{% endmacro %}

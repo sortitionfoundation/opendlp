@@ -11,6 +11,7 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
 {% from "backoffice/components/table.html" import table, table_head, table_body, table_row, table_cell, table_cell_custom %}
 {% from "backoffice/components/pagination.html" import pagination %}
 {% from "backoffice/components/tag.html" import tag %}
+{% from "backoffice/components/project_type_tag.html" import project_type_tag %}
 {% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/icons.html" import icon_more_vert %}
 {% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
@@ -43,6 +44,13 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
                     {"value": "published", "label": _("Published")},
                     {"value": "unpublished", "label": _("Not published")}
                     ], value=params.registration) }}
+                </div>
+                <div>
+                    {% set type_options = [{"value": "", "label": _("All types")}] %}
+                    {% for project_type, label in project_type_labels.items() %}
+                        {% set _ignored = type_options.append({"value": project_type.value, "label": label}) %}
+                    {% endfor %}
+                    {{ select("type", label=_("Type"), id="filter-type", options=type_options, value=params.project_type) }}
                 </div>
                 <div class="flex-1 min-w-64">
                     {{ search_dropdown("member",
@@ -85,6 +93,7 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
                     {{ table_head([
                     {"label": _("Title")},
                     {"label": _("Status")},
+                    {"label": _("Type")},
                     {"label": _("Registration")},
                     {"label": _("Data source")},
                     {"label": _("Respondents"), "align": "right"},
@@ -105,6 +114,7 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
                                 {% call table_cell_custom() %}
                                     {{ tag(assembly_status_labels[row.status], colour="grey" if row.is_archived else "green") }}
                                 {% endcall %}
+                                {% call table_cell_custom() %}{{ project_type_tag(row.project_type) }}{% endcall %}
                                 {{ table_cell(registration_summary_labels[row.registration]) }}
                                 {{ table_cell(_("Google Sheets") if row.data_source == "gsheet" else _("OpenDLP")) }}
                                 {{ table_cell(row.respondents_count, align="right") }}

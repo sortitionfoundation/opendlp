@@ -5,6 +5,7 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
 {% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/icons.html" import icon_download %}
+{% from "backoffice/components/input.html" import checkbox %}
 {% from "backoffice/components/url_display.html" import readonly_url_display %}
 <div id="reg-steps-panel-preview"
      role="tabpanel"
@@ -100,7 +101,10 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                        PUBLISHED offers Unpublish (tertiary, reversible — back to test mode) and
                        Close registration (secondary — goes through a confirmation dialog, as it
                        turns visitors away at once). CLOSED offers Re-open, back to PUBLISHED.
-                       While the project is archived, neither Publish nor Re-open is offered. #}
+                       While the project is archived, neither Publish nor Re-open is offered, and
+                       never for a template, which takes no registrations. A demo or training
+                       project's page goes live once the tickbox confirms it collects no real
+                       personal data. #}
     {% set registration_save_url = url_for('backoffice_registration.save_assembly_registration', assembly_id=assembly.id, url_slug=registration_page.url_slug) %}
     {% set back_to_email_url = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug, section='email') %}
     <div class="wizard-footer" x-scroll-preserve-links>
@@ -114,6 +118,12 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                    style="color: var(--color-secondary-text);">
                     {{ _("This project is archived. Unarchive it to publish or reopen its registration pages.") }}
                 </p>
+            {% elif assembly.project_type.value == "template" and registration_status in ("TEST", "CLOSED") and registration_page %}
+                <p id="template-publish-note"
+                   class="text-body-md"
+                   style="color: var(--color-secondary-text);">
+                    {{ _("This project is a template, so its registration pages are never published. Clone it into a live project to publish them.") }}
+                </p>
             {% elif registration_status == "TEST" and registration_page %}
                 <form method="post"
                       action="{{ registration_save_url }}"
@@ -121,6 +131,13 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                       x-preserve-scroll-on-submit>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                     <input type="hidden" name="action" value="publish" />
+                    {% if assembly.project_type.value == "dummy" %}
+                        {{ checkbox("confirm_demo",
+                        label=_("This demo or training page will not collect real personal data"),
+                        value="1",
+                        required=true,
+                        id="confirm-demo-publish") }}
+                    {% endif %}
                     {{ button(_("Publish"), type="submit", variant="primary") }}
                 </form>
             {% elif registration_status == "PUBLISHED" and registration_page %}
@@ -140,6 +157,13 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                       x-preserve-scroll-on-submit>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                     <input type="hidden" name="action" value="reopen" />
+                    {% if assembly.project_type.value == "dummy" %}
+                        {{ checkbox("confirm_demo",
+                        label=_("This demo or training page will not collect real personal data"),
+                        value="1",
+                        required=true,
+                        id="confirm-demo-reopen") }}
+                    {% endif %}
                     {{ button(_("Re-open registration"), type="submit", variant="primary") }}
                 </form>
             {% endif %}

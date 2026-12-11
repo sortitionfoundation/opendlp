@@ -79,6 +79,7 @@ Read-only (no personal data) holds the first two rows and nothing else.
 |---|---|:-:|:-:|:-:|
 | `CREATE_PROJECT` | create or clone a project | ✓ | ✓ | |
 | `SEE_ALL_PROJECTS` | list every project | ✓ | | |
+| `CHANGE_PROJECT_TYPE` | change a project's type (live, template, demo or training) after it is created | ✓ | | |
 | `MANAGE_USERS` | the users pages of Site Admin, and the user services | ✓ | | |
 | `MANAGE_INVITES` | invites, in Site Admin and the CLI | ✓ | | |
 | `VIEW_SIGNUP_SURVEYS` | read signup survey answers | ✓ | | |
@@ -180,6 +181,25 @@ every global role with every project role through the resolver.
   `PROJECT_ROLE_GRANTS`, and its label. A new enum value is not a schema change
   but has the same deploy constraint as one: the release that writes it must
   come after the release that can read it.
+
+## Project types
+
+Every project has a type, chosen when it is created (Live is preselected) and changed afterwards
+only by admins (`CHANGE_PROJECT_TYPE`), on the Project details page or with
+`opendlp projects set-type`:
+
+| Type | For | What it allows |
+|---|---|---|
+| Live | a real project, with real personal data | everything; its respondents are never cloned |
+| Template | a starting point for live projects | no respondents by any route: no imports, no adding them, no selections, no published registration page, no test submissions. Clones into a live project |
+| Demo or training (`dummy`) | demos, trainings and trying things out | made-up respondents, which may be cloned into another demo. Every page warns not to use real personal data, and putting a registration page live asks to confirm it collects none |
+
+- A live project never becomes a demo or training project on the page, since a demo's respondents
+  may be cloned. The command line allows it with `--confirm-no-real-personal-data`, for demos
+  made before there were types.
+- A project with respondents never becomes a template.
+- The checks are in the services (`service_layer/project_type_rules.py`, and
+  `Assembly.change_type()` for the changes), so the pages and the command line follow them alike.
 
 ## Things worth knowing
 
