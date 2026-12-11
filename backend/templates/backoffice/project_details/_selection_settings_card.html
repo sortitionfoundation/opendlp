@@ -11,7 +11,7 @@ ABOUTME: Says whether the settings are confirmed or stop selection; a cog opens 
         assembly
         csv_settings_confirmed: whether the settings have been saved once; selection runs on the defaults until then
         selection_settings_problem: what in the settings stops a selection, or empty
-        project_perms: RUN_SELECTION shows the cog
+        project_perms: EDIT_SELECTION_SETTINGS shows the cog
 #}
 <div id="selection-settings">
     {% call section() %}
@@ -26,7 +26,7 @@ ABOUTME: Says whether the settings are confirmed or stop selection; a cog opens 
                     {{ tag(_("Not reviewed"), colour="grey") }}
                 {% endif %}
             </div>
-            {% if ProjectPermission.RUN_SELECTION in project_perms %}
+            {% if ProjectPermission.EDIT_SELECTION_SETTINGS in project_perms %}
                 {# The dialog of the Select and Replace tab, told to come back here when it saves. #}
                 {{ button(variant="icon",
                 icon=icon_settings(),

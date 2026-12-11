@@ -393,7 +393,7 @@ def _render_settings_dialog(
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/data/csv/settings")
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.EDIT_SELECTION_SETTINGS)
 def db_settings_dialog(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """The selection settings dialog of a project held in OpenDLP.
 
@@ -414,7 +414,7 @@ def db_settings_dialog(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @db_selection_bp.route("/project/<uuid:assembly_id>/data/csv/settings", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION)
+@require_project_permission(ProjectPermission.EDIT_SELECTION_SETTINGS)
 def save_db_settings(assembly_id: uuid.UUID) -> ResponseReturnValue:
     """Save the selection settings of a project held in OpenDLP, from their dialog.
 

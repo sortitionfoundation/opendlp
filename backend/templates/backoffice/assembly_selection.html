@@ -84,7 +84,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                     {% if "settings" in selection_waiting %}
                         <li>
                             {{ selection_settings_problem }}
-                            {% if ProjectPermission.RUN_SELECTION in project_perms %}
+                            {% if ProjectPermission.EDIT_SELECTION_SETTINGS in project_perms %}
                                 {# A link, so it works without script; with it, the dialog opens in place. #}
                                 <a href="{{ settings_url }}"
                                    class="underline"
@@ -100,7 +100,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
             {% endcall %}
         {% endif %}
         {# The cog that opens the selection settings, above the steps they govern. #}
-        {% if ProjectPermission.RUN_SELECTION in project_perms %}
+        {% if ProjectPermission.EDIT_SELECTION_SETTINGS in project_perms %}
             <div class="flex justify-end mb-2">
                 {% set settings_cog_attrs %}
                     title="{{ _('Selection settings') }}" data-focus-id="selection-settings-cog" hx-get="{{ settings_url }}" hx-target="#project-dialog-host" hx-swap="innerHTML"
@@ -121,7 +121,7 @@ ABOUTME: Displays selection operations: initial selection, replacement, and tab 
                 {% else %}
                     {{ _("Selection uses the default settings: no check for respondents with the same address.") }}
                 {% endif %}
-                {% if ProjectPermission.RUN_SELECTION in project_perms %}
+                {% if ProjectPermission.EDIT_SELECTION_SETTINGS in project_perms %}
                     {# A link, so it works without script; with it, the dialog opens in place. #}
                     <a href="{{ settings_url }}"
                        class="underline"

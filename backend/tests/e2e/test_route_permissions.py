@@ -44,7 +44,7 @@ def respondent_id(postgres_session_factory, admin_user, existing_assembly):
 
 class TestRouteDecorators:
     def test_caller_is_refused_a_selection_route(self, caller_client, existing_assembly):
-        """The settings dialog asks RUN_SELECTION, which a caller does not hold."""
+        """The settings dialog asks EDIT_SELECTION_SETTINGS, which a caller does not hold."""
         response = caller_client.get(f"/backoffice/project/{existing_assembly.id}/data/csv/settings")
 
         assert response.status_code == 403

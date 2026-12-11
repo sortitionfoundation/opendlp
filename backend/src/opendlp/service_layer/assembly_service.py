@@ -652,7 +652,9 @@ def update_selection_settings(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.RUN_SELECTION)
+    _user, assembly = require_project_permission_for(
+        uow, user_id, assembly_id, ProjectPermission.EDIT_SELECTION_SETTINGS
+    )
 
     if assembly.selection_settings is None:
         assembly.selection_settings = SelectionSettings.for_assembly(assembly)

@@ -27,6 +27,7 @@ class ProjectPermission(Enum):
     COMMENT_ON_RESPONDENTS = "comment-on-respondents"
     RECORD_CONFIRMATIONS = "record-confirmations"
     RUN_SELECTION = "run-selection"
+    EDIT_SELECTION_SETTINGS = "edit-selection-settings"
     CANCEL_TASK = "cancel-task"
     EXPORT_REPORTS = "export-reports"
     EDIT_REGISTRATION = "edit-registration"
@@ -86,6 +87,7 @@ WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.COMMENT_ON_RESPONDENTS,
     P.RECORD_CONFIRMATIONS,
     P.RUN_SELECTION,
+    P.EDIT_SELECTION_SETTINGS,
     P.EDIT_REGISTRATION,
     P.PUBLISH_REGISTRATION,
 })

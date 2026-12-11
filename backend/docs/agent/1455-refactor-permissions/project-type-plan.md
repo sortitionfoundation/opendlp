@@ -84,7 +84,7 @@ does not reach today. Withholding the permission withholds those too:
 
 ## Steps
 
-### 1. Split `EDIT_SELECTION_SETTINGS` from `RUN_SELECTION`
+### 1. Split `EDIT_SELECTION_SETTINGS` from `RUN_SELECTION` (done)
 
 A template's selection settings are copied into every project cloned from it
 (`assembly_clone_service`), so setting them up on the template is part of what
