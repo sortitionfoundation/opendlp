@@ -13,7 +13,7 @@ from opendlp.domain.respondent_field_schema import (
     FieldOnRegistrationPage,
     FieldType,
     RespondentFieldDefinition,
-    registration_email_field,
+    registration_email_answer,
 )
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.validators import (
@@ -197,12 +197,10 @@ def _create_and_save_respondent(
     """
     respondent_status = RespondentStatus.TEST_SUBMISSION if is_test else RespondentStatus.POOL
 
-    email = str(cleaned_data.pop("email", ""))
     # A page without the fixed email field may ask for the address in a question
     # of its own. The answer stays in that question's attribute as well.
-    email_field = registration_email_field(field_definitions)
-    if not email and email_field is not None:
-        email = str(cleaned_data.get(email_field.field_key, ""))
+    email = registration_email_answer(cleaned_data, field_definitions)
+    cleaned_data.pop("email", None)
     consent = cleaned_data.pop("consent", None)
     eligible = cleaned_data.pop("eligible", None)
     can_attend = cleaned_data.pop("can_attend", None)
@@ -307,6 +305,41 @@ def submit_registration(
         form_errors=[],
         is_test=is_test,
     )
+
+
+def submitted_email_address(
+    uow: AbstractUnitOfWork,
+    *,
+    url_slug: str,
+    form_data: Mapping[str, Any],
+) -> str:
+    """The email address a registration form submission gives, before it is validated.
+
+    Found the way the respondent's email is: the fixed ``email`` field, or else
+    the page's one question of type Email. Lets the bot protection count
+    submissions per address whatever the page calls its email question. The
+    empty string when the page is not found or no address was given.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    page = find_registration_page_by_url_slug(uow, url_slug)
+    if page is None:
+        return ""
+    field_definitions = uow.respondent_field_definitions.list_by_assembly(page.assembly_id)
+    return registration_email_answer(form_data, field_definitions)
+
+
+def registration_page_is_in_test(uow: AbstractUnitOfWork, *, url_slug: str) -> bool:
+    """Whether the registration page at ``url_slug`` is in test mode.
+
+    Its submissions are test submissions, which no selection includes, so the
+    bot protection can afford to be looser with it. False when the page is not
+    found.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    page = find_registration_page_by_url_slug(uow, url_slug)
+    return page is not None and resolve_visibility(page).is_test
 
 
 def submit_registration_by_assembly_id(

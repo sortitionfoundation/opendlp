@@ -9,6 +9,7 @@ from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType, 
 from opendlp.translations import gettext as _
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import datetime
 
     from opendlp.domain.assembly import RunSummary
@@ -116,6 +117,17 @@ class SelectionRound:
 def unknown_round_name() -> str:
     """The name for a run id that has no record in the history, which should not happen."""
     return _("Unknown selection")
+
+
+def round_name_for(run_names: Mapping[uuid.UUID, str], run_id: uuid.UUID | None) -> str | None:
+    """The name of the run that picked a respondent, looked up in ``run_names`` (a ``HistoryNaming.names``).
+
+    None when there is no run: the respondent is in the pool, or was moved out of it by hand. A run the history
+    does not hold is named ``unknown_round_name()``.
+    """
+    if run_id is None:
+        return None
+    return run_names.get(run_id, unknown_round_name())
 
 
 def selection_rounds(summaries: list[RunSummary], counts: dict[uuid.UUID, int]) -> list[SelectionRound]:

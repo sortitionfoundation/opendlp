@@ -458,6 +458,34 @@
         color: var(--color-error-600);
     }
 
+    /* Collapsible section heading (components/collapsible_summary.html) — a
+       <summary> with a chevron before the title instead of the browser's
+       marker. The chevron points down while the <details> is open and right
+       while it is closed. */
+    .collapsible-summary {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        cursor: pointer;
+        list-style: none;
+    }
+    .collapsible-summary::-webkit-details-marker {
+        display: none;
+    }
+    .collapsible-summary__chevron {
+        display: inline-flex;
+        flex-shrink: 0;
+        transition: transform 0.15s ease;
+    }
+    details:not([open]) > .collapsible-summary .collapsible-summary__chevron {
+        transform: rotate(-90deg);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .collapsible-summary__chevron {
+            transition: none;
+        }
+    }
+
     /* Project card (components/project_card.html) — a stretched link: the
        title is the only link, and its ::after covers the whole card, so the
        card is clickable while its menu button sits on top of it. The card shows

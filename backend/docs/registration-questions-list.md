@@ -7,7 +7,7 @@ list is stored and ordered, where new items go, and what reads it. It is for
 developers.
 
 The design and its decisions are in
-[docs/agent/1072-edit-sections/plan.md](agent/1072-edit-sections/plan.md).
+[docs/agent/history/1072-edit-sections/plan.md](agent/history/1072-edit-sections/plan.md).
 
 ## What is on the list
 

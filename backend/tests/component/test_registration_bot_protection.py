@@ -451,6 +451,155 @@ class TestSubmissionRecording:
         assert len(recorded) == 0
 
 
+class TestRateLimitEmailAddress:
+    """The address a submission is counted against is found the way the
+    respondent's email is, not only from a form field called ``email``."""
+
+    @pytest.fixture
+    def recorded(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            "opendlp.entrypoints.blueprints.registration.record_registration_submission",
+            lambda *args, **kwargs: calls.append((args, kwargs)),
+        )
+        return calls
+
+    @pytest.fixture
+    def checked(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            "opendlp.entrypoints.blueprints.registration.check_registration_rate_limit",
+            lambda *args, **kwargs: calls.append((args, kwargs)),
+        )
+        return calls
+
+    def _seed_page_asking_for(self, fake_store, admin_user: User, field_key: str) -> RegistrationPage:
+        assembly_id = _make_assembly(fake_store, admin_user, "Email Question Assembly")
+        with FakeUnitOfWork(store=fake_store) as uow:
+            create_registration_page_with_slugs(uow, admin_user.id, assembly_id, name="Registration page")
+            uow.respondent_field_definitions.bulk_add([
+                RespondentFieldDefinition(
+                    assembly_id=assembly_id,
+                    field_key=field_key,
+                    label="Email address",
+                    sort_order=0,
+                    field_type=FieldType.EMAIL,
+                    on_registration_page=FieldOnRegistrationPage.YES_OPTIONAL,
+                )
+            ])
+            uow.commit()
+        with FakeUnitOfWork(store=fake_store) as uow:
+            set_auto_generate_form(uow, admin_user.id, _page_id(uow, assembly_id), False)
+            update_registration_page_html(uow, admin_user.id, _page_id(uow, assembly_id), MINIMAL_FORM_HTML)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            return publish_registration_page(uow, admin_user.id, _page_id(uow, assembly_id))
+
+    def test_an_email_question_under_another_name_is_counted(
+        self, client: FlaskClient, fake_store, admin_user: User, recorded: list[tuple], checked: list[tuple]
+    ) -> None:
+        page = self._seed_page_asking_for(fake_store, admin_user, "email_address")
+
+        response = client.post(
+            f"/register/{page.url_slug}",
+            data={"name": "Ada", "email_address": "Ada@Example.com"},
+        )
+
+        assert response.status_code == 302
+        assert checked[0][0][1] == "ada@example.com"
+        assert recorded[0][0][1] == "ada@example.com"
+
+    def test_no_address_is_counted_as_blank(
+        self, client: FlaskClient, fake_store, admin_user: User, recorded: list[tuple], checked: list[tuple]
+    ) -> None:
+        page = self._seed_page_asking_for(fake_store, admin_user, "email_address")
+
+        response = client.post(f"/register/{page.url_slug}", data={"name": "Ada"})
+
+        assert response.status_code == 302
+        assert checked[0][0][1] == ""
+        assert recorded[0][0][1] == ""
+
+    def test_honeypot_trip_is_counted_against_the_email_question(
+        self, client: FlaskClient, fake_store, admin_user: User, recorded: list[tuple]
+    ) -> None:
+        page = self._seed_page_asking_for(fake_store, admin_user, "e_mail")
+
+        client.post(
+            f"/register/{page.url_slug}",
+            data={"name": "Bot", "e_mail": "bot@example.com", "_opendlp_ttoken_": "filled"},
+        )
+
+        assert recorded[0][0][1] == "bot@example.com"
+
+
+class TestTestModePageLimits:
+    """A page in test mode is rate limited on its own, looser counters."""
+
+    @pytest.fixture
+    def recorded(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            "opendlp.entrypoints.blueprints.registration.record_registration_submission",
+            lambda *args, **kwargs: calls.append((args, kwargs)),
+        )
+        return calls
+
+    @pytest.fixture
+    def checked(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
+        calls: list[tuple] = []
+        monkeypatch.setattr(
+            "opendlp.entrypoints.blueprints.registration.check_registration_rate_limit",
+            lambda *args, **kwargs: calls.append((args, kwargs)),
+        )
+        return calls
+
+    def _seed_test_mode_page(self, fake_store, admin_user: User) -> RegistrationPage:
+        assembly_id = _make_assembly(fake_store, admin_user, "Test Mode Assembly")
+        with FakeUnitOfWork(store=fake_store) as uow:
+            create_registration_page_with_slugs(uow, admin_user.id, assembly_id, name="Registration page")
+        with FakeUnitOfWork(store=fake_store) as uow:
+            page_id = _page_id(uow, assembly_id)
+            set_auto_generate_form(uow, admin_user.id, page_id, False)
+            update_registration_page_html(uow, admin_user.id, page_id, MINIMAL_FORM_HTML)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            # A new page starts in test mode
+            return uow.registration_pages.get(page_id).create_detached_copy()
+
+    def test_a_test_mode_page_is_checked_and_counted_as_one(
+        self, client: FlaskClient, fake_store, admin_user: User, recorded: list[tuple], checked: list[tuple]
+    ) -> None:
+        page = self._seed_test_mode_page(fake_store, admin_user)
+
+        response = client.post(f"/register/{page.url_slug}", data={"name": "PM", "email": "pm@example.com"})
+
+        assert response.status_code == 302
+        assert checked[0][1]["is_test_page"] is True
+        assert recorded[0][1]["is_test_page"] is True
+
+    def test_a_published_page_is_checked_and_counted_as_live(
+        self, client: FlaskClient, fake_store, admin_user: User, recorded: list[tuple], checked: list[tuple]
+    ) -> None:
+        page = _seed_published_page(fake_store, admin_user)
+
+        response = client.post(f"/register/{page.url_slug}", data={"name": "Ada", "email": "ada@example.com"})
+
+        assert response.status_code == 302
+        assert checked[0][1]["is_test_page"] is False
+        assert recorded[0][1]["is_test_page"] is False
+
+    def test_a_honeypot_trip_on_a_test_mode_page_is_counted_as_one(
+        self, client: FlaskClient, fake_store, admin_user: User, recorded: list[tuple]
+    ) -> None:
+        page = self._seed_test_mode_page(fake_store, admin_user)
+
+        client.post(
+            f"/register/{page.url_slug}",
+            data={"name": "Bot", "email": "bot@example.com", "_opendlp_ttoken_": "filled"},
+        )
+
+        assert recorded[0][1]["is_test_page"] is True
+
+
 class TestNoindexHeader:
     def test_get_form_has_noindex_header(self, client: FlaskClient, fake_store, admin_user: User) -> None:
         """GET /register/<slug> includes X-Robots-Tag: noindex, nofollow."""

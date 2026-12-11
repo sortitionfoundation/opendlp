@@ -76,14 +76,14 @@ Concretely, the merged `gsheet_export.py` has:
   library message when `ExportTargetError.__cause__` is a `SortitionBaseError`.
   The 1029 task logs `str(e)` on each retry; that string is now the library's
   message for classified failures, which is what you want in the log.
-- **`docs/agent/1029-auto-export/plan.md`**: the "Future work" section was
+- **`docs/agent/history/1029-auto-export/plan.md`**: the "Future work" section was
   written when the one-off export used the back-off client. After 907 the
   web request fails fast, so the first bullet under "Why" is weaker; the
   quota and lock point still stands. Trim it or leave it, your call.
 - **Translations**: both branches regenerated `translations/hu/LC_MESSAGES/messages.po`.
   Resolve by running `just translate-regen` after the merge rather than
   hand-merging the catalogue, then `just translate-check`.
-- **`docs/agent/907-not-shared-message/research.md`**: the status section
+- **`docs/agent/history/907-not-shared-message/research.md`**: the status section
   says the 1029 task "should pass that flag"; once it does, say so.
 
 ## After resolving

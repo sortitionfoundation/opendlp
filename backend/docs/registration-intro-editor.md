@@ -10,7 +10,7 @@ It is for developers, and for anyone supporting an author who asks why their
 intro "opens as HTML".
 
 The design and its decisions are in
-[docs/agent/767-registration-intro/tiptap-intro-editor-plan.md](agent/767-registration-intro/tiptap-intro-editor-plan.md).
+[docs/agent/history/767-registration-intro/tiptap-intro-editor-plan.md](agent/history/767-registration-intro/tiptap-intro-editor-plan.md).
 
 ## A new page's intro
 
@@ -398,6 +398,6 @@ The name may not contain line breaks or other control characters: a line
 break in an email header makes the send fail.
 
 The design and its decisions are in
-[docs/agent/767-registration-intro/auto-reply-plan.md](agent/767-registration-intro/auto-reply-plan.md)
+[docs/agent/history/767-registration-intro/auto-reply-plan.md](agent/history/767-registration-intro/auto-reply-plan.md)
 and, for the reply-to,
-[docs/agent/1220-reply-to/plan.md](agent/1220-reply-to/plan.md).
+[docs/agent/history/1220-reply-to/plan.md](agent/history/1220-reply-to/plan.md).

@@ -300,5 +300,5 @@ revisit the decision it supports.
 - `service_layer/respondent_field_schema_service.py`: field edits and what they refuse
 - `entrypoints/blueprints/target_sources.py`: the "Link targets to questions" step
 - `adapters/sortition_data_adapter.py`: how targets and respondents reach the library
-- `docs/agent/793-derived-fields/`, `793-two-step-fields/`, `793-large-mapping-flow/`,
+- `docs/agent/history/793-derived-fields/`, `793-two-step-fields/`, `793-large-mapping-flow/`,
   `793-small-mapping-flow/`, `793-registration-tweaks/`: the research and decisions

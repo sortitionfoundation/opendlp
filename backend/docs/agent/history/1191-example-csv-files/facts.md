@@ -28,7 +28,7 @@ inputs take images and documents for a registration page
 The legacy pages (`templates/targets/`, `templates/respondents/`, served by the
 `*_legacy` blueprints) are due to be retired and are out of scope for new
 interface work — see the "legacy screens" paragraph in
-[docs/language.md](../../language.md).
+[docs/language.md](../../../language.md).
 
 Both Data tab routes read the file as `utf-8-sig`, so a BOM from Excel is
 tolerated. The respondents route also refuses files over `MAX_CSV_UPLOAD_MB`.
