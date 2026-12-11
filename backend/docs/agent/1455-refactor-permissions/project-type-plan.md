@@ -3,7 +3,7 @@
 Follow-up to [the archive permissions plan](archive-plan.md), applied to the
 project types of sc-1456 (branch `1456-project-type-permissions`).
 
-Status: plan, for review. Nothing is implemented.
+Status: plan, reviewed and agreed. Nothing is implemented.
 
 ## The problem
 
@@ -78,7 +78,7 @@ does not reach today. Withholding the permission withholds those too:
 |---|---|---|
 | `ADD_RESPONDENTS` | the upload route's own decorator | same action, no change |
 | `RUN_SELECTION` | reset to pool; status moves into or out of the pool; the replacement plan | nothing to act on: a template has no respondents |
-| `RUN_SELECTION` | listing and deleting old tabs in the Google Sheet | newly refused. A template has run no selection, so it has no tabs of its own to delete |
+| `RUN_SELECTION` | listing and deleting old tabs in the Google Sheet | newly refused, and accepted: templates are not expected to use a Google Sheet, though nothing stops one doing so |
 | `RUN_SELECTION` | **the selection settings dialog** (`update_selection_settings`, `db_settings_dialog`, `save_db_settings`) | **must stay allowed**, see step 1 |
 | `PUBLISH_REGISTRATION` | unpublish, unpublish all | newly refused, see step 3 |
 
@@ -179,7 +179,8 @@ out.
 - `Assembly.change_type` takes `has_published_pages` beside `has_respondents`
   and refuses the change to a template with "Close or unpublish this project's
   registration pages before making it a template."
-  `assembly_service.change_project_type` supplies it.
+  `assembly_service.change_project_type` supplies it. The change is refused,
+  not carried out by closing the pages on the admin's behalf.
 - A closed page is left alone: Re-open is withheld, and a clone resets it.
 - To check during implementation: that cloning with `as_template` never copies
   a page as published.
@@ -220,9 +221,56 @@ unchanged.
   three permissions and points at `WITHHELD_BY_PROJECT_TYPE` in place of
   `project_type_rules.py`; "Nothing overrides the withheld set" covers both
   sets.
-- `CLAUDE.md` if it mentions the rules module (it does not at the time of
-  writing).
+- `AGENTS.md` (`CLAUDE.md` is a symlink to it): the "Ask a permission, not a
+  role" business rule gains a sentence, below.
 - `just translate-regen`, `just translate-check`. One new msgid (step 3).
+
+#### Say how to add a rule about a project's state
+
+The code alone has not been enough. `WITHHELD_WHILE_ARCHIVED` was in the
+codebase, and documented, when `even_if_archived` was written, and both were
+there when `refuse_if_template` was. Each time the next rule was added by
+someone (or some agent) who was looking at the service they were changing and
+not at the permission tables. So the pattern is written down where that person
+will read it.
+
+A new section in `docs/roles-and-permissions.md`, "A rule about a project's
+state", after "Adding a permission or a role". It gives the questions in the
+order to ask them:
+
+1. **Does the rule depend only on the user and the project** (its status, its
+   type)? Then it is a withheld permission. Add the permission to the set for
+   that state. Do not add a check beside the permission check, and do not add
+   an argument that overrides one.
+2. **Does the permission cover an action that must stay allowed?** Split the
+   permission, so the allowed action has one of its own. Check the split with
+   the table of everything the permission covers, as this plan and the archive
+   plan do.
+3. **Does it need its own message?** Give it a subclass of
+   `InsufficientPermissions` with a `curated_msg()`, raised by
+   `check_project_permission`, as `ProjectArchived` and `ProjectIsTemplate`
+   are.
+4. **Does the rule depend on something in the request** (a tickbox, the options
+   chosen, the state of a page)? Then it is validation, not permission. It
+   lives with the action's other preconditions and raises its own exception.
+   The demo confirmation and the clone options are the examples.
+5. **Is there no user** (a public submission)? No permission is asked. Ask the
+   domain object, as `Assembly.takes_respondents()` does.
+
+The section names the two smells to stop at: a function called `refuse_if_…`
+that takes an assembly and is called straight after a permission check, and an
+argument on a permission function that names a project state.
+
+One sentence in `AGENTS.md`, on the "Ask a permission, not a role" line: a rule
+about a project's state (archived, its type) is a withheld permission, never a
+second check after the permission check, with a link to the new section. Agents
+read that file at the start of every session, which is where the last two
+rules were missed.
+
+No `just check` rule is proposed. The smells are a naming habit and a call
+order, which a checker would match by guesswork; the two documents and two
+worked examples in the code are the proportionate fix. If a third rule arrives
+the wrong way, that is the time for a checker.
 
 ## Deploy
 
@@ -233,14 +281,15 @@ No schema change and no migration. A normal rolling deploy.
 - A withheld set for demo projects. None is needed yet.
 - The start-task and archive race noted in the archive plan.
 
-## Open questions
+## Decided in review
 
-1. Step 1's name: `EDIT_SELECTION_SETTINGS`. An alternative is to fold the
-   settings into `EDIT_PROJECT_DETAILS`, with no new permission. I prefer the
-   new one: the settings sit on the Selection tab and belong to the people who
-   run selections.
-2. Step 3: refuse the change to a template while a page is published
-   (proposed), or close the pages as part of the change, as archiving with
-   `force` does?
-3. Old tabs in a template's Google Sheet can no longer be listed or deleted
-   from the template. Acceptable?
+1. The selection settings get a permission of their own,
+   `EDIT_SELECTION_SETTINGS` (step 1), not a place under
+   `EDIT_PROJECT_DETAILS`.
+2. A project with a published page is refused the change to a template
+   (step 3). The pages are not closed for the admin.
+3. Old tabs in a template's Google Sheet cannot be listed or deleted from the
+   template. Templates are not expected to use a Google Sheet, and are not
+   stopped from doing so.
+4. `docs/roles-and-permissions.md` and `AGENTS.md` say how to add a rule about
+   a project's state (step 5).
