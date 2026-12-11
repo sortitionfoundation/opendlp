@@ -208,7 +208,7 @@ running afterwards.
   (`urls_only`, `backoffice_registration.py:340`). Have it ask
   `EDIT_REGISTRATION_URLS in project_perms` for the Edit URLs control.
 
-### 5. Remove `even_if_archived`
+### 5. Remove `even_if_archived` (done)
 
 No caller passes it after steps 2 to 4.
 

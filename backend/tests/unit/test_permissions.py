@@ -26,6 +26,7 @@ from opendlp.service_layer.permissions import (
     project_permissions_for,
     require_project_permission,
     require_project_permission_for,
+    withheld_by_archiving,
 )
 
 
@@ -132,11 +133,6 @@ class TestAnArchivedProject:
 
         assert project_permissions_for(user, assembly) == self.STILL_HELD
 
-    def test_even_if_archived_asks_what_the_roles_grant(self):
-        assert project_permissions_for(
-            _user(GlobalRole.ADMIN), _archived_assembly(), even_if_archived=True
-        ) == frozenset(ProjectPermission)
-
     def test_an_active_project_withholds_nothing(self):
         assembly = _archived_assembly()
         assembly.reactivate()
@@ -160,12 +156,23 @@ class TestAnArchivedProject:
 
         assert not isinstance(exc_info.value, ProjectArchived)
 
-    def test_even_if_archived_lets_it_through(self):
-        check_project_permission(
-            _user(GlobalRole.ADMIN), _archived_assembly(), ProjectPermission.EDIT_REGISTRATION, even_if_archived=True
-        )
+    @pytest.mark.parametrize("permission", sorted(WITHHELD_WHILE_ARCHIVED, key=lambda p: p.value))
+    def test_what_the_roles_grant_is_withheld_by_the_archiving(self, permission):
+        assert withheld_by_archiving(_user(GlobalRole.ADMIN), _archived_assembly(), permission)
 
-    def test_the_decorator_refuses_and_can_be_told_otherwise(self, uow):
+    def test_what_the_roles_never_granted_is_not_withheld_by_the_archiving(self):
+        user, assembly = _user(GlobalRole.USER), _archived_assembly()
+        _give_role(user, assembly.id, AssemblyRole.READ_ONLY)
+
+        assert not withheld_by_archiving(user, assembly, ProjectPermission.EDIT_TARGETS)
+
+    def test_what_an_archived_project_keeps_is_not_withheld(self):
+        assert not withheld_by_archiving(_user(GlobalRole.ADMIN), _archived_assembly(), ProjectPermission.CANCEL_TASK)
+
+    def test_nothing_is_withheld_from_an_active_project(self):
+        assert not withheld_by_archiving(_user(GlobalRole.ADMIN), _assembly(), ProjectPermission.EDIT_TARGETS)
+
+    def test_the_decorator_refuses_what_is_withheld_and_allows_what_is_kept(self, uow):
         user, assembly = _user(GlobalRole.ADMIN), _archived_assembly()
         uow.users.add(user)
         uow.assemblies.add(assembly)
@@ -174,7 +181,7 @@ class TestAnArchivedProject:
         def start(uow, user_id, assembly_id):
             return "ran"  # pragma: no cover
 
-        @require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
+        @require_project_permission(ProjectPermission.CANCEL_TASK)
         def cancel(uow, user_id, assembly_id):
             return "ran"
 
