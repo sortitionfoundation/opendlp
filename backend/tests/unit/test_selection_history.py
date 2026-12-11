@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from opendlp.domain.assembly import RunSummary
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
-from opendlp.service_layer.selection_history import name_history, selection_rounds
+from opendlp.service_layer.selection_history import name_history, round_name_for, selection_rounds
 
 _BASE = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
 
@@ -223,3 +223,19 @@ class TestSelectionRounds:
 
     def test_no_counts_gives_no_rounds(self):
         assert selection_rounds([_run(SelectionTaskType.SELECT_FROM_DB)], {}) == []
+
+
+class TestRoundNameFor:
+    def test_no_run_has_no_name(self):
+        assert round_name_for({uuid.uuid4(): "Initial selection"}, None) is None
+
+    def test_a_known_run_by_its_name(self):
+        run_id = uuid.uuid4()
+
+        assert round_name_for({run_id: "Replacement selection (round 2)"}, run_id) == "Replacement selection (round 2)"
+
+    def test_a_run_missing_from_the_history_is_unknown(self):
+        assert round_name_for({uuid.uuid4(): "Initial selection"}, uuid.uuid4()) == "Unknown selection"
+
+    def test_with_no_history_every_run_is_unknown(self):
+        assert round_name_for({}, uuid.uuid4()) == "Unknown selection"

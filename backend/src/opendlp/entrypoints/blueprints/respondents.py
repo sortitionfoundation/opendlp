@@ -21,6 +21,7 @@ from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import (
     GENERATED_SELECTION_COMMENT,
     DataSource,
+    RespondentAction,
     RespondentsSource,
     RespondentStatus,
     respondent_status_labels,
@@ -87,7 +88,7 @@ from opendlp.service_layer.respondent_service import (
     transition_respondent_status,
     update_respondent,
 )
-from opendlp.service_layer.selection_history import SelectionRound, unknown_round_name
+from opendlp.service_layer.selection_history import SelectionRound, round_name_for, unknown_round_name
 from opendlp.translations import gettext as _
 
 respondents_bp = Blueprint("respondents", __name__)
@@ -849,11 +850,12 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             schema_sections = get_respondent_sections(uow, current_user.id, assembly_id)
             # The runs by name, once: for "Selected in" and for each selection in the activity.
             run_names = get_selection_run_names(uow, assembly_id)
-            selected_in = (
-                run_names.get(respondent.selection_run_id, unknown_round_name())
-                if respondent.selection_run_id
-                else None
-            )
+            selected_in = round_name_for(run_names, respondent.selection_run_id)
+            activity_round_names = {
+                comment.selection_run_id: round_name_for(run_names, comment.selection_run_id)
+                for comment in respondent.comments
+                if comment.action == RespondentAction.SELECT and comment.selection_run_id
+            }
 
         allowed_transitions = status_transitions_open_to(project_perms, respondent.selection_status)
 
@@ -866,7 +868,7 @@ def view_respondent(assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respons
             comment_authors=comment_authors,
             allowed_transitions=allowed_transitions,
             selected_in=selected_in,
-            run_names=run_names,
+            activity_round_names=activity_round_names,
             generated_selection_comment=GENERATED_SELECTION_COMMENT,
         ), 200
     except RespondentNotFoundError as e:

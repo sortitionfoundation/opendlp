@@ -1980,6 +1980,24 @@ class TestActivitySelectionEntries:
             rf'Selected in\s*<a href="[^"]*current_selection={initial_id}[^"]*"[^>]*>Initial selection</a>', activity
         )
 
+    def test_a_selection_by_a_run_missing_from_the_history_still_links(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
+    ) -> None:
+        missing_run = uuid.uuid4()
+        _seed_rounds(fake_store, existing_assembly.id)
+        respondent_id = self._with_comments(
+            fake_store,
+            existing_assembly.id,
+            admin_user.id,
+            [(GENERATED_SELECTION_COMMENT, RespondentAction.SELECT, missing_run)],
+        )
+
+        activity = self._activity(logged_in_admin, existing_assembly.id, respondent_id)
+
+        assert re.search(
+            rf'Selected in\s*<a href="[^"]*current_selection={missing_run}[^"]*"[^>]*>Unknown selection</a>', activity
+        )
+
     def test_selections_generated_comment_is_not_repeated(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly, admin_user, fake_store: FakeStore
     ) -> None:

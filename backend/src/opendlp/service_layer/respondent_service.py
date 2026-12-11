@@ -45,7 +45,7 @@ from opendlp.service_layer.respondent_field_schema_service import (
     respondent_header_check,
     update_schema_from_headers,
 )
-from opendlp.service_layer.selection_history import SelectionRound, name_history, selection_rounds, unknown_round_name
+from opendlp.service_layer.selection_history import SelectionRound, name_history, round_name_for, selection_rounds
 from opendlp.service_layer.tabular_data import PROBLEM_EMPTY, TableProblem, TabularDataError, clean_table, rows_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.service_layer.writing_guard import refuse_if_writing_run_unfinished
@@ -442,7 +442,7 @@ def get_selection_round_name(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, ru
     """
     if run_id is None:
         return None
-    return get_selection_run_names(uow, assembly_id).get(run_id, unknown_round_name())
+    return round_name_for(get_selection_run_names(uow, assembly_id), run_id)
 
 
 def get_respondent_attribute_columns(
