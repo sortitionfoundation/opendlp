@@ -6,7 +6,9 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 from opendlp.domain.assembly import SelectionRunRecord
+from opendlp.domain.users import UserAssemblyRole
 from opendlp.domain.value_objects import (
+    AssemblyRole,
     ManageOldTabsState,
     ManageOldTabsStatus,
     SelectionRunStatus,
@@ -437,6 +439,92 @@ class TestManageTabsProgress:
             assert b"Old Tab 2" in response.data
             # Should not poll when finished
             assert b"hx-get" not in response.data
+
+    def _poll(self, client, assembly, state, *, status="running", tab_names=()):
+        """Poll the progress modal for a list-old-tabs run in the given state."""
+        run_id = uuid.uuid4()
+        mock_record = _make_mock_run_record(
+            assembly.id,
+            status=status,
+            task_type_verbose="List Old Tabs",
+            task_type=SelectionTaskType.LIST_OLD_TABS,
+        )
+        mock_result = MagicMock(spec=TabManagementResult)
+        mock_result.run_record = mock_record
+        mock_result.log_messages = []
+        mock_result.run_report = None
+        mock_result.tab_names = list(tab_names)
+
+        with (
+            patch("opendlp.entrypoints.blueprints.gsheet_selection.check_and_update_task_health"),
+            patch("opendlp.entrypoints.blueprints.gsheet_selection.get_selection_run_status", return_value=mock_result),
+            patch(
+                "opendlp.entrypoints.blueprints.gsheet_selection.get_manage_old_tabs_status",
+                return_value=ManageOldTabsStatus(state),
+            ),
+        ):
+            return client.get(f"/backoffice/project/{assembly.id}/manage-tabs/{run_id}/progress")
+
+    def _make_read_only_member(self, postgres_session_factory, user, assembly):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            member = uow.users.get(user.id)
+            member.assembly_roles.append(
+                UserAssemblyRole(user_id=member.id, assembly_id=assembly.id, role=AssemblyRole.READ_ONLY)
+            )
+            uow.commit()
+
+    def test_whoever_may_cancel_is_offered_cancel_while_it_runs(self, logged_in_admin, assembly_with_gsheet):
+        assembly, _gsheet = assembly_with_gsheet
+
+        response = self._poll(logged_in_admin, assembly, ManageOldTabsState.LIST_RUNNING)
+
+        assert b"Cancel Task" in response.data
+
+    def test_a_read_only_member_can_watch_it_but_is_not_offered_cancel(
+        self, logged_in_user, regular_user, assembly_with_gsheet, postgres_session_factory
+    ):
+        """Progress is something to look at, as it is for the selection modals; stopping the task is not."""
+        assembly, _gsheet = assembly_with_gsheet
+        self._make_read_only_member(postgres_session_factory, regular_user, assembly)
+
+        response = self._poll(logged_in_user, assembly, ManageOldTabsState.LIST_RUNNING)
+
+        assert response.status_code == 200
+        assert b"manage-tabs-progress-modal" in response.data
+        assert b"Cancel Task" not in response.data
+
+    def test_a_read_only_member_is_not_offered_deleting_the_tabs(
+        self, logged_in_user, regular_user, assembly_with_gsheet, postgres_session_factory
+    ):
+        assembly, _gsheet = assembly_with_gsheet
+        self._make_read_only_member(postgres_session_factory, regular_user, assembly)
+
+        response = self._poll(
+            logged_in_user, assembly, ManageOldTabsState.LIST_COMPLETED, status="completed", tab_names=["Old Tab 1"]
+        )
+
+        assert b"Old Tab 1" in response.data
+        assert b"Delete These Tabs" not in response.data
+
+    def test_someone_with_no_role_on_the_project_is_refused(self, logged_in_user, assembly_with_gsheet):
+        assembly, _gsheet = assembly_with_gsheet
+
+        response = self._poll(logged_in_user, assembly, ManageOldTabsState.LIST_RUNNING)
+
+        assert response.status_code == 403
+
+    def test_a_read_only_member_cannot_cancel(
+        self, logged_in_user, regular_user, assembly_with_gsheet, postgres_session_factory
+    ):
+        assembly, _gsheet = assembly_with_gsheet
+        self._make_read_only_member(postgres_session_factory, regular_user, assembly)
+        csrf_token = get_csrf_token(logged_in_user, f"/backoffice/project/{assembly.id}/selection")
+
+        response = logged_in_user.post(
+            f"/backoffice/project/{assembly.id}/manage-tabs/{uuid.uuid4()}/cancel", data={"csrf_token": csrf_token}
+        )
+
+        assert response.status_code == 403
 
     def test_manage_tabs_progress_returns_404_when_not_found(self, logged_in_admin, assembly_with_gsheet):
         """Test that manage tabs progress returns 404 when run record not found."""

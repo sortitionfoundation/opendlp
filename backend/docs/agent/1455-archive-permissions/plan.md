@@ -170,7 +170,7 @@ As implemented:
 Behaviour change: unpublishing is refused on an archived project. Nothing is
 published on one in normal use, so nobody should notice.
 
-### 3. Split cancelling from running
+### 3. Split cancelling from running (done)
 
 - Add `CANCEL_TASK`.
 - `cancel_task` in `sortition.py` and the five cancel routes ask it.
@@ -183,9 +183,14 @@ published on one in normal use, so nobody should notice.
 
 Behaviour change: on an active project, someone who can view the project but
 not run a selection can now poll the tab clean-up progress, as they already can
-for the other three modals. Before implementing, confirm that
-`get_assembly_gsheet` does not ask more than viewing; if it does, the route is
-still protected by that.
+for the other three modals. `get_assembly_with_permissions` and
+`get_assembly_gsheet` both ask `VIEW_PROJECT`, so someone with no role on the
+project is still refused.
+
+As implemented, the Cancel buttons were not gated on a permission before, and
+the three Google Sheets progress routes did not pass `project_perms`; they do
+now. "Delete These Tabs" in the tab clean-up modal asks `RUN_SELECTION`, so a
+read-only member watching the progress is not offered it.
 
 Why cancelling must work on an archived project: archiving waits only for
 writing tasks, so a reading task (loading a sheet, listing tabs) can still be

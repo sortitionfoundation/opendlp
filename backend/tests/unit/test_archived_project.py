@@ -159,10 +159,10 @@ class TestWhatStaysAllowed:
 
         assert any(role.assembly_id == project.assembly.id for role in newcomer.assembly_roles)
 
-    def test_cancelling_a_task_gets_past_the_archived_check(self, project, task_runner):
-        """Nothing should be running, as archiving waits for it; if something is, it can still be stopped.
+    def test_cancelling_a_task(self, project, task_runner):
+        """Archiving waits only for writing tasks, so a reading one may still be running, and can be stopped.
 
-        An unknown task is refused as unknown, which shows the archived check let the call through."""
+        An unknown task is refused as unknown, which shows the permission check let the call through."""
         with pytest.raises(InvalidSelection, match="Task not found"):
             sortition.cancel_task(
                 project.uow, project.admin.id, project.assembly.id, uuid.uuid4(), task_runner=task_runner

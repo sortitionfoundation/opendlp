@@ -27,6 +27,7 @@ class ProjectPermission(Enum):
     COMMENT_ON_RESPONDENTS = "comment-on-respondents"
     RECORD_CONFIRMATIONS = "record-confirmations"
     RUN_SELECTION = "run-selection"
+    CANCEL_TASK = "cancel-task"
     EXPORT_REPORTS = "export-reports"
     EDIT_REGISTRATION = "edit-registration"
     PUBLISH_REGISTRATION = "publish-registration"

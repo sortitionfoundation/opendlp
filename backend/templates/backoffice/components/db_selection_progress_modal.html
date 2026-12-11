@@ -180,12 +180,14 @@ classes="max-w-3xl"
             {{ _("If you put the task in the background, you can find it later in the Selection History section below.") }}
         </p>
         <div class="flex gap-2 justify-end">
-            <form method="post"
-                  action="{{ url_for('db_selection.cancel_db_selection', assembly_id=assembly.id, run_id=current_selection) }}"
-                  class="inline">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                {{ button(_("Cancel Task") , type="submit", variant="secondary") }}
-            </form>
+            {% if ProjectPermission.CANCEL_TASK in project_perms %}
+                <form method="post"
+                      action="{{ url_for('db_selection.cancel_db_selection', assembly_id=assembly.id, run_id=current_selection) }}"
+                      class="inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {{ button(_("Cancel Task") , type="submit", variant="secondary") }}
+                </form>
+            {% endif %}
             {{ button(_("Put Task in Background") , href=close_url, variant="secondary") }}
         </div>
     </div>

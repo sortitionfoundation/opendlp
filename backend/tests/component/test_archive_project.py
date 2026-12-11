@@ -2,6 +2,7 @@
 # ABOUTME: Covers the Status row's pencil, the routes, the banner, the cards' menu and the Archived view of Your projects
 
 import re
+import uuid
 
 import pytest
 from flask.testing import FlaskClient
@@ -929,6 +930,18 @@ class TestAChangeAttemptedAnyway:
 
         assert response.request.path == _details(assembly)
         assert "This project is archived, so it can&#39;t be changed. Unarchive it first." in response.data.decode()
+
+    def test_cancelling_a_task_is_not_refused_for_the_archiving(
+        self, manager: FlaskClient, archived_project: tuple[Assembly, str]
+    ) -> None:
+        """An unknown task is answered as unknown, which shows the archiving did not stop the call."""
+        assembly = archived_project[0]
+
+        response = manager.post(f"{_details(assembly)}/selection/db/{uuid.uuid4()}/cancel", follow_redirects=True)
+
+        html = response.data.decode()
+        assert "Task not found" in html
+        assert "This project is archived, so it can&#39;t be changed" not in html
 
     def test_a_refusal_from_a_service_says_why_too(
         self,

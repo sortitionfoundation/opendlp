@@ -21,6 +21,7 @@ from opendlp.service_layer.assembly_service import (
     get_assembly_with_permissions,
 )
 from opendlp.service_layer.exceptions import InsufficientPermissions, NotFoundError
+from opendlp.service_layer.permissions import project_permissions_for
 from opendlp.service_layer.report_translation import translate_run_report_to_html
 from opendlp.service_layer.selection_history import name_history
 from opendlp.service_layer.sortition import (
@@ -78,6 +79,7 @@ def selection_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Respo
         return render_template(
             "backoffice/components/selection_progress_modal.html",
             assembly=assembly,
+            project_perms=project_permissions_for(current_user, assembly),
             gsheet=gsheet,
             run_names=run_names,
             run_record=result.run_record,
@@ -135,6 +137,7 @@ def replacement_progress_modal(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Res
         return render_template(
             "backoffice/components/replacement_modal.html",
             assembly=assembly,
+            project_perms=project_permissions_for(current_user, assembly),
             gsheet=gsheet,
             run_names=run_names,
             replacement_run_record=result.run_record,
@@ -244,7 +247,7 @@ def start_selection_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/selection/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
+@require_project_permission(ProjectPermission.CANCEL_TASK)
 def cancel_selection_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running selection task."""
     try:
@@ -359,7 +362,6 @@ def start_manage_tabs_delete(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/<uuid:run_id>/progress")
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
 def manage_tabs_progress(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """HTMX endpoint for manage tabs progress modal."""
     try:
@@ -394,6 +396,7 @@ def manage_tabs_progress(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
         return render_template(
             "backoffice/components/manage_tabs_progress_modal.html",
             assembly=assembly,
+            project_perms=project_permissions_for(current_user, assembly),
             gsheet=gsheet,
             manage_tabs_run_record=result.run_record,
             manage_tabs_tab_names=tab_names,
@@ -411,7 +414,7 @@ def manage_tabs_progress(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/manage-tabs/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
+@require_project_permission(ProjectPermission.CANCEL_TASK)
 def cancel_manage_tabs(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running manage tabs task."""
     try:
@@ -572,7 +575,7 @@ def start_replacement_run(assembly_id: uuid.UUID) -> ResponseReturnValue:
 
 @gsheet_selection_bp.route("/project/<uuid:assembly_id>/replacement/<uuid:run_id>/cancel", methods=["POST"])
 @login_required
-@require_project_permission(ProjectPermission.RUN_SELECTION, even_if_archived=True)
+@require_project_permission(ProjectPermission.CANCEL_TASK)
 def cancel_replacement_run(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseReturnValue:
     """Cancel a running replacement task."""
     try:

@@ -115,6 +115,7 @@ class TestAnArchivedProject:
         ProjectPermission.EXPORT_REPORTS,
         ProjectPermission.DELETE_RESPONDENTS,
         ProjectPermission.CLOSE_REGISTRATION,
+        ProjectPermission.CANCEL_TASK,
     })
 
     def test_every_permission_is_either_withheld_or_still_held(self):
