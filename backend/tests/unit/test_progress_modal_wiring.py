@@ -14,7 +14,13 @@ from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory, TargetValue, target_categories_to_snapshot
-from opendlp.domain.value_objects import RespondentStatus, SelectionRunStatus, SelectionTaskType
+from opendlp.domain.value_objects import (
+    RespondentStatus,
+    SelectionRunStatus,
+    SelectionTaskType,
+    respondent_status_colours,
+    respondent_status_labels,
+)
 from opendlp.translations import gettext
 
 
@@ -28,6 +34,11 @@ def _make_app() -> Flask:
     app.jinja_env.globals["gettext"] = gettext
     app.jinja_env.globals["csrf_token"] = lambda: "fake-csrf-token"
     app.jinja_env.globals["ProjectPermission"] = ProjectPermission
+    # table_cell_status, in the list of who was selected, colours and labels a status from these, as flask_app.py
+    # exposes them.
+    app.jinja_env.globals["RespondentStatus"] = RespondentStatus
+    app.jinja_env.globals["respondent_status_colours"] = respondent_status_colours
+    app.jinja_env.globals["respondent_status_labels"] = respondent_status_labels
     # The modals render as for someone holding every permission, unless a test passes project_perms.
     app.jinja_env.globals["project_perms"] = frozenset(ProjectPermission)
 
