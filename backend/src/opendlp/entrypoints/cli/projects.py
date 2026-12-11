@@ -56,6 +56,11 @@ def list_projects(ctx: click.Context, member_email: str, include_archived: bool)
         )
 
 
+# The copy's type as `--type` names it. "demo" rather than the stored "dummy",
+# which is how the interface says it.
+CLONE_TYPES = {"live": ProjectType.LIVE, "template": ProjectType.TEMPLATE, "demo": ProjectType.DUMMY}
+
+
 @projects.command("clone")
 @click.argument("source_id", type=click.UUID)
 @click.option("--user-email", required=True, help="Email of the admin doing the clone, who will manage the copy")
@@ -67,7 +72,15 @@ def list_projects(ctx: click.Context, member_email: str, include_archived: bool)
 # Kept so that existing scripts still run: the project's type now decides whether
 # its respondents may be cloned, so this flag no longer changes anything.
 @click.option("--for-training-or-demo", is_flag=True, hidden=True)
-@click.option("--as-template", is_flag=True, help="Make the copy a template (no respondents)")
+@click.option(
+    "--type",
+    "clone_type",
+    type=click.Choice(list(CLONE_TYPES)),
+    default=None,
+    help="What the copy is (default: live from a template, otherwise the original's type)",
+)
+# The same as --type template; kept for scripts written before --type.
+@click.option("--as-template", is_flag=True, hidden=True)
 @click.option("--preserve-respondent-status", is_flag=True, help="Keep respondent statuses instead of resetting")
 @click.option("--team", is_flag=True, help="Clone the team members and their roles")
 @click.option("--yes", is_flag=True, help="Skip the confirmation prompt")
@@ -84,17 +97,24 @@ def clone_project(
     for_training_or_demo: bool,
     preserve_respondent_status: bool,
     team: bool,
+    clone_type: str | None,
     as_template: bool,
     yes: bool,
 ) -> None:
     """Copy a project held in OpenDLP. Selection history is never copied.
 
-    The copy's type follows the original's: a live project or a template gives a
-    live project, a demo or training project another demo. --as-template makes a
-    template instead. Respondents are cloned only out of a demo or training
-    project.
+    --type says what the copy is. Without it a template gives a live project,
+    and anything else a copy of its own type. A demo or training project is
+    never saved as a template. A live or template copy keeps the reply-to
+    settings and leaves the question, first date and number to select blank; a
+    demo copy takes those and blanks reply-to. Respondents are cloned only out
+    of a demo or training project, into another one.
     """
     del for_training_or_demo  # accepted for old scripts; the project type decides now
+    if as_template:
+        if clone_type not in (None, "template"):
+            _fail("--as-template asks for a template; leave it out, or use --type template alone.")
+        clone_type = "template"
     options = CloneOptions(
         title=title,
         targets=targets,
@@ -103,7 +123,7 @@ def clone_project(
         respondents=respondents,
         preserve_respondent_status=preserve_respondent_status,
         team=team,
-        as_template=as_template,
+        project_type=CLONE_TYPES[clone_type] if clone_type else None,
     )
     session_factory = ctx.obj.get("session_factory") if ctx.obj else None
     uow = bootstrap.bootstrap(session_factory=session_factory)
@@ -191,6 +211,7 @@ def _print_result(result: CloneResult) -> None:
     assembly = result.assembly
     click.echo(click.style(f"✓ Cloned as '{assembly.title}'", "green"))
     click.echo(f"  ID: {assembly.id}")
+    click.echo(f"  Type: {assembly.project_type.value}")
     click.echo(f"  Backoffice: /backoffice/project/{assembly.id}")
     for page in result.registration_pages:
         label = page.name or page.language or "Registration page"

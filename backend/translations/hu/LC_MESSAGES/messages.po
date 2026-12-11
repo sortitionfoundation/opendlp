@@ -89,6 +89,7 @@ msgstr "Feldolgozás…"
 #: templates/backoffice/assembly_respondents.html
 #: templates/backoffice/components/assembly_tabs.html
 #: templates/backoffice/data_source/_form.html
+#: templates/backoffice/project_details/_clone_form.html
 #: templates/backoffice/respondents/export_modal.html
 #: templates/backoffice/targets/table_cells.html
 #: templates/public/_hero_demo.html
@@ -102,7 +103,9 @@ msgstr "Eredmények"
 #: src/opendlp/domain/assembly_export_gsheet.py
 #: templates/backoffice/assembly_targets.html
 #: templates/backoffice/components/assembly_tabs.html
-#: templates/backoffice/data_source/_form.html templates/public/_hero_demo.html
+#: templates/backoffice/data_source/_form.html
+#: templates/backoffice/project_details/_clone_form.html
+#: templates/public/_hero_demo.html
 msgid "Targets"
 msgstr "Célszámok"
 
@@ -685,6 +688,7 @@ msgid "A real project, with real personal data."
 msgstr "Valódi projekt, valódi személyes adatokkal."
 
 #: src/opendlp/domain/value_objects.py
+#: src/opendlp/entrypoints/clone_project_form.py
 #, fuzzy
 msgid "A starting point for live projects. It never holds respondents."
 msgstr "Kiindulópont éles projektekhez. Soha nincsenek benne jelentkezők."
@@ -822,6 +826,74 @@ msgstr "Tesztbeküldés"
 msgid "Deleted"
 msgstr "Törölve"
 
+#: src/opendlp/entrypoints/clone_project_form.py
+#, fuzzy
+msgid ""
+"A real project. The framing question, first event date and panel size are"
+" left to fill in."
+msgstr ""
+"Valódi projekt. A projekt témáját, az első esemény időpontját és a "
+"kiválasztandó létszámot neked kell kitöltened."
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#, fuzzy
+msgid ""
+"Ready for a demo or training, question and dates included. Never use real"
+" personal data in it; its emails have no reply-to address."
+msgstr ""
+"Bemutatóra vagy képzésre kész, a témával és az időpontokkal együtt. Soha "
+"ne használj benne valódi személyes adatokat; az e-mailjeinek nincs "
+"válaszcíme."
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#: src/opendlp/entrypoints/data_source_card.py
+#: templates/backoffice/data_source/_form.html
+#, python-format
+msgid "%(num)d target"
+msgid_plural "%(num)d targets"
+msgstr[0] "%(num)d célszám"
+msgstr[1] "%(num)d célszám"
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#, fuzzy, python-format
+msgid "%(num)d registration question"
+msgid_plural "%(num)d registration questions"
+msgstr[0] "%(num)d regisztrációs kérdés"
+msgstr[1] "%(num)d regisztrációs kérdés"
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#, fuzzy, python-format
+msgid "%(num)d registration page"
+msgid_plural "%(num)d registration pages"
+msgstr[0] "%(num)d regisztrációs oldal"
+msgstr[1] "%(num)d regisztrációs oldal"
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#: src/opendlp/entrypoints/data_source_card.py
+#: templates/backoffice/data_source/_form.html
+#, python-format
+msgid "%(num)d respondent"
+msgid_plural "%(num)d respondents"
+msgstr[0] "%(num)d jelentkező"
+msgstr[1] "%(num)d jelentkező"
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#, fuzzy, python-format
+msgid "%(num)d team member"
+msgid_plural "%(num)d team members"
+msgstr[0] "%(num)d csapattag"
+msgstr[1] "%(num)d csapattag"
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#, fuzzy, python-format
+msgid "%(title)s (copy)"
+msgstr "%(title)s (másolat)"
+
+#: src/opendlp/entrypoints/clone_project_form.py
+#, fuzzy, python-format
+msgid "%(title)s (copy %(number)d)"
+msgstr "%(title)s (%(number)d. másolat)"
+
 #: src/opendlp/entrypoints/data_source_card.py
 #: templates/backoffice/data_source/_form.html
 #, python-format
@@ -833,26 +905,10 @@ msgstr[1] "%(num)d célszám feltöltve"
 #: src/opendlp/entrypoints/data_source_card.py
 #: templates/backoffice/data_source/_form.html
 #, python-format
-msgid "%(num)d target"
-msgid_plural "%(num)d targets"
-msgstr[0] "%(num)d célszám"
-msgstr[1] "%(num)d célszám"
-
-#: src/opendlp/entrypoints/data_source_card.py
-#: templates/backoffice/data_source/_form.html
-#, python-format
 msgid "%(num)d respondent uploaded"
 msgid_plural "%(num)d respondents uploaded"
 msgstr[0] "%(num)d jelentkező feltöltve"
 msgstr[1] "%(num)d jelentkező feltöltve"
-
-#: src/opendlp/entrypoints/data_source_card.py
-#: templates/backoffice/data_source/_form.html
-#, python-format
-msgid "%(num)d respondent"
-msgid_plural "%(num)d respondents"
-msgstr[0] "%(num)d jelentkező"
-msgstr[1] "%(num)d jelentkező"
 
 #: src/opendlp/entrypoints/decorators.py
 msgid "Please sign in to access this page"
@@ -1054,6 +1110,7 @@ msgstr "Új jelszó megerősítése"
 
 #: src/opendlp/entrypoints/forms.py
 #: templates/backoffice/data_source/_dialog.html
+#: templates/backoffice/project_details/_clone_form.html
 #: templates/backoffice/project_details/_rows.html
 #: templates/backoffice/registration/_step_email.html
 #: templates/public/_hero_demo.html
@@ -2672,6 +2729,26 @@ msgstr "%(user)s szerepköre mostantól: %(role)s"
 msgid "Please select a role"
 msgstr "Kérjük, válassz szerepkört"
 
+#: src/opendlp/entrypoints/blueprints/project_details.py
+#, fuzzy
+msgid "Confirm that the respondents contain no real personal data"
+msgstr "Erősítsd meg, hogy a jelentkezők között nincsenek valódi személyes adatok"
+
+#: src/opendlp/entrypoints/blueprints/project_details.py
+#, fuzzy
+msgid "You don't have permission to clone this project"
+msgstr "Nincs jogosultságod a projekt klónozásához"
+
+#: src/opendlp/entrypoints/blueprints/project_details.py
+#, fuzzy, python-format
+msgid "Project cloned. Copied: %(parts)s."
+msgstr "Projekt klónozva. Másolva: %(parts)s."
+
+#: src/opendlp/entrypoints/blueprints/project_details.py
+#, fuzzy
+msgid "Project cloned"
+msgstr "Projekt klónozva"
+
 #: src/opendlp/entrypoints/blueprints/registration.py
 msgid "Leave this blank"
 msgstr "Ezt hagyd üresen"
@@ -3346,6 +3423,15 @@ msgid "Writing results to database failed: %(error)s"
 msgstr "Az eredmények adatbázisba írása sikertelen: %(error)s"
 
 #: src/opendlp/service_layer/assembly_clone_service.py
+#, fuzzy
+msgid ""
+"Respondents are cloned only into a demo or training project. Leave out "
+"the respondents, or make the copy a demo or training project."
+msgstr ""
+"Jelentkezőket csak bemutató vagy képzési projektbe lehet klónozni. Hagyd "
+"ki a jelentkezőket, vagy legyen a másolat bemutató vagy képzési projekt."
+
+#: src/opendlp/service_layer/assembly_clone_service.py
 msgid ""
 "The registration form needs its questions. Clone the questions too, or "
 "leave out the registration form."
@@ -3354,15 +3440,6 @@ msgstr ""
 #: src/opendlp/service_layer/assembly_clone_service.py
 msgid "Respondents need the registration questions. Clone the questions too."
 msgstr ""
-
-#: src/opendlp/service_layer/assembly_clone_service.py
-#, fuzzy
-msgid ""
-"A template never holds respondents. Leave out the respondents to save as "
-"template."
-msgstr ""
-"Sablonban soha nincsenek jelentkezők. Sablonként mentéshez hagyd ki a "
-"jelentkezőket."
 
 #: src/opendlp/service_layer/assembly_clone_service.py
 msgid "Keeping respondent statuses only makes sense when cloning respondents."
@@ -3771,6 +3848,7 @@ msgid ""
 msgstr ""
 
 #: src/opendlp/service_layer/exceptions.py
+#: templates/backoffice/assembly_details.html
 msgid "A project that uses a Google Sheet cannot be cloned"
 msgstr ""
 
@@ -4975,6 +5053,7 @@ msgstr "Súgó linkek"
 #: templates/backoffice/data_source/_dialog.html
 #: templates/backoffice/profile/2fa_setup.html
 #: templates/backoffice/profile/_password_dialog.html
+#: templates/backoffice/project_details/_clone_form.html
 #: templates/backoffice/project_details/_team_add_dialog.html
 #: templates/backoffice/project_details/_team_role_dialog.html
 #: templates/backoffice/registration/_assets.html
@@ -5763,6 +5842,13 @@ msgid "Project details"
 msgstr "Projekt részletei"
 
 #: templates/backoffice/assembly_details.html
+#: templates/backoffice/clone_project.html
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "Clone project"
+msgstr "Projekt klónozása"
+
+#: templates/backoffice/assembly_details.html
 msgid "Basic details"
 msgstr "Alapadatok"
 
@@ -6444,6 +6530,22 @@ msgstr "Súgó (tudástár)"
 #: templates/backoffice/base_page.html templates/backoffice/profile/view.html
 msgid "My account"
 msgstr "Fiókom"
+
+#: templates/backoffice/clone_project.html
+#, fuzzy, python-format
+msgid "Back to %(title)s"
+msgstr "Vissza: %(title)s"
+
+#: templates/backoffice/clone_project.html
+#, fuzzy, python-format
+msgid ""
+"Make a new project from %(title)s. The copy stands alone: changing or "
+"deleting either one never touches the other. Its registration pages start"
+" in test, and its selection history starts empty."
+msgstr ""
+"Új projekt készítése ebből: %(title)s. A másolat önálló: ha az egyiket "
+"módosítod vagy törlöd, a másik nem változik. A regisztrációs oldalai "
+"teszt módban indulnak, a kiválasztási előzményei üresek."
 
 #: templates/backoffice/dashboard.html
 #, fuzzy
@@ -8391,6 +8493,98 @@ msgid_plural "Close pages and archive"
 msgstr[0] ""
 msgstr[1] ""
 
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "The copy"
+msgstr "A másolat"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "What the copy is"
+msgstr "Milyen projekt legyen a másolat"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "Leave it blank for the first free \"(copy)\" title."
+msgstr "Hagyd üresen, és az első szabad „(másolat)” címet kapja."
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "What to copy"
+msgstr "Mit másoljunk"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid ""
+"The selection settings always come with the copy. Selection history, "
+"emails sent and the Google Sheets export never do."
+msgstr ""
+"A kiválasztási beállítások mindig átkerülnek. A kiválasztási előzmények, "
+"az elküldött e-mailek és a Google Sheets-exportálás soha."
+
+#: templates/backoffice/project_details/_clone_form.html
+#: templates/backoffice/registration/_hub.html
+#: templates/backoffice/respondent_field_schema/view.html
+msgid "Registration questions"
+msgstr "Regisztrációs kérdések"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "Registration pages"
+msgstr "Regisztrációs oldalak"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid ""
+"With their images, documents and emails. They start in test, with new "
+"links. Needs the registration questions."
+msgstr ""
+"A képeikkel, dokumentumaikkal és e-mailjeikkel. Teszt módban indulnak, új"
+" linkekkel. A regisztrációs kérdések kellenek hozzá."
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "Team members"
+msgstr "Csapattagok"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid ""
+"Everyone on this project's team, with their roles. You manage the copy "
+"either way."
+msgstr ""
+"A projekt csapatának minden tagja, a szerepkörükkel. A másolatot "
+"mindenképp te kezeled."
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy, python-format
+msgid "%(num)d respondent will be copied. Needs the registration questions."
+msgid_plural "%(num)d respondents will be copied. Needs the registration questions."
+msgstr[0] "%(num)d jelentkező kerül át. A regisztrációs kérdések kellenek hozzá."
+msgstr[1] "%(num)d jelentkező kerül át. A regisztrációs kérdések kellenek hozzá."
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "Keep their statuses"
+msgstr "Állapotuk megtartása"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "Otherwise everyone goes back in the pool, apart from test submissions."
+msgstr ""
+"Különben mindenki visszakerül a jelentkezők közé, a tesztbeküldések "
+"kivételével."
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "These respondents contain no real personal data"
+msgstr "Ezek a jelentkezők nem tartalmaznak valódi személyes adatokat"
+
+#: templates/backoffice/project_details/_clone_form.html
+#, fuzzy
+msgid "Respondents are copied only into a demo or training project."
+msgstr "Jelentkezők csak bemutató vagy képzési projektbe kerülhetnek át."
+
 #: templates/backoffice/project_details/_registration_card.html
 msgid "Registration link"
 msgstr "Regisztrációs link"
@@ -8657,11 +8851,6 @@ msgstr "%(total)s kiválasztási szempontból %(covered)s rendelkezik kérdésse
 #, python-format
 msgid "%(count)s out of step with the target values"
 msgstr "%(count)s nincs összhangban a célértékekkel"
-
-#: templates/backoffice/registration/_hub.html
-#: templates/backoffice/respondent_field_schema/view.html
-msgid "Registration questions"
-msgstr "Regisztrációs kérdések"
 
 #: templates/backoffice/registration/_hub.html
 msgid "Configure the questions for the registration page."

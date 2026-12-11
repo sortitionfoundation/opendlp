@@ -1,0 +1,110 @@
+{#
+ABOUTME: The Clone project form: the copy's type, its title, and the parts that come with it
+ABOUTME: A changed type or part redraws it over htmx, so a part that needs another switches with it
+#}
+{% from "backoffice/components/section.html" import section %}
+{% from "backoffice/components/input.html" import input, checkbox, radio_group %}
+{% from "backoffice/components/button.html" import button %}
+{% from "backoffice/components/alert.html" import alert %}
+{% set clone_url = url_for('project_details.clone_project', assembly_id=assembly.id) %}
+{# Each type and part asks for the form again as it changes, with every value in
+   it, and names itself (HX-Trigger-Name) so the parts that depend on it follow. #}
+{% set redraw = 'hx-get="' ~ clone_url ~ '" hx-trigger="change" hx-include="#clone-form" hx-params="not csrf_token" hx-target="#clone-form" hx-swap="outerHTML"' %}
+<form id="clone-form" method="post" action="{{ clone_url }}" class="flex flex-col gap-6" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <input type="hidden" name="shown" value="1" />
+    {% if errors.form %}
+        {% call alert(variant="error", id="clone-error", use_caller=true) %}
+            <p>{{ errors.form }}</p>
+        {% endcall %}
+    {% endif %}
+
+    {% call section() %}
+        <h2 class="text-heading-lg mb-4" style="color: var(--color-headings);">{{ _("The copy") }}</h2>
+        <div class="flex flex-col gap-6">
+            {% set type_choices = [] %}
+            {% for project_type in type_options %}
+                {% set _ignored = type_choices.append({"value": project_type.name, "label": project_type_labels[project_type]}) %}
+            {% endfor %}
+            {% set type_help = {} %}
+            {% for project_type, help in clone_type_help.items() %}
+                {% set _ignored = type_help.update({project_type.name: help}) %}
+            {% endfor %}
+            {{ radio_group("project_type",
+            label=_("What the copy is"),
+            options=type_choices,
+            value=form.project_type.name,
+            option_help_text=type_help,
+            id="clone-type",
+            attrs=redraw) }}
+            {{ input("title",
+            label=_("Project title"),
+            value=form.title,
+            hint=_("Leave it blank for the first free \"(copy)\" title."),
+            error=errors.title|default(""),
+            id="clone-title") }}
+        </div>
+    {% endcall %}
+
+    {% call section() %}
+        <fieldset class="flex flex-col gap-4">
+            <legend class="text-heading-lg mb-4" style="color: var(--color-headings);">{{ _("What to copy") }}</legend>
+            <p class="text-body-sm" style="color: var(--color-secondary-text);">
+                {{ _("The selection settings always come with the copy. Selection history, emails sent and the Google Sheets export never do.") }}
+            </p>
+            {{ checkbox("targets", label=_("Targets"), value="1", checked=form.targets, id="clone-targets", attrs=redraw) }}
+            {{ checkbox("questions", label=_("Registration questions"), value="1", checked=form.questions, id="clone-questions", attrs=redraw) }}
+            {{ checkbox("registration",
+            label=_("Registration pages"),
+            value="1",
+            checked=form.registration,
+            hint=_("With their images, documents and emails. They start in test, with new links. Needs the registration questions."),
+            id="clone-registration",
+            attrs=redraw) }}
+            {{ checkbox("team",
+            label=_("Team members"),
+            value="1",
+            checked=form.team,
+            hint=_("Everyone on this project's team, with their roles. You manage the copy either way."),
+            id="clone-team",
+            attrs=redraw) }}
+
+            {% if offer_respondents %}
+                {{ checkbox("respondents",
+                label=_("Respondents"),
+                value="1",
+                checked=form.respondents,
+                hint=ngettext("%(num)d respondent will be copied. Needs the registration questions.", "%(num)d respondents will be copied. Needs the registration questions.", respondent_count),
+                id="clone-respondents",
+                attrs=redraw) }}
+                {% if form.respondents %}
+                    <div class="flex flex-col gap-4" style="margin-left: 24px;">
+                        {{ checkbox("preserve_respondent_status",
+                        label=_("Keep their statuses"),
+                        value="1",
+                        checked=form.preserve_respondent_status,
+                        hint=_("Otherwise everyone goes back in the pool, apart from test submissions."),
+                        id="clone-preserve-status",
+                        attrs=redraw) }}
+                        {{ checkbox("confirm_no_personal_data",
+                        label=_("These respondents contain no real personal data"),
+                        value="1",
+                        checked=form.confirm_no_personal_data,
+                        required=true,
+                        error=errors.confirm|default(""),
+                        id="clone-confirm-no-personal-data") }}
+                    </div>
+                {% endif %}
+            {% elif assembly.project_type.value == "dummy" %}
+                <p class="text-body-sm" id="clone-respondents-note" style="color: var(--color-secondary-text);">
+                    {{ _("Respondents are copied only into a demo or training project.") }}
+                </p>
+            {% endif %}
+        </fieldset>
+    {% endcall %}
+
+    <div class="flex items-center gap-3">
+        {{ button(_("Clone project"), type="submit", id="clone-submit") }}
+        {{ button(_("Cancel"), variant="secondary", href=url_for('backoffice.view_assembly', assembly_id=assembly.id)) }}
+    </div>
+</form>

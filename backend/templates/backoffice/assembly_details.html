@@ -17,12 +17,26 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
 {% block title %}{{ assembly.title }} - {{ _("Project details") }}{% endblock %}
 
 {% block page_header %}
+    {# Clone project: for whoever may create a project. A Google Sheets project
+       cannot be cloned, so its button is disabled and says why. #}
+    {% set clone_action = "" %}
+    {% if GlobalPermission.CREATE_PROJECT in perms %}
+        {% if gsheet %}
+            {% set clone_action %}
+                <span id="clone-project-reason" class="text-body-sm" style="color: var(--color-secondary-text);">{{ _("A project that uses a Google Sheet cannot be cloned") }}</span>
+                {{ button(_("Clone project"), variant="secondary", disabled=true, id="clone-project", aria_describedby="clone-project-reason") }}
+            {% endset %}
+        {% else %}
+            {% set clone_action = button(_("Clone project"), variant="secondary", href=url_for('project_details.clone_project', assembly_id=assembly.id), id="clone-project") %}
+        {% endif %}
+    {% endif %}
     <div class="max-w-screen-2xl mx-auto px-6 pt-4 w-full">
         {{ page_header(
         title=assembly.title,
         back_href=url_for('backoffice.dashboard'),
         back_label=_("Back to Your projects"),
-        title_id="project-page-title"
+        title_id="project-page-title",
+        actions=clone_action
         ) }}
         <div class="mt-4">
             {{ assembly_tabs(

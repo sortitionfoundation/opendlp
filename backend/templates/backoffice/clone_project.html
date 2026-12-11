@@ -1,0 +1,27 @@
+{#
+ABOUTME: The Clone project page: what the copy is, its title, and which parts of the project come with it
+ABOUTME: The form itself is _clone_form.html, which htmx redraws as a field changes
+#}
+{% extends "backoffice/base_page.html" %}
+{% from "backoffice/components/page_header.html" import page_header %}
+
+{% block title %}{{ _("Clone project") }} - {{ assembly.title }}{% endblock %}
+
+{% block page_header %}
+    <div class="max-w-screen-2xl mx-auto px-6 pt-4 pb-4 w-full">
+        {{ page_header(
+        title=_("Clone project"),
+        back_href=url_for('backoffice.view_assembly', assembly_id=assembly.id),
+        back_label=_("Back to %(title)s", title=assembly.title)
+        ) }}
+    </div>
+{% endblock %}
+
+{% block page_content %}
+    <div class="flex flex-col gap-6 max-w-2xl">
+        <p class="text-body-md" style="color: var(--color-body-text);">
+            {{ _("Make a new project from %(title)s. The copy stands alone: changing or deleting either one never touches the other. Its registration pages start in test, and its selection history starts empty.", title=assembly.title) }}
+        </p>
+        {% include "backoffice/project_details/_clone_form.html" %}
+    </div>
+{% endblock %}
