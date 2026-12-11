@@ -1,4 +1,4 @@
-"""ABOUTME: Routes behind the project details page: the values edited in place, and its team
+"""ABOUTME: Routes behind the project details page: the values edited in place, its team, and cloning it
 ABOUTME: Each answers htmx with the piece of the page it changed, and a plain request with a redirect"""
 
 import uuid
@@ -22,17 +22,37 @@ from flask_login import current_user, login_required
 from opendlp import bootstrap
 from opendlp.bootstrap import get_email_adapter, get_template_renderer, get_url_generator
 from opendlp.domain.assembly import Assembly
-from opendlp.domain.permissions import ProjectPermission
+from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import AssemblyRole, assembly_role_labels
-from opendlp.entrypoints.decorators import require_project_permission
+from opendlp.domain.value_objects import AssemblyRole, ProjectType, assembly_role_labels
+from opendlp.entrypoints.clone_project_form import (
+    CLONE_TYPE_HELP,
+    CloneForm,
+    clone_types,
+    copied_summary,
+    read_clone_form,
+    respondents_offered,
+    translated_copy_title,
+)
+from opendlp.entrypoints.decorators import require_global_permission, require_project_permission
 from opendlp.entrypoints.forms import AddUserToAssemblyForm, ChangeAssemblyRoleForm, EditAssemblyForm
 from opendlp.entrypoints.htmx import is_htmx
-from opendlp.service_layer.assembly_service import get_assembly_with_permissions, update_assembly_reporting_changes
+from opendlp.service_layer.assembly_clone_service import (
+    clone_assembly,
+    count_respondents_to_clone,
+    suggest_clone_title,
+)
+from opendlp.service_layer.assembly_service import (
+    get_assembly_gsheet,
+    get_assembly_with_permissions,
+    update_assembly_reporting_changes,
+)
 from opendlp.service_layer.exceptions import (
     AssemblyTitleTaken,
+    CannotCloneGSheetAssembly,
     CannotRemoveLastAssemblyManager,
     InsufficientPermissions,
+    InvalidCloneOptions,
     NotFoundError,
 )
 from opendlp.service_layer.permissions import holds_everywhere, project_permissions_for
@@ -338,3 +358,89 @@ def change_team_role(assembly_id: uuid.UUID, user_id: uuid.UUID) -> ResponseRetu
         flash(form_error or _("Please select a role"), "error")
         return redirect(_details_url(assembly_id))
     return _dialog_response(template, assembly_id, status=422, member=member, form=form, form_error=form_error)
+
+
+# --- Cloning ----------------------------------------------------------------
+
+
+def _clone_page_context(assembly_id: uuid.UUID, values: Any) -> dict[str, Any]:
+    """The source, and the form read from `values` with its rules applied, for the Clone project page.
+
+    Raises CannotCloneGSheetAssembly for a project whose data is in a Google Sheet.
+    """
+    uow = bootstrap.get_flask_uow()
+    with uow:
+        source = get_assembly_with_permissions(uow, assembly_id, current_user.id)
+        if get_assembly_gsheet(uow, assembly_id, current_user.id) is not None:
+            raise CannotCloneGSheetAssembly()
+        may_view_respondents = ProjectPermission.VIEW_RESPONDENTS in project_permissions_for(current_user, source)
+        suggested = suggest_clone_title(uow, current_user.id, source.title, translated_copy_title)
+        respondent_count = (
+            count_respondents_to_clone(uow, current_user.id, assembly_id)
+            if respondents_offered(source.project_type, ProjectType.DUMMY, may_view_respondents)
+            else 0
+        )
+    form = read_clone_form(
+        values,
+        source.project_type,
+        suggested,
+        may_view_respondents,
+        changed=request.headers.get("HX-Trigger-Name", ""),
+    )
+    return {
+        "assembly": source,
+        "form": form,
+        "type_options": clone_types(source.project_type),
+        "clone_type_help": CLONE_TYPE_HELP,
+        "offer_respondents": respondents_offered(source.project_type, form.project_type, may_view_respondents),
+        "respondent_count": respondent_count,
+    }
+
+
+def _render_clone_page(context: dict[str, Any], status: int = 200, **errors: str) -> ResponseReturnValue:
+    if is_htmx() and request.method == "GET":
+        return render_template("backoffice/project_details/_clone_form.html", **context, errors=errors), status
+    return render_template("backoffice/clone_project.html", **context, errors=errors), status
+
+
+@project_details_bp.route("/project/<uuid:assembly_id>/clone", methods=["GET", "POST"])
+@login_required
+@require_global_permission(GlobalPermission.CREATE_PROJECT)
+@require_project_permission(ProjectPermission.VIEW_PROJECT, even_if_archived=True)
+def clone_project(assembly_id: uuid.UUID) -> ResponseReturnValue:
+    """Make a copy of the project, choosing its type and which parts come with it.
+
+    A GET shows the form; one from htmx, sent as a field changes, answers with
+    the form alone, redrawn under its rules (clone_project_form). A POST that
+    clones goes to the copy's page with a message naming what was copied. A
+    refusal - the title taken, parts that do not fit together, respondents
+    without the personal data confirmation - is the page again with the
+    reason (422). A Google Sheets project cannot be cloned, and goes back to
+    its page with the reason.
+    """
+    try:
+        context = _clone_page_context(assembly_id, request.form if request.method == "POST" else request.args)
+    except CannotCloneGSheetAssembly as e:
+        flash(e.user_msg(), "error")
+        return redirect(url_for("backoffice.view_assembly", assembly_id=assembly_id))
+    if request.method == "GET":
+        return _render_clone_page(context)
+
+    form: CloneForm = context["form"]
+    if form.respondents and not form.confirm_no_personal_data:
+        return _render_clone_page(context, 422, confirm=_("Confirm that the respondents contain no real personal data"))
+    try:
+        uow = bootstrap.get_flask_uow()
+        with uow:
+            result = clone_assembly(uow, current_user.id, assembly_id, form.options(), translated_copy_title)
+    except AssemblyTitleTaken as e:
+        return _render_clone_page(context, 422, title=e.user_msg())
+    except (InvalidCloneOptions, CannotCloneGSheetAssembly) as e:
+        logger.info("Refused to clone a project", assembly_id=str(assembly_id), error=str(e))
+        return _render_clone_page(context, 422, form=e.user_msg())
+    except InsufficientPermissions:
+        return _render_clone_page(context, 422, form=_("You don't have permission to clone this project"))
+
+    summary = copied_summary(result.counts)
+    flash(_("Project cloned. Copied: %(parts)s.", parts=summary) if summary else _("Project cloned"), "success")
+    return redirect(url_for("backoffice.view_assembly", assembly_id=result.assembly.id))

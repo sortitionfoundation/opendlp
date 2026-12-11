@@ -1,6 +1,6 @@
 # 705 - Clone a project from the web UI
 
-Status: in progress - the service changes and the CLI's `--type` are in; the web UI and the docs follow. Builds on the clone service from
+Status: in progress - the service changes, the CLI's `--type` and the web form are in; the docs follow. Builds on the clone service from
 [1282-clone-cli](../history/1282-clone-cli/plan.md) and on project types (1456).
 The screens follow the Figma frames linked on the story (not final); the form
 below is the behaviour they need to carry.
