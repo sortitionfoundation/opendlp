@@ -1,8 +1,9 @@
-"""ABOUTME: Clones a project (assembly) whose data is held in OpenDLP, for demos and training
+"""ABOUTME: Clones a project (assembly) whose data is held in OpenDLP, into a live project, a template or a demo
 ABOUTME: Copies chosen parts - targets, questions, registration pages, respondents, team - under new IDs"""
 
 import dataclasses
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from opendlp.domain.assembly import Assembly
@@ -57,8 +58,9 @@ class CloneOptions:
     respondents: bool = False
     preserve_respondent_status: bool = False
     team: bool = False
-    # Save as template: the copy is a template, and takes no respondents.
-    as_template: bool = False
+    # What the copy is. None takes default_clone_type: a live project from a
+    # template, otherwise the source's own type.
+    project_type: ProjectType | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,13 @@ class CloneResult:
     assembly: Assembly
     registration_pages: list[RegistrationPage]
     counts: dict[str, int] = field(default_factory=dict)
+
+
+def _respondents_only_into_a_demo() -> str:
+    return _(
+        "Respondents are cloned only into a demo or training project. Leave out the respondents, or make the "
+        "copy a demo or training project."
+    )
 
 
 def validate_clone_options(options: CloneOptions) -> None:
@@ -76,45 +85,74 @@ def validate_clone_options(options: CloneOptions) -> None:
         )
     if options.respondents and not options.questions:
         raise InvalidCloneOptions(_("Respondents need the registration questions. Clone the questions too."))
-    if options.respondents and options.as_template:
-        raise InvalidCloneOptions(
-            _("A template never holds respondents. Leave out the respondents to save as template.")
-        )
+    if options.respondents and options.project_type is not None and options.project_type is not ProjectType.DUMMY:
+        raise InvalidCloneOptions(_respondents_only_into_a_demo())
     if options.preserve_respondent_status and not options.respondents:
         raise InvalidCloneOptions(_("Keeping respondent statuses only makes sense when cloning respondents."))
 
 
-def cloned_project_type(source_type: ProjectType, as_template: bool) -> ProjectType:
-    """The type of a project cloned from one of ``source_type``.
+def default_clone_type(source_type: ProjectType) -> ProjectType:
+    """The type a copy takes when none is asked for.
 
-    A live project clones into a live one, and so does a template, which is
-    what templates are for. A demo or training project clones into another
-    one, so its made-up respondents stay among demos. Saving as a template
-    works from a live project or a template, never from a demo.
+    A template is a starting point for live projects, so its copy is live.
+    Anything else clones into its own type: a live project into a live one, a
+    demo or training project into another demo.
+    """
+    if source_type is ProjectType.TEMPLATE:
+        return ProjectType.LIVE
+    return source_type
+
+
+def cloned_project_type(source_type: ProjectType, requested: ProjectType | None) -> ProjectType:
+    """The type of a project cloned from one of ``source_type``: ``requested``, or the default.
+
+    Any type may be asked for, except that a demo or training project is never
+    saved as a template.
 
     Raises:
-        InvalidCloneOptions: when saving a demo or training project as a template
+        InvalidCloneOptions: when asked to save a demo or training project as a template
     """
-    if as_template:
-        if source_type is ProjectType.DUMMY:
-            raise InvalidCloneOptions(
-                _("A demo or training project cannot be saved as a template. Clone a live project or a template.")
-            )
-        return ProjectType.TEMPLATE
-    if source_type is ProjectType.DUMMY:
-        return ProjectType.DUMMY
-    return ProjectType.LIVE
+    clone_type = requested if requested is not None else default_clone_type(source_type)
+    if clone_type is ProjectType.TEMPLATE and source_type is ProjectType.DUMMY:
+        raise InvalidCloneOptions(
+            _("A demo or training project cannot be saved as a template. Clone a live project or a template.")
+        )
+    return clone_type
 
 
-def _refuse_respondents_unless_demo(source: Assembly, options: CloneOptions) -> None:
-    """Respondents are cloned only out of a demo or training project, whose respondents are made up."""
-    if options.respondents and source.project_type is not ProjectType.DUMMY:
+def copies_demo_details(clone_type: ProjectType) -> bool:
+    """Whether a copy of this type takes the framing question, the first date and the number to select.
+
+    A demo or training project wants to be ready to use, so it takes them. A
+    live project or a template made from another project is a new piece of
+    work, whose question, dates and size are its own to fill in.
+    """
+    return clone_type is ProjectType.DUMMY
+
+
+def copies_reply_to(clone_type: ProjectType) -> bool:
+    """Whether a copy of this type keeps the reply-to name and email, on the project and its email templates.
+
+    A demo's emails must never invite replies to the real organiser, so a demo
+    or training copy has them blank. A live project or a template keeps them.
+    """
+    return clone_type is not ProjectType.DUMMY
+
+
+def _refuse_respondents_unless_demo(source: Assembly, clone_type: ProjectType, options: CloneOptions) -> None:
+    """Respondents are cloned only out of a demo or training project, whose respondents are made up,
+    and only into another one."""
+    if not options.respondents:
+        return
+    if source.project_type is not ProjectType.DUMMY:
         raise InvalidCloneOptions(
             _(
                 "Respondents are cloned only from a demo or training project. This project's respondents may be "
                 "real people."
             )
         )
+    if clone_type is not ProjectType.DUMMY:
+        raise InvalidCloneOptions(_respondents_only_into_a_demo())
 
 
 def clone_status(status: RespondentStatus, preserve: bool) -> RespondentStatus:
@@ -148,7 +186,38 @@ def count_respondents_to_clone(uow: AbstractUnitOfWork, user_id: uuid.UUID, sour
     return uow.respondents.count_by_assembly_id(source_assembly_id)
 
 
-def choose_clone_title(uow: AbstractUnitOfWork, user_id: uuid.UUID, source_title: str, requested: str) -> str:
+def english_copy_title(source_title: str, number: int) -> str:
+    """ "<title> (copy)", then "<title> (copy 2)" and on: the copy titles a CLI run offers, in no request locale."""
+    return f"{source_title} (copy)" if number == 1 else f"{source_title} (copy {number})"
+
+
+CopyTitle = Callable[[str, int], str]
+
+
+def suggest_clone_title(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, source_title: str, copy_title: CopyTitle = english_copy_title
+) -> str:
+    """The first copy title the title rule allows, or "" when every one up to MAX_COPY_NUMBER is taken.
+
+    ``copy_title`` builds the Nth copy title from the source's; a web form
+    passes a translated one in.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    for number in range(1, MAX_COPY_NUMBER + 1):
+        candidate = copy_title(source_title, number)
+        if is_title_available(uow, user_id, candidate):
+            return candidate
+    return ""
+
+
+def choose_clone_title(
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    source_title: str,
+    requested: str,
+    copy_title: CopyTitle = english_copy_title,
+) -> str:
     """The requested title if the title rule allows it, else the first free "<source> (copy N)".
 
     Raises AssemblyTitleTaken when the requested title is taken, or no copy title is free.
@@ -158,41 +227,51 @@ def choose_clone_title(uow: AbstractUnitOfWork, user_id: uuid.UUID, source_title
     if requested.strip():
         check_title_available(uow, user_id, requested)
         return requested.strip()
-    candidates = [f"{source_title} (copy)"] + [f"{source_title} (copy {n})" for n in range(2, MAX_COPY_NUMBER + 1)]
-    for candidate in candidates:
-        if is_title_available(uow, user_id, candidate):
-            return candidate
-    raise AssemblyTitleTaken(candidates[-1])
+    suggested = suggest_clone_title(uow, user_id, source_title, copy_title)
+    if not suggested:
+        raise AssemblyTitleTaken(copy_title(source_title, MAX_COPY_NUMBER))
+    return suggested
 
 
 def clone_assembly(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, source_assembly_id: uuid.UUID, options: CloneOptions
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    source_assembly_id: uuid.UUID,
+    options: CloneOptions,
+    copy_title: CopyTitle = english_copy_title,
 ) -> CloneResult:
     """Copy a project held in OpenDLP, and the parts of it that `options` ask for, under new IDs.
 
-    Selection history, email send records, the Google Sheet export, reply-to
-    settings, respondent comments and DELETED respondents are never copied.
-    The copy's type follows the source's (cloned_project_type), and respondents
-    are copied only out of a demo or training project.
-    Registration pages start in TEST with fresh slugs.
+    Selection history, email send records, the Google Sheet export, respondent
+    comments and DELETED respondents are never copied. The copy's type is
+    ``options.project_type``, or the default (cloned_project_type), and decides
+    the rest: respondents are copied only out of a demo or training project
+    into another one; the framing question, first date and number to select
+    only into a demo (copies_demo_details); the reply-to name and email on the
+    project and its email templates only into a live project or a template
+    (copies_reply_to). Registration pages start in TEST with fresh slugs.
+
+    Without ``options.title`` the copy is titled by ``copy_title``; a web
+    route passes a translated one in, and the CLI keeps the English default.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     validate_clone_options(options)
     user, source = _load_source(uow, user_id, source_assembly_id)
-    clone_type = cloned_project_type(source.project_type, options.as_template)
-    _refuse_respondents_unless_demo(source, options)
+    clone_type = cloned_project_type(source.project_type, options.project_type)
+    _refuse_respondents_unless_demo(source, clone_type, options)
     if options.respondents:
         check_project_permission(user, source, ProjectPermission.VIEW_RESPONDENTS)
-    title = choose_clone_title(uow, user_id, source.title, options.title)
+    title = choose_clone_title(uow, user_id, source.title, options.title, copy_title)
 
+    demo_details = copies_demo_details(clone_type)
     created = create_assembly(
         uow,
         title=title,
         created_by_user_id=user.id,
-        question=source.question,
-        first_assembly_date=source.first_assembly_date,
-        number_to_select=source.number_to_select,
+        question=source.question if demo_details else "",
+        first_assembly_date=source.first_assembly_date if demo_details else None,
+        number_to_select=source.number_to_select if demo_details else 0,
         data_source=source.data_source,
         targets_source=source.targets_source,
         respondents_source=source.respondents_source,
@@ -201,6 +280,9 @@ def clone_assembly(
     clone = uow.assemblies.get(created.id)
     assert clone is not None
     clone.questions_updated_at = source.questions_updated_at
+    keep_reply_to = copies_reply_to(clone_type)
+    if keep_reply_to:
+        clone.set_reply_to(source.reply_to_name, source.reply_to_email)
     _clone_settings(source, clone)
     uow.flush()
 
@@ -219,7 +301,7 @@ def clone_assembly(
     pages: list[RegistrationPage] = []
     page_ids: dict[uuid.UUID, uuid.UUID] = {}
     if options.registration:
-        pages, page_ids, registration_counts = _clone_registration(uow, user, source, clone)
+        pages, page_ids, registration_counts = _clone_registration(uow, user, source, clone, keep_reply_to)
         counts.update(registration_counts)
 
     if options.respondents:
@@ -333,9 +415,12 @@ def _clone_content_blocks(uow: AbstractUnitOfWork, source: Assembly, clone: Asse
 
 
 def _clone_registration(
-    uow: AbstractUnitOfWork, user: User, source: Assembly, clone: Assembly
+    uow: AbstractUnitOfWork, user: User, source: Assembly, clone: Assembly, keep_reply_to: bool
 ) -> tuple[list[RegistrationPage], dict[uuid.UUID, uuid.UUID], dict[str, int]]:
-    """Copy the images, documents, email templates and pages, pointing the copied HTML at the copies."""
+    """Copy the images, documents, email templates and pages, pointing the copied HTML at the copies.
+
+    The email templates keep their reply-to name and email only when `keep_reply_to`.
+    """
     image_ids: dict[uuid.UUID, uuid.UUID] = {}
     images = uow.registration_images.list_by_assembly_id(source.id)
     for image in images:
@@ -401,6 +486,8 @@ def _clone_registration(
             name=template.name,
             subject=template.subject,
             body_html=rewrite_asset_urls(template.body_html, image_ids, url_slugs),
+            reply_to_name=template.reply_to_name if keep_reply_to else "",
+            reply_to_email=template.reply_to_email if keep_reply_to else "",
         )
         uow.email_templates.add(copied_template)
         template_ids[template.id] = copied_template.id

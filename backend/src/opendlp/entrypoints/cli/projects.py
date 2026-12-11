@@ -103,7 +103,7 @@ def clone_project(
         respondents=respondents,
         preserve_respondent_status=preserve_respondent_status,
         team=team,
-        as_template=as_template,
+        project_type=ProjectType.TEMPLATE if as_template else None,
     )
     session_factory = ctx.obj.get("session_factory") if ctx.obj else None
     uow = bootstrap.bootstrap(session_factory=session_factory)

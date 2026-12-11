@@ -544,7 +544,11 @@ def test_first_assembly_date_in_the_past_is_copied(postgres_session_factory, peo
     """Cloning an old project for training must not trip over its date having passed."""
     with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
         old = create_assembly(
-            uow, title="Old", created_by_user_id=people["admin"], first_assembly_date=date.today() - timedelta(days=400)
+            uow,
+            title="Old",
+            created_by_user_id=people["admin"],
+            first_assembly_date=date.today() - timedelta(days=400),
+            project_type=ProjectType.DUMMY,
         )
         uow.commit()
 
@@ -554,7 +558,7 @@ def test_first_assembly_date_in_the_past_is_copied(postgres_session_factory, peo
 
 
 class TestCloneByType:
-    """The copy's type follows the source's, and only a demo's respondents are copied."""
+    """The copy's type is asked for or follows the source's, and decides what comes with it."""
 
     @staticmethod
     def _set_type(postgres_session_factory, assembly_id, project_type):
@@ -567,25 +571,102 @@ class TestCloneByType:
             ProjectType.DUMMY
         )
 
-    @pytest.mark.parametrize("source_type", [ProjectType.LIVE, ProjectType.TEMPLATE])
-    def test_a_live_project_or_a_template_clones_into_a_live_one(
-        self, postgres_session_factory, people, source, source_type
+    @pytest.mark.parametrize(
+        ("source_type", "clone_type"),
+        [(ProjectType.LIVE, ProjectType.LIVE), (ProjectType.TEMPLATE, ProjectType.LIVE)],
+    )
+    def test_default_type_for_a_live_project_or_a_template(
+        self, postgres_session_factory, people, source, source_type, clone_type
     ):
         self._set_type(postgres_session_factory, source["id"], source_type)
 
         result = _clone(postgres_session_factory, people["admin"], source["id"])
 
-        assert result.assembly.project_type is ProjectType.LIVE
+        assert result.assembly.project_type is clone_type
 
-    def test_save_as_template(self, postgres_session_factory, people, source):
-        self._set_type(postgres_session_factory, source["id"], ProjectType.LIVE)
+    @pytest.mark.parametrize("source_type", [ProjectType.LIVE, ProjectType.TEMPLATE])
+    def test_save_as_template(self, postgres_session_factory, people, source, source_type):
+        self._set_type(postgres_session_factory, source["id"], source_type)
+        options = CloneOptions(project_type=ProjectType.TEMPLATE)
 
-        result = _clone(postgres_session_factory, people["admin"], source["id"], CloneOptions(as_template=True))
+        result = _clone(postgres_session_factory, people["admin"], source["id"], options)
 
         assert result.assembly.project_type is ProjectType.TEMPLATE
+
+    def test_a_demo_is_never_saved_as_a_template(self, postgres_session_factory, people, source):
+        options = CloneOptions(project_type=ProjectType.TEMPLATE)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow, pytest.raises(InvalidCloneOptions):
+            clone_assembly(uow, people["admin"], source["id"], options)
 
     def test_a_live_projects_respondents_are_never_copied(self, postgres_session_factory, people, source):
         self._set_type(postgres_session_factory, source["id"], ProjectType.LIVE)
 
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow, pytest.raises(InvalidCloneOptions):
             clone_assembly(uow, people["admin"], source["id"], FULL)
+
+    @pytest.mark.parametrize("clone_type", [ProjectType.LIVE, ProjectType.TEMPLATE])
+    def test_a_demos_respondents_go_only_into_a_demo(self, postgres_session_factory, people, source, clone_type):
+        options = CloneOptions(respondents=True, project_type=clone_type)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow, pytest.raises(InvalidCloneOptions):
+            clone_assembly(uow, people["admin"], source["id"], options)
+
+    @pytest.mark.parametrize(
+        ("source_type", "clone_type"),
+        [
+            (ProjectType.LIVE, ProjectType.LIVE),
+            (ProjectType.TEMPLATE, ProjectType.LIVE),
+            (ProjectType.LIVE, ProjectType.TEMPLATE),
+            (ProjectType.TEMPLATE, ProjectType.TEMPLATE),
+            (ProjectType.DUMMY, ProjectType.LIVE),
+        ],
+    )
+    def test_a_live_or_template_copy_keeps_reply_to_and_leaves_the_details_to_fill_in(
+        self, postgres_session_factory, people, source, source_type, clone_type
+    ):
+        self._set_type(postgres_session_factory, source["id"], source_type)
+        options = CloneOptions(project_type=clone_type)
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"], options)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            clone = uow.assemblies.get(result.assembly.id)
+            assert clone.project_type is clone_type
+            assert (clone.reply_to_name, clone.reply_to_email) == ("Organiser", "organiser@example.org")
+            assert (clone.question, clone.first_assembly_date, clone.number_to_select) == ("", None, 0)
+            [template] = uow.email_templates.list_by_assembly(result.assembly.id)
+            assert (template.reply_to_name, template.reply_to_email) == ("Organiser", "organiser@example.org")
+            # The rest comes as it does into a demo.
+            assert len(uow.target_categories.get_by_assembly_id(result.assembly.id)) == 2
+            assert len(uow.registration_pages.list_by_assembly_id(result.assembly.id)) == 2
+
+    @pytest.mark.parametrize("source_type", [ProjectType.LIVE, ProjectType.TEMPLATE, ProjectType.DUMMY])
+    def test_a_demo_copy_takes_the_details_and_blanks_reply_to(
+        self, postgres_session_factory, people, source, source_type
+    ):
+        self._set_type(postgres_session_factory, source["id"], source_type)
+        options = CloneOptions(project_type=ProjectType.DUMMY)
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"], options)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            clone = uow.assemblies.get(result.assembly.id)
+            assert clone.project_type is ProjectType.DUMMY
+            assert (clone.reply_to_name, clone.reply_to_email) == ("", "")
+            assert (clone.question, clone.first_assembly_date, clone.number_to_select) == (
+                "What should we do?",
+                date(2027, 3, 1),
+                30,
+            )
+            [template] = uow.email_templates.list_by_assembly(result.assembly.id)
+            assert (template.reply_to_name, template.reply_to_email) == ("", "")
+
+    def test_a_translated_copy_title(self, postgres_session_factory, people, source):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            result = clone_assembly(
+                uow, people["admin"], source["id"], CloneOptions(), copy_title=lambda title, n: f"{title} ({n})"
+            )
+            uow.commit()
+
+        assert result.assembly.title == "Climate Assembly (1)"
