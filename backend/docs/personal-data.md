@@ -151,6 +151,11 @@ find every persistent copy of someone's details easily.
 **The strategy is to blank the details but keep the row**, with its unique ID intact. Anything
 referring to that ID keeps a valid reference, and learns that the details are gone.
 
+People may also ask for their details to be corrected, for as long as we hold them. So both
+editing a respondent and deleting one stay possible on an archived project, which otherwise
+cannot be changed: `EDIT_RESPONDENTS` and `DELETE_RESPONDENTS` are not among the permissions
+archiving withholds. See [Roles and Permissions](roles-and-permissions.md).
+
 The consequence, which is a hard constraint: **we must not hold copies of personal data in
 long-term storage that cannot be easily found and blanked.** In particular, no long-term copies
 of uploaded or generated files (CSV, Excel) in the database or on disk. Such files may be held

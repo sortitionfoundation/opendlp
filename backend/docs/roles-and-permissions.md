@@ -68,10 +68,13 @@ Read-only (no personal data) holds the first two rows and nothing else.
 | `EXPORT_RESPONDENTS` | export respondents; download the selected and remaining | ✓ | | |
 | `COMMENT_ON_RESPONDENTS` | comment on a respondent | ✓ | ✓ | |
 | `RECORD_CONFIRMATIONS` | move a respondent among selected, confirmed and withdrawn | ✓ | ✓ | |
-| `RUN_SELECTION` | run, replace, cancel and reset selections; moves into or out of the pool; selection settings | ✓ | | |
+| `RUN_SELECTION` | run, replace and reset selections; moves into or out of the pool; selection settings | ✓ | | |
+| `CANCEL_TASK` | cancel a pending or running task | ✓ | | |
 | `EXPORT_REPORTS` | export the dashboard; download a selection report | ✓ | | |
 | `EDIT_REGISTRATION` | registration pages, images, documents, email templates, auto-reply | ✓ | | |
-| `PUBLISH_REGISTRATION` | open, close and reopen registration pages | ✓ | | |
+| `EDIT_REGISTRATION_URLS` | a registration page's URL and short URL | ✓ | | |
+| `PUBLISH_REGISTRATION` | publish, unpublish and reopen registration pages | ✓ | | |
+| `CLOSE_REGISTRATION` | close registration pages | ✓ | | |
 
 ### `GlobalPermission` — held everywhere
 
@@ -142,8 +145,8 @@ some services take the user being acted on in that parameter, and must not
 wear the decorator (see
 [future_work/service_actor_argument.md](agent/future_work/service_actor_argument.md)).
 
-A refusal raises `InsufficientPermissions` with a generic message; the refused
-permission, user and project go to the log, not to the person refused.
+A refusal raises `InsufficientPermissions`, whose `user_msg()` is generic; the
+refused permission, user and project go to the log, not to the person refused.
 
 **In routes**, use `require_project_permission(ProjectPermission.X)` or
 `require_global_permission(GlobalPermission.X)` from `entrypoints/decorators.py`.
@@ -204,28 +207,44 @@ remove a project's only manager nor change them to another role
 project — an admin, today — can do both, because they can put a manager back.
 The Team card hides the bin and the pencil that would be refused.
 
-**An archived project can't be changed.** It withholds the permissions in
+**An archived project is frozen.** It withholds the permissions in
 `WITHHELD_WHILE_ARCHIVED` (`domain/permissions.py`) from everyone, admins
 included: `EDIT_PROJECT_DETAILS`, `EDIT_TARGETS`, `EDIT_RESPONDENT_FIELDS`,
-`EDIT_RESPONDENTS`, `ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`,
-`RECORD_CONFIRMATIONS`, `RUN_SELECTION`, `EDIT_REGISTRATION` and
-`PUBLISH_REGISTRATION`. What stays is looking, every export, deleting
-respondents (an erasure request must still be honoured), the team, and
-`ARCHIVE_PROJECT` itself, which archiving and unarchiving ask. Closing and
-unpublishing registration pages stay allowed too: they ask
-`PUBLISH_REGISTRATION` with `even_if_archived`, while publishing, reopening and
-publishing all are refused with `CannotPublishWhileArchived`.
+`ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`, `RECORD_CONFIRMATIONS`,
+`RUN_SELECTION`, `EDIT_REGISTRATION` and `PUBLISH_REGISTRATION`. What stays:
+
+- looking, and every export;
+- what a data subject can ask for: `EDIT_RESPONDENTS` (correcting someone's
+  details) and `DELETE_RESPONDENTS` (erasing them);
+- taking things down: `CLOSE_REGISTRATION` and `CANCEL_TASK`;
+- `EDIT_REGISTRATION_URLS`, so a page's address can be given up, or moved out of
+  the way of one another project took in the meantime, before unarchiving. An
+  archived project allows this even on a page that was published;
+- the team, and `ARCHIVE_PROJECT` itself, which archiving and unarchiving ask.
 
 `project_permissions_for()` leaves the withheld ones out, so every check and
 every page built from `project_perms` follows without asking about the status.
-A refusal caused only by the archiving raises `ProjectArchived`, an
-`InsufficientPermissions` whose message says why; the route decorator answers
-it with that message and the project page. Two calls pass `even_if_archived`:
-cancelling a task, and changing a registration page's URLs, which an archived
-project allows even on a page that was published, so an address can be given
-up. Archiving waits for any writing task to finish, and closes test pages as
-well as published ones. A view that is not built from `project_perms` asks
-`assembly.is_active()` itself. See [the archiving plan](agent/1379-archive-project/plan.md).
+Archiving waits for any writing task to finish, and closes test pages as well
+as published ones. A view that is not built from `project_perms` asks
+`assembly.is_active()` itself.
+
+**Nothing overrides the withheld set.** There is no argument that lets one call
+past it. When part of what a permission covers should stay allowed on an
+archived project, split the permission: that is why closing a page is not
+`PUBLISH_REGISTRATION`, cancelling a task is not `RUN_SELECTION`, and a page's
+URLs are not `EDIT_REGISTRATION`. A new project state that withholds things
+should work the same way, with a set of its own.
+
+**A refusal has two messages.** `InsufficientPermissions` carries the refused
+permission: `str(e)` names it, for the logs, and `e.user_msg()` is the sentence
+for the user, which never does. A refusal caused only by the archiving raises
+`ProjectArchived`, a subclass whose `user_msg()` says the project is archived
+and to unarchive it first; `withheld_by_archiving()` is how the checks tell the
+two apart. The route decorator answers `ProjectArchived` with that message and
+the project page, and a route that catches `InsufficientPermissions` from a
+service that changes a project flashes `e.user_msg()`, so the reason reaches
+the user either way. See [the archiving plan](agent/1379-archive-project/plan.md)
+and [the plan that split the permissions](agent/1455-archive-permissions/plan.md).
 
 **Adding members can leak account existence.** A project manager searching for
 a colleague matches on a *full email address only*; partial search over email
