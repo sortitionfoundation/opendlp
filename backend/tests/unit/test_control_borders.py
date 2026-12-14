@@ -144,3 +144,36 @@ class TestSelectOptions:
 
     def test_options_are_in_the_input_text_colour(self) -> None:
         assert "color: var(--color-input-text)" in _css_rule("option")
+
+
+class TestSelectChevron:
+    def test_a_select_draws_its_own_chevron(self) -> None:
+        # The platform arrow sat about 4px from the edge, and Safari's pop-up button ignored the padding.
+        rule = _css_rule("select:not([multiple]):not([size])")
+
+        assert "appearance: none" in rule
+        assert "background-image: url(" in rule
+
+    def test_the_chevron_sits_as_far_in_as_the_text_and_the_text_stops_before_it(self) -> None:
+        rule = _css_rule("select:not([multiple]):not([size])")
+
+        assert "background-position: right 1rem center" in rule
+        assert "background-size: 1.25rem" in rule
+        assert "padding-right: 3rem" in rule
+
+    @pytest.mark.parametrize("name", ["components/input.html", "components/select_dropdown.html"])
+    def test_the_select_macros_leave_the_chevron_to_main_css(self, name: str) -> None:
+        # An inline background-image or padding-right would win over the shared rule.
+        source = (TEMPLATES / "backoffice" / name).read_text()
+
+        assert "background-image" not in source
+        assert "padding-right" not in source
+
+
+class TestNumberSpinner:
+    def test_the_spin_button_spans_the_fields_padding(self) -> None:
+        # Full-height up/down targets in Chrome, Edge and Safari; the margin is the input macro's py-2.5.
+        rule = _css_rule('input[type="number"]::-webkit-inner-spin-button')
+
+        assert "align-self: stretch" in rule
+        assert "margin-block: -0.625rem" in rule

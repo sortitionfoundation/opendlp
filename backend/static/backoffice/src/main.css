@@ -68,6 +68,46 @@
     }
 }
 
+/* ========================================
+   FORM CONTROLS - select chevron and number spinner
+   ======================================== */
+
+/* A single-choice select draws its own chevron instead of the platform's.
+   The platform arrow sat about 4px from the right edge in Chrome and
+   Firefox, and Safari drew a small macOS pop-up button that ignored the
+   field's padding. The chevron (20px, neutral-500 #6F7482, the same glyph as
+   icon_chevron_down) sits 16px from the right edge, the same inset as the
+   text on the left, and the text stops 12px before it.
+   In the utilities layer so the padding wins over a px-* utility on the
+   same element; an inline padding-right or background-image still wins. */
+@layer utilities {
+    select:not([multiple]):not([size]) {
+        appearance: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236F7482' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 1rem center;
+        background-size: 1.25rem;
+        padding-right: 3rem;
+    }
+}
+
+@layer base {
+    /* A number field's up and down arrows take the field's full height, so
+       either half of the field's right end steps the value, not only the
+       24px strip of the text line. The spin button sits in the content box;
+       the negative margin is the field's own vertical padding (py-2.5 in the
+       input macro), and the field clips anything beyond its border, so
+       fields with less padding are covered too.
+       Chrome, Edge and Safari (WebKit and Blink) honour this. Firefox has no
+       styleable spin button: its arrows stay about 18px tall in the middle
+       of the field. */
+    input[type="number"]::-webkit-inner-spin-button {
+        align-self: stretch;
+        height: auto;
+        margin-block: -0.625rem;
+    }
+}
+
 /*
  * Design Tokens are loaded separately in templates:
  * - tokens/primitive.css (raw color values + @font-face + font family primitives)

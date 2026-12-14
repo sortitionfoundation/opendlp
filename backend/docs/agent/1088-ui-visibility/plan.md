@@ -129,6 +129,35 @@ as the tertiary button border. A lighter grey (`#999`, 2.85:1 and 2.66:1) would
 drop below the 3:1 of WCAG 1.4.11. The tertiary button's border stays lighter
 than the secondary button's and is no darker than a field's.
 
+## Select chevron and number spinner (design review)
+
+Two further requests from design review, measured with Playwright in Chromium
+159, WebKit 27.2 and Firefox 159 on macOS, on the input macro's 46px fields.
+
+**Select chevron.** The input macro's `select` left the arrow to the platform:
+Chrome and Firefox drew it about 4px from the right edge, and WebKit drew a
+small macOS pop-up button that ignored the field's padding (23px tall, against
+42px in Chrome and 39px in Firefox). `select_dropdown` had its own inline
+chevron 12px from the edge. Now one rule in `main.css` (utilities layer, so
+its padding wins over a `px-*` utility) gives every single-choice select
+`appearance: none`, the chevron glyph of `icon_chevron_down` (20px,
+neutral-500) 16px from the right edge, the same inset as the text on the left,
+and `padding-right: 3rem`. `select_dropdown` drops its inline copy. All three
+engines now draw the closed select the same: 46px tall, chevron 16px in. The
+open list is unchanged (still the platform's menu, section 2).
+
+**Number spinner.** The up/down arrows sat in the content box, so only the
+middle 24px of the 46px field stepped the value (Chrome and WebKit; Firefox
+about 18px). `input[type="number"]::-webkit-inner-spin-button` now stretches
+over the field's vertical padding (`margin-block: -0.625rem`, the macro's
+`py-2.5`); the field clips anything beyond its border, so hand-written number
+inputs with less padding are covered too. Measured by clicking every 2px down
+the arrow column: Chrome and WebKit step the value over 44px of 46px (all but
+the border), top half up, bottom half down. Firefox exposes no styleable spin
+button, so its arrows stay about 18px tall in the middle of the field. Full
+height there would need custom stepper buttons in place of the native ones,
+which this change does not add.
+
 ## Tests
 
 - `tests/unit/test_control_borders.py`: both border tokens reach 3:1 against
@@ -140,3 +169,6 @@ than the secondary button's and is no darker than a field's.
 - `tests/unit/test_input_macros.py`: the field macros use
   `--color-input-border`, the disabled border appears only when disabled, and
   the password toggle is edged like its field.
+- `tests/unit/test_control_borders.py` also checks the select chevron rule
+  (no native arrow, 16px inset, 3rem text stop, no inline chevron in the
+  select macros) and the full-height spin button rule.
