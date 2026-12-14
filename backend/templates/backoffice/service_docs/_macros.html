@@ -146,7 +146,7 @@ Args:
         <label class="text-label-md block mb-1">Assembly</label>
         <select x-model="{{ model }}"
                 class="w-full px-3 py-2 rounded text-body-sm"
-                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
             <option value="">Select an assembly...</option>
             {% for assembly in assemblies %}<option value="{{ assembly.id }}">{{ assembly.title }}</option>{% endfor %}
         </select>
@@ -171,7 +171,7 @@ Args:
                x-model="{{ model }}"
                placeholder="{{ placeholder }}"
                class="w-full px-3 py-2 rounded {{ 'text-code' if code else 'text-body-sm' }}"
-               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
     </div>
 {% endmacro %}
 {% macro textarea_field(label, model, placeholder="", rows=6, help="") %}
@@ -191,7 +191,7 @@ Args:
                   rows="{{ rows }}"
                   placeholder="{{ placeholder }}"
                   class="w-full px-3 py-2 rounded text-code"
-                  style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);"></textarea>
+                  style="border: 1px solid var(--color-input-border); background: var(--color-page-background);"></textarea>
         {% if help %}
             <p class="text-body-sm mt-1" style="color: var(--color-secondary-text);">
                 {{ help }}
@@ -213,7 +213,7 @@ Args:
                id="{{ id }}"
                x-model="{{ model }}"
                class="rounded"
-               style="border: 1px solid var(--color-borders-dividers);">
+               style="border: 1px solid var(--color-input-border);">
         <label for="{{ id }}" class="text-body-sm">{{ label }}</label>
     </div>
 {% endmacro %}

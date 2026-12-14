@@ -109,7 +109,7 @@
                         <label class="text-label-md block mb-1">Assembly</label>
                         <select x-model="addImageAssemblyId"
                                 class="w-full px-3 py-2 rounded text-body-sm"
-                                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
                             <option value="">Select an assembly...</option>
                             {% for assembly in assemblies %}
                                 <option value="{{ assembly.id }}">{{ assembly.title }}</option>
@@ -122,7 +122,7 @@
                                accept="image/png,image/jpeg,image/webp"
                                @change="handleImageFileChange($event)"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                         <p class="text-body-sm mt-1" x-show="addImageFileName" x-cloak style="color: var(--color-secondary-text);">
                             <span x-text="addImageFileName"></span>
                             (<span x-text="addImageBase64.length"></span> base64 chars)
@@ -134,7 +134,7 @@
                                x-model="addImageAlt"
                                placeholder="Assembly venue exterior"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <button @click="executeAddRegistrationImage()"
                             class="px-4 py-2 rounded text-button-sm"
@@ -189,7 +189,7 @@
                         <label class="text-label-md block mb-1">Assembly</label>
                         <select x-model="listImagesAssemblyId"
                                 class="w-full px-3 py-2 rounded text-body-sm"
-                                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
                             <option value="">Select an assembly...</option>
                             {% for assembly in assemblies %}
                                 <option value="{{ assembly.id }}">{{ assembly.title }}</option>
@@ -242,7 +242,7 @@
                         <label class="text-label-md block mb-1">Assembly</label>
                         <select x-model="deleteImageAssemblyId"
                                 class="w-full px-3 py-2 rounded text-body-sm"
-                                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
                             <option value="">Select an assembly...</option>
                             {% for assembly in assemblies %}
                                 <option value="{{ assembly.id }}">{{ assembly.title }}</option>
@@ -255,7 +255,7 @@
                                x-model="deleteImageImageId"
                                placeholder="copy from list_registration_images() response"
                                class="w-full px-3 py-2 rounded text-code"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <button @click="executeDeleteRegistrationImage()"
                             class="px-4 py-2 rounded text-button-sm"
@@ -303,7 +303,7 @@
                         <label class="text-label-md block mb-1">Assembly</label>
                         <select x-model="setAltAssemblyId"
                                 class="w-full px-3 py-2 rounded text-body-sm"
-                                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
                             <option value="">Select an assembly...</option>
                             {% for assembly in assemblies %}
                                 <option value="{{ assembly.id }}">{{ assembly.title }}</option>
@@ -316,14 +316,14 @@
                                x-model="setAltImageId"
                                placeholder="copy from list_registration_images() response"
                                class="w-full px-3 py-2 rounded text-code"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <div>
                         <label class="text-label-md block mb-1">New alt text</label>
                         <input type="text"
                                x-model="setAltText"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <button @click="executeSetRegistrationImageAlt()"
                             class="px-4 py-2 rounded text-button-sm"
@@ -371,7 +371,7 @@
                         <label class="text-label-md block mb-1">Assembly</label>
                         <select x-model="listSnippetsAssemblyId"
                                 class="w-full px-3 py-2 rounded text-body-sm"
-                                style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);">
+                                style="border: 1px solid var(--color-input-border); background: var(--color-page-background);">
                             <option value="">Select an assembly...</option>
                             {% for assembly in assemblies %}
                                 <option value="{{ assembly.id }}">{{ assembly.title }}</option>
@@ -426,7 +426,7 @@
                                x-model="serveImageUrlSlug"
                                placeholder="my-assembly-2026"
                                class="w-full px-3 py-2 rounded text-body-sm"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <div>
                         <label class="text-label-md block mb-1">Image name (sha256.png)</label>
@@ -434,7 +434,7 @@
                                x-model="serveImageImageName"
                                placeholder="ab12...cd.png"
                                class="w-full px-3 py-2 rounded text-code"
-                               style="border: 1px solid var(--color-borders-dividers); background: var(--color-page-background);" />
+                               style="border: 1px solid var(--color-input-border); background: var(--color-page-background);" />
                     </div>
                     <button @click="executeGetRegistrationImageForServing()"
                             class="px-4 py-2 rounded text-button-sm"
