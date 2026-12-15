@@ -1,7 +1,7 @@
 # Address Check — Research
 
-**Status:** Reviewed four times — the decisions taken and the team's answers are in [§12](#12-decisions-and-open-questions), with the few questions that remain. Nothing implemented
-**Date:** 2026-11-27, revised 2026-12-01, 2026-12-04, 2026-12-09 and 2026-12-10 after review
+**Status:** Reviewed six times — the decisions taken and the team's answers are in [§12](#12-decisions-and-open-questions); no questions remain for the team. Nothing implemented
+**Date:** 2026-11-27, revised 2026-12-01, 2026-12-04, 2026-12-09, 2026-12-10, 2026-12-15 (twice) after review
 **Issue:** 1335
 **Scope:** How OpenDLP could check that a respondent registered from an address an invitation was posted to: where the invited addresses live, how matching works, where the result is stored, how a human reviews it, and how it keeps people out of selection. The options are kept for the record, with the decision taken where there is one; the questions still to put to the team are in [§12](#12-decisions-and-open-questions).
 
@@ -20,22 +20,22 @@ An address check has four parts, and they can be decided fairly independently:
 
 Where each question stands, with the reasoning in the sections below:
 
-| Question                             | Answer                                                                                                                                            | Status                                 | Section |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------- |
-| Is the address check a target?       | **No.** Filter before selection, next to `eligible` and `can_attend`.                                                                             | **Decided**                            | §6      |
-| What about `CHECK` at selection?     | Excluded, with a warning and the count on the Selection tab. Selection is not blocked.                                                            | **Decided**                            | §6      |
-| Is it a derived (computed) question? | **No.** Dedicated fields on the respondent; who and when go in the respondent's comments.                                                         | **Decided**                            | §5      |
-| Who reviews?                         | Assembly managers only, for now. A decision can be changed later. The registrant is never told.                                                   | **Decided**                            | §8      |
-| Where do invited addresses live?     | A new table, one row per address, keyed by project and normalised postcode. The uploaded file is parsed in memory and not kept.                   | Recommended                            | §4      |
-| How do we match?                     | Our own code, in the domain layer: narrow by postcode, compare the numbers in the address **exactly**, compare the words fuzzily. No new library. | Recommended; rules wait on measurement | §3      |
-| UK only?                             | **No.** It must work for Australia from the start, where a postcode narrows very little.                                                          | **Decided**                            | §3      |
-| Can the matcher ever say `BAD`?      | **No.** It says `OK` or `CHECK`. Only a person says `BAD`.                                                                                        | Recommended                            | §3      |
-| Can the check be relaxed?            | Switched off for one selection, or individuals let through by a reviewer. No "at most N `BAD`" quota.                                             | **Decided**                            | §6      |
-| Which questions are the address?     | An explicit setting: one postcode question plus an ordered list of address-line questions. Not CSV-header matching.                               | Recommended                            | §7      |
-| What does the invite file look like? | One format for every country, written by our own export: postcode alone in the first column, then the address lines.                              | **Decided**; a country column later    | §4      |
-| Where is it set up?                  | A new "Address checking" section on Project Details, opening a full-page modal for the settings. For now.                                         | **Decided**, for the first version     | §7      |
-| Where is the review?                 | A button on the Respondents tab, with a count, opening a full-page modal that steps through the waiting respondents one at a time.                | Shape agreed, details proposed         | §8      |
-| A code on each letter instead?       | **No.** Identical letters keep the mailing cheap.                                                                                                 | **Decided**                            | §9      |
+| Question                             | Answer                                                                                                                                                | Status                                 | Section |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ------- |
+| Is the address check a target?       | **No.** Filter before selection, next to `eligible` and `can_attend`.                                                                                 | **Decided**                            | §6      |
+| What about `CHECK` at selection?     | Excluded, with a warning and the count on the Selection tab. Selection is not blocked.                                                                | **Decided**                            | §6      |
+| Is it a derived (computed) question? | **No.** Dedicated fields on the respondent; who and when go in the respondent's comments.                                                             | **Decided**                            | §5      |
+| Who reviews?                         | Whoever holds a new `REVIEW_ADDRESS_CHECK` permission: project managers only, for now. A decision can be changed later. The registrant is never told. | **Decided**; permission names proposed | §4, §8  |
+| Where do invited addresses live?     | A new table, one row per address, keyed by project and normalised postcode. The uploaded file is parsed in memory and not kept.                       | Recommended                            | §4      |
+| How do we match?                     | Our own code, in the domain layer: narrow by postcode, compare the numbers in the address **exactly**, compare the words fuzzily. No new library.     | Recommended; rules wait on measurement | §3      |
+| UK only?                             | **No.** It must work for Australia from the start, where a postcode narrows very little.                                                              | **Decided**                            | §3      |
+| Can the matcher ever say `BAD`?      | **No.** It says `OK` or `CHECK`. Only a person says `BAD`.                                                                                            | Recommended                            | §3      |
+| Can the check be relaxed?            | Switched off for one selection, or individuals let through by a reviewer. No "at most N `BAD`" quota.                                                 | **Decided**                            | §6      |
+| Which questions are the address?     | An explicit setting: one postcode question plus an ordered list of address-line questions. Not CSV-header matching.                                   | Recommended                            | §7      |
+| What does the invite file look like? | One format for every country, written by our own export: postcode alone in the first column, then the address lines.                                  | **Decided**; a country column later    | §4      |
+| Where is it set up?                  | A new "Address checking" section on Project Details, opening a full-page modal for the settings. For now.                                             | **Decided**, for the first version     | §7      |
+| Where is the review?                 | A button on the Respondents tab, with a count, opening a full-page modal that steps through the waiting respondents one at a time.                    | Shape agreed, details proposed         | §8      |
+| A code on each letter instead?       | **No.** Identical letters keep the mailing cheap.                                                                                                     | **Decided**                            | §9      |
 
 What the team's answers changed, in short (§12 has each answer):
 
@@ -271,7 +271,7 @@ The fix is a country on both sides, with the narrowing done on country and postc
 
 ### Options
 
-**A. A new table** — `invited_addresses` or similar: `id`, `assembly_id`, `postcode_key` (normalised, empty if the file has no postcode), the postcode and the address lines as supplied, `created_at`; indexed on `(assembly_id, postcode_key)`. The lines are kept separate and in order, as a JSON list with no fixed length, because their number varies: often two or three, and eight in the longest UK address found so far. Keeping them separate is what makes a "use this address" button possible in the review (§8).
+**A. A new table** — `invited_addresses` or similar: `id`, `assembly_id`, `postcode_key` (normalised, empty if the file has no postcode), the postcode and the address lines as supplied, `created_at`; indexed on `(assembly_id, postcode_key)`. The lines are kept separate and in order, as a JSON list with no fixed length, because their number varies: often two, and up to seven in the UK, with the postcode held in its own column. Keeping them separate is what makes a "use this address" button possible in the review (§8).
 
 **B. Reuse `respondent_field_mapping_entries`.** It is the existing "big uploaded lookup table". But it is unique on `(field_id, lookup_key)` — one output per key — and we need many addresses per postcode. It could only hold a pre-computed key such as `postcode|number`, which reproduces the spreadsheet's first-token check and gives the reviewer no candidates to look at.
 
@@ -289,15 +289,15 @@ Follow `upload_large_mapping`: parse with `rows_from_csv`, never keep the file, 
 
 **What the files look like today.**
 
-- **UK:** no header row — the first line is already an address — and one column per line: the postcode, then the address lines, filled from the left and empty once the address runs out. Often there are only three lines — number and street, town, postcode — and the longest found so far has eight. Whether the postcode is repeated as the last address line, as that "number and street, town, postcode" suggests, needs checking against a real file (§12).
-- **Australia:** also no header row, and a ragged row — the number of columns varies with the number of lines. It starts with the state and postcode in one cell ("NSW 2000"), then one column per address line, and ends with the state and postcode again. (The `Aus Delivery Addresses` tab in the spreadsheet is a reworked copy: two columns, the address in the first and "NSW 2000" in the second.)
+- **UK:** no header row — the first line is already an address — and one column per line: the postcode, then the address lines, filled from the left and empty once the address runs out. Often there is only number and street, then town, after the postcode; the longest has seven address lines. **The postcode is not repeated as the last address line** — your answer — so "number and street, town, postcode" describes the three columns, not three address lines.
+- **Australia:** also no header row, and a ragged row — the number of columns varies with the number of lines. It starts with the state and postcode in one cell ("NSW 2000"), then one column per address line, and ends with the state and postcode again. Our export will change to the format below. (The `Aus Delivery Addresses` tab in the spreadsheet is a reworked copy: two columns, the address in the first and "NSW 2000" in the second.)
 
 **Proposal: one format, written by our export, for every country.**
 
 - No header row — the shape of the UK file, which is the one used most.
-- **First column: the postcode on its own.** For Australia that means our export writes "2000", not "NSW 2000". Splitting "NSW 2000" in the upload instead is possible — the postcode is the last word — but it is a rule that only holds for Australia, and the UK postcode is two words, so it would need a per-country switch. Better to fix it once, where the file is made.
+- **First column: the postcode on its own.** For Australia that means our export writes "2000", not "NSW 2000". Splitting "NSW 2000" in the upload instead is possible — the postcode is the last word — but it is a rule that only holds for Australia, and the UK postcode is two words, so it would need a per-country switch. Better to fix it once, where the file is made. **Agreed: we control all the software that writes these files, so the export changes and the upload does not split anything.**
 - **Then the address lines, in order, as many as the address has.** Ragged rows are fine. The state, if wanted, is just another line.
-- **The postcode is not repeated** at the end. If it is (in today's UK file, or in an old Australian one), the upload drops a last line that equals the first column, after normalising both. It is cheap to do, so old files can still be used.
+- **The postcode is not repeated** at the end. Today's UK file already does not repeat it, and the Australian export changes anyway, so the upload needs no rule to drop a repeated one. A file that still ends with the postcode stores it as one more address line, which costs nothing: the matcher asks whether what the respondent typed is found in the invited address (§7), so an extra line never counts against them.
 
 **Agreed**, with one later addition: **a country column for jobs across several countries** (§3). With no header row, the file cannot announce it, so the upload would ask: once the project names a country question (§7), the upload offers "the first column is the country", and the postcode moves to the second. Files for single-country jobs keep the format above. The table can get its nullable `country` column when this is built; adding it later is a plain additive migration, so there is nothing to gain by adding it now.
 
@@ -306,12 +306,32 @@ Things that follow:
 - **`clean_table` cannot be used as it stands**: it takes the first non-blank row as the header, so it would swallow the first address, and then complain about blank and duplicate header cells. The upload needs its own handling on top of `rows_from_csv`. With the format fixed, it needs no "is the first row a header?" or "which column is the postcode?" choice — but a file with a header row by mistake costs one bogus invited address, silently, so the confirmation step should show the first few rows as they will be stored, and refuse a first row whose "postcode" is obviously a heading.
 - **No column mapping.** With no headers there is nothing to match to question keys, which settles that idea. The questions on the respondent side are mapped by the project's settings (§7); the file side is fixed by its format.
 - **"Use this address"** still has to fit a variable number of invited lines into the form's fixed questions (§8).
-- **Replace, with a download.** Projects that send a second mailing need to add addresses. **Agreed: "replace the whole list" is enough**, provided there is a **download of the current list** in the same format, so the two mailings can be combined outside OpenDLP and uploaded again. A download is worth having anyway, to check what was uploaded. It is generated in memory and never kept (§11), and is for assembly managers only.
+- **Replace, with a download.** Projects that send a second mailing need to add addresses. **Agreed: "replace the whole list" is enough**, provided there is a **download of the current list** in the same format, so the two mailings can be combined outside OpenDLP and uploaded again. A download is worth having anyway, to check what was uploaded. It is generated in memory and never kept (§11), and asks `MANAGE_ADDRESS_CHECK` (below).
 - **Size.** A typical invite list is in the low tens of thousands of addresses. That is small: the large-mapping upload already handles 500,000 rows in a request, and even comparing one respondent against a whole 30,000-address list took under a third of a second in the spike (§3). No background task is needed for the upload on size grounds. The whole-pool recheck that follows it is a few hundred respondents (§2): negligible where the postcode narrows, and to be timed where it does not (§3).
 
 ### Who may upload and see it
 
-The list is project data, so `can_manage_assembly` covers upload, download and delete. The review is assembly managers only too (§8), so for now one capability covers everything.
+Permissions have changed since this was first written. Code now asks a **permission**, never a role: `ProjectPermission` in `domain/permissions.py` lists them, and the grant tables there are the only place that says which role holds which (`docs/roles-and-permissions.md`). So the question is no longer "assembly managers only?" but "which permission does each action ask?". My proposal:
+
+| Action                                                                                                    | Permission                     | Held today by                         |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
+| See the Address checking section on Project Details: on or off, how many addresses                        | `VIEW_PROJECT`                 | every project role                    |
+| The number waiting — on the review button, and in the warning on the Selection tab                        | `VIEW_RESPONDENT_STATISTICS`   | every project role                    |
+| One respondent's address-check state, on their record and through the list filter                         | `VIEW_RESPONDENTS`             | manager, caller, read-only (all data) |
+| The settings: the switch, the questions, upload, download and delete of the list                          | **new** `MANAGE_ADDRESS_CHECK` | manager                               |
+| The review: the step-through, the plain-text invite list, deciding `OK` or `BAD`, changing or undoing one | **new** `REVIEW_ADDRESS_CHECK` | manager                               |
+| Editing a respondent's address, from the review or anywhere else                                          | `EDIT_RESPONDENTS` — unchanged | manager, caller                       |
+| Switching the check off for one selection (§6)                                                            | `RUN_SELECTION`                | manager                               |
+
+Why two new permissions, and not existing ones:
+
+- **No existing permission describes the settings.** `EDIT_PROJECT_DETAILS` is closest by where the section sits, but the switch and the list decide who can be selected, which is not a project detail. A permission named for the feature reads plainly in the grant tables, and adding one is cheap: the enum member, its grants, and the test-table rows that say a manager and an admin hold it.
+- **The review is separate from the settings** because it is the one the team might one day hand to confirmation callers. With its own permission that is a one-line change to the grant table; reusing `EDIT_RESPONDENTS` would hand it to callers now, which is not what the team asked for.
+- **The plain-text invite list goes with the review, not with `VIEW_PROJECT`.** It is the whole list of invited households; a read-only member has no use for it. The download goes with the settings.
+- **The three tiers of reading still hold:** Read Only (no personal data) sees the on/off state and the counts, never a respondent's result.
+- **Permissions are not stored**, so two new enum members need no migration.
+
+One thing to say out loud: someone holding `EDIT_RESPONDENTS` but not `REVIEW_ADDRESS_CHECK` — a caller — can still change a respondent's address, and if the new address matches, the matcher says `OK`. That is how an edit already works for any answer that feeds a target or `eligible`, the edit is recorded on the respondent, and it clears any earlier decision (§5). I think that is acceptable rather than something to block, but it means "only managers decide" is true of decisions, not of every route to `OK`.
 
 ---
 
@@ -465,7 +485,7 @@ A middle setting — include those still waiting, but not `BAD` — is as easy t
 
 The matcher needs two roles: **the postcode question** and **the address-line questions, in order**. City is probably not needed in the UK — the postcode already implies it, and it adds another thing to mistype. In Australia it is needed: the suburb is what tells two streets of the same name apart (§3), so there the suburb question is simply listed as one of the address lines.
 
-The two sides will rarely have the same number of lines. A UK invite file often has three — number and street, town, postcode — but can have up to eight, and a registration form typically asks for two or three, not always split the same way. So the word comparison has to ask "is what the respondent typed found in the invited address?" and not "are the two strings alike?" — otherwise every respondent who leaves out the county scores badly.
+The two sides will rarely have the same number of lines. A UK invite file often has two after the postcode — number and street, then town — but can have up to seven, and a registration form typically asks for two or three, not always split the same way. So the word comparison has to ask "is what the respondent typed found in the invited address?" and not "are the two strings alike?" — otherwise every respondent who leaves out the county scores badly.
 
 Your options, plus one:
 
@@ -559,6 +579,8 @@ Following your "allow for it, don't solve it all now" for the import (§5), I wo
 - **"Use this address"** — the fiddly line-fitting below, for a case reviewers rarely need
 - **Bulk actions.** A leaked link is rare, and with the step-through moving on by itself, rejecting fifty in a row is tedious but quick. Bulk `OK` mattered mainly for top-ups, which stay "switch the check off" for now (§6).
 
+**Agreed:** both wait for a later round, and the first round is as listed above.
+
 ### The actions
 
 | Action                  | What it does                                                                                           | Stored                                             |
@@ -575,7 +597,7 @@ All but "Use this address" are in the first round, "Edit" and "Undo" by way of t
 
 **Leaving the address alone is the norm.** Reviewers generally keep what the respondent typed, so "OK — it is this one" leads. "Use this address" is for the two cases where they do correct it today — a postcode typo, and two people at one address who wrote it differently (§5) — and the occasional Scottish flat. Three things it needs:
 
-- **Invited addresses stored as lines** (§4). The two sides will not have the same number of them: an invited address has anything from one to eight lines, and a form two or three. The rule I would start with: fill the form's lines one for one, and put whatever is left over into the last, separated by commas; a single invited line goes into the first and the others are emptied. This is the roughest part of the feature, and one more reason it is not the main button.
+- **Invited addresses stored as lines** (§4). The two sides will not have the same number of them: an invited address has anything from one to seven lines, and a form two or three. The rule I would start with: fill the form's lines one for one, and put whatever is left over into the last, separated by commas; a single invited line goes into the first and the others are emptied. This is the roughest part of the feature, and one more reason it is not the main button.
 - **It overwrites what the respondent typed**, and nothing keeps the old value: an edit comment holds the reviewer's words, not the before-and-after. Probably fine, since the old value was a typo, but worth saying out loud.
 - **It may change target values**, when the postcode changes (§5).
 
@@ -585,7 +607,7 @@ The screen should still make pointing at an address the easy path. In the 7B cas
 
 ### Settled in review
 
-- **Who can review:** assembly managers only, for now — so `can_manage_assembly`. If confirmation callers are added later it becomes its own capability in `permissions.py`.
+- **Who can review:** project managers only, for now — expressed as a new `REVIEW_ADDRESS_CHECK` permission granted to the assembly-manager role, not as a role check (§4 has the full mapping). Opening the review to confirmation callers later is a change to the grant table.
 - **A decision can be changed later.** Every change writes a comment.
 - **The registrant is not told.** The registration succeeds as normal either way.
 
@@ -624,7 +646,21 @@ This is real personal data, so it must stay out of the repository and out of tes
 
 I would do this before settling the matcher's rules. It no longer needs to come before the detailed plan: the team's answers have settled the shape of everything around the matcher, and the matcher itself can be written and tested on invented cases first. It needs someone with access to the sheets — that is you or the team, not me (§12).
 
-**Your answer: maybe — we do not keep the full addresses for many past projects, but if the experiment is set up, you can find something.** So the order is: build the experiment first, then go looking for data to feed it. Concretely, a small script that takes two CSV files exported from one spreadsheet — the respondents with the formula's and the reviewer's verdicts, and the invite list — runs the matcher, and prints only counts and the reasons for each remaining `CHECK`. No addresses in its output, so what it prints can be pasted back here. It can live in the repository, since it holds no data, and you run it on your own machine against whatever sheets still exist. Even one UK project and one Australian one would tell us a lot; a Scottish one is the bonus.
+**Your answer: maybe — we do not keep the full addresses for many past projects, but if the experiment is set up, you can find something.** So the order is: build the experiment first, then go looking for data to feed it. Concretely, a small script that reads one past spreadsheet — the respondents with the formula's and the reviewer's verdicts, and the invite list — runs the matcher, and prints only counts and the reasons for each remaining `CHECK`. No addresses in its output, so what it prints can be pasted back here. It can live in the repository, since it holds no data, and you run it on your own machine against whatever sheets still exist. Even one UK project and one Australian one would tell us a lot; a Scottish one is the bonus.
+
+**It reads the Google Sheet directly** — your suggestion, and better than exporting CSVs, which would be one more copy of the data on disk to remember to delete. The script takes:
+
+- the spreadsheet's URL
+- the name of the respondents tab and the name of the invite-list tab
+- the path to a service-account JSON file, defaulting to `GOOGLE_AUTH_JSON_PATH` as the app does; the sheet has to be shared with that account
+- on the respondents tab, which columns hold the address lines, the postcode, the formula's verdict and the reviewer's verdict, by header name, since those differ from sheet to sheet. If one is missing or not found, the script prints the tab's headers and stops — headers are not personal data, so that output is safe to paste too
+
+Notes on it:
+
+- **gspread is already a dependency**, and `sortition_algorithms.make_gsheet_client` builds a client from a service-account file, as `adapters/gsheet_access.py` does. Read-only use: nothing is written back to the sheet, and nothing is written to disk.
+- **The invite tab is read as the old sheets have it**, not in the new upload format (§4): the UK tab with the postcode in its own column, the Australian one with the address in one cell and "NSW 2000" in the next. So the script needs to be told which shape it has, and splits "NSW 2000" itself — the per-country rule I argued against for the upload is fine in a throwaway measuring script.
+- **Reading is kept apart from measuring**: one function turns the tabs into rows, another runs the matcher and counts. A CSV reader is then a small addition if a project's data only survives as a downloaded file.
+- **Where it lives**: `scripts/measure_address_check.py`, run with `uv run`. It imports the matcher from the domain layer, so it measures exactly the code that will run.
 
 ---
 
@@ -634,7 +670,7 @@ The invite list is a new store of personal data and of a new kind: addresses of 
 
 - **No raw file is kept.** The upload is parsed in memory and only rows are stored, as with the large mapping. This fits the existing rule against long-term copies of uploaded files.
 - **The rows are findable.** One table, keyed by project, so they can be listed and deleted.
-- **Retention.** The team's answer is that the invite list is **generally kept after the respondents' details are deleted**. I had assumed it had no purpose after the last replacement selection; evidently it does — it is the record of which households were invited, which is a fact about the mailing, not about any respondent. So the list lives as long as the project's other records, with a manual "delete invited addresses" action (on the settings page, §7) for when it should go sooner. Whether there should eventually be an end date — for instance when the project is deleted, or a set time after archiving (the 1379 archive work deletes nothing) — is a question for whoever owns the data-protection position, and does not block building. What we should write down, in `docs/personal-data.md`, is why the list is kept: an address list held "because nobody deleted it" is hard to defend; one held "as the record of the mailing" is a stated purpose.
+- **Retention.** The team's answer is that the invite list is **generally kept after the respondents' details are deleted**. I had assumed it had no purpose after the last replacement selection; evidently it does — it is the record of which households were invited, which is a fact about the mailing, not about any respondent. So the list lives as long as the project's other records, with a manual "delete invited addresses" action (on the settings page, §7) for when it should go sooner. **Decided: it is never deleted automatically** — not on archiving (the 1379 archive work deletes nothing either), and not after a set time. Replacing or deleting the list by hand are the only ways it goes. The app has no way to delete a project today; the table's foreign key to the project should still cascade, like the other per-project tables, so that a project deletion added later takes the list with it rather than failing. What we should write down, in `docs/personal-data.md`, is why the list is kept: an address list held "because nobody deleted it" is hard to defend; one held "as the record of the mailing" is a stated purpose.
 - **Erasure of a respondent does not touch the invite list.** **Decided by the team.** The address was invited whether or not the person later asked to be forgotten. What erasure must do is cut the link: `delete_personal_data` clears the respondent's matched invited-address id (§5) along with the other two columns. Otherwise the blanked respondent row would still point at their address, and the erasure would be undone by a join. The comment the system wrote does not name the address (§5), so nothing else needs clearing.
 - **The download** (§4) is a fresh copy of the list each time it is used. It is generated in memory and sent, never written to disk or kept, which fits the rule against long-term copies of generated files. Once downloaded it is in the organiser's hands, like any other export.
 - **Cloning a project** should copy the address-check settings and not the invited addresses.
@@ -647,41 +683,51 @@ The invite list is a new store of personal data and of a new kind: addresses of 
 
 ### Decided
 
-| What                            | Decision                                                                                                                                   | Section |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| Target or filter                | Filter                                                                                                                                     | §6      |
-| Relaxing the check              | Off for one selection, or individuals let through. No "at most N `BAD`" quota                                                              | §6      |
-| `CHECK` at selection time       | Excluded, with a blunt warning beside the start button. Selection is not blocked                                                           | §6      |
-| Where the result is stored      | Dedicated fields on the respondent; who and when in the comments                                                                           | §5      |
-| The columns                     | `calc` and `decision` stored, the final value computed; plus the matched id                                                                | §5      |
-| Editing an address              | Clears the decision, unless the same action sets one                                                                                       | §5      |
-| Two people at one address       | Flagged in the review now; the household rule reading matched ids is later                                                                 | §5      |
-| Database top-ups                | Switch the check off for the selection, for now; a per-page exemption later if needed                                                      | §6      |
-| Postcode not on the list        | The matcher suggests from the whole list, but never says `OK` across postcodes                                                             | §3      |
-| A mistyped postcode             | `CHECK`. The reviewer corrects it if they find the address, which often gives `OK`; if still `CHECK` but plainly legitimate, they say `OK` | §3, §8  |
-| Scottish flats                  | Street number matches, flat written differently: `CHECK`, with the flats at that number first                                              | §3      |
-| The invite file                 | One format: no header, postcode alone first, then the lines. A country column later, for jobs across several countries                     | §3, §4  |
-| The on/off switch               | On only with questions chosen and a list uploaded; on rechecks the pool; deleting the list turns it off                                    | §7      |
-| `address_check` as a name       | Reserved. No database project uses it today                                                                                                | §5      |
-| Who may review                  | Assembly managers only, for now                                                                                                            | §8      |
-| Can a decision be changed       | Yes                                                                                                                                        | §8      |
-| `OK` without a matched address  | Allowed — it is the reviewer's judgement                                                                                                   | §8      |
-| The main review action          | "OK — it is this one", leaving the address as typed. "Use this address" is the exception                                                   | §8      |
-| The review actions              | As in §8, with "OK — none of these"                                                                                                        | §8      |
-| Settings and review screens     | Full-page modals with their own URLs, like the registration page editor                                                                    | §7, §8  |
-| Looking through the invite list | A plain-text tab for Ctrl-F; a search box only if that proves too blunt                                                                    | §8      |
-| Is the registrant told          | No                                                                                                                                         | §8      |
-| Interface words                 | `OK` / `CHECK` / `BAD` for now, through a labels dict; better names later with the team                                                    | §8      |
-| Where the review lives          | A button with a count on the Respondents tab, stepping through one respondent at a time                                                    | §8      |
-| Where the set-up lives          | An "Address checking" section on Project Details, opening the settings. For now                                                            | §7      |
-| Second mailings                 | Replace the whole list; a download makes combining outside OpenDLP possible                                                                | §4      |
-| Erasure and the invite list     | Erasing a respondent does not remove their invited address; the list is kept                                                               | §11     |
-| Export and import               | Wanted; a second round. The first round reserves the name and leaves room                                                                  | §5      |
-| Outside the UK                  | Must work from the start; Australia is the live case                                                                                       | §3      |
-| A code on each letter           | No — identical letters keep the cost down                                                                                                  | §9      |
-| Pick your address from a list   | No                                                                                                                                         | §9      |
-| A commercial address finder     | Not now; possibly later                                                                                                                    | §9      |
-| Sizes to design for             | A few hundred respondents; low tens of thousands of invited addresses                                                                      | §2, §4  |
+| What                                | Decision                                                                                                                                   | Section |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| Target or filter                    | Filter                                                                                                                                     | §6      |
+| Relaxing the check                  | Off for one selection, or individuals let through. No "at most N `BAD`" quota                                                              | §6      |
+| `CHECK` at selection time           | Excluded, with a blunt warning beside the start button. Selection is not blocked                                                           | §6      |
+| Where the result is stored          | Dedicated fields on the respondent; who and when in the comments                                                                           | §5      |
+| The columns                         | `calc` and `decision` stored, the final value computed; plus the matched id                                                                | §5      |
+| Editing an address                  | Clears the decision, unless the same action sets one                                                                                       | §5      |
+| Two people at one address           | Flagged in the review now; the household rule reading matched ids is later                                                                 | §5      |
+| Database top-ups                    | Switch the check off for the selection, for now; a per-page exemption later if needed                                                      | §6      |
+| Postcode not on the list            | The matcher suggests from the whole list, but never says `OK` across postcodes                                                             | §3      |
+| A mistyped postcode                 | `CHECK`. The reviewer corrects it if they find the address, which often gives `OK`; if still `CHECK` but plainly legitimate, they say `OK` | §3, §8  |
+| Scottish flats                      | Street number matches, flat written differently: `CHECK`, with the flats at that number first                                              | §3      |
+| The invite file                     | One format: no header, postcode alone first, then the lines. A country column later, for jobs across several countries                     | §3, §4  |
+| The on/off switch                   | On only with questions chosen and a list uploaded; on rechecks the pool; deleting the list turns it off                                    | §7      |
+| `address_check` as a name           | Reserved. No database project uses it today                                                                                                | §5      |
+| Who may review                      | Project managers only, for now, through a new `REVIEW_ADDRESS_CHECK` permission; the settings through a new `MANAGE_ADDRESS_CHECK`         | §4, §8  |
+| Can a decision be changed           | Yes                                                                                                                                        | §8      |
+| `OK` without a matched address      | Allowed — it is the reviewer's judgement                                                                                                   | §8      |
+| The main review action              | "OK — it is this one", leaving the address as typed. "Use this address" is the exception                                                   | §8      |
+| The review actions                  | As in §8, with "OK — none of these"                                                                                                        | §8      |
+| Settings and review screens         | Full-page modals with their own URLs, like the registration page editor                                                                    | §7, §8  |
+| Looking through the invite list     | A plain-text tab for Ctrl-F; a search box only if that proves too blunt                                                                    | §8      |
+| Is the registrant told              | No                                                                                                                                         | §8      |
+| Interface words                     | `OK` / `CHECK` / `BAD` for now, through a labels dict; better names later with the team                                                    | §8      |
+| Where the review lives              | A button with a count on the Respondents tab, stepping through one respondent at a time                                                    | §8      |
+| Where the set-up lives              | An "Address checking" section on Project Details, opening the settings. For now                                                            | §7      |
+| Second mailings                     | Replace the whole list; a download makes combining outside OpenDLP possible                                                                | §4      |
+| Erasure and the invite list         | Erasing a respondent does not remove their invited address; the list is kept                                                               | §11     |
+| Export and import                   | Wanted; a second round. The first round reserves the name and leaves room                                                                  | §5      |
+| Outside the UK                      | Must work from the start; Australia is the live case                                                                                       | §3      |
+| A code on each letter               | No — identical letters keep the cost down                                                                                                  | §9      |
+| Pick your address from a list       | No                                                                                                                                         | §9      |
+| A commercial address finder         | Not now; possibly later                                                                                                                    | §9      |
+| Sizes to design for                 | A few hundred respondents; low tens of thousands of invited addresses                                                                      | §2, §4  |
+| The review button with none waiting | Not disabled: "No addresses waiting for a check" instead                                                                                   | §8      |
+| The review's first round            | The step-through, the plain-text invite list, the same-address note, the list filter, and changing a decision from the respondent's page   | §8      |
+| Later rounds of the review          | "Use this address" and bulk actions                                                                                                        | §8      |
+| The measuring script                | First, reading the past Google Sheets directly; then the hunt for sheets to run it on                                                      | §10     |
+| The UK invite file                  | The postcode is not repeated as the last line; up to seven address lines after it                                                          | §4      |
+| The Australian invite file          | Our export changes to the one format; the upload does not split "NSW 2000"                                                                 | §4      |
+| Deleting the invite list            | Never automatic; by hand only, or by replacing it                                                                                          | §11     |
+| The two new permissions             | `MANAGE_ADDRESS_CHECK` and `REVIEW_ADDRESS_CHECK`, project managers only; other actions use existing permissions                           | §4      |
+| A caller editing an address         | May turn a respondent `OK` if the new address matches, as for any edited answer; not blocked                                               | §4      |
+| A country column                    | Deferred until a job across several countries needs it; the narrowing key is kept in one function                                          | §3, §4  |
 
 ### What the team told us
 
@@ -721,20 +767,32 @@ From the fourth review:
 | Pages or modals?               | Full-page modals with their own URLs, as for configuring a registration page.                                                                                                                                     | §7, §8          |
 | Jobs across several countries? | Some jobs span the EU, where several countries have four-digit postcodes. Should there be an optional country column?                                                                                             | §3, §4          |
 
+From the fifth review:
+
+| Question                       | Answer                                                                                                                                        | Where it landed |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| No disabled review button?     | Fine.                                                                                                                                         | §8              |
+| The first round of the review? | Fine; "Use this address" and bulk actions can wait.                                                                                           | §8              |
+| Who may review?                | Permissions have changed: ask a permission from `domain/permissions.py`, not a role.                                                          | §4, §8          |
+| The measuring script?          | Data is in Google Sheets: give the script the sheet's URL, the tab names and a service-account JSON file, and let it read the sheet directly. | §10             |
+| The country column?            | Defer it.                                                                                                                                     | §3, §4          |
+
+From the sixth review:
+
+| Question                                         | Answer                                                 | Where it landed |
+| ------------------------------------------------ | ------------------------------------------------------ | --------------- |
+| The two new permissions, and a caller's edit?    | Both fine.                                             | §4              |
+| Does the UK file repeat the postcode?            | No.                                                    | §4, §7          |
+| Who changes our export software?                 | We control all of it, so fix the format there for now. | §4              |
+| Should the invite list be deleted automatically? | No, never.                                             | §11             |
+
 ### For you to confirm
 
-Proposals of mine, not yet agreed. Everything else from the earlier rounds is now in the table above.
-
-1. **No disabled review button**: say "No addresses waiting for a check" instead (§8).
-2. **The first round of the review** as listed in §8: the step-through, the plain-text invite list, the same-address note, the list filter, and changing a decision from the respondent's page. "Use this address" and bulk actions come later.
-3. **The measuring script first**, then the hunt for past sheets to run it on (§10).
-4. **The country column waits** for a multi-country job that needs it; the first round only keeps the narrowing key in one function so it is easy to add (§3, §4).
+Nothing at the moment.
 
 ### Still to ask
 
-1. **Does the UK file repeat the postcode as its last address line?** "Number and street, town, postcode" suggests it does, on top of the postcode column. The upload copes either way (§4), but the answer says whether "up to eight lines" includes it.
-2. **Who changes our export software**, and is changing the Australian output to the format above straightforward? If not, the upload can split "NSW 2000" itself, at the cost of a rule that only holds in Australia (§4).
-3. **Should the invite list ever be deleted automatically** — when the project is deleted, or some time after archiving? For whoever owns the data-protection position. It does not block building (§11).
+Nothing at the moment: what remains is to measure or to check, below.
 
 ### Still to check, not questions for the team
 
@@ -748,8 +806,8 @@ Proposals of mine, not yet agreed. Everything else from the earlier rounds is no
 Not a plan — just the dependencies as I see them, to help the team discussion.
 
 1. **Matcher** as pure domain code with a table of test cases — UK, Scottish and Australian. No database, no UI; it can be written and reviewed while the remaining questions are out.
-2. **Measuring script**, then **measure** on whatever past spreadsheets can be found (§10), and adjust the rules. Needs you to run it; nothing else waits on it.
-3. **Invited-address table, upload, download and delete, and the settings page** on Project Details (§4, §7). Alongside it, outside this repository, the change to our Australian export (§4).
+2. **Measuring script**, reading a past Google Sheet directly, then **measure** on whatever past spreadsheets can be found (§10), and adjust the rules. Needs you to run it; nothing else waits on it.
+3. **Invited-address table, upload, download and delete, and the settings page** on Project Details, with the two new permissions (§4, §7). Alongside it, outside this repository, we change our Australian export to the one format (§4).
 4. **Result storage and the four write paths, plus whole-pool recheck**, and the on/off switch. `address_check` reserved. Behind a feature flag from here on (§5 explains why the flag also matters for the deploy).
 5. **The selection gate** — possibly preceded by pulling the "available for selection" rule into one place. Erasure clears the three columns in the same step, since the gate is when the columns start to matter.
 6. **Review step-through, list filter, counts on the Selection tab**, with the plain-text invite list and the same-address note (§8).
@@ -757,4 +815,4 @@ Not a plan — just the dependencies as I see them, to help the team discussion.
 
 **Second round:** export and the lifted import column (§5); "Use this address" and bulk actions (§8); a registration page whose respondents are not checked, for top-ups (§6); the household rule reading matched ids (§7); a country column for jobs across several countries (§3, §4).
 
-Step 3 can start against the agreed format; the change to our Australian export needs an owner (§12). Step 6 waits on the first-round scope in §12.
+Nothing in the order above waits on an answer from the team: the formats, permissions and first-round scope are all agreed (§12).
