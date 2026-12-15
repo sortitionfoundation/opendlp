@@ -1,4 +1,4 @@
-"""ABOUTME: The project lists: the cards of Your projects, and the admins' All projects table with its facts
+"""ABOUTME: The project lists: the cards of Your projects, and the admins' All projects table, each with its facts
 ABOUTME: Fetches each fact for the whole list in one query, so a page costs the same however many projects it shows"""
 
 import uuid
@@ -8,9 +8,9 @@ from datetime import datetime
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPageStatus, RegistrationSummary, summarise_registration
-from opendlp.domain.value_objects import AssemblyStatus
+from opendlp.domain.value_objects import AssemblyStatus, DataSource
 
-from .assembly_service import CSVUploadStatus, determine_data_source
+from .assembly_service import GSHEET_SOURCE, OPENDLP_SOURCE, CSVUploadStatus, determine_data_source
 from .exceptions import UserNotFoundError
 from .permissions import check_global_permission, has_project_permission
 from .repositories import AssemblyListQuery
@@ -46,13 +46,53 @@ class ProjectRow:
 
 @dataclass(frozen=True)
 class ProjectCard:
-    """One card of Your projects: the project, and what its menu needs."""
+    """One card of Your projects: the project, the facts the card shows, and what its menu needs."""
 
     assembly: Assembly
     # Whether the viewer may archive and unarchive it, and so gets the card's menu.
     can_archive: bool
     # How many registration pages archiving would close; the archive dialog says so.
     published_pages_count: int
+    registration: RegistrationSummary = RegistrationSummary.NONE
+    # "gsheet", or "csv" for a project held in OpenDLP, as on the All projects table.
+    data_source: str = OPENDLP_SOURCE
+
+    @property
+    def uses_google_sheets(self) -> bool:
+        return self.data_source == GSHEET_SOURCE
+
+
+@dataclass(frozen=True)
+class _ListFacts:
+    """The facts the project lists show beside each project, fetched for the whole list at once."""
+
+    data_sources: dict[uuid.UUID, str]
+    respondents: dict[uuid.UUID, int]
+    page_statuses: dict[uuid.UUID, list[RegistrationPageStatus]]
+
+
+def _list_facts(uow: AbstractUnitOfWork, ids: list[uuid.UUID], stored: dict[uuid.UUID, DataSource]) -> _ListFacts:
+    """Each project's data source, respondent count and registration page statuses: four queries for any number.
+
+    The data source follows determine_data_source, as the project's own page
+    does: a Google Sheet, or data held in OpenDLP, decides; before either, what
+    the organiser chose (`stored`).
+    """
+    gsheets = uow.assembly_gsheets.get_by_assembly_ids(ids)
+    targets = uow.target_categories.count_by_assembly_ids(ids)
+    respondents = uow.respondents.count_by_assembly_ids(ids)
+    page_statuses = uow.registration_pages.statuses_by_assembly_ids(ids)
+    data_sources = {}
+    for assembly_id in ids:
+        csv_status = CSVUploadStatus(
+            targets_count=targets.get(assembly_id, 0),
+            respondents_count=respondents.get(assembly_id, 0),
+            csv_config=None,
+        )
+        data_sources[assembly_id], _locked = determine_data_source(
+            gsheets.get(assembly_id), csv_status, stored[assembly_id]
+        )
+    return _ListFacts(data_sources=data_sources, respondents=respondents, page_statuses=page_statuses)
 
 
 def list_your_projects(
@@ -60,8 +100,9 @@ def list_your_projects(
 ) -> list[ProjectCard]:
     """The cards of Your projects: the projects with this status the user holds a role on, newest first.
 
-    Admins too see only their own here, as get_user_member_assemblies says. The
-    published pages are counted for every card in one query.
+    Admins too see only their own here, as get_user_member_assemblies says.
+    Each card's registration and data source are fetched for every card at
+    once, so the page costs the same queries however many cards it shows.
 
     Raises:
         UserNotFoundError: If the user does not exist
@@ -72,15 +113,20 @@ def list_your_projects(
     if not user:
         raise UserNotFoundError(f"User {user_id} not found")
     assemblies = get_user_member_assemblies(uow, user_id, status=status)
-    page_statuses = uow.registration_pages.statuses_by_assembly_ids([assembly.id for assembly in assemblies])
-    return [
-        ProjectCard(
-            assembly=assembly,
-            can_archive=has_project_permission(user, assembly, ProjectPermission.ARCHIVE_PROJECT),
-            published_pages_count=page_statuses.get(assembly.id, []).count(RegistrationPageStatus.PUBLISHED),
+    facts = _list_facts(uow, [a.id for a in assemblies], {a.id: a.data_source for a in assemblies})
+    cards = []
+    for assembly in assemblies:
+        statuses = facts.page_statuses.get(assembly.id, [])
+        cards.append(
+            ProjectCard(
+                assembly=assembly,
+                can_archive=has_project_permission(user, assembly, ProjectPermission.ARCHIVE_PROJECT),
+                published_pages_count=statuses.count(RegistrationPageStatus.PUBLISHED),
+                registration=summarise_registration(statuses),
+                data_source=facts.data_sources[assembly.id],
+            )
         )
-        for assembly in assemblies
-    ]
+    return cards
 
 
 @dataclass(frozen=True)
@@ -125,22 +171,12 @@ def list_all_projects(
         per_page = DEFAULT_PER_PAGE
 
     assemblies, total_count = uow.assemblies.list_page(query, limit=per_page, offset=(page - 1) * per_page)
-    ids = [assembly.id for assembly in assemblies]
-    gsheets = uow.assembly_gsheets.get_by_assembly_ids(ids)
-    targets = uow.target_categories.count_by_assembly_ids(ids)
-    respondents = uow.respondents.count_by_assembly_ids(ids)
-    page_statuses = uow.registration_pages.statuses_by_assembly_ids(ids)
+    facts = _list_facts(uow, [a.id for a in assemblies], {a.id: a.data_source for a in assemblies})
     member_of = {role.assembly_id for role in user.assembly_roles}
 
     rows = []
     for assembly in assemblies:
-        csv_status = CSVUploadStatus(
-            targets_count=targets.get(assembly.id, 0),
-            respondents_count=respondents.get(assembly.id, 0),
-            csv_config=None,
-        )
-        data_source, _locked = determine_data_source(gsheets.get(assembly.id), csv_status, assembly.data_source)
-        statuses = page_statuses.get(assembly.id, [])
+        statuses = facts.page_statuses.get(assembly.id, [])
         rows.append(
             ProjectRow(
                 assembly_id=assembly.id,
@@ -148,8 +184,8 @@ def list_all_projects(
                 status=assembly.status,
                 created_at=assembly.created_at,
                 updated_at=assembly.updated_at,
-                data_source=data_source,
-                respondents_count=csv_status.respondents_count,
+                data_source=facts.data_sources[assembly.id],
+                respondents_count=facts.respondents.get(assembly.id, 0),
                 registration=summarise_registration(statuses),
                 published_pages_count=statuses.count(RegistrationPageStatus.PUBLISHED),
                 is_member=assembly.id in member_of,

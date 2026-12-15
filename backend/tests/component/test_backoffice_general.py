@@ -7,9 +7,11 @@ import pytest
 from flask.testing import FlaskClient
 
 from opendlp import config
+from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
 from opendlp.entrypoints import context_processors
 from opendlp.entrypoints.flask_app import create_app
 from opendlp.feature_flags import reload_flags
+from opendlp.service_layer.assembly_service import create_assembly
 from tests.fakes import FakeStore, FakeUnitOfWork
 
 
@@ -88,8 +90,44 @@ class TestBackofficeDashboard:
         assert re.search(r"<h1[^>]*>Your projects</h1>", body)
         assert "<h2" not in body
         assert "Welcome back, Test Admin!" in body
-        assert "Created: " in body
+        assert "Created: " not in body
         assert "Starts: " in body
+
+    def test_cards_say_where_registration_stands(
+        self, logged_in_admin: FlaskClient, fake_store, existing_assembly
+    ) -> None:
+        """A card shows one registration tag for all its pages: the liveliest page speaks for the project."""
+        response = logged_in_admin.get("/backoffice/dashboard")
+        body = response.get_data(as_text=True)
+        assert 'data-registration="none"' in body
+        assert "No page" in body
+
+        with FakeUnitOfWork(store=fake_store) as uow:
+            for status in (RegistrationPageStatus.CLOSED, RegistrationPageStatus.PUBLISHED):
+                uow.registration_pages.add(RegistrationPage(assembly_id=existing_assembly.id, status=status))
+            uow.commit()
+
+        body = logged_in_admin.get("/backoffice/dashboard").get_data(as_text=True)
+        assert 'data-registration="published"' in body
+        assert 'data-registration="none"' not in body
+
+    def test_cards_mark_only_google_sheets_projects(
+        self, logged_in_admin: FlaskClient, fake_store, admin_user, existing_assembly_with_gsheet
+    ) -> None:
+        """A project whose data is in Google Sheets says so; one held in OpenDLP says nothing about its data."""
+        with FakeUnitOfWork(store=fake_store) as uow:
+            create_assembly(uow=uow, title="Held in OpenDLP", created_by_user_id=admin_user.id)
+
+        body = logged_in_admin.get("/backoffice/dashboard").get_data(as_text=True)
+        cards = {
+            title: card
+            for card in body.split('class="assembly-card')[1:]
+            for title in ("Existing Assembly", "Held in OpenDLP")
+            if title in card
+        }
+        assert "Google Sheets" in cards["Existing Assembly"]
+        assert "Google Sheets" not in cards["Held in OpenDLP"]
+        assert "OpenDLP</strong>" not in cards["Held in OpenDLP"]
 
 
 class TestBackofficeShowcase:

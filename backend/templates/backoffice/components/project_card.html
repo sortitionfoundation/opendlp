@@ -1,12 +1,13 @@
 {#
 ABOUTME: The card for one project on Your projects, in its Active and Archived views
-ABOUTME: The title links to the project and covers the card; its managers get a menu to archive or unarchive it
+ABOUTME: Shows where registration stands and whether the project uses Google Sheets; the title links to the project
+ABOUTME: and covers the card, and its managers get a menu to archive or unarchive it
 #}
 {% from "backoffice/components/tag.html" import tag %}
 {% from "backoffice/components/icons.html" import icon_more_vert %}
 {% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
 {% from "backoffice/project_details/_unarchive_dialog.html" import unarchive_dialog %}
-{% macro project_card(assembly, show_status=false, can_archive=false, published_pages_count=0, return_query="") %}
+{% macro project_card(assembly, show_status=false, can_archive=false, published_pages_count=0, return_query="", registration=None, uses_google_sheets=false) %}
     {#
     Args:
         assembly: The project
@@ -18,6 +19,10 @@ ABOUTME: The title links to the project and covers the card; its managers get a 
             published, which the archive confirmation says it will close
         return_query: The Your projects view the menu's actions come back to,
             "show=archived" or ""
+        registration: A RegistrationSummary, where the project's registration
+            stands over all its pages, shown as one tag; None shows nothing
+        uses_google_sheets: The project's data is in Google Sheets, which the
+            card says with a tag; a project held in OpenDLP shows nothing
 
     A stretched link: a link cannot hold a button, so the title is the card's
     only link and its ::after covers the card (.project-card__link in
@@ -28,6 +33,7 @@ ABOUTME: The title links to the project and covers the card; its managers get a 
     Usage:
         {{ project_card(assembly) }}
         {{ project_card(assembly, show_status=true, can_archive=true, return_query="show=archived") }}
+        {{ project_card(assembly, registration=card.registration, uses_google_sheets=card.uses_google_sheets) }}
     #}
     {% set menu_id = "project-actions-" ~ assembly.id %}
     <div id="assembly-{{ assembly.id }}"
@@ -88,13 +94,24 @@ ABOUTME: The title links to the project and covers the card; its managers get a 
                     </div>
                 {% endif %}
             </div>
-            <p style="color: var(--color-secondary-text);" class="text-body-sm mt-1">
-                {{ _("Created: %(date)s", date=assembly.created_at|dateformat('medium')) }}
-            </p>
         </div>
         <div class="px-6 py-4">
-            {% if show_status %}
-                <p class="mb-4">{{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}</p>
+            {% set registration_colours = {"published": "green", "test": "yellow"} %}
+            {% if show_status or registration or uses_google_sheets %}
+                <p class="flex flex-wrap items-center gap-2 mb-4">
+                    {% if show_status %}
+                        {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}
+                    {% endif %}
+                    {% if registration %}
+                        <span class="inline-flex items-center gap-2" data-registration="{{ registration.value }}">
+                            <span style="color: var(--color-secondary-text);" class="text-body-sm">{{ _("Registration") }}</span>
+                            {{ tag(registration_summary_labels[registration], colour=registration_colours.get(registration.value, "grey"), dot=true) }}
+                        </span>
+                    {% endif %}
+                    {% if uses_google_sheets %}
+                        {{ tag(_("Google Sheets"), colour="blue") }}
+                    {% endif %}
+                </p>
             {% endif %}
             {% if assembly.question %}
                 <p style="color: var(--color-body-text);" class="text-body-md mb-4">
