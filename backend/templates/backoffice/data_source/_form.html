@@ -31,6 +31,20 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
         <span class="text-body-md" style="color: var(--color-success-text);">{{ text }}</span>
     </div>
 {% endmacro %}
+{# Choosing a file uploads it, so there is no Upload button to forget before
+   Save. The change posts the dialog's form to the panel's upload URL, and
+   hx-params keeps the other panel's file out of the request. While it runs,
+   the dialog's buttons, dropdowns and fields are disabled, so neither Save nor
+   a second file can overtake it, and the status line under the field says it
+   is uploading. The answer redraws the dialog with the count, or with the
+   reasons the file was refused above the field. #}
+{% set auto_upload = 'hx-trigger="change" hx-encoding="multipart/form-data" hx-disabled-elt="#project-dialog-form button, #project-dialog-form select, #project-dialog-form input"' %}
+{% macro upload_pending(id, text) %}
+    <p id="{{ id }}"
+       class="csv-upload-pending mt-2 text-body-sm"
+       role="status"
+       style="color: var(--color-secondary-text)">{{ text }}</p>
+{% endmacro %}
 {# Where the data is managed. In the create dialog that was the step before; on
    an existing project it can still change until the project has data. #}
 {% if ds.mode == "settings" %}
@@ -116,13 +130,10 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
                 id="project-targets-file",
                 label=_("CSV File") ,
                 accept=".csv",
-                hint=_("Select a CSV file with targets."),
-                attrs='data-dialog-initial-focus aria-invalid="true" aria-describedby="project-targets-file-problem"' if ds.targets_errors else ('data-dialog-initial-focus' if ds.focus_upload == "targets" else '')
+                hint=_("Select a CSV file with targets. It is uploaded as soon as you choose it."),
+                attrs=auto_upload ~ ' hx-post="' ~ ds.urls.upload_targets ~ '" hx-params="not file" hx-indicator="#project-targets-uploading" ' ~ ('data-dialog-initial-focus aria-invalid="true" aria-describedby="project-targets-file-problem"' if ds.targets_errors else ('data-dialog-initial-focus' if ds.focus_upload == "targets" else ''))
                 ) }}
-                <div class="mt-4">
-                    {{ button(_("Upload targets") , variant="secondary",
-                    attrs='hx-post="' ~ ds.urls.upload_targets ~ '" hx-encoding="multipart/form-data" hx-params="not file"') }}
-                </div>
+                {{ upload_pending("project-targets-uploading", _("Uploading targets…")) }}
                 {{ example_csv_link("examples/example-targets.csv",
                 about=_("Targets"),
                 note=_("To run a selection with the example targets, set the panel size to 30.")
@@ -152,13 +163,8 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
                 {% endif %}
             {% else %}
                 <div class="flex flex-col gap-4">
-                    {{ file_input(name="file",
-                    id="project-respondents-file",
-                    label=_("CSV File") ,
-                    accept=".csv",
-                    hint=_("Select a CSV file with respondent data."),
-                    attrs=('data-dialog-initial-focus' if not ds.targets_errors else '') ~ ' aria-invalid="true" aria-describedby="project-respondents-file-problem"' if ds.respondents_errors else ('data-dialog-initial-focus' if ds.focus_upload == "respondents" else '')
-                    ) }}
+                    {# The ID column comes first: choosing the file uploads it
+                       straight away, with whatever this field says then. #}
                     {# Prefilled from the last upload so a file whose id column isn't the
                        first one works without retyping. Gated on last_import_timestamp,
                        not on csv_id_column: that defaults to "external_id" the moment a
@@ -179,8 +185,14 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
                     hint=id_column_hint
                     ) }}
                     <div>
-                        {{ button(_("Upload respondents") , variant="secondary",
-                        attrs='hx-post="' ~ ds.urls.upload_respondents ~ '" hx-encoding="multipart/form-data" hx-params="not csv_file"') }}
+                        {{ file_input(name="file",
+                        id="project-respondents-file",
+                        label=_("CSV File") ,
+                        accept=".csv",
+                        hint=_("Select a CSV file with respondent data. It is uploaded as soon as you choose it, with the ID column above."),
+                        attrs=auto_upload ~ ' hx-post="' ~ ds.urls.upload_respondents ~ '" hx-params="not csv_file" hx-indicator="#project-respondents-uploading" ' ~ ((('data-dialog-initial-focus' if not ds.targets_errors else '') ~ ' aria-invalid="true" aria-describedby="project-respondents-file-problem"') if ds.respondents_errors else ('data-dialog-initial-focus' if ds.focus_upload == "respondents" else ''))
+                        ) }}
+                        {{ upload_pending("project-respondents-uploading", _("Uploading respondents…")) }}
                     </div>
                 </div>
                 {{ example_csv_link("examples/example-respondents.csv", about=_("Respondents")) }}

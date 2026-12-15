@@ -286,6 +286,61 @@ class TestChoosingTheLocation:
         assert response.status_code == 403
 
 
+class TestChoosingAFileUploadsIt:
+    """A chosen file is uploaded there and then: there is no Upload button to forget before Save."""
+
+    def _html(self, client: FlaskClient, assembly: Assembly) -> str:
+        return client.get(f"{_base(assembly)}", headers=HTMX).data.decode()
+
+    def test_choosing_a_targets_file_posts_it_to_the_upload(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        tag = _tag(self._html(logged_in_admin, existing_assembly), "project-targets-file")
+
+        assert f'hx-post="{_base(existing_assembly)}/upload-targets"' in tag
+        assert 'hx-trigger="change"' in tag
+        assert 'hx-encoding="multipart/form-data"' in tag
+        assert 'hx-params="not file"' in tag
+
+    def test_choosing_a_respondents_file_posts_it_to_the_upload(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        tag = _tag(self._html(logged_in_admin, existing_assembly), "project-respondents-file")
+
+        assert f'hx-post="{_base(existing_assembly)}/upload-respondents"' in tag
+        assert 'hx-trigger="change"' in tag
+        assert 'hx-params="not csv_file"' in tag
+
+    def test_there_are_no_upload_buttons(self, logged_in_admin: FlaskClient, existing_assembly: Assembly) -> None:
+        html = self._html(logged_in_admin, existing_assembly)
+
+        assert "Upload targets" not in html
+        assert "Upload respondents" not in html
+
+    def test_the_id_column_comes_before_the_respondents_file(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        """The upload starts when the file is chosen, so the ID column has to be filled in first."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        assert html.index('id="project-respondents-id-column"') < html.index('id="project-respondents-file"')
+
+    def test_save_cannot_overtake_an_upload(self, logged_in_admin: FlaskClient, existing_assembly: Assembly) -> None:
+        """While a file uploads, the dialog's buttons and fields are disabled, Save among them."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        for field in ("project-targets-file", "project-respondents-file"):
+            assert 'hx-disabled-elt="#project-dialog-form button, ' in _tag(html, field)
+
+    def test_each_upload_says_it_is_running(self, logged_in_admin: FlaskClient, existing_assembly: Assembly) -> None:
+        html = self._html(logged_in_admin, existing_assembly)
+
+        assert 'hx-indicator="#project-targets-uploading"' in _tag(html, "project-targets-file")
+        assert 'hx-indicator="#project-respondents-uploading"' in _tag(html, "project-respondents-file")
+        assert 'role="status"' in _tag(html, "project-targets-uploading")
+        assert 'role="status"' in _tag(html, "project-respondents-uploading")
+
+
 class TestUploadingTargets:
     def test_an_upload_shows_the_count_and_stays_in_the_dialog(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly

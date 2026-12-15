@@ -109,6 +109,19 @@ Feature: Create a project in a dialog
     Then I am on the details page of "Made By Upload"
     And I am told the project was created
 
+  Scenario: Files chosen on the last step are imported without an upload button
+    When I open the create project dialog
+    And I give the project the title "Chosen Then Saved"
+    And I move on to the next step
+    And I move on to the next step
+    And I choose the target data source "Import from CSV"
+    And I choose the respondents data source "Import from CSV"
+    And I choose the example targets file
+    And I choose the example respondents file
+    And I save the create project dialog
+    Then I am on the details page of "Chosen Then Saved"
+    And the project "Chosen Then Saved" has 4 target categories and 100 respondents
+
   Scenario: A file that is refused creates no project
     When I open the create project dialog
     And I give the project the title "Refused File"
