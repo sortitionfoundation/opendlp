@@ -832,6 +832,19 @@ class TestAnArchivedProjectOffersNoChanges:
 
         assert 'data-focus-id="selection-settings-cog"' not in html
 
+    def test_the_selection_tab_offers_no_selection(
+        self, fake_store: FakeStore, manager: FlaskClient, archived_project: tuple[Assembly, str]
+    ) -> None:
+        assembly = archived_project[0]
+        _set_status(fake_store, assembly, AssemblyStatus.ACTIVE)
+        assert "Run Selection" in manager.get(_details(assembly) + "/selection").data.decode()
+        _set_status(fake_store, assembly, AssemblyStatus.ARCHIVED)
+
+        html = manager.get(_details(assembly) + "/selection").data.decode()
+
+        assert "Run Selection" not in html
+        assert 'aria-describedby="replacement-step-hint"' not in html
+
     def test_the_registration_list_has_no_create_button_and_no_switch(
         self, fake_store: FakeStore, manager: FlaskClient, archived_project: tuple[Assembly, str]
     ) -> None:

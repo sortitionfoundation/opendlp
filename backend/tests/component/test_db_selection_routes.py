@@ -424,6 +424,22 @@ class TestSelectionModalForSomeoneWhoMayNotSeeRespondents:
         assert "Selected this round" not in html
         assert f"/backoffice/project/{assembly.id}/respondents/" not in html
 
+    def test_selection_page_offers_no_selection_to_someone_who_cannot_run_one(
+        self, logged_in_user, regular_user, assembly_with_csv_config, fake_store
+    ):
+        assembly = assembly_with_csv_config
+        self._member(fake_store, regular_user, assembly.id, AssemblyRole.CONFIRMATION_CALLER)
+
+        response = logged_in_user.get(f"/backoffice/project/{assembly.id}/selection")
+
+        assert response.status_code == 200
+        html = response.data.decode()
+        assert "Initial Selection" in html
+        assert "Run Selection" not in html
+        assert "Run Test Selection" not in html
+        assert "Reset Selected People" not in html
+        assert "replacement_modal=open" not in html
+
     def test_caller_sees_who_was_selected_but_is_offered_no_download(
         self, logged_in_user, regular_user, assembly_with_csv_config, fake_store
     ):
