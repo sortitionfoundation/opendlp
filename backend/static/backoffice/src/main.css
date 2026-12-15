@@ -2169,6 +2169,27 @@ body {
 }
 
 /* ========================================
+   CSV UPLOAD ON CHOOSING A FILE
+   ======================================== */
+
+/*
+ * The data source dialog uploads a CSV as soon as it is chosen, and says
+ * "Uploading…" under the file field until the dialog is redrawn. HTMX puts
+ * .htmx-request on the hx-indicator element for the length of the request.
+ * This uses display rather than HTMX's own indicator opacity, so screen
+ * readers do not read the hidden text.
+ */
+@layer components {
+    .csv-upload-pending {
+        display: none;
+    }
+
+    .csv-upload-pending.htmx-request {
+        display: block;
+    }
+}
+
+/* ========================================
    INFO TOGGLETIP
    ======================================== */
 
