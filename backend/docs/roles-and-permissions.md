@@ -184,6 +184,43 @@ every global role with every project role through the resolver.
   but has the same deploy constraint as one: the release that writes it must
   come after the release that can read it.
 
+## A rule about a project's state
+
+A project's state is something true of the whole project, whoever is asking.
+Today that is its status, archived or not. When a state should stop something,
+ask these in order:
+
+1. **Does the rule depend only on the user and the project?** Then it is a
+   withheld permission. Add the permission to the set for that state, as
+   `WITHHELD_WHILE_ARCHIVED` is in `domain/permissions.py`. The check that
+   already asks the permission then refuses, and every page built from
+   `project_perms` stops offering the action. Do not add a second check beside
+   the permission check, and do not add an argument that lets a call past one.
+2. **Does the permission cover an action that must stay allowed?** Split it, so
+   the allowed action has a permission of its own. List everything the
+   permission covers before deciding: that is how closing a page was found
+   under `PUBLISH_REGISTRATION`, and cancelling a task under `RUN_SELECTION`,
+   when archiving came to withhold them.
+3. **Should the refusal say why?** Give it a subclass of
+   `InsufficientPermissions` with its own `curated_msg()`, as `ProjectArchived`
+   is, and a function that tells it from a plain refusal, as
+   `withheld_by_archiving()` does.
+4. **Does the rule depend on anything else** - what was submitted, or other
+   rows in the database? Then it is validation, not permission. It lives with
+   the action's other preconditions and raises its own exception, as
+   `CannotArchiveWhileTaskRunning` and `CannotRemoveLastAssemblyManager` do.
+5. **Is there no user**, as on a public registration page? No permission is
+   asked. Ask the domain object, as the public page asks
+   `resolve_visibility(page)`.
+
+Two things to stop at when writing or reviewing: a function named
+`refuse_if_…` that takes an assembly and is called straight after a permission
+check, and an argument on a permission function that names a project state.
+Both have been written here before and taken out again: see
+[the plan that split the permissions](agent/1455-archive-permissions/plan.md)
+and [the plan for project types](agent/history/1456-project-types/plan.md), a
+second state that was built this way and then parked.
+
 ## Things worth knowing
 
 **Read Only (no personal data) is not anonymisation.** It withholds
@@ -233,7 +270,8 @@ past it. When part of what a permission covers should stay allowed on an
 archived project, split the permission: that is why closing a page is not
 `PUBLISH_REGISTRATION`, cancelling a task is not `RUN_SELECTION`, and a page's
 URLs are not `EDIT_REGISTRATION`. A new project state that withholds things
-should work the same way, with a set of its own.
+works the same way, with a set of its own: see
+[A rule about a project's state](#a-rule-about-a-projects-state).
 
 **A refusal has two messages.** `InsufficientPermissions` carries the refused
 permission: `str(e)` names it, for the logs, and `e.user_msg()` is the sentence
