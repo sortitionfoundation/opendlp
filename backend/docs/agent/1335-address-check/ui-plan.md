@@ -1,0 +1,45 @@
+# Address Check — UI Plan
+
+**Status:** Skeleton only. Started so that decisions made in [domain-service-plan.md](domain-service-plan.md) which land on the UI are written down where they will be acted on. Everything not listed under "Already decided" is to be determined.
+**Date:** 2026-12-15
+**Issue:** 1335
+**Reads from:** [research.md](research.md) (§8 and §12 for the screens) and [domain-service-plan.md](domain-service-plan.md) (the service functions the screens call).
+
+---
+
+## Already decided
+
+### End-to-end tests live here
+
+From Q23 of the domain and service plan: that plan's PRs carry unit, contract and integration tests only, because until a screen exists the feature cannot be reached. **The end-to-end tests for the whole feature are this plan's job**, and no step of this plan is finished without the ones for the journeys it adds.
+
+The journeys they must cover between them:
+
+1. Set up: choose the questions, upload a list (preview, then confirm), switch the check on, and see the counts.
+2. A registration through the public form with a matching address is `OK`; one with an address not on the list waits for review.
+3. Review: work through the queue, mark one `OK` by picking an invited address and one `BAD`; undo one.
+4. Selection: with respondents waiting, the Selection tab warns and shows the count; a selection leaves out everyone not `OK`; a selection with the check switched off for that run includes them, and the run's history says so.
+5. Replace the list with a longer one and see the added / removed / unchanged report.
+6. Download the list; delete the list, and see the check switched off.
+7. An archived project: set-up and review are not offered; download and delete are.
+8. With `FF_ADDRESS_CHECK` off, none of it is reachable.
+
+### Fixed by the service layer
+
+- The feature flag is `FF_ADDRESS_CHECK`, read only by entrypoints. It must be off everywhere for the first release that contains `RespondentAction.ADDRESS_CHECK` (domain and service plan, §9).
+- Permissions: `MANAGE_ADDRESS_CHECK` (set-up, upload, the switch), `REVIEW_ADDRESS_CHECK` (the queue and decisions), `EXPORT_INVITED_ADDRESSES` (download, plain-text view), `DELETE_INVITED_ADDRESSES`. The first two are withheld while a project is archived.
+- A note on a decision is always optional (Q17).
+- "Skip" in the review stores nothing; the queue position is the screen's.
+- The upload is two requests — preview, then confirm — with the file held in Redis between them, never in the database or on disk. `csv_upload_stash` needs a second kind of entry for this.
+- An enum's value is never rendered: `AddressCheckState`, `AddressCheckReason` and the rest each get a labels dict.
+
+## To be determined
+
+- Where each screen lives (Project Details section, a settings page, the review page, the Selection tab warning, the respondents-list filter and column).
+- Routes and blueprints.
+- The review screen's layout and keyboard use.
+- The wording of every string, against `docs/language.md`.
+- What the clone dialog says about invited addresses (Q20 / Q20a).
+- The explainer page (`fields-and-targets.html`) and user documentation.
+- Second-round items from the research: export and import of the decision, "Use this address", bulk actions.
+- Order of work.
