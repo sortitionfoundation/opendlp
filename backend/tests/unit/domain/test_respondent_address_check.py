@@ -238,3 +238,44 @@ class TestReservedNames:
 
     def test_other_address_names_are_free(self):
         validate_no_field_name_collisions(["address_line_1", "address_checked_by"])
+
+
+class TestAvailableForSelection:
+    @pytest.mark.parametrize(
+        ("calc", "decision", "available"),
+        [
+            (AddressCheckCalc.OK, AddressCheckDecision.NONE, True),
+            (AddressCheckCalc.CHECK, AddressCheckDecision.OK, True),
+            (AddressCheckCalc.CHECK, AddressCheckDecision.NONE, False),
+            (AddressCheckCalc.OK, AddressCheckDecision.BAD, False),
+            (AddressCheckCalc.NOT_CHECKED, AddressCheckDecision.NONE, False),
+        ],
+    )
+    def test_with_the_check_on_only_ok_is_available(self, calc, decision, available):
+        respondent = Respondent(
+            assembly_id=uuid.uuid4(), external_id="R1", address_check_calc=calc, address_check_decision=decision
+        )
+        assert respondent.is_available_for_selection(address_check=True) is available
+
+    @pytest.mark.parametrize("calc", list(AddressCheckCalc))
+    @pytest.mark.parametrize("decision", list(AddressCheckDecision))
+    def test_with_the_check_off_the_address_check_is_ignored(self, calc, decision):
+        respondent = Respondent(
+            assembly_id=uuid.uuid4(), external_id="R1", address_check_calc=calc, address_check_decision=decision
+        )
+        assert respondent.is_available_for_selection(address_check=False) is True
+
+    def test_an_ok_address_does_not_make_an_ineligible_respondent_available(self):
+        respondent = Respondent(
+            assembly_id=uuid.uuid4(), external_id="R1", address_check_calc=AddressCheckCalc.OK, eligible=False
+        )
+        assert respondent.is_available_for_selection(address_check=True) is False
+
+    def test_nor_one_who_is_not_in_the_pool(self):
+        respondent = Respondent(
+            assembly_id=uuid.uuid4(),
+            external_id="R1",
+            address_check_calc=AddressCheckCalc.OK,
+            selection_status=RespondentStatus.SELECTED,
+        )
+        assert respondent.is_available_for_selection(address_check=True) is False

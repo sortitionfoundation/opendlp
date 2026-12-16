@@ -114,7 +114,7 @@ class TestRespondent:
             eligible=True,
             can_attend=True,
         )
-        assert resp.is_available_for_selection() is True
+        assert resp.is_available_for_selection(address_check=False) is True
 
     def test_is_available_for_selection_false_not_eligible(self):
         resp = Respondent(
@@ -123,7 +123,7 @@ class TestRespondent:
             eligible=False,
             can_attend=True,
         )
-        assert resp.is_available_for_selection() is False
+        assert resp.is_available_for_selection(address_check=False) is False
 
     def test_is_available_for_selection_false_cannot_attend(self):
         resp = Respondent(
@@ -132,7 +132,7 @@ class TestRespondent:
             eligible=True,
             can_attend=False,
         )
-        assert resp.is_available_for_selection() is False
+        assert resp.is_available_for_selection(address_check=False) is False
 
     def test_is_available_for_selection_with_eligible_none(self):
         """None means 'not yet set' — should be treated as available, not excluded."""
@@ -142,7 +142,7 @@ class TestRespondent:
             eligible=None,
             can_attend=True,
         )
-        assert resp.is_available_for_selection() is True
+        assert resp.is_available_for_selection(address_check=False) is True
 
     def test_is_available_for_selection_with_can_attend_none(self):
         """None means 'not yet set' — should be treated as available, not excluded."""
@@ -152,7 +152,7 @@ class TestRespondent:
             eligible=True,
             can_attend=None,
         )
-        assert resp.is_available_for_selection() is True
+        assert resp.is_available_for_selection(address_check=False) is True
 
     def test_is_available_for_selection_with_both_none(self):
         """None means 'not yet set' — should be treated as available, not excluded."""
@@ -162,7 +162,7 @@ class TestRespondent:
             eligible=None,
             can_attend=None,
         )
-        assert resp.is_available_for_selection() is True
+        assert resp.is_available_for_selection(address_check=False) is True
 
     def test_is_available_for_selection_false_not_pool_status(self):
         resp = Respondent(
@@ -172,7 +172,7 @@ class TestRespondent:
             eligible=True,
             can_attend=True,
         )
-        assert resp.is_available_for_selection() is False
+        assert resp.is_available_for_selection(address_check=False) is False
 
     def test_get_attribute(self):
         resp = Respondent(
@@ -782,4 +782,4 @@ class TestPassesSelectionChecks:
     def test_status_does_not_matter(self):
         resp = Respondent(assembly_id=uuid.uuid4(), external_id="R1", selection_status=RespondentStatus.SELECTED)
         assert resp.passes_selection_checks() is True
-        assert resp.is_available_for_selection() is False
+        assert resp.is_available_for_selection(address_check=False) is False

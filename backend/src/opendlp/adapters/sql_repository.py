@@ -1366,6 +1366,18 @@ _effective_address_check = case(
     else_=cast(orm.respondents.c.address_check_calc, String),
 )
 
+
+def _available_for_selection(address_check: bool) -> ColumnElement[bool]:
+    """Available for selection: in the pool, passing the checks, and - if the address check applies - OK there.
+
+    `Respondent.is_available_for_selection` is the same rule on a loaded respondent.
+    """
+    conditions = [orm.respondents.c.selection_status == RespondentStatus.POOL, _passes_selection_checks()]
+    if address_check:
+        conditions.append(_effective_address_check == AddressCheckState.OK.value)
+    return and_(*conditions)
+
+
 _WAITING_FOR_ADDRESS_CHECK = (AddressCheckState.CHECK.value, AddressCheckState.NOT_CHECKED.value)
 
 _address_check_reason_order = case(
@@ -1393,6 +1405,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
         status: RespondentStatus | None = None,
         eligible_only: bool = False,
         include_deleted: bool = False,
+        address_check: AddressCheckState | None = None,
     ) -> list[Respondent]:
         query = self.session.query(Respondent).filter(orm.respondents.c.assembly_id == assembly_id)
 
@@ -1403,6 +1416,9 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
 
         if eligible_only:
             query = query.filter(_passes_selection_checks())
+
+        if address_check is not None:
+            query = query.filter(_effective_address_check == address_check.value)
 
         return query.order_by(orm.respondents.c.created_at.desc()).all()
 
@@ -1573,17 +1589,11 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
             .all()
         )
 
-    def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
+    def count_available_for_selection(self, assembly_id: uuid.UUID, *, address_check: bool) -> int:
         return (
             self.session
             .query(Respondent)
-            .filter(
-                and_(
-                    orm.respondents.c.assembly_id == assembly_id,
-                    orm.respondents.c.selection_status == RespondentStatus.POOL,
-                    _passes_selection_checks(),
-                )
-            )
+            .filter(orm.respondents.c.assembly_id == assembly_id, _available_for_selection(address_check))
             .count()
         )
 
@@ -1770,7 +1780,9 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
             counts.setdefault(row.val, {})[row.selection_status] = row.cnt
         return counts
 
-    def get_attribute_value_available_counts(self, assembly_id: uuid.UUID, attribute_name: str) -> dict[str, int]:
+    def get_attribute_value_available_counts(
+        self, assembly_id: uuid.UUID, attribute_name: str, *, address_check: bool
+    ) -> dict[str, int]:
         val_col = orm.respondents.c.attributes[attribute_name].as_string().label("val")
         rows = self.session.execute(
             select(val_col, func.count().label("cnt"))
@@ -1778,8 +1790,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
                 and_(
                     orm.respondents.c.assembly_id == assembly_id,
                     orm.respondents.c.attributes[attribute_name].isnot(None),
-                    orm.respondents.c.selection_status == RespondentStatus.POOL,
-                    _passes_selection_checks(),
+                    _available_for_selection(address_check),
                 )
             )
             .group_by(val_col)

@@ -121,6 +121,27 @@ def address_check_counts(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> dic
     return {state: counts.get(state, 0) for state in AddressCheckState}
 
 
+def address_check_run_settings(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, *, apply: bool
+) -> dict[str, bool | int] | None:
+    """What a selection run records about the address check, or None when the project's check is off.
+
+    ``apply`` is False when the person starting the run chose to leave the
+    check out of it. The counts are of the pool as the run starts.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    if not address_check_is_on(uow, assembly_id):
+        return None
+    counts = address_check_counts(uow, assembly_id)
+    return {
+        "applied": apply,
+        "ok": counts[AddressCheckState.OK],
+        "waiting": counts[AddressCheckState.CHECK] + counts[AddressCheckState.NOT_CHECKED],
+        "bad": counts[AddressCheckState.BAD],
+    }
+
+
 def get_address_check_overview(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID
 ) -> AddressCheckOverview:

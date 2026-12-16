@@ -28,6 +28,7 @@ from sortition_algorithms.people import (
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.selection_settings import SelectionSettings
+from opendlp.service_layer.address_check_service import address_check_is_on
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
 from opendlp.service_layer.permissions import (
     require_project_permission,
@@ -351,7 +352,7 @@ def check_targets_detailed(
         result.global_errors.append(str(e))
         return result
 
-    data_source = OpenDLPDataAdapter(uow, assembly_id)
+    data_source = OpenDLPDataAdapter(uow, assembly_id, address_check=address_check_is_on(uow, assembly_id))
     select_data = adapters.SelectionData(data_source)
 
     # Load features without the min/max check, so we get the FeatureCollection back
@@ -377,7 +378,9 @@ def check_targets_detailed(
         _annotations_from_cross_feature_issues(cross_issues, result.category_annotations)
 
     # The checks below are against the respondents, so there must be some to check against
-    if not uow.respondents.count_available_for_selection(assembly_id):
+    if not uow.respondents.count_available_for_selection(
+        assembly_id, address_check=address_check_is_on(uow, assembly_id)
+    ):
         result.global_warnings.append(
             _("There are no respondents in the pool yet, so the targets have not been checked against them.")
         )
