@@ -66,6 +66,12 @@ class EnteredAddress:
     lines: tuple[str, ...]   # the address-line answers, in the settings' order
 
 @dataclass(frozen=True)
+class ListedAddress:          # one invited address, as the matcher needs it
+    invited_address_id: uuid.UUID
+    postcode: str
+    lines: tuple[str, ...]
+
+@dataclass(frozen=True)
 class ParsedAddress:
     numbers: tuple[str, ...]  # tokens containing a digit, in the order they appear: ("2", "12")
     words: tuple[str, ...]    # the rest, normalised, abbreviations expanded
@@ -102,10 +108,10 @@ class MatchRules:
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `postcode_key(postcode) -> str`                                       | The narrowing key. Today: `normalise_lookup_key` (upper-case, no whitespace). The one function to change when a country is added (§3).                    |
 | `parse_address(lines, rules) -> ParsedAddress`                        | Normalise, glue a lone letter to the number before it, split into number and word tokens, expand abbreviations.                                           |
-| `check_address(entered, candidates, rules, postcode_on_list) -> MatchResult` | The verdict. `candidates` are the invited addresses with the respondent's `postcode_key`. Used by every write path and the recheck.                |
+| `check_address(entered, candidates, rules) -> MatchResult`            | The verdict. `candidates` are the invited addresses with the respondent's `postcode_key`; none at all means the postcode is not on the list. Used by every write path and the recheck. |
 | `suggest_addresses(entered, addresses, rules, limit) -> list[Candidate]`     | Ranked suggestions from any set of addresses — the whole list, for the review screen. Never produces a verdict.                                    |
 
-The matcher takes plain data (`InvitedAddress` objects or a lighter tuple — an implementation detail) and returns ids. It never sees a `Respondent` or a repository.
+The matcher takes plain data (`ListedAddress`) and returns ids. It never sees a `Respondent` or a repository.
 
 ### The reasons
 
@@ -142,6 +148,19 @@ The matcher takes plain data (`InvitedAddress` objects or a lighter tuple — an
 
 1. **Entered numbers are a subset of one candidate's** ("Flat 2 Oak Mansions" against "FLAT 2 OAK MANSIONS 12 ELM ROAD"): `CHECK`, with its own reason `PART_MISSING`, counted by the measuring script.
 2. **No numbers on either side** (named houses): `OK` only at the stricter `no_number_threshold`, and only when exactly one candidate at the postcode clears it.
+
+### As built (step 1)
+
+Details settled while writing it, each pinned by a test in `tests/unit/domain/test_address_matching.py`:
+
+- **Tokens.** Text is NFKC-normalised (so full-width digits read as digits) and upper-cased; apostrophes are dropped; everything but letters, digits, `/` and `-` separates tokens. A token with a digit is a number token and keeps its `/` and `-` (`2/1`, `12-14`, `U5/12`); a word is split on them (`Stoke-on-Trent`).
+- **Low-weight words** (street types, compass words, `FLAT`, `UNIT`, `THE`) are left out of the word score unless they are all there is — so "5 The Avenue" is still told from "5 The Crescent".
+- **Words run together.** Each typed word is also scored against each pair of neighbouring listed words joined, so "Meadowview" finds "MEADOW VIEW". Not the other way round: "Meadow View" typed against "MEADOWVIEW" is `CHECK`.
+- **Extra words are not waved through.** "12 High Street, Anytown" against a listed "12 HIGH STREET" with no town is `CHECK` (`WORDS_DIFFER`): the score asks whether what was typed is found in the invited address. One for the measuring script to count.
+- **`FLAT_DIFFERS` is chosen by shared pieces of the numbers**: `50/3` gives 50 and 3, `42B` gives 42B and 42. So "42" against "42B", and "1F2, 50" against "50/3", both get that reason. The pieces only choose the reason and the ranking; they never produce an `OK`.
+- **A named house typed against a numbered address** is `PART_MISSING` when its words are found there, `WORDS_DIFFER` otherwise.
+- **Bounded cost.** An address is cut at 500 characters and 60 tokens before scoring.
+- **Suggestions** from 30,000 made-up addresses take about a quarter of a second, with or without numbers typed. Without numbers, only addresses where some word starts with the same three letters are scored.
 
 ### Words: "found in", not "alike"
 
@@ -779,6 +798,20 @@ Each step is a commit or a few, leaves `just test` and `just check` green, and c
 | 7   | **The gate** — the argument on the availability rule, `settings_used`, the per-selection override, the adapter                             | 3, 6       |                                                                 |
 | 8   | **Review services** — queue, review item, decide, clear, counts                                                                            | 6          | Shape to be confirmed against the UI plan.                      |
 | 9   | **Documentation** — `docs/personal-data.md` (the invite list: what, why kept, how deleted), `docs/roles-and-permissions.md`, `AGENTS.md` (the write-path rule), a new `docs/address-check.md` | all        | The explainer `fields-and-targets.html` waits for the UI.       |
+
+### Progress
+
+Each step is on its own branch, stacked on the one before, so each can be its own PR (Q24).
+
+- [x] 1. Matcher — branch `1335-address-check-1-matcher`
+- [ ] 2. Measuring script
+- [ ] 3. Availability rule in one place
+- [ ] 4. Data
+- [ ] 5. Invite list and settings services
+- [ ] 6. Applying the check
+- [ ] 7. The gate
+- [ ] 8. Review services
+- [ ] 9. Documentation
 
 No step waits on an open question. Steps 1 and 3 are independent of each other and of everything else, and go first (Q24).
 

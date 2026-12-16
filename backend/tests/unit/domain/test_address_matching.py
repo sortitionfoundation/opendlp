@@ -1,0 +1,372 @@
+"""ABOUTME: Unit tests for the address matcher - a table of cases per rule
+ABOUTME: Every address here is made up"""
+
+import uuid
+
+import pytest
+
+from opendlp.domain.address_check import AddressCheckCalc, AddressCheckReason
+from opendlp.domain.address_matching import (
+    EnteredAddress,
+    ListedAddress,
+    MatchRules,
+    check_address,
+    parse_address,
+    postcode_key,
+    suggest_addresses,
+    word_score,
+)
+
+OK = AddressCheckCalc.OK
+CHECK = AddressCheckCalc.CHECK
+POSTCODE = "AB1 2CD"
+
+
+def listed(*lines: str, postcode: str = POSTCODE) -> ListedAddress:
+    return ListedAddress(invited_address_id=uuid.uuid4(), postcode=postcode, lines=lines)
+
+
+def entered(*lines: str, postcode: str = POSTCODE) -> EnteredAddress:
+    return EnteredAddress(postcode=postcode, lines=lines)
+
+
+def verdict(typed: str, *invited: str) -> tuple[AddressCheckCalc, AddressCheckReason]:
+    result = check_address(entered(typed), [listed(line) for line in invited])
+    return result.calc, result.reason
+
+
+class TestPostcodeKey:
+    @pytest.mark.parametrize("postcode", ["AB1 2CD", "ab12cd", " AB1  2CD ", "Ab1\t2cD"])
+    def test_spacing_and_case_do_not_matter(self, postcode):
+        assert postcode_key(postcode) == "AB12CD"
+
+    def test_an_australian_postcode_is_left_alone(self):
+        assert postcode_key("2000") == "2000"
+
+
+class TestParseAddress:
+    def test_splits_numbers_from_words(self):
+        parsed = parse_address(["Flat 2", "12 Elm Road"])
+        assert parsed.numbers == ("2", "12")
+        assert parsed.words == ("FLAT", "ELM", "ROAD")
+
+    def test_a_lone_letter_joins_the_number_before_it(self):
+        assert parse_address(["42 b High St."]).numbers == ("42B",)
+
+    def test_a_lone_letter_after_a_flat_token_is_not_joined(self):
+        assert parse_address(["2/1 a Some Street"]).numbers == ("2/1",)
+
+    def test_abbreviations_are_expanded(self):
+        assert parse_address(["12 Elm Rd"]).words == ("ELM", "ROAD")
+
+    def test_punctuation_and_case_are_dropped(self):
+        assert parse_address(["st. mary's close,"]).words == ("STREET", "MARYS", "CLOSE")
+
+    @pytest.mark.parametrize("token", ["2/1", "12-14", "1F2", "U5/12"])
+    def test_flat_and_range_tokens_stay_whole(self, token):
+        assert parse_address([f"{token} Some Street"]).numbers == (token,)
+
+    def test_a_hyphenated_word_is_split(self):
+        assert parse_address(["Stoke-on-Trent"]).words == ("STOKE", "ON", "TRENT")
+
+    def test_an_empty_address_is_empty(self):
+        assert parse_address(["", "  ", ".,;"]).is_empty
+
+
+class TestWordScore:
+    def test_words_left_out_cost_nothing(self):
+        typed = parse_address(["12 Elm Road"])
+        invited = parse_address(["12 ELM ROAD", "ANYTOWN", "COUNTYSHIRE"])
+        assert word_score(typed, invited) == 100
+
+    def test_a_different_street_scores_low(self):
+        assert word_score(parse_address(["15 Albert Road"]), parse_address(["15 VICTORIA ROAD"])) < 50
+
+    def test_street_types_are_ignored_when_there_is_a_street_name(self):
+        assert word_score(parse_address(["42 Wallaby Way"]), parse_address(["42 WALLABY RD"])) == 100
+
+    def test_street_types_count_when_they_are_all_there_is(self):
+        assert word_score(parse_address(["5 The Avenue"]), parse_address(["5 THE CRESCENT"])) < 80
+
+    def test_a_word_run_together_finds_its_two_halves(self):
+        assert word_score(parse_address(["Meadowview"]), parse_address(["MEADOW VIEW COTTAGE"])) == 100
+
+    def test_no_words_typed_scores_full(self):
+        assert word_score(parse_address(["12"]), parse_address(["12 HIGH STREET"])) == 100
+
+
+class TestVerdictFromTheSpike:
+    """The pairs from the research's spike, each against a list of one."""
+
+    @pytest.mark.parametrize(
+        ("typed", "invited", "expected"),
+        [
+            ("42 b High St.", "42B HIGH STREET", (OK, AddressCheckReason.NONE)),
+            ("42 High Street", "42B HIGH STREET", (CHECK, AddressCheckReason.FLAT_DIFFERS)),
+            ("51 Victoria Road", "15 VICTORIA ROAD", (CHECK, AddressCheckReason.NO_NUMBER_MATCH)),
+            (
+                "Flat 3, Oak Mansions, 12 Elm Rd",
+                "FLAT 2 OAK MANSIONS 12 ELM ROAD",
+                (CHECK, AddressCheckReason.FLAT_DIFFERS),
+            ),
+            ("15 Victoia Rd", "15 VICTORIA ROAD", (OK, AddressCheckReason.NONE)),
+            ("15 Albert Road", "15 VICTORIA ROAD", (CHECK, AddressCheckReason.WORDS_DIFFER)),
+            ("Flat 2 Oak Mansions", "FLAT 2 OAK MANSIONS 12 ELM ROAD", (CHECK, AddressCheckReason.PART_MISSING)),
+            ("Meadowview Cotage, Church Ln", "MEADOW VIEW COTTAGE CHURCH LANE", (OK, AddressCheckReason.NONE)),
+            ("Rose Cottage, Church Lane", "MEADOW VIEW COTTAGE CHURCH LANE", (CHECK, AddressCheckReason.WORDS_DIFFER)),
+            ("Fő u. 12", "FŐ UTCA 12", (OK, AddressCheckReason.NONE)),
+            ("Hauptstr. 5a", "HAUPTSTRASSE 5A", (OK, AddressCheckReason.NONE)),
+        ],
+    )
+    def test_pair(self, typed, invited, expected):
+        assert verdict(typed, invited) == expected
+
+
+class TestWhereTheSpreadsheetFormulaFails:
+    def test_a_house_name_before_the_number_is_ok(self):
+        assert verdict("Rose Cottage, 12 High Street", "ROSE COTTAGE 12 HIGH STREET")[0] == OK
+
+    def test_42_b_is_not_42(self):
+        """The UK formula reads "42 b" as "42": a false ok when only 42 was invited."""
+        assert verdict("42 b High Street", "42 HIGH STREET") == (CHECK, AddressCheckReason.FLAT_DIFFERS)
+
+    def test_a_typo_in_the_street_is_noticed_when_it_is_a_different_street(self):
+        assert verdict("12 Low Street", "12 HIGH STREET") == (CHECK, AddressCheckReason.WORDS_DIFFER)
+
+    def test_more_than_six_addresses_at_a_postcode(self):
+        invited = [f"{number} LONG STREET" for number in range(1, 40)]
+        assert verdict("39 Long Street", *invited)[0] == OK
+
+    def test_a_number_after_the_street(self):
+        assert verdict("Hauptstrasse 5", "HAUPTSTRASSE 5")[0] == OK
+
+    def test_a_one_word_street_keeps_its_name(self):
+        """The Australian formula reduced "42 Broadway" to "42"."""
+        assert verdict("42 Broadway", "42 PARKWAY") == (CHECK, AddressCheckReason.WORDS_DIFFER)
+
+    def test_a_compass_word_on_the_respondents_side(self):
+        assert verdict("100 Example Rd North", "100 EXAMPLE RD NORTH, FAKETOWN")[0] == OK
+
+    def test_the_same_street_in_another_suburb_is_not_a_candidate(self):
+        """Only addresses at the respondent's postcode are ever given to the verdict."""
+        result = check_address(entered("42 Wallaby Way", postcode="2000"), [])
+        assert (result.calc, result.reason) == (CHECK, AddressCheckReason.POSTCODE_NOT_ON_LIST)
+
+
+class TestSameNumbersMeansSameTokensInTheSameOrder:
+    """The strict starting rule: each of these is CHECK with the candidate offered."""
+
+    @pytest.mark.parametrize(
+        ("typed", "invited"),
+        [
+            ("Flat 2, 12 Elm Road", "12 ELM ROAD FLAT 2"),
+            ("Flat 12, 2 Elm Road", "FLAT 2 12 ELM ROAD"),
+            ("Unit 5 12 Sample St", "5/12 SAMPLE ST"),
+            ("U5/12 Sample St", "5/12 SAMPLE ST"),
+            ("2/1 50 Some Street", "1/2 50 SOME STREET"),
+            ("1F2, 50 Some Street", "50/3 SOME STREET"),
+            ("TFL 50 Some Street", "50/7 SOME STREET"),
+            ("12-14 High Street", "12 HIGH STREET"),
+        ],
+    )
+    def test_differently_written_numbers_are_check(self, typed, invited):
+        result = check_address(entered(typed), [listed(invited)])
+        assert (result.calc, result.reason) == (CHECK, AddressCheckReason.FLAT_DIFFERS)
+        assert result.matched_id is None
+        assert len(result.candidates) == 1
+
+    @pytest.mark.parametrize(
+        ("typed", "invited"),
+        [
+            ("2/1 50 Some Street", "2/1 50 SOME STREET"),
+            ("1F2 50 Some St", "1F2, 50 SOME STREET"),
+            ("5/12 Sample Street", "5/12 SAMPLE ST"),
+            ("Flat 2, 12 Elm Road", "FLAT 2 OAK MANSIONS 12 ELM ROAD"),
+        ],
+    )
+    def test_the_same_notation_is_ok(self, typed, invited):
+        assert verdict(typed, invited)[0] == OK
+
+
+class TestMissingParts:
+    def test_numbers_that_are_some_of_a_candidates_are_part_missing(self):
+        assert verdict("12 Elm Road", "FLAT 2 12 ELM ROAD") == (CHECK, AddressCheckReason.PART_MISSING)
+
+    def test_only_a_number_is_ok_when_one_candidate_has_it(self):
+        assert verdict("12", "12 HIGH STREET", "14 HIGH STREET")[0] == OK
+
+    def test_only_a_number_is_check_when_two_candidates_have_it(self):
+        assert verdict("12", "12 HIGH STREET", "12 LOW STREET") == (CHECK, AddressCheckReason.SEVERAL_MATCH)
+
+    def test_a_town_the_list_does_not_have_is_check(self):
+        """What was typed must be found in the invited address; extra words are not waved through."""
+        assert verdict("12 High Street, Anytown, Countyshire", "12 HIGH STREET") == (
+            CHECK,
+            AddressCheckReason.WORDS_DIFFER,
+        )
+
+
+class TestNamedHouses:
+    def test_an_exact_name_is_ok(self):
+        assert verdict("Rose Cottage", "ROSE COTTAGE CHURCH LANE", "MEADOW VIEW CHURCH LANE")[0] == OK
+
+    def test_a_near_name_is_check(self):
+        assert verdict("Rose Cotage, Chapel Lane", "ROSE COTTAGE CHURCH LANE")[0] == CHECK
+
+    def test_two_houses_that_both_fit_are_check(self):
+        assert verdict("The Cottage", "THE COTTAGE CHURCH LANE", "THE COTTAGE MILL LANE") == (
+            CHECK,
+            AddressCheckReason.SEVERAL_MATCH,
+        )
+
+    def test_a_name_found_in_a_numbered_address_is_part_missing(self):
+        assert verdict("Rose Cottage", "ROSE COTTAGE 12 HIGH STREET") == (CHECK, AddressCheckReason.PART_MISSING)
+
+    def test_a_name_against_only_numbered_addresses_is_words_differ(self):
+        assert verdict("Rose Cottage", "12 HIGH STREET") == (CHECK, AddressCheckReason.WORDS_DIFFER)
+
+
+REASON_CASES = [
+    ("", ["12 HIGH STREET"], AddressCheckReason.NO_ADDRESS),
+    ("12 High Street", [], AddressCheckReason.POSTCODE_NOT_ON_LIST),
+    ("13 High Street", ["12 HIGH STREET"], AddressCheckReason.NO_NUMBER_MATCH),
+    ("12A High Street", ["12 HIGH STREET"], AddressCheckReason.FLAT_DIFFERS),
+    ("12 High Street", ["FLAT 1 12 HIGH STREET"], AddressCheckReason.PART_MISSING),
+    ("12 Mill Lane", ["12 HIGH STREET"], AddressCheckReason.WORDS_DIFFER),
+    ("12 High Street", ["12 HIGH STREET", "12 HIGH ROAD"], AddressCheckReason.SEVERAL_MATCH),
+]
+
+
+class TestEachReason:
+    """One case for every reason the matcher can give."""
+
+    @pytest.mark.parametrize(("typed", "invited", "reason"), REASON_CASES)
+    def test_reason(self, typed, invited, reason):
+        result = check_address(entered(typed), [listed(line) for line in invited])
+        assert (result.calc, result.reason) == (CHECK, reason)
+        assert result.matched_id is None
+
+    def test_ok_has_no_reason_and_names_the_address(self):
+        target = listed("12 HIGH STREET")
+        result = check_address(entered("12 High St"), [listed("14 HIGH STREET"), target])
+        assert (result.calc, result.reason) == (OK, AddressCheckReason.NONE)
+        assert result.matched_id == target.invited_address_id
+
+    def test_every_reason_is_covered(self):
+        covered = {reason for _typed, _invited, reason in REASON_CASES} | {AddressCheckReason.NONE}
+        assert covered == set(AddressCheckReason)
+
+
+class TestCandidates:
+    def test_the_best_candidate_comes_first(self):
+        same_street = listed("7B SOME STREET")
+        result = check_address(
+            entered("7 Some Street"), [listed("90 OTHER ROAD"), same_street, listed("8 SOME STREET")]
+        )
+        assert result.candidates[0].invited_address_id == same_street.invited_address_id
+        assert len(result.candidates) == 3
+
+    def test_a_postcode_alone_is_no_address(self):
+        result = check_address(EnteredAddress(postcode=POSTCODE, lines=("", "")), [listed("12 HIGH STREET")])
+        assert result.reason == AddressCheckReason.NO_ADDRESS
+        assert result.candidates == ()
+
+    def test_address_lines_can_be_split_anywhere(self):
+        target = listed("FLAT 2", "OAK MANSIONS", "12 ELM ROAD", "ANYTOWN")
+        result = check_address(entered("Flat 2 Oak Mansions", "12 Elm Rd"), [target])
+        assert result.matched_id == target.invited_address_id
+
+
+class TestTheMatcherIsTotal:
+    """No input may raise: a registration must never fail because of the check."""
+
+    HOSTILE = (
+        "",
+        " ",
+        ".,;:!?/-",
+        "////",
+        "-",
+        "x" * 10_000,
+        "1 " * 5_000,
+        "12 " + "é" * 3_000,
+        "東京都千代田区1-1",
+        "улица Ленина 5",
+        "شارع 12",
+        "\x00\x01\n\t",
+        "'; DROP TABLE respondents; --",
+        "🏠 12 🏠",
+        "１２ Ｈｉｇｈ Ｓｔ",
+    )
+
+    @pytest.mark.parametrize("typed", HOSTILE)
+    def test_check_address_never_raises_and_never_says_bad(self, typed):
+        invited = [listed("12 HIGH STREET"), listed(typed), listed("")]
+        result = check_address(EnteredAddress(postcode=typed, lines=(typed, typed)), invited)
+        assert result.calc in (OK, CHECK)
+
+    @pytest.mark.parametrize("typed", HOSTILE)
+    def test_suggest_addresses_never_raises(self, typed):
+        invited = [listed("12 HIGH STREET"), listed(typed), listed("")]
+        assert isinstance(suggest_addresses(EnteredAddress(postcode=typed, lines=(typed,)), invited), list)
+
+    def test_full_width_digits_are_read_as_digits(self):
+        assert verdict("１２ Ｈｉｇｈ Ｓｔ", "12 HIGH STREET")[0] == OK
+
+    def test_the_calculated_value_has_no_bad(self):
+        assert {member.name for member in AddressCheckCalc} == {"NOT_CHECKED", "OK", "CHECK"}
+
+
+class TestSuggestAddresses:
+    def test_finds_the_address_under_another_postcode(self):
+        """A postcode typo: the verdict has no candidates, but the whole list has the address."""
+        target = listed("15 VICTORIA ROAD", postcode="AB1 2CE")
+        everything = [
+            target,
+            listed("15 ALBERT ROAD", postcode="ZZ9 9ZZ"),
+            listed("16 VICTORIA ROAD", postcode="AB1 2CE"),
+        ]
+        suggestions = suggest_addresses(entered("15 Victoria Rd"), everything)
+        assert suggestions[0].invited_address_id == target.invited_address_id
+        assert suggestions[0].same_postcode is False
+        assert suggestions[0].numbers_match is True
+
+    def test_leaves_out_addresses_that_share_no_number(self):
+        suggestions = suggest_addresses(
+            entered("15 Victoria Rd"), [listed("16 VICTORIA ROAD"), listed("51 VICTORIA ROAD")]
+        )
+        assert suggestions == []
+
+    def test_offers_every_flat_at_the_street_number(self):
+        flats = [listed(f"50/{flat} SOME STREET") for flat in range(1, 9)]
+        suggestions = suggest_addresses(entered("1F2, 50 Some Street"), [*flats, listed("52/1 SOME STREET")])
+        assert len(suggestions) == 8
+
+    def test_respects_the_limit(self):
+        many = [listed(f"12 STREET{number}") for number in range(50)]
+        assert len(suggest_addresses(entered("12 Street"), many, limit=5)) == 5
+
+    def test_a_named_house_is_found_by_its_words(self):
+        target = listed("ROSE COTTAGE CHURCH LANE", postcode="ZZ9 9ZZ")
+        suggestions = suggest_addresses(entered("Rose Cottage"), [target, listed("MEADOW VIEW CHURCH LANE")])
+        assert [s.invited_address_id for s in suggestions] == [target.invited_address_id]
+
+    def test_same_postcode_ranks_above_another_postcode(self):
+        here = listed("12 HIGH STREET")
+        there = listed("12 HIGH STREET", postcode="ZZ9 9ZZ")
+        suggestions = suggest_addresses(entered("12 High Street"), [there, here])
+        assert suggestions[0].invited_address_id == here.invited_address_id
+
+    def test_nothing_typed_suggests_nothing(self):
+        assert suggest_addresses(entered(""), [listed("12 HIGH STREET")]) == []
+
+
+class TestMatchRules:
+    def test_a_looser_threshold_changes_the_verdict(self):
+        invited = [listed("15 VICTORIA ROAD")]
+        assert check_address(entered("15 Viktorya Road"), invited, MatchRules(word_threshold=95)).calc == CHECK
+        assert check_address(entered("15 Viktorya Road"), invited, MatchRules(word_threshold=60)).calc == OK
+
+    def test_the_matcher_works_without_an_abbreviation_table(self):
+        rules = MatchRules(abbreviations={})
+        assert check_address(entered("15 Victoria Road"), [listed("15 VICTORIA ROAD")], rules).calc == OK
+        assert check_address(entered("15 Victoria Rd"), [listed("15 VICTORIA ROAD")], rules).calc == CHECK
