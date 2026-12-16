@@ -151,6 +151,8 @@ The matcher takes plain data (`ListedAddress`) and returns ids. It never sees a 
 
 ### As built (step 1)
 
+**Rules in use:** measuring against the UK address file and one reviewed project led to stricter rules than the ones described in this section: option 4 of `MATCH_OPTIONS`. See [The address check](../../address-check.md#the-matcher).
+
 Details settled while writing it, each pinned by a test in `tests/unit/domain/test_address_matching.py`:
 
 - **Tokens.** Text is NFKC-normalised (so full-width digits read as digits) and upper-cased; apostrophes are dropped; everything but letters, digits, `/` and `-` separates tokens. A token with a digit is a number token and keeps its `/` and `-` (`2/1`, `12-14`, `U5/12`); a word is split on them (`Stoke-on-Trent`).
