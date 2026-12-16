@@ -73,6 +73,19 @@ without touching the code that uses them.
 `scripts/measure_address_matcher.py` measures the matcher against a Google
 Sheet that a person has already reviewed, and prints counts only.
 
+`MATCH_OPTIONS` holds sets of stricter rules, each adding to the one before.
+Option 0 is the rules in use. Pass `--option 0 --option 3` to the script to
+compare them on one sheet.
+
+| Option | Adds |
+| --- | --- |
+| 1 | flat letters and floors must not conflict; with no number typed, the listed first line must be there; a closing line matching nothing, such as a county, is ignored |
+| 2 | every significant word typed must be roughly like a listed word |
+| 3 | a flat letter or floor given by only one of the two addresses is a CHECK |
+| 4 | street types and compass words must not conflict |
+
+An address that fails one of these has the reason `words_differ`.
+
 **The matcher must not raise.** A registration must never fail because of the
 check, and the write paths do not wrap the matcher in a `try`. Any input gives
 a result, and `TestTheMatcherIsTotal` holds it to that with hostile input. Keep

@@ -17,10 +17,10 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from enum import Enum
-from itertools import pairwise
+from itertools import chain, pairwise, takewhile
 from types import MappingProxyType
 
 from opendlp.domain.address_check import AddressCheckCalc, AddressCheckReason, postcode_key
@@ -96,6 +96,65 @@ DEFAULT_LOW_WEIGHT_WORDS: frozenset[str] = frozenset({
     "NUMBER",
 })
 
+STREET_TYPES: frozenset[str] = frozenset({
+    "STREET",
+    "ROAD",
+    "AVENUE",
+    "LANE",
+    "DRIVE",
+    "CLOSE",
+    "COURT",
+    "CRESCENT",
+    "PLACE",
+    "SQUARE",
+    "TERRACE",
+    "GARDENS",
+    "GROVE",
+    "PARK",
+    "PARADE",
+    "HIGHWAY",
+    "BOULEVARD",
+    "WAY",
+    "UTCA",
+})
+COMPASS_WORDS: frozenset[str] = frozenset({"NORTH", "SOUTH", "EAST", "WEST"})
+
+# Read before abbreviations are expanded, so both forms are here.
+_FLAT_WORDS = frozenset({"FLAT", "UNIT", "APARTMENT", "APT"})
+# Words that say which flat it is when they stand next to FLAT or FLOOR.
+_FLAT_POSITIONS = frozenset({
+    "BASEMENT",
+    "GROUND",
+    "FIRST",
+    "SECOND",
+    "THIRD",
+    "FOURTH",
+    "FIFTH",
+    "TOP",
+    "UPPER",
+    "LOWER",
+    "FRONT",
+    "REAR",
+    "BACK",
+    "LEFT",
+    "RIGHT",
+    "MIDDLE",
+    "ATTIC",
+    "GARDEN",
+})
+# Words that say which home it is wherever they stand.
+_ALWAYS_A_FLAT = MappingProxyType({
+    "BASEMENT": "BASEMENT",
+    "ANNEXE": "ANNEXE",
+    "ANNEX": "ANNEXE",
+    "ATTIC": "ATTIC",
+    "PENTHOUSE": "PENTHOUSE",
+})
+_FLOOR_ABBREVIATIONS = MappingProxyType({"GFF": "GROUND", "FFF": "FIRST", "SFF": "SECOND", "TFF": "TOP"})
+
+# Two words less alike than this are different words.
+_ROUGHLY_ALIKE = 0.6
+
 _JOINERS = "/-"
 _WORD_START = 3
 _SEPARATORS = re.compile(r"[^\w/\-]+", re.UNICODE)
@@ -111,16 +170,56 @@ class NumberRule(Enum):
     SPLIT_ANY_ORDER = "split_any_order"
 
 
+class FlatRule(Enum):
+    """What to do with flat letters and floors ("Flat E", "First Floor Flat"). IGNORE is the rule in use."""
+
+    IGNORE = "ignore"
+    MUST_NOT_CONFLICT = "must_not_conflict"
+    MUST_BE_THE_SAME = "must_be_the_same"
+
+
 @dataclass(frozen=True)
 class MatchRules:
+    """Every threshold, word list and optional rule.
+
+    `least_like_word` is how like a listed word every typed word must be, from
+    0 (no rule) to 1. `house_name_needed` asks for the listed first line when
+    no number is typed. `ignore_unknown_ending` leaves out closing lines, such
+    as a county, that match nothing listed.
+    """
+
     word_threshold: int = 80
     no_number_threshold: int = 95
     number_rule: NumberRule = NumberRule.EXACT
     abbreviations: Mapping[str, str] = DEFAULT_ABBREVIATIONS
     low_weight_words: frozenset[str] = DEFAULT_LOW_WEIGHT_WORDS
+    flat_rule: FlatRule = FlatRule.IGNORE
+    house_name_needed: bool = False
+    ignore_unknown_ending: bool = False
+    least_like_word: float = 0.0
+    street_types_must_agree: bool = False
 
 
 DEFAULT_RULES = MatchRules()
+
+# Sets of rules to choose between, loosest first. 0 is the rules in use; each
+# of the others adds to the one before.
+_OPTION_1 = MatchRules(
+    abbreviations=MappingProxyType({**DEFAULT_ABBREVIATIONS, "SAINT": "STREET"}),
+    flat_rule=FlatRule.MUST_NOT_CONFLICT,
+    house_name_needed=True,
+    ignore_unknown_ending=True,
+)
+_OPTION_2 = replace(_OPTION_1, least_like_word=_ROUGHLY_ALIKE)
+_OPTION_3 = replace(_OPTION_2, flat_rule=FlatRule.MUST_BE_THE_SAME)
+_OPTION_4 = replace(_OPTION_3, street_types_must_agree=True)
+MATCH_OPTIONS: Mapping[int, MatchRules] = MappingProxyType({
+    0: DEFAULT_RULES,
+    1: _OPTION_1,
+    2: _OPTION_2,
+    3: _OPTION_3,
+    4: _OPTION_4,
+})
 
 
 @dataclass(frozen=True)
@@ -142,10 +241,16 @@ class ListedAddress:
 
 @dataclass(frozen=True)
 class ParsedAddress:
-    """An address split into number tokens (anything with a digit) and word tokens, in order."""
+    """An address split into number tokens (anything with a digit) and word tokens, in order.
+
+    `flat_ids` and `line_words` (the words again, line by line) are only filled
+    in when a rule reads them.
+    """
 
     numbers: tuple[str, ...]
     words: tuple[str, ...]
+    flat_ids: frozenset[str] = field(default=frozenset(), compare=False)
+    line_words: tuple[tuple[str, ...], ...] = field(default=(), compare=False)
 
     @property
     def is_empty(self) -> bool:
@@ -198,15 +303,71 @@ def _glue_lone_letters(tokens: list[str]) -> list[str]:
     return glued
 
 
+def _expand_floors(tokens: list[str]) -> list[str]:
+    expanded: list[str] = []
+    for token in tokens:
+        floor = _FLOOR_ABBREVIATIONS.get(token)
+        expanded.extend([floor, "FLOOR", "FLAT"] if floor else [token])
+    return expanded
+
+
+def _is_flat_letter(tokens: Sequence[str], index: int) -> bool:
+    token = tokens[index]
+    return index > 0 and len(token) == 1 and token.isalpha() and tokens[index - 1] in _FLAT_WORDS
+
+
+def _positions_after(tokens: Sequence[str], index: int) -> list[str]:
+    """ "FLAT, GROUND FLOOR" gives GROUND; "FLAT, GARDEN ROAD" gives nothing, because that is a street."""
+    run = list(takewhile(_FLAT_POSITIONS.__contains__, tokens[index + 1 :]))
+    following = tokens[index + 1 + len(run) :][:1]
+    return [] if following and following[0] in STREET_TYPES else run
+
+
+def _positions_before(tokens: Sequence[str], index: int) -> list[str]:
+    run = takewhile(lambda word: word in _FLAT_POSITIONS or word == "FLOOR", reversed(tokens[:index]))
+    return [word for word in run if word != "FLOOR"]
+
+
+def _flat_ids(tokens: Sequence[str]) -> frozenset[str]:
+    """What says which flat it is: the letter in "FLAT E", the floor in "FIRST FLOOR FLAT"."""
+    found = {_ALWAYS_A_FLAT[word] for word in tokens if word in _ALWAYS_A_FLAT}
+    for index, word in enumerate(tokens):
+        if _is_flat_letter(tokens, index):
+            found.add(word)
+        if word in _FLAT_WORDS:
+            found.update(_positions_after(tokens, index))
+        if word in _FLAT_WORDS or word == "FLOOR":
+            found.update(_positions_before(tokens, index))
+    return frozenset(found)
+
+
+def _read_tokens(lines: Iterable[str], rules: MatchRules) -> list[str]:
+    tokens = _glue_lone_letters(_tokens(lines))
+    return tokens if rules.flat_rule is FlatRule.IGNORE else _expand_floors(tokens)
+
+
+def _words(tokens: Sequence[str], rules: MatchRules) -> tuple[str, ...]:
+    """The word tokens, abbreviations expanded - but not the E of "FLAT E", when flats are compared."""
+    keep_letters = rules.flat_rule is not FlatRule.IGNORE
+    return tuple(
+        token if keep_letters and _is_flat_letter(tokens, index) else rules.abbreviations.get(token, token)
+        for index, token in enumerate(tokens)
+        if not _has_digit(token)
+    )
+
+
 def parse_address(lines: Iterable[str], rules: MatchRules = DEFAULT_RULES) -> ParsedAddress:
-    numbers: list[str] = []
-    words: list[str] = []
-    for token in _glue_lone_letters(_tokens(lines)):
-        if _has_digit(token):
-            numbers.append(token)
-        else:
-            words.append(rules.abbreviations.get(token, token))
-    return ParsedAddress(numbers=tuple(numbers), words=tuple(words))
+    lines = tuple(lines)
+    tokens = _read_tokens(lines, rules)
+    line_words: tuple[tuple[str, ...], ...] = ()
+    if rules.house_name_needed or rules.ignore_unknown_ending:
+        line_words = tuple(_words(_read_tokens([line], rules), rules) for line in lines if str(line).strip())
+    return ParsedAddress(
+        numbers=tuple(token for token in tokens if _has_digit(token)),
+        words=_words(tokens, rules),
+        flat_ids=frozenset() if rules.flat_rule is FlatRule.IGNORE else _flat_ids(tokens),
+        line_words=line_words,
+    )
 
 
 def _significant_words(words: Sequence[str], rules: MatchRules) -> list[str]:
@@ -218,6 +379,15 @@ def _similarity(a: str, b: str) -> float:
     if a == b:
         return 1.0
     return SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def _targets(words: Sequence[str]) -> set[str]:
+    """The words, and each pair of neighbours run together."""
+    return set(words) | {a + b for a, b in pairwise(words)}
+
+
+def _best_likeness(word: str, targets: Iterable[str]) -> float:
+    return max((_similarity(word, target) for target in targets), default=0.0)
 
 
 def word_score(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules = DEFAULT_RULES) -> int:
@@ -234,9 +404,85 @@ def word_score(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules 
     listed_words = _significant_words(listed.words, rules)
     if not listed_words:
         return 0
-    targets = set(listed_words) | {a + b for a, b in pairwise(listed_words)}
-    total = sum(max(_similarity(word, target) for target in targets) for word in entered_words)
+    targets = _targets(listed_words)
+    total = sum(_best_likeness(word, targets) for word in entered_words)
     return round(100 * total / len(entered_words))
+
+
+def _without_unknown_ending(entered: ParsedAddress, listed: ParsedAddress) -> ParsedAddress:
+    """What was typed, less any closing lines that name no street or flat and match nothing listed.
+
+    The first line always stays.
+    """
+    if tuple(chain.from_iterable(entered.line_words)) != entered.words:
+        return entered
+    targets = _targets(listed.words)
+    kept = list(entered.line_words)
+    while len(kept) > 1 and _is_unknown_line(kept[-1], targets):
+        kept.pop()
+    words = tuple(chain.from_iterable(kept))
+    if targets.isdisjoint(words):
+        return entered
+    return replace(entered, words=words, line_words=tuple(kept))
+
+
+def _is_unknown_line(line: Sequence[str], targets: set[str]) -> bool:
+    if not (STREET_TYPES | _FLAT_WORDS).isdisjoint(line):
+        return False
+    return all(_best_likeness(word, targets) < _ROUGHLY_ALIKE for word in line)
+
+
+def _flats_agree(entered: ParsedAddress, listed: ParsedAddress, rule: FlatRule) -> bool:
+    typed, given = entered.flat_ids, listed.flat_ids
+    if rule is FlatRule.MUST_BE_THE_SAME:
+        return typed == given
+    return typed <= given or given <= typed
+
+
+def _street_types_agree(entered: ParsedAddress, listed: ParsedAddress) -> bool:
+    """No conflict of street type or of compass word. One that either address leaves out is not a conflict."""
+    for kind in (STREET_TYPES, COMPASS_WORDS):
+        typed, given = kind.intersection(entered.words), kind.intersection(listed.words)
+        if typed and given and not typed <= given:
+            return False
+    return True
+
+
+def _has_house_name(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """Whether every word of the listed first line was typed, alone or run together with a neighbour."""
+    if not listed.line_words:
+        return True
+    targets = _targets(entered.words)
+    name = _significant_words(listed.line_words[0], rules)
+    joined = ["", *(a + b for a, b in pairwise(name)), ""]
+    return all(
+        _best_likeness(word, targets) >= _ROUGHLY_ALIKE
+        or _best_likeness(joined[index], targets) >= _ROUGHLY_ALIKE
+        or _best_likeness(joined[index + 1], targets) >= _ROUGHLY_ALIKE
+        for index, word in enumerate(name)
+    )
+
+
+def _every_word_is_listed(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    targets = _targets(_significant_words(listed.words, rules))
+    if not targets:
+        return True
+    return all(
+        _best_likeness(word, targets) >= rules.least_like_word for word in _significant_words(entered.words, rules)
+    )
+
+
+def _passes_optional_rules(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """The rules a word score cannot express. With `DEFAULT_RULES` there are none, and this is True."""
+    if rules.ignore_unknown_ending:
+        entered = _without_unknown_ending(entered, listed)
+    if rules.flat_rule is not FlatRule.IGNORE and not _flats_agree(entered, listed, rules.flat_rule):
+        return False
+    if rules.street_types_must_agree and not _street_types_agree(entered, listed):
+        return False
+    if rules.house_name_needed and not entered.numbers and not _has_house_name(entered, listed, rules):
+        return False
+    return not rules.least_like_word or _every_word_is_listed(entered, listed, rules)
 
 
 def _number_parts(numbers: Sequence[str]) -> set[str]:
@@ -380,12 +626,15 @@ def _score(
         if not entered.parsed.numbers and not _shares_word_start(entered.parsed, item.parsed, rules):
             return None
     compare_words = numbers_match or not words_only_if_numbers_match
+    typed = entered.parsed
+    if compare_words and rules.ignore_unknown_ending:
+        typed = _without_unknown_ending(typed, item.parsed)
     return _Scored(
         listed=item.listed,
         parsed=item.parsed,
         numbers_match=numbers_match,
         shares_number=shares_number,
-        score=word_score(entered.parsed, item.parsed, rules) if compare_words else 0,
+        score=word_score(typed, item.parsed, rules) if compare_words else 0,
         same_postcode=entered.postcode_key == item.postcode_key,
     )
 
@@ -398,7 +647,11 @@ def _decide_with_numbers(
     parsed: ParsedAddress, scored: list[_Scored], rules: MatchRules
 ) -> tuple[AddressCheckReason, _Scored | None]:
     same_numbers = [item for item in scored if item.numbers_match]
-    fits = [item for item in same_numbers if item.score >= rules.word_threshold]
+    fits = [
+        item
+        for item in same_numbers
+        if item.score >= rules.word_threshold and _passes_optional_rules(parsed, item.parsed, rules)
+    ]
     if len(fits) == 1:
         return AddressCheckReason.NONE, fits[0]
     if fits:
@@ -412,8 +665,16 @@ def _decide_with_numbers(
     return AddressCheckReason.NO_NUMBER_MATCH, None
 
 
-def _decide_without_numbers(scored: list[_Scored], rules: MatchRules) -> tuple[AddressCheckReason, _Scored | None]:
-    fits = [item for item in scored if item.numbers_match and item.score >= rules.no_number_threshold]
+def _decide_without_numbers(
+    parsed: ParsedAddress, scored: list[_Scored], rules: MatchRules
+) -> tuple[AddressCheckReason, _Scored | None]:
+    fits = [
+        item
+        for item in scored
+        if item.numbers_match
+        and item.score >= rules.no_number_threshold
+        and _passes_optional_rules(parsed, item.parsed, rules)
+    ]
     if len(fits) == 1:
         return AddressCheckReason.NONE, fits[0]
     if fits:
@@ -458,7 +719,7 @@ def check_address(
     if parsed.numbers:
         reason, match = _decide_with_numbers(parsed, scored, rules)
     else:
-        reason, match = _decide_without_numbers(scored, rules)
+        reason, match = _decide_without_numbers(parsed, scored, rules)
     ranked = tuple(item.candidate() for item in _ranked(scored)) if rank_candidates else ()
     if match is None:
         return MatchResult(AddressCheckCalc.CHECK, reason, None, ranked)

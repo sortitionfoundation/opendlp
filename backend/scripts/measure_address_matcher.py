@@ -7,7 +7,10 @@ Run it as:
         --sheet-url https://docs.google.com/spreadsheets/d/... \\
         --respondents-tab Respondents --invited-tab "UK Delivery Addresses" \\
         --postcode-col zip_royal_mail --line-col address_line_1 --line-col address_line_2 \\
-        --final-col address_check
+        --final-col address_check --option 0 --option 3
+
+Each --option is one of the sets of rules in MATCH_OPTIONS; 0 is the rules in
+use. Every report after it says how many respondents that option moves.
 
 The respondents tab has a heading row; the columns are named by their headings.
 The invited tab is read in the upload format: the postcode in the first column
@@ -20,7 +23,7 @@ import sys
 import uuid
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import product
 from pathlib import Path
 
@@ -37,10 +40,13 @@ from opendlp.domain.address_check import (
     read_invite_table,
 )
 from opendlp.domain.address_matching import (
+    DEFAULT_RULES,
+    MATCH_OPTIONS,
     EnteredAddress,
     ListedAddress,
     MatchRules,
     NumberRule,
+    PreparedAddresses,
     check_address,
     suggest_addresses,
 )
@@ -71,6 +77,7 @@ class MeasureReport:
     human_bad: int = 0
     human_bad_matcher_ok: int = 0
     human_ok_matcher_check: int = 0
+    ok_rows: set[int] = field(default_factory=set)
 
 
 class MeasureError(Exception):
@@ -92,14 +99,16 @@ def measure(
     rules: MatchRules,
 ) -> MeasureReport:
     """Run the matcher over every respondent and count what it said against what the sheet says."""
-    listed = _listed(invited)
-    by_postcode: dict[str, list[ListedAddress]] = {}
-    for address in listed:
+    addresses = _listed(invited)
+    grouped: dict[str, list[ListedAddress]] = {}
+    for address in addresses:
         if address.postcode:
-            by_postcode.setdefault(postcode_key(address.postcode), []).append(address)
+            grouped.setdefault(postcode_key(address.postcode), []).append(address)
+    listed = PreparedAddresses(addresses, rules)
+    by_postcode = {key: PreparedAddresses(group, rules) for key, group in grouped.items()}
 
     report = MeasureReport()
-    for row in respondents:
+    for index, row in enumerate(respondents):
         entered = EnteredAddress(
             postcode=row.get(columns.postcode, ""),
             lines=tuple(row.get(line, "") for line in columns.lines),
@@ -109,7 +118,9 @@ def measure(
         report.respondents += 1
         report.matcher_ok += is_ok
         report.matcher_check += not is_ok
-        if not is_ok:
+        if is_ok:
+            report.ok_rows.add(index)
+        else:
             report.check_by_reason[result.reason] += 1
         if result.reason is AddressCheckReason.POSTCODE_NOT_ON_LIST and suggest_addresses(entered, listed, rules, 1):
             report.postcode_not_on_list_with_a_suggestion += 1
@@ -134,10 +145,21 @@ def _count_against_the_sheet(report: MeasureReport, row: dict[str, str], columns
             report.human_ok_matcher_check += not is_ok
 
 
-def format_report(report: MeasureReport, columns: MeasureColumns, rules: MatchRules) -> str:
-    """The report as text. Counts only: it can be pasted anywhere."""
+def format_report(
+    report: MeasureReport,
+    columns: MeasureColumns,
+    rules: MatchRules,
+    *,
+    option: int = 0,
+    in_use: MeasureReport | None = None,
+) -> str:
+    """The report as text. Counts only: it can be pasted anywhere.
+
+    `in_use` is the same respondents measured with the rules in use, to count
+    the ones these rules move.
+    """
     heading = (
-        f"Rules: numbers {rules.number_rule.value}, words {rules.word_threshold}, "
+        f"Option {option}: numbers {rules.number_rule.value}, words {rules.word_threshold}, "
         f"named houses {rules.no_number_threshold}"
     )
     lines = [
@@ -151,6 +173,11 @@ def format_report(report: MeasureReport, columns: MeasureColumns, rules: MatchRu
         for reason in AddressCheckReason
         if report.check_by_reason[reason]
     )
+    if in_use is not None:
+        lines += [
+            f"  Moved from OK to CHECK by these rules        {len(in_use.ok_rows - report.ok_rows)}",
+            f"  Moved from CHECK to OK by these rules        {len(report.ok_rows - in_use.ok_rows)}",
+        ]
     lines.append(f"  Postcode not on list, a suggestion found     {report.postcode_not_on_list_with_a_suggestion}")
     if columns.formula:
         lines += [
@@ -220,6 +247,13 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--number-rule", action="append", choices=[rule.value for rule in NumberRule], help="repeat to compare several"
     )
+    parser.add_argument(
+        "--option",
+        type=int,
+        action="append",
+        choices=sorted(MATCH_OPTIONS),
+        help="a set of optional rules, 0 (in use) to 4 (strictest); repeat to compare several",
+    )
     return parser
 
 
@@ -245,12 +279,20 @@ def main(argv: list[str] | None = None) -> int:
 
     thresholds = args.word_threshold or [MatchRules().word_threshold]
     number_rules = [NumberRule(value) for value in args.number_rule or [NumberRule.EXACT.value]]
-    for number_rule, threshold in product(number_rules, thresholds):
-        rules = MatchRules(
-            word_threshold=threshold, no_number_threshold=args.no_number_threshold, number_rule=number_rule
+    in_use = measure(respondents, invited.rows, columns, DEFAULT_RULES)
+    for option, number_rule, threshold in product(args.option or [0], number_rules, thresholds):
+        rules = replace(
+            MATCH_OPTIONS[option],
+            word_threshold=threshold,
+            no_number_threshold=args.no_number_threshold,
+            number_rule=number_rule,
         )
         print()
-        print(format_report(measure(respondents, invited.rows, columns, rules), columns, rules))
+        if rules == DEFAULT_RULES:
+            print(format_report(in_use, columns, rules))
+        else:
+            report = measure(respondents, invited.rows, columns, rules)
+            print(format_report(report, columns, rules, option=option, in_use=in_use))
     return 0
 
 
