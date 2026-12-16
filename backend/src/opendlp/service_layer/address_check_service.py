@@ -284,6 +284,28 @@ def load_address_check_context_for_batch(
     return AddressCheckContext(settings=settings, candidates_for=lambda key: by_key.get(key, []))
 
 
+def load_address_check_context_for_respondents(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, respondents: Sequence[Respondent]
+) -> AddressCheckContext | None:
+    """The batch context for these respondents, reading each one's postcode through the project's settings.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    settings = _settings_if_on(uow, assembly_id)
+    if settings is None:
+        return None
+    return load_address_check_context_for_batch(
+        uow, assembly_id, (settings.entered_values(r.attributes)[0] for r in respondents)
+    )
+
+
+def address_answers(respondent: Respondent, context: AddressCheckContext | None) -> tuple[str, tuple[str, ...]] | None:
+    """The answers the check reads for this respondent, to compare before and after an edit. None while off."""
+    if context is None:
+        return None
+    return context.settings.entered_values(respondent.attributes)
+
+
 def entered_address(respondent: Respondent, settings: AddressCheckSettings) -> EnteredAddress:
     postcode, lines = settings.entered_values(respondent.attributes)
     return EnteredAddress(postcode=postcode, lines=lines)
@@ -314,9 +336,16 @@ def apply_address_check(
     )
 
 
-def address_answers_differ(settings: AddressCheckSettings, before: dict[str, object], after: dict[str, object]) -> bool:
-    """Whether an edit changed any answer the address check reads."""
-    return settings.entered_values(before) != settings.entered_values(after)
+def apply_address_check_to_new(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, respondents: Sequence[Respondent]
+) -> None:
+    """Check a batch of new respondents, as an import makes, with one query for their postcodes.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    context = load_address_check_context_for_respondents(uow, assembly_id, respondents)
+    for respondent in respondents:
+        apply_address_check(respondent, context)
 
 
 def recheck_pool(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, *, caused_by: uuid.UUID) -> RecheckReport:
@@ -330,13 +359,9 @@ def recheck_pool(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, *, caused_by: 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     respondents = uow.respondents.get_by_assembly_id(assembly_id)
-    settings = _settings_if_on(uow, assembly_id)
-    if settings is None:
+    context = load_address_check_context_for_respondents(uow, assembly_id, respondents)
+    if context is None:
         return RecheckReport()
-    context = load_address_check_context_for_batch(
-        uow, assembly_id, (settings.entered_values(r.attributes)[0] for r in respondents)
-    )
-    assert context is not None
 
     changed = newly_check = cleared = 0
     for respondent in respondents:
