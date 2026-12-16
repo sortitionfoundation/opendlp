@@ -29,6 +29,7 @@ The journeys they must cover between them:
 - The feature flag is `FF_ADDRESS_CHECK`, read only by entrypoints. It must be off everywhere for the first release that contains `RespondentAction.ADDRESS_CHECK` (domain and service plan, §9).
 - Permissions: `MANAGE_ADDRESS_CHECK` (set-up, upload, the switch), `REVIEW_ADDRESS_CHECK` (the queue and decisions), `EXPORT_INVITED_ADDRESSES` (download, plain-text view), `DELETE_INVITED_ADDRESSES`. The first two are withheld while a project is archived.
 - A note on a decision is always optional (Q17).
+- **The set-up screen tells managers not to pick the city question as an address question.** The postcode has to match already, so the city adds almost nothing, and people often type a different place name from the one on the list. On a past project of 381 respondents, picking it took the `CHECK`s from 64 to 129. Picking every question that holds part of the street address (line 1, line 2, a separate flat number) does matter: leaving one out causes `CHECK`s too. Whether this is only a hint, or also a warning when a question that looks like a city is picked, is to be decided.
 - "Skip" in the review stores nothing; the queue position is the screen's.
 - The upload is two requests — preview, then confirm — with the file held in Redis between them, never in the database or on disk. `csv_upload_stash` needs a second kind of entry for this.
 - An enum's value is never rendered: `AddressCheckState`, `AddressCheckReason` and the rest each get a labels dict.

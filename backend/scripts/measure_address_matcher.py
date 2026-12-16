@@ -6,10 +6,10 @@ Run it as:
     uv run python -m scripts.measure_address_matcher \\
         --sheet-url https://docs.google.com/spreadsheets/d/... \\
         --respondents-tab Respondents --invited-tab "UK Delivery Addresses" \\
-        --postcode-col F --line-col C --line-col D --final-col AE --option 0 --option 3
+        --postcode-col F --line-col C --line-col D --final-col AE --option 4 --option 0
 
-Each --option is one of the sets of rules in MATCH_OPTIONS; 0 is the rules in
-use. Every report after it says how many respondents that option moves.
+Each --option is one of the sets of rules in MATCH_OPTIONS. DEFAULT_OPTION is
+the one in use, and the report on any other says which respondents it moves.
 
 The columns of the respondents tab are named by their letters, as two can have
 the same heading. Its first row is taken as headings, and a row with nothing in
@@ -42,6 +42,7 @@ from opendlp.domain.address_check import (
     read_invite_table,
 )
 from opendlp.domain.address_matching import (
+    DEFAULT_OPTION,
     DEFAULT_RULES,
     MATCH_OPTIONS,
     EnteredAddress,
@@ -170,7 +171,7 @@ def format_report(
     columns: MeasureColumns,
     rules: MatchRules,
     *,
-    option: int = 0,
+    option: int = DEFAULT_OPTION,
     in_use: MeasureReport | None = None,
 ) -> str:
     """The report as text. Counts and row numbers only, so it can be pasted anywhere.
@@ -294,7 +295,7 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         action="append",
         choices=sorted(MATCH_OPTIONS),
-        help="a set of optional rules, 0 (in use) to 4 (strictest); repeat to compare several",
+        help=f"a set of rules, 0 (loosest) to 4 (strictest); {DEFAULT_OPTION} is in use; repeat to compare several",
     )
     return parser
 
@@ -326,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
     thresholds = args.word_threshold or [MatchRules().word_threshold]
     number_rules = [NumberRule(value) for value in args.number_rule or [NumberRule.EXACT.value]]
     in_use = measure(respondents, invited.rows, columns, DEFAULT_RULES)
-    for option, number_rule, threshold in product(args.option or [0], number_rules, thresholds):
+    for option, number_rule, threshold in product(args.option or [DEFAULT_OPTION], number_rules, thresholds):
         rules = replace(
             MATCH_OPTIONS[option],
             word_threshold=threshold,

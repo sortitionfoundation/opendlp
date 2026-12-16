@@ -104,16 +104,16 @@ class TestFormatReport:
         assert "person" not in text
 
     def test_an_option_says_how_many_respondents_it_moves(self):
-        """One loses an OK to the street type rule, and one gains an OK by having its county ignored."""
+        """Without the street type rule one gains an OK, and one loses it because its county is compared."""
         rows = [
             respondent("12 High Road", final="ok"),
             {**respondent("14 High Street", final="ok"), "line2": "Wessex"},
             respondent("5/12 Sample Street", final="ok"),
         ]
         in_use = measure(sheet(*rows), INVITED, COLUMNS, DEFAULT_RULES)
-        report = measure(sheet(*rows), INVITED, COLUMNS, MATCH_OPTIONS[4])
-        lines = format_report(report, COLUMNS, MATCH_OPTIONS[4], option=4, in_use=in_use).splitlines()
-        assert lines[0].startswith("Option 4:")
+        report = measure(sheet(*rows), INVITED, COLUMNS, MATCH_OPTIONS[0])
+        lines = format_report(report, COLUMNS, MATCH_OPTIONS[0], option=0, in_use=in_use).splitlines()
+        assert lines[0].startswith("Option 0:")
         assert [line.split()[-1] for line in lines if "Moved from" in line] == ["1", "1"]
 
     def test_says_which_rows_to_look_at(self):

@@ -7,6 +7,7 @@ import pytest
 
 from opendlp.domain.address_check import AddressCheckCalc, AddressCheckReason
 from opendlp.domain.address_matching import (
+    DEFAULT_OPTION,
     DEFAULT_RULES,
     MATCH_OPTIONS,
     EnteredAddress,
@@ -237,7 +238,7 @@ REASON_CASES = [
     ("12A High Street", ["12 HIGH STREET"], AddressCheckReason.FLAT_DIFFERS),
     ("12 High Street", ["FLAT 1 12 HIGH STREET"], AddressCheckReason.PART_MISSING),
     ("12 Mill Lane", ["12 HIGH STREET"], AddressCheckReason.WORDS_DIFFER),
-    ("12 High Street", ["12 HIGH STREET", "12 HIGH ROAD"], AddressCheckReason.SEVERAL_MATCH),
+    ("12 High", ["12 HIGH STREET", "12 HIGH ROAD"], AddressCheckReason.SEVERAL_MATCH),
 ]
 
 
@@ -510,10 +511,11 @@ def ok_under(typed: tuple[str, ...], invited: tuple[str, ...]) -> list[int]:
 
 
 class TestMatchOptions:
-    """Sets of stricter rules to choose between. 0 is the rules in use."""
+    """Sets of rules to choose between, loosest first."""
 
-    def test_option_0_is_the_rules_in_use(self):
-        assert MATCH_OPTIONS[0] is DEFAULT_RULES
+    def test_the_strictest_is_in_use(self):
+        assert max(MATCH_OPTIONS) == DEFAULT_OPTION
+        assert MATCH_OPTIONS[DEFAULT_OPTION] is DEFAULT_RULES
 
     @pytest.mark.parametrize(
         ("typed", "invited", "options"),

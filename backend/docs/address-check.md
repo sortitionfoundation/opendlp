@@ -56,7 +56,8 @@ The rule is strict on numbers and forgiving on words. To be `OK`, exactly one
 invited address at the postcode must have the same number tokens in the same
 order ("2/12" is not "12/2", "42" is not "42B"), and words at least 80% alike
 ("Victoia Rd" finds "VICTORIA ROAD"). With no numbers typed, the bar is 95%.
-Anything else is `CHECK`, with a reason:
+Flat letters, floors, house names and street types have rules of their own,
+listed under the options below. Anything else is `CHECK`, with a reason:
 
 | Reason | Means |
 | --- | --- |
@@ -65,26 +66,34 @@ Anything else is `CHECK`, with a reason:
 | `no_number_match` | no address at the postcode has those numbers |
 | `flat_differs` | an address shares a number but not all of them |
 | `part_missing` | what was typed is part of a longer invited address |
-| `words_differ` | the numbers match but the words do not |
+| `words_differ` | the numbers match but the words, the flat letter or floor, or the street type do not |
 | `several_match` | more than one invited address fits |
 
 Every threshold and word list is in `MatchRules`, so the rules can be tuned
 without touching the code that uses them.
 `scripts/measure_address_matcher.py` measures the matcher against a Google
-Sheet that a person has already reviewed, and prints counts only.
+Sheet that a person has already reviewed, and prints counts and row
+numbers, never an address.
 
-`MATCH_OPTIONS` holds sets of stricter rules, each adding to the one before.
-Option 0 is the rules in use. Pass `--option 0 --option 3` to the script to
+`MATCH_OPTIONS` holds sets of rules, each adding to the one before. **Option 4
+is in use** (`DEFAULT_OPTION`). Pass `--option 4 --option 2` to the script to
 compare them on one sheet.
 
 | Option | Adds |
 | --- | --- |
+| 0 | nothing: the numbers and the word score only |
 | 1 | flat letters and floors must not conflict; with no number typed, the listed first line must be there; a closing line matching nothing, such as a county, is ignored |
 | 2 | every significant word typed must be roughly like a listed word |
 | 3 | a flat letter or floor given by only one of the two addresses is a CHECK |
 | 4 | street types and compass words must not conflict |
 
-An address that fails one of these has the reason `words_differ`.
+On a past project of 381 respondents, 7 of them marked `BAD` by a person, option
+4 gave 64 `CHECK`s and was the only one to give no `BAD` respondent an `OK`.
+
+**Leave the city out of the address questions.** The postcode has to match
+already, so a city that agrees says almost nothing, and one typed differently
+from the list causes a `CHECK`. On the same project, adding it took option 4
+from 64 `CHECK`s to 129.
 
 **The matcher must not raise.** A registration must never fail because of the
 check, and the write paths do not wrap the matcher in a `try`. Any input gives
@@ -95,7 +104,7 @@ that test passing rather than adding an `except`.
 and again. `PreparedAddresses` reads a set of addresses into numbers and words
 once, and `check_address(..., rank_candidates=False)` skips comparing words
 where the verdict cannot use them. Rechecking 2,000 respondents against 30,000
-addresses in 30 postcodes takes about a second. Both paths must give the same
+addresses in 30 postcodes takes a few seconds. Both paths must give the same
 verdict: `TestCheckingManyAgainstTheSameAddresses` runs every case both ways.
 
 ## The data

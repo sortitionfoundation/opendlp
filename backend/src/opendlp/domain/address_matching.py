@@ -9,7 +9,8 @@ person reviewing a CHECK, and never produces a verdict.
 The rule that carries the weight is that the number tokens ("42B", "2/1") must
 be the same, in the same order. Text similarity cannot tell 42 from 42B or 15
 from 51, and the people the check exists to catch are often next door. Once the
-numbers agree the words need only be roughly alike. The matcher says OK only
+numbers agree the words need only be roughly alike, but flat letters, floors and
+street types must not conflict. The matcher says OK only
 when it is sure and CHECK otherwise; it never says BAD.
 """
 
@@ -33,6 +34,7 @@ MAX_TOKENS = 60
 DEFAULT_ABBREVIATIONS: Mapping[str, str] = MappingProxyType({
     "ST": "STREET",
     "STR": "STREET",
+    "SAINT": "STREET",  # so that it agrees with "ST", whichever of the two that means
     "RD": "ROAD",
     "AVE": "AVENUE",
     "AV": "AVENUE",
@@ -177,7 +179,7 @@ class NumberRule(Enum):
 
 
 class FlatRule(Enum):
-    """What to do with flat letters and floors ("Flat E", "First Floor Flat"). IGNORE is the rule in use."""
+    """What to do with flat letters and floors ("Flat E", "First Floor Flat"). MUST_BE_THE_SAME is the rule in use."""
 
     IGNORE = "ignore"
     MUST_NOT_CONFLICT = "must_not_conflict"
@@ -199,32 +201,34 @@ class MatchRules:
     number_rule: NumberRule = NumberRule.EXACT
     abbreviations: Mapping[str, str] = DEFAULT_ABBREVIATIONS
     low_weight_words: frozenset[str] = DEFAULT_LOW_WEIGHT_WORDS
-    flat_rule: FlatRule = FlatRule.IGNORE
-    house_name_needed: bool = False
-    ignore_unknown_ending: bool = False
-    least_like_word: float = 0.0
-    street_types_must_agree: bool = False
+    flat_rule: FlatRule = FlatRule.MUST_BE_THE_SAME
+    house_name_needed: bool = True
+    ignore_unknown_ending: bool = True
+    least_like_word: float = _ROUGHLY_ALIKE
+    street_types_must_agree: bool = True
 
 
 DEFAULT_RULES = MatchRules()
+DEFAULT_OPTION = 4
 
-# Sets of rules to choose between, loosest first. 0 is the rules in use; each
-# of the others adds to the one before.
-_OPTION_1 = MatchRules(
-    abbreviations=MappingProxyType({**DEFAULT_ABBREVIATIONS, "SAINT": "STREET"}),
-    flat_rule=FlatRule.MUST_NOT_CONFLICT,
-    house_name_needed=True,
-    ignore_unknown_ending=True,
+# Sets of rules to choose between, loosest first. Each adds to the one before,
+# and DEFAULT_OPTION is the one in use.
+_OPTION_3 = replace(DEFAULT_RULES, street_types_must_agree=False)
+_OPTION_2 = replace(_OPTION_3, flat_rule=FlatRule.MUST_NOT_CONFLICT)
+_OPTION_1 = replace(_OPTION_2, least_like_word=0.0)
+_OPTION_0 = replace(
+    _OPTION_1,
+    abbreviations=MappingProxyType({word: full for word, full in DEFAULT_ABBREVIATIONS.items() if word != "SAINT"}),
+    flat_rule=FlatRule.IGNORE,
+    house_name_needed=False,
+    ignore_unknown_ending=False,
 )
-_OPTION_2 = replace(_OPTION_1, least_like_word=_ROUGHLY_ALIKE)
-_OPTION_3 = replace(_OPTION_2, flat_rule=FlatRule.MUST_BE_THE_SAME)
-_OPTION_4 = replace(_OPTION_3, street_types_must_agree=True)
 MATCH_OPTIONS: Mapping[int, MatchRules] = MappingProxyType({
-    0: DEFAULT_RULES,
+    0: _OPTION_0,
     1: _OPTION_1,
     2: _OPTION_2,
     3: _OPTION_3,
-    4: _OPTION_4,
+    4: DEFAULT_RULES,
 })
 
 
@@ -492,7 +496,7 @@ def _every_word_is_listed(entered: ParsedAddress, listed: ParsedAddress, rules: 
 
 
 def _passes_optional_rules(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
-    """The rules a word score cannot express. With `DEFAULT_RULES` there are none, and this is True."""
+    """The rules a word score cannot express, each of which `MatchRules` can turn off."""
     if rules.ignore_unknown_ending:
         entered = _without_unknown_ending(entered, listed)
     if rules.flat_rule is not FlatRule.IGNORE and not _flats_agree(entered, listed, rules.flat_rule):
