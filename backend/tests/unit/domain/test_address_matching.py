@@ -11,6 +11,7 @@ from opendlp.domain.address_matching import (
     ListedAddress,
     MatchRules,
     NumberRule,
+    PreparedAddresses,
     check_address,
     parse_address,
     postcode_key,
@@ -386,3 +387,91 @@ class TestNumberRules:
 
     def test_the_default_is_exact(self):
         assert MatchRules().number_rule is NumberRule.EXACT
+
+
+STREET = [
+    "12 HIGH STREET",
+    "12A HIGH STREET",
+    "14 HIGH STREET",
+    "FLAT 1 14 HIGH STREET",
+    "FLAT 2 14 HIGH STREET",
+    "12 HIGH ROAD",
+    "2/12 MILL LANE",
+    "ROSE COTTAGE CHURCH LANE",
+    "MEADOW VIEW COTTAGE CHURCH LANE",
+    "15 VICTORIA ROAD",
+]
+TYPED = [
+    "",
+    "12 High St",
+    "12a High Street",
+    "12 A High Street",
+    "14 High Street",
+    "Flat 2, 14 High Street",
+    "Flat 3, 14 High Street",
+    "2 14 High Street",
+    "14 2 High Street",
+    "12 Mill Lane",
+    "12/2 Mill Lane",
+    "2/12 Mill Ln",
+    "Rose Cottage",
+    "Rose Cotage, Church Ln",
+    "Cottage, Church Lane",
+    "Lilac Cottage",
+    "15 Victoia Rd",
+    "51 Victoria Road",
+    "99 Nowhere Street",
+    "12 High",
+    "12",
+    "High Street",
+    *TestTheMatcherIsTotal.HOSTILE,
+]
+
+
+class TestCheckingManyAgainstTheSameAddresses:
+    """A pool recheck reads each postcode's addresses once and skips work the verdict cannot use."""
+
+    @staticmethod
+    def _verdict(result):
+        return result.calc, result.reason, result.matched_id
+
+    @pytest.mark.parametrize("typed", TYPED)
+    @pytest.mark.parametrize("number_rule", list(NumberRule))
+    def test_the_fast_way_gives_the_same_verdict(self, typed, number_rule):
+        rules = MatchRules(number_rule=number_rule)
+        addresses = [listed(line) for line in STREET]
+        full = check_address(entered(typed), addresses, rules)
+
+        prepared = PreparedAddresses(addresses, rules)
+        assert self._verdict(check_address(entered(typed), prepared, rules, rank_candidates=False)) == self._verdict(
+            full
+        )
+        assert self._verdict(check_address(entered(typed), addresses, rules, rank_candidates=False)) == self._verdict(
+            full
+        )
+        assert check_address(entered(typed), prepared, rules) == full
+
+    @pytest.mark.parametrize(("typed", "invited", "reason"), REASON_CASES)
+    def test_the_fast_way_gives_every_reason(self, typed, invited, reason):
+        prepared = PreparedAddresses([listed(line) for line in invited])
+        result = check_address(entered(typed), prepared, rank_candidates=False)
+        assert (result.calc, result.reason) == (CHECK, reason)
+
+    def test_the_fast_way_lists_no_candidates(self):
+        result = check_address(entered("12 High St"), [listed("12 HIGH STREET")], rank_candidates=False)
+        assert (result.calc, result.candidates) == (OK, ())
+
+    def test_addresses_prepared_under_other_rules_are_read_again(self):
+        """Prepared with no abbreviations, checked with the defaults: "St" must still find "STREET"."""
+        prepared = PreparedAddresses([listed("12 HIGH ST")], MatchRules(abbreviations={}))
+        assert check_address(entered("12 High Street"), prepared).calc is OK
+
+    def test_no_prepared_addresses_means_the_postcode_is_not_on_the_list(self):
+        result = check_address(entered("12 High St"), PreparedAddresses([]))
+        assert result.reason is AddressCheckReason.POSTCODE_NOT_ON_LIST
+
+    def test_suggestions_take_prepared_addresses(self):
+        addresses = [listed(line) for line in STREET]
+        assert suggest_addresses(entered("14 High Street"), PreparedAddresses(addresses)) == suggest_addresses(
+            entered("14 High Street"), addresses
+        )

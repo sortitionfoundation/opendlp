@@ -16,7 +16,7 @@ when it is sure and CHECK otherwise; it never says BAD.
 import re
 import unicodedata
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from enum import Enum
@@ -273,6 +273,53 @@ def _is_subsequence(short: Sequence[str], long: Sequence[str]) -> bool:
 
 
 @dataclass(frozen=True)
+class _Listed:
+    listed: ListedAddress
+    parsed: ParsedAddress
+    number_parts: frozenset[str]
+    postcode_key: str
+
+
+class PreparedAddresses:
+    """Listed addresses read once, for checking many respondents against the same ones.
+
+    Reading an address into numbers and words is most of the cost of a check,
+    and a whole-pool recheck asks about the same postcode's addresses again and
+    again. `check_address` and `suggest_addresses` take one of these wherever
+    they take a plain sequence of addresses.
+    """
+
+    def __init__(self, addresses: Iterable[ListedAddress], rules: MatchRules = DEFAULT_RULES) -> None:
+        self.rules = rules
+        self._items = [_read_listed(listed, rules) for listed in addresses]
+        self._by_numbers: dict[tuple[str, ...], list[_Listed]] = {}
+        for item in self._items:
+            self._by_numbers.setdefault(item.parsed.numbers, []).append(item)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __iter__(self) -> Iterator[_Listed]:
+        return iter(self._items)
+
+    def with_exactly(self, numbers: tuple[str, ...]) -> list[_Listed]:
+        """The addresses whose numbers are these, in this order."""
+        return self._by_numbers.get(numbers, [])
+
+
+def _read_listed(listed: ListedAddress, rules: MatchRules) -> _Listed:
+    parsed = parse_address(listed.lines, rules)
+    return _Listed(listed, parsed, frozenset(_number_parts(parsed.numbers)), postcode_key(listed.postcode))
+
+
+def _read_all(addresses: Iterable[ListedAddress] | PreparedAddresses, rules: MatchRules) -> Iterable[_Listed]:
+    if isinstance(addresses, PreparedAddresses) and addresses.rules is rules:
+        return addresses
+    plain = (item.listed for item in addresses) if isinstance(addresses, PreparedAddresses) else addresses
+    return (_read_listed(listed, rules) for listed in plain)
+
+
+@dataclass(frozen=True)
 class _Scored:
     listed: ListedAddress
     parsed: ParsedAddress
@@ -313,24 +360,33 @@ def _shares_word_start(entered: ParsedAddress, listed: ParsedAddress, rules: Mat
 
 
 def _score(
-    entered: _Entered, listed: ListedAddress, rules: MatchRules, *, worth_suggesting_only: bool
+    entered: _Entered,
+    item: _Listed,
+    rules: MatchRules,
+    *,
+    worth_suggesting_only: bool = False,
+    words_only_if_numbers_match: bool = False,
 ) -> _Scored | None:
-    """Score one listed address. With `worth_suggesting_only`, None for one too unlike to be worth scoring."""
-    listed_parsed = parse_address(listed.lines, rules)
-    numbers_match = same_numbers(entered.parsed.numbers, listed_parsed.numbers, rules.number_rule)
-    shares_number = bool(entered.number_parts & _number_parts(listed_parsed.numbers))
+    """Score one listed address. With `worth_suggesting_only`, None for one too unlike to be worth scoring.
+
+    Comparing the words is the slow part. `words_only_if_numbers_match` skips
+    it, giving a score of 0, for an address whose numbers differ from those typed.
+    """
+    numbers_match = same_numbers(entered.parsed.numbers, item.parsed.numbers, rules.number_rule)
+    shares_number = not entered.number_parts.isdisjoint(item.number_parts)
     if worth_suggesting_only:
         if entered.parsed.numbers and not (numbers_match or shares_number):
             return None
-        if not entered.parsed.numbers and not _shares_word_start(entered.parsed, listed_parsed, rules):
+        if not entered.parsed.numbers and not _shares_word_start(entered.parsed, item.parsed, rules):
             return None
+    compare_words = numbers_match or not words_only_if_numbers_match
     return _Scored(
-        listed=listed,
-        parsed=listed_parsed,
+        listed=item.listed,
+        parsed=item.parsed,
         numbers_match=numbers_match,
         shares_number=shares_number,
-        score=word_score(entered.parsed, listed_parsed, rules),
-        same_postcode=entered.postcode_key == postcode_key(listed.postcode),
+        score=word_score(entered.parsed, item.parsed, rules) if compare_words else 0,
+        same_postcode=entered.postcode_key == item.postcode_key,
     )
 
 
@@ -369,13 +425,21 @@ def _decide_without_numbers(scored: list[_Scored], rules: MatchRules) -> tuple[A
 
 def check_address(
     entered: EnteredAddress,
-    candidates: Sequence[ListedAddress],
+    candidates: Sequence[ListedAddress] | PreparedAddresses,
     rules: MatchRules = DEFAULT_RULES,
+    *,
+    rank_candidates: bool = True,
 ) -> MatchResult:
     """The verdict: OK or CHECK, and why.
 
     `candidates` must be the invited addresses whose postcode key is the
     respondent's. None at all means the postcode is not on the list.
+
+    The result lists every candidate, best first, for a person to look at.
+    `rank_candidates=False` leaves that list empty and gives the same verdict
+    faster, for checking a whole pool: with numbers typed, the words are then
+    compared only for addresses with those numbers - the only ones the verdict
+    reads a word score from.
     """
     prepared = _prepare(entered, rules)
     parsed = prepared.parsed
@@ -384,13 +448,18 @@ def check_address(
     if not candidates:
         return MatchResult(AddressCheckCalc.CHECK, AddressCheckReason.POSTCODE_NOT_ON_LIST, None, ())
 
-    all_scored = (_score(prepared, listed, rules, worth_suggesting_only=False) for listed in candidates)
+    skip_words = bool(parsed.numbers) and not rank_candidates
+    to_score = _read_all(candidates, rules)
+    if skip_words and rules.number_rule is NumberRule.EXACT and isinstance(to_score, PreparedAddresses):
+        # When any address has the numbers typed, the verdict reads only those addresses.
+        to_score = to_score.with_exactly(parsed.numbers) or to_score
+    all_scored = (_score(prepared, item, rules, words_only_if_numbers_match=skip_words) for item in to_score)
     scored = [item for item in all_scored if item is not None]
     if parsed.numbers:
         reason, match = _decide_with_numbers(parsed, scored, rules)
     else:
         reason, match = _decide_without_numbers(scored, rules)
-    ranked = tuple(item.candidate() for item in _ranked(scored))
+    ranked = tuple(item.candidate() for item in _ranked(scored)) if rank_candidates else ()
     if match is None:
         return MatchResult(AddressCheckCalc.CHECK, reason, None, ranked)
     return MatchResult(AddressCheckCalc.OK, AddressCheckReason.NONE, match.listed.invited_address_id, ranked)
@@ -398,7 +467,7 @@ def check_address(
 
 def suggest_addresses(
     entered: EnteredAddress,
-    addresses: Iterable[ListedAddress],
+    addresses: Iterable[ListedAddress] | PreparedAddresses,
     rules: MatchRules = DEFAULT_RULES,
     limit: int = 10,
 ) -> list[Candidate]:
@@ -414,7 +483,7 @@ def suggest_addresses(
         return []
     has_numbers = bool(prepared.parsed.numbers)
     scored: list[_Scored] = []
-    for listed in addresses:
+    for listed in _read_all(addresses, rules):
         item = _score(prepared, listed, rules, worth_suggesting_only=True)
         if item is None or (not has_numbers and item.score < rules.word_threshold):
             continue

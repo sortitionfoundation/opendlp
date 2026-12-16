@@ -692,6 +692,30 @@ A replacement selection's "people already holding a place" (`load_already_select
 
 **Decided:** a test selection (`TEST_SELECT_FROM_DB`) uses the same loading path and applies the gate exactly as a real one does, with the same per-run override.
 
+### As built (step 8)
+
+- `address_review_service.py`: `address_review_queue`, `get_address_review`, `decide_address_check`, `clear_address_check_decision`, with `ReviewQueueEntry` and `AddressReview`. `address_check_counts` is in `address_check_service.py`, where the gate also uses it.
+- Review is for assembly managers (and admins) only: no other role holds `REVIEW_ADDRESS_CHECK` (Q8).
+- `get_address_review` stores nothing. It shows at most 20 candidates at the postcode typed (`CANDIDATE_LIMIT`), best first, and looks through the rest of the list for up to 10 suggestions only when no address at that postcode has the numbers typed.
+- Undo runs the matcher again after clearing the decision, so the address the matcher had matched comes back; the domain method alone empties it.
+- A decision of `OK` may name no address. An address named must be one of this project's.
+- Refusals are `AddressCheckError`: the check is off, the respondent is `DELETED`, the address is another project's, or the decision is neither `OK` nor `BAD`.
+
+**Timing (Q6, and the recheck in §6.4), on a made-up list of 30,000 addresses in 30 postcodes and a pool of 2,000:**
+
+| | First measured | As built |
+| --- | --- | --- |
+| `recheck_pool` | 52 s | 1.0 s |
+| A review page needing whole-list suggestions | 0.25 s | 0.27 s |
+| A review page with candidates at the postcode | 0.04 s | 0.04 s |
+
+The first recheck figure was the plan's assumption failing: every check read every address at the postcode again and compared its words. Two changes in the matcher fixed it, neither of which changes a verdict (240 matcher tests, including one that runs every case both ways under each number rule):
+
+- `PreparedAddresses` reads a set of addresses into numbers and words once. The check's context holds one per postcode.
+- `check_address(..., rank_candidates=False)` is what the write paths and the recheck use. With numbers typed it compares words only for addresses with those numbers, and under the `EXACT` rule finds them by lookup. The review uses the full ranking.
+
+So Q6 stays at A: no stored number key is needed. These timings are against the in-memory repositories; the database adds one query per recheck and one `list_for_assembly` per review page that needs suggestions.
+
 ### As built (step 7)
 
 One departure from Q18, on the two methods that return a list:
@@ -856,7 +880,7 @@ Each step is on its own branch, stacked on the one before, so each can be its ow
 - [x] 5. Invite list and settings services — branch `1335-address-check-5-list-and-settings`
 - [x] 6. Applying the check — branch `1335-address-check-6-apply`
 - [x] 7. The gate — branch `1335-address-check-7-gate`
-- [ ] 8. Review services
+- [x] 8. Review services — branch `1335-address-check-8-review`
 - [ ] 9. Documentation
 
 No step waits on an open question. Steps 1 and 3 are independent of each other and of everything else, and go first (Q24).
