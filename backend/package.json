@@ -19,7 +19,7 @@
     "format:check": "prettier --check \"**/*.{js,mjs}\""
   },
   "dependencies": {
-    "@alpinejs/csp": "^3.15.8",
+    "@alpinejs/csp": "^3.17.6",
     "@codemirror/commands": "^6.10.4",
     "@codemirror/lang-html": "^6.4.11",
     "@codemirror/language": "^6.12.4",
