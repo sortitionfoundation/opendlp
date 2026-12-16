@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import (
     JSON,
     ColumnElement,
+    String,
     and_,
+    case,
     cast,
     delete,
     distinct,
@@ -24,6 +26,7 @@ from sqlalchemy.orm import Query
 from sqlalchemy.orm.util import identity_key
 
 from opendlp.adapters import orm
+from opendlp.domain.address_check import AddressCheckReason, AddressCheckState, InvitedAddress
 from opendlp.domain.assembly import Assembly, AssemblyGSheet, RunSummary, SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
 from opendlp.domain.email_confirmation import EmailConfirmationToken
@@ -67,6 +70,7 @@ from opendlp.service_layer.repositories import (
     AssemblySort,
     EmailConfirmationTokenRepository,
     EmailTemplateRepository,
+    InvitedAddressRepository,
     PasswordResetTokenRepository,
     RegistrationContentBlockRepository,
     RegistrationDocumentRepository,
@@ -1351,6 +1355,26 @@ def _passes_selection_checks() -> ColumnElement[bool]:
     )
 
 
+# The address check value that counts: the decision if there is one, otherwise
+# the calculated value. `Respondent.address_check` is the same rule on a loaded
+# respondent. Compared as text, so the bound values are the enums' strings.
+_effective_address_check = case(
+    (
+        cast(orm.respondents.c.address_check_decision, String) != "",
+        cast(orm.respondents.c.address_check_decision, String),
+    ),
+    else_=cast(orm.respondents.c.address_check_calc, String),
+)
+
+_WAITING_FOR_ADDRESS_CHECK = (AddressCheckState.CHECK.value, AddressCheckState.NOT_CHECKED.value)
+
+_address_check_reason_order = case(
+    {reason.value: position for position, reason in enumerate(AddressCheckReason)},
+    value=cast(orm.respondents.c.address_check_reason, String),
+    else_=len(AddressCheckReason),
+)
+
+
 class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository):
     """SQLAlchemy implementation of RespondentRepository."""
 
@@ -1457,6 +1481,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
         eligible_only: bool = False,
         include_deleted: bool = False,
         selection_run_id: uuid.UUID | None = None,
+        address_check: AddressCheckState | None = None,
     ) -> tuple[list[Respondent], int]:
         """Get paginated respondents for an assembly. Returns (respondents, total_count)."""
         query = self.session.query(Respondent).filter(orm.respondents.c.assembly_id == assembly_id)
@@ -1471,6 +1496,9 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
 
         if eligible_only:
             query = query.filter(_passes_selection_checks())
+
+        if address_check is not None:
+            query = query.filter(_effective_address_check == address_check.value)
 
         total_count = query.count()
         offset = (page - 1) * per_page
@@ -1504,6 +1532,44 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
                 )
             )
             .order_by(orm.respondents.c.external_id)
+            .all()
+        )
+
+    def count_by_address_check(
+        self, assembly_id: uuid.UUID, status: RespondentStatus | None = None
+    ) -> dict[AddressCheckState, int]:
+        value = _effective_address_check.label("value")
+        query = select(value, func.count().label("cnt")).where(orm.respondents.c.assembly_id == assembly_id)
+        if status:
+            query = query.where(orm.respondents.c.selection_status == status)
+        else:
+            query = query.where(orm.respondents.c.selection_status != RespondentStatus.DELETED)
+        rows = self.session.execute(query.group_by(value)).all()
+        return {AddressCheckState(row.value): row.cnt for row in rows}
+
+    def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
+        return (
+            self.session
+            .query(Respondent)
+            .filter(
+                orm.respondents.c.assembly_id == assembly_id,
+                orm.respondents.c.selection_status.in_([RespondentStatus.POOL, RespondentStatus.TEST_SUBMISSION]),
+                _effective_address_check.in_(_WAITING_FOR_ADDRESS_CHECK),
+            )
+            .order_by(_address_check_reason_order, orm.respondents.c.created_at, orm.respondents.c.id)
+            .all()
+        )
+
+    def get_by_matched_address(self, assembly_id: uuid.UUID, invited_address_id: uuid.UUID) -> list[Respondent]:
+        return (
+            self.session
+            .query(Respondent)
+            .filter(
+                orm.respondents.c.assembly_id == assembly_id,
+                orm.respondents.c.address_check_matched_id == invited_address_id,
+                orm.respondents.c.selection_status != RespondentStatus.DELETED,
+            )
+            .order_by(orm.respondents.c.created_at, orm.respondents.c.id)
             .all()
         )
 
@@ -1848,6 +1914,93 @@ class SqlAlchemyRegistrationContentBlockRepository(SqlAlchemyRepository, Registr
 
     def delete(self, item: RegistrationContentBlock) -> None:
         self.session.delete(item)
+
+
+class SqlAlchemyInvitedAddressRepository(SqlAlchemyRepository, InvitedAddressRepository):
+    """SQLAlchemy implementation of InvitedAddressRepository."""
+
+    def add(self, item: InvitedAddress) -> None:
+        self.session.add(item)
+
+    def bulk_add(self, items: list[InvitedAddress]) -> None:
+        # A list runs to tens of thousands of rows, so this is a Core INSERT of
+        # plain dicts rather than add_all, as for the mapping entries below.
+        if not items:
+            return
+        rows = [
+            {
+                "id": item.id,
+                "assembly_id": item.assembly_id,
+                "postcode_key": item.postcode_key,
+                "postcode": item.postcode,
+                "lines": item.lines,
+                "created_at": item.created_at,
+            }
+            for item in items
+        ]
+        for start in range(0, len(rows), _MAPPING_INSERT_CHUNK):
+            self.session.execute(insert(orm.invited_addresses), rows[start : start + _MAPPING_INSERT_CHUNK])
+
+    def get(self, item_id: uuid.UUID) -> InvitedAddress | None:
+        return self.session.query(InvitedAddress).filter(orm.invited_addresses.c.id == item_id).first()
+
+    def all(self) -> Iterable[InvitedAddress]:
+        return self.session.query(InvitedAddress).all()
+
+    def delete_many(self, item_ids: Collection[uuid.UUID]) -> int:
+        ids = list(item_ids)
+        if not ids:
+            return 0
+        # The foreign key empties respondents.address_check_matched_id in the
+        # database, so anything already loaded has to be read again.
+        self.session.expire_all()
+        deleted = 0
+        for start in range(0, len(ids), _MAPPING_INSERT_CHUNK):
+            result = self.session.execute(
+                delete(orm.invited_addresses).where(
+                    orm.invited_addresses.c.id.in_(ids[start : start + _MAPPING_INSERT_CHUNK])
+                )
+            )
+            deleted += result.rowcount or 0  # type: ignore[attr-defined]
+        return deleted
+
+    def delete_all_for_assembly(self, assembly_id: uuid.UUID) -> int:
+        self.session.expire_all()
+        result = self.session.execute(
+            delete(orm.invited_addresses).where(orm.invited_addresses.c.assembly_id == assembly_id)
+        )
+        return result.rowcount or 0  # type: ignore[attr-defined]
+
+    def count_for_assembly(self, assembly_id: uuid.UUID) -> int:
+        return self.session.query(InvitedAddress).filter(orm.invited_addresses.c.assembly_id == assembly_id).count()
+
+    def get_by_postcode_keys(self, assembly_id: uuid.UUID, postcode_keys: Collection[str]) -> list[InvitedAddress]:
+        keys = [key for key in set(postcode_keys) if key]
+        if not keys:
+            return []
+        return (
+            self.session
+            .query(InvitedAddress)
+            .filter(
+                orm.invited_addresses.c.assembly_id == assembly_id,
+                orm.invited_addresses.c.postcode_key.in_(keys),
+            )
+            .order_by(
+                orm.invited_addresses.c.postcode_key, orm.invited_addresses.c.created_at, orm.invited_addresses.c.id
+            )
+            .all()
+        )
+
+    def list_for_assembly(self, assembly_id: uuid.UUID) -> list[InvitedAddress]:
+        return (
+            self.session
+            .query(InvitedAddress)
+            .filter(orm.invited_addresses.c.assembly_id == assembly_id)
+            .order_by(
+                orm.invited_addresses.c.postcode_key, orm.invited_addresses.c.created_at, orm.invited_addresses.c.id
+            )
+            .all()
+        )
 
 
 # Rows per INSERT statement when loading a mapping table; keeps each statement's

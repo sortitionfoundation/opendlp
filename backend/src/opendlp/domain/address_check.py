@@ -2,11 +2,15 @@
 ABOUTME: Plain enums and dataclasses with no database or Flask dependency"""
 
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from enum import Enum
+from typing import Any
 
 from opendlp.domain.respondent_derivation import normalise_lookup_key
+from opendlp.translations import lazy_gettext as _l
 
 MAX_INVITE_ROWS = 200_000
 MAX_INVITE_CELL_LENGTH = 255
@@ -48,6 +52,51 @@ class AddressCheckReason(Enum):
     PART_MISSING = "part_missing"
     WORDS_DIFFER = "words_differ"
     SEVERAL_MATCH = "several_match"
+
+
+class AddressCheckDecision(Enum):
+    """What a person decided about a respondent's address. NONE until someone has."""
+
+    NONE = ""
+    OK = "OK"
+    BAD = "BAD"
+
+
+class AddressCheckState(Enum):
+    """The value that counts: the decision if there is one, otherwise the calculated value."""
+
+    NOT_CHECKED = ""
+    OK = "OK"
+    CHECK = "CHECK"
+    BAD = "BAD"
+
+    @property
+    def is_waiting(self) -> bool:
+        """Neither accepted nor rejected: out of the pool until a person has looked."""
+        return self in (AddressCheckState.CHECK, AddressCheckState.NOT_CHECKED)
+
+
+address_check_state_labels = {
+    AddressCheckState.NOT_CHECKED: _l("Not checked"),
+    AddressCheckState.OK: _l("OK"),
+    AddressCheckState.CHECK: _l("Check"),
+    AddressCheckState.BAD: _l("Bad"),
+}
+
+address_check_reason_labels = {
+    AddressCheckReason.NONE: _l("No reason"),
+    AddressCheckReason.NO_ADDRESS: _l("No address was entered"),
+    AddressCheckReason.POSTCODE_NOT_ON_LIST: _l("The postcode is not on the list of invited addresses"),
+    AddressCheckReason.NO_NUMBER_MATCH: _l("No invited address at this postcode has the same number"),
+    AddressCheckReason.FLAT_DIFFERS: _l("The street number matches, but the flat is written differently"),
+    AddressCheckReason.PART_MISSING: _l("Part of the address is missing"),
+    AddressCheckReason.WORDS_DIFFER: _l("The number matches, but the rest of the address is different"),
+    AddressCheckReason.SEVERAL_MATCH: _l("More than one invited address matches"),
+}
+
+
+def effective_address_check(calc: AddressCheckCalc, decision: AddressCheckDecision) -> AddressCheckState:
+    return AddressCheckState(decision.value if decision is not AddressCheckDecision.NONE else calc.value)
 
 
 def postcode_key(postcode: str) -> str:
@@ -140,3 +189,76 @@ def read_invite_table(raw_rows: Sequence[Sequence[str]]) -> InviteTable:
             table.rows.pop()
             break
     return table
+
+
+@dataclass
+class InvitedAddress:
+    """One address an invitation was sent to, as supplied. Personal data: never logged."""
+
+    assembly_id: uuid.UUID
+    postcode: str
+    lines: list[str]
+    postcode_key: str = ""
+    id: uuid.UUID = field(default_factory=uuid.uuid4)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    def __post_init__(self) -> None:
+        self.postcode = self.postcode.strip()
+        self.lines = [line.strip() for line in self.lines if line.strip()]
+        self.postcode_key = postcode_key(self.postcode)
+
+    @classmethod
+    def from_row(cls, assembly_id: uuid.UUID, row: InviteRow) -> InvitedAddress:
+        return cls(assembly_id=assembly_id, postcode=row.postcode, lines=list(row.lines))
+
+    @property
+    def match_key(self) -> tuple[str, tuple[str, ...]]:
+        return (self.postcode_key, address_lines_key(self.lines))
+
+    def as_row(self) -> list[str]:
+        """The address in the upload format: the postcode, then the lines."""
+        return [self.postcode, *self.lines]
+
+
+@dataclass
+class AddressCheckSettings:
+    """A project's address check: whether it is on, and which questions hold the address."""
+
+    assembly_id: uuid.UUID
+    enabled: bool = False
+    postcode_field_key: str = ""
+    address_line_field_keys: list[str] = field(default_factory=list)
+    address_check_settings_id: uuid.UUID = field(default_factory=uuid.uuid4)
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+    def is_configured(self) -> bool:
+        return bool(self.postcode_field_key and self.address_line_field_keys)
+
+    def field_keys(self) -> list[str]:
+        """Every question the check reads, the postcode first."""
+        keys = [self.postcode_field_key] if self.postcode_field_key else []
+        return [*keys, *self.address_line_field_keys]
+
+    def set_questions(self, postcode_field_key: str, address_line_field_keys: Sequence[str]) -> None:
+        self.postcode_field_key = postcode_field_key
+        self.address_line_field_keys = list(address_line_field_keys)
+        self.updated_at = datetime.now(UTC)
+
+    def set_enabled(self, enabled: bool) -> None:
+        self.enabled = enabled
+        self.updated_at = datetime.now(UTC)
+
+    def entered_values(self, attributes: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
+        """The postcode and address lines a respondent gave, read as text from their answers."""
+        return (
+            _as_text(attributes.get(self.postcode_field_key)),
+            tuple(_as_text(attributes.get(key)) for key in self.address_line_field_keys),
+        )
+
+    def create_detached_copy(self) -> AddressCheckSettings:
+        return AddressCheckSettings(**asdict(self))
+
+
+def _as_text(value: Any) -> str:
+    return "" if value is None else str(value).strip()

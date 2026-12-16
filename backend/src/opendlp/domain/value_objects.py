@@ -417,6 +417,7 @@ class RespondentAction(Enum):
     SELECT records inclusion in a selection run.
     RESET records a reset of all respondents back to the pool.
     DELETE records a GDPR personal-data deletion.
+    ADDRESS_CHECK records a decision about the address check being made, changed or cleared.
     """
 
     NONE = "NONE"
@@ -426,6 +427,7 @@ class RespondentAction(Enum):
     SELECT = "SELECT"
     RESET = "RESET"
     DELETE = "DELETE"
+    ADDRESS_CHECK = "ADDRESS_CHECK"
 
 
 # The comment text selection stores on each respondent it picks (with action SELECT and the run's id). Stored in

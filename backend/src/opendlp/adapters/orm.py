@@ -31,6 +31,7 @@ from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.engine.interfaces import Dialect
 from sqlalchemy.orm import registry
 
+from opendlp.domain.address_check import AddressCheckCalc, AddressCheckDecision, AddressCheckReason
 from opendlp.domain.email_send_record import EmailSendOutcome
 from opendlp.domain.registration_page import RegistrationPageActivity, RegistrationPageSource, RegistrationPageStatus
 from opendlp.domain.respondent_field_schema import (
@@ -592,6 +593,45 @@ target_categories = Table(
     Index("ix_target_categories_assembly_name", "assembly_id", "name", unique=True),
 )
 
+# The addresses a project's invitations were sent to. Personal data, tens of
+# thousands of rows a project, read by postcode key and never row by row.
+invited_addresses = Table(
+    "invited_addresses",
+    metadata,
+    Column("id", PostgresUUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    Column(
+        "assembly_id",
+        PostgresUUID(as_uuid=True),
+        ForeignKey("assemblies.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("postcode_key", String(32), nullable=False),
+    Column("postcode", String(32), nullable=False),
+    Column("lines", JSON, nullable=False, default=list),
+    Column("created_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
+    # The index the address check reads: the addresses at one postcode.
+    Index("ix_invited_addresses_assembly_postcode_key", "assembly_id", "postcode_key"),
+)
+
+# A project's address check: whether it is on and which questions hold the address.
+address_check_settings = Table(
+    "address_check_settings",
+    metadata,
+    Column("address_check_settings_id", PostgresUUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    Column(
+        "assembly_id",
+        PostgresUUID(as_uuid=True),
+        ForeignKey("assemblies.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    ),
+    Column("enabled", Boolean, nullable=False, default=False, server_default=text("false")),
+    Column("postcode_field_key", String(255), nullable=False, default=""),
+    Column("address_line_field_keys", JSON, nullable=False, default=list),
+    Column("created_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
+    Column("updated_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
+)
+
 # Respondents table
 respondents = Table(
     "respondents",
@@ -628,6 +668,37 @@ respondents = Table(
     ),
     Column("attributes", JSON, nullable=False, default=dict),
     Column("comments", RespondentCommentListJSON, nullable=False, default=list),
+    # The address check: what the matcher calculated and why, what a person
+    # decided, and the invited address it was matched to. The value that
+    # counts is the decision if there is one, otherwise the calculated value.
+    Column(
+        "address_check_calc",
+        EnumAsString(AddressCheckCalc, 16),
+        nullable=False,
+        default=AddressCheckCalc.NOT_CHECKED,
+        server_default="",
+    ),
+    Column(
+        "address_check_reason",
+        EnumAsString(AddressCheckReason, 32),
+        nullable=False,
+        default=AddressCheckReason.NONE,
+        server_default="",
+    ),
+    Column(
+        "address_check_decision",
+        EnumAsString(AddressCheckDecision, 16),
+        nullable=False,
+        default=AddressCheckDecision.NONE,
+        server_default="",
+    ),
+    Column(
+        "address_check_matched_id",
+        PostgresUUID(as_uuid=True),
+        ForeignKey("invited_addresses.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    ),
     Column("created_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
     Column("updated_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
     # Unique constraint: external_id per assembly

@@ -607,6 +607,8 @@ def delete_all_except_standard_users(session: Session) -> None:
     session.execute(orm.selection_run_records.delete())
     session.execute(orm.respondent_email_send_records.delete())
     session.execute(orm.respondents.delete())
+    session.execute(orm.invited_addresses.delete())
+    session.execute(orm.address_check_settings.delete())
     session.execute(orm.respondent_field_mapping_entries.delete())
     session.execute(orm.registration_content_blocks.delete())
     session.execute(orm.respondent_field_definitions.delete())
