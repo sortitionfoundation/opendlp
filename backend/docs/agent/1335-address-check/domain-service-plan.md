@@ -754,6 +754,13 @@ The services do not read the flag: with it off, no project can have `enabled = t
 - Options to vary `MatchRules` (thresholds, the Q2 rule) and print the table for each, so one run answers "what would loosening cost?".
 - The counting is a pure function over two lists of rows, with unit tests on invented data; reading the sheet is the thin shell around it. So the tests need no Google access, and a `--respondents-csv` / `--invited-csv` pair could be added later for a sheet that only exists as an export, without touching the counting.
 
+**As built (step 2):**
+
+- `--formula-col` and `--final-col` are both optional, because a sheet may hold only the reviewed column (the reviewer overwrites the formula's `CHECK`). The counts that need a missing column are left out of the report.
+- The Q2 rule is varied through `MatchRules.number_rule` (`exact`, `any_order`, `split_any_order`). Only `exact` is used by the application; the other two exist for this script. `--number-rule` and `--word-threshold` can each be repeated, and a report is printed for every combination.
+- Reading the rows of an invite file (rules 2–9 of §6.1) is a pure function, `read_invite_table` in `domain/address_check.py`, written now so that the script reads the invited tab by exactly the rules the upload will use. `parse_invited_addresses` in step 5 wraps it.
+- Extra counts: "formula said ok, the matcher says `CHECK`" and "marked ok by a person, the matcher says `CHECK`" — the new work the matcher would create.
+
 ### Q25. Which credentials does the script use?
 
 - **A. The app's service account** — the file at `GOOGLE_AUTH_JSON_PATH`, opened with `gspread.service_account`, as `adapters/gsheet_export.py` does. Nothing new to set up; but each sheet to be measured has to be shared with the service account's address first, as a sheet used for selection is.
@@ -804,7 +811,7 @@ Each step is a commit or a few, leaves `just test` and `just check` green, and c
 Each step is on its own branch, stacked on the one before, so each can be its own PR (Q24).
 
 - [x] 1. Matcher — branch `1335-address-check-1-matcher`
-- [ ] 2. Measuring script
+- [x] 2. Measuring script — branch `1335-address-check-2-measure`
 - [ ] 3. Availability rule in one place
 - [ ] 4. Data
 - [ ] 5. Invite list and settings services

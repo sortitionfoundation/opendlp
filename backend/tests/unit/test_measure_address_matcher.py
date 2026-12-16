@@ -1,0 +1,128 @@
+"""ABOUTME: Unit tests for the script that measures the address matcher against a reviewed spreadsheet
+ABOUTME: The counting is tested on made-up rows; nothing here talks to Google"""
+
+import pytest
+
+from opendlp.domain.address_check import AddressCheckReason, read_invite_table
+from opendlp.domain.address_matching import MatchRules, NumberRule
+from scripts.measure_address_matcher import (
+    MeasureColumns,
+    MeasureError,
+    format_report,
+    main,
+    measure,
+    read_tabs,
+    rows_as_dicts,
+)
+
+COLUMNS = MeasureColumns(postcode="postcode", lines=("line1", "line2"), formula="formula", final="final")
+
+INVITED = read_invite_table([
+    ["AB1 2CD", "12 HIGH STREET", "ANYTOWN"],
+    ["AB1 2CD", "14 HIGH STREET", "ANYTOWN"],
+    ["AB1 2CD", "5/12 SAMPLE STREET", "ANYTOWN"],
+    ["ZZ9 9ZZ", "15 VICTORIA ROAD", "ELSEWHERE"],
+]).rows
+
+
+def respondent(line1: str, postcode: str = "AB1 2CD", formula: str = "", final: str = "") -> dict[str, str]:
+    return {"postcode": postcode, "line1": line1, "line2": "", "formula": formula, "final": final}
+
+
+class TestMeasure:
+    def test_counts_ok_and_check(self):
+        report = measure([respondent("12 High St"), respondent("13 High St")], INVITED, COLUMNS, MatchRules())
+        assert (report.respondents, report.matcher_ok, report.matcher_check) == (2, 1, 1)
+        assert report.check_by_reason[AddressCheckReason.NO_NUMBER_MATCH] == 1
+
+    def test_counts_the_formulas_checks_the_matcher_clears(self):
+        rows = [
+            respondent("Rose Cottage, 12 High Street", formula="CHECK", final="ok"),
+            respondent("99 High Street", formula="CHECK", final="BAD"),
+            respondent("14 High Street", formula="ok", final="ok"),
+        ]
+        report = measure(rows, INVITED, COLUMNS, MatchRules())
+        assert report.formula_check == 2
+        assert report.formula_check_matcher_ok == 0
+        assert report.human_bad == 1
+        assert report.human_bad_matcher_ok == 0
+
+    def test_counts_a_matcher_ok_that_a_person_marked_bad(self):
+        """The number that must be zero on real data."""
+        report = measure([respondent("12 High Street", final="BAD")], INVITED, COLUMNS, MatchRules())
+        assert report.human_bad_matcher_ok == 1
+
+    def test_counts_new_work_where_the_sheet_said_ok(self):
+        report = measure([respondent("13 High Street", formula="ok", final="OK")], INVITED, COLUMNS, MatchRules())
+        assert report.formula_ok_matcher_check == 1
+        assert report.human_ok_matcher_check == 1
+
+    def test_counts_a_postcode_typo_that_the_whole_list_can_suggest_for(self):
+        rows = [respondent("15 Victoria Road", postcode="ZZ9 9ZY"), respondent("77 Nowhere Lane", postcode="QQ1 1QQ")]
+        report = measure(rows, INVITED, COLUMNS, MatchRules())
+        assert report.check_by_reason[AddressCheckReason.POSTCODE_NOT_ON_LIST] == 2
+        assert report.postcode_not_on_list_with_a_suggestion == 1
+
+    def test_a_looser_number_rule_shows_what_loosening_would_clear(self):
+        rows = [respondent("Unit 5 12 Sample Street")]
+        strict = measure(rows, INVITED, COLUMNS, MatchRules())
+        loose = measure(rows, INVITED, COLUMNS, MatchRules(number_rule=NumberRule.SPLIT_ANY_ORDER))
+        assert (strict.matcher_ok, loose.matcher_ok) == (0, 1)
+
+    def test_columns_the_sheet_does_not_have_are_not_counted(self):
+        columns = MeasureColumns(postcode="postcode", lines=("line1",))
+        report = measure([respondent("12 High Street", formula="CHECK", final="BAD")], INVITED, columns, MatchRules())
+        assert (report.formula_check, report.human_bad) == (0, 0)
+
+
+class TestFormatReport:
+    def test_the_report_holds_no_address_or_postcode(self):
+        rows = [
+            respondent("12 High Street", formula="CHECK", final="ok"),
+            respondent("Secret Lodge", postcode="QQ1 1QQ"),
+        ]
+        text = format_report(measure(rows, INVITED, COLUMNS, MatchRules()), COLUMNS, MatchRules())
+        for private in ("HIGH", "High", "Secret", "AB1", "QQ1", "ANYTOWN"):
+            assert private not in text
+        assert "Respondents" in text
+        assert "must be 0" in text
+
+    def test_sections_for_missing_columns_are_left_out(self):
+        columns = MeasureColumns(postcode="postcode", lines=("line1",))
+        text = format_report(
+            measure([respondent("12 High Street")], INVITED, columns, MatchRules()), columns, MatchRules()
+        )
+        assert "Formula" not in text
+        assert "person" not in text
+
+
+class TestRowsAsDicts:
+    def test_reads_rows_by_their_headings(self):
+        values = [["postcode", "line1", "line2", "formula", "final"], ["AB1 2CD", "12 High St", "", "ok", "ok"], []]
+        assert rows_as_dicts(values, COLUMNS) == [respondent("12 High St", formula="ok", final="ok")]
+
+    def test_a_missing_column_is_named(self):
+        with pytest.raises(MeasureError, match="line2"):
+            rows_as_dicts([["postcode", "line1", "formula", "final"]], COLUMNS)
+
+    def test_an_empty_tab_is_refused(self):
+        with pytest.raises(MeasureError, match="empty"):
+            rows_as_dicts([], COLUMNS)
+
+
+class TestCredentials:
+    def test_a_missing_credentials_file_is_said_plainly(self, tmp_path):
+        with pytest.raises(MeasureError, match="No service account file"):
+            read_tabs("https://docs.google.com/spreadsheets/d/x", ["A"], tmp_path / "absent.json")
+
+    def test_main_reports_the_problem_and_exits_1(self, tmp_path, capsys):
+        code = main([
+            "--sheet-url=https://docs.google.com/spreadsheets/d/x",
+            "--respondents-tab=R",
+            "--invited-tab=I",
+            "--postcode-col=postcode",
+            "--line-col=line1",
+            f"--credentials={tmp_path / 'absent.json'}",
+        ])
+        assert code == 1
+        assert "No service account file" in capsys.readouterr().err
