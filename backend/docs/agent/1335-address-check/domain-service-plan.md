@@ -633,6 +633,12 @@ An ordinary edit requires a comment. A review is sixty decisions in a row (§8).
 - Clone: `counts["invited_addresses"]` is reported when respondents are cloned.
 - The SQL `delete_many` and `delete_all_for_assembly` flush before they expire the session, so a change waiting in it is not lost.
 
+### As built (step 6)
+
+- The import checks its batch through `apply_address_check_to_new(uow, assembly_id, respondents)`, after the row loop and before `bulk_add`, so the invited addresses at every postcode in the file come back in one query.
+- `update_respondent` takes `address_answers(respondent, context)` before and after the edit and its derivations. The answers are compared as the check reads them (trimmed), so an edit that only adds a space is not an address change.
+- The flag on `apply_address_check` is `address_edited_by: uuid.UUID | None`, the editor's id, rather than a boolean plus an author.
+
 ## 7. The gate
 
 ### First, one rule in one place
@@ -837,7 +843,7 @@ Each step is on its own branch, stacked on the one before, so each can be its ow
 - [x] 3. Availability rule in one place — branch `1335-address-check-3-availability`. SQL: `_passes_selection_checks()`; domain: `Respondent.passes_selection_checks()`
 - [x] 4. Data — branch `1335-address-check-4-data`
 - [x] 5. Invite list and settings services — branch `1335-address-check-5-list-and-settings`
-- [ ] 6. Applying the check
+- [x] 6. Applying the check — branch `1335-address-check-6-apply`
 - [ ] 7. The gate
 - [ ] 8. Review services
 - [ ] 9. Documentation
