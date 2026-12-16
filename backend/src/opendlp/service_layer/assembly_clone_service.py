@@ -5,6 +5,7 @@ import dataclasses
 import uuid
 from dataclasses import dataclass, field
 
+from opendlp.domain.address_check import AddressCheckSettings, InvitedAddress
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.email_template import EmailTemplate
@@ -185,10 +186,15 @@ def clone_assembly(
         pages, page_ids, registration_counts = _clone_registration(uow, user, source, clone)
         counts.update(registration_counts)
 
+    if options.questions:
+        _clone_address_check_questions(source, clone)
+
     if options.respondents:
         stripped_keys = set() if clone_derived else {f.field_key for f in source_fields if f.is_derived}
+        address_ids = _clone_invited_addresses(uow, source, clone)
+        counts["invited_addresses"] = len(address_ids)
         counts["respondents"] = _clone_respondents(
-            uow, source, clone, page_ids, stripped_keys, options.preserve_respondent_status
+            uow, source, clone, page_ids, stripped_keys, options.preserve_respondent_status, address_ids
         )
 
     if options.team:
@@ -216,6 +222,34 @@ def _clone_settings(source: Assembly, clone: Assembly) -> None:
             csv_id_column=source.csv.csv_id_column,
             settings_confirmed=source.csv.settings_confirmed,
         )
+
+
+def _clone_address_check_questions(source: Assembly, clone: Assembly) -> None:
+    """Copy which questions hold the address, with the check off: a clone has no invited addresses yet."""
+    if source.address_check is None:
+        return
+    clone.address_check = AddressCheckSettings(
+        assembly_id=clone.id,
+        postcode_field_key=source.address_check.postcode_field_key,
+        address_line_field_keys=list(source.address_check.address_line_field_keys),
+    )
+
+
+def _clone_invited_addresses(uow: AbstractUnitOfWork, source: Assembly, clone: Assembly) -> dict[uuid.UUID, uuid.UUID]:
+    """Copy the invited addresses, for a clone that also copies the respondents matched to them.
+
+    A clone with respondents is a working copy of a project of made-up data,
+    for a demonstration or for training, so the check is left on if it was on.
+    Returns each source address id against the id of its copy.
+    """
+    copies = {
+        address.id: InvitedAddress(assembly_id=clone.id, postcode=address.postcode, lines=list(address.lines))
+        for address in uow.invited_addresses.list_for_assembly(source.id)
+    }
+    uow.invited_addresses.bulk_add(list(copies.values()))
+    if source.address_check is not None and source.address_check.enabled and clone.address_check is not None:
+        clone.address_check.set_enabled(True)
+    return {source_id: copy.id for source_id, copy in copies.items()}
 
 
 def _clone_targets(uow: AbstractUnitOfWork, source: Assembly, clone: Assembly) -> dict[uuid.UUID, uuid.UUID]:
@@ -401,6 +435,7 @@ def _clone_respondents(
     page_ids: dict[uuid.UUID, uuid.UUID],
     stripped_keys: set[str],
     preserve_status: bool,
+    address_ids: dict[uuid.UUID, uuid.UUID],
 ) -> int:
     copies = [
         Respondent(
@@ -417,6 +452,12 @@ def _clone_respondents(
             if respondent.registration_page_id
             else None,
             attributes={k: v for k, v in respondent.attributes.items() if k not in stripped_keys},
+            address_check_calc=respondent.address_check_calc,
+            address_check_reason=respondent.address_check_reason,
+            address_check_decision=respondent.address_check_decision,
+            address_check_matched_id=address_ids.get(respondent.address_check_matched_id)
+            if respondent.address_check_matched_id
+            else None,
         )
         for respondent in uow.respondents.get_by_assembly_id(source.id)
     ]

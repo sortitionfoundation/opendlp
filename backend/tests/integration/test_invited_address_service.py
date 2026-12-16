@@ -1,0 +1,93 @@
+"""ABOUTME: Integration tests for replacing and deleting a project's invited addresses against PostgreSQL
+ABOUTME: Covers what the fakes cannot: ids kept across a replace, the foreign key, and the recheck in one transaction"""
+
+import pytest
+
+from opendlp.domain.address_check import AddressCheckDecision, AddressCheckSettings, AddressCheckState
+from opendlp.domain.respondents import Respondent
+from opendlp.domain.users import User
+from opendlp.domain.value_objects import GlobalRole
+from opendlp.service_layer.address_check_service import enable_address_check
+from opendlp.service_layer.assembly_service import create_assembly
+from opendlp.service_layer.invited_address_service import delete_invited_addresses, replace_invited_addresses
+from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
+
+FIRST_LIST = "AB1 2CD,12 HIGH STREET\nAB1 2CD,14 HIGH STREET\n"
+SECOND_LIST = "AB1 2CD,12 HIGH STREET\nAB1 2CD,16 HIGH STREET\n"
+
+
+@pytest.fixture
+def project(postgres_session_factory) -> dict:
+    """A project with the check on, a two-address list, and a respondent at each address."""
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        admin = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
+        uow.users.add(admin)
+        uow.flush()
+        assembly = create_assembly(uow, title="Address check", created_by_user_id=admin.id)
+        assembly = uow.assemblies.get(assembly.id)
+        assembly.address_check = AddressCheckSettings(
+            assembly_id=assembly.id, postcode_field_key="postcode", address_line_field_keys=["line1"]
+        )
+        for external_id, line1 in [("twelve", "12 High St"), ("fourteen", "14 High St"), ("sixteen", "16 High St")]:
+            uow.respondents.add(
+                Respondent(
+                    assembly_id=assembly.id,
+                    external_id=external_id,
+                    attributes={"postcode": "AB1 2CD", "line1": line1},
+                )
+            )
+        replace_invited_addresses(uow, admin.id, assembly.id, FIRST_LIST)
+        enable_address_check(uow, admin.id, assembly.id)
+        ids = {"admin": admin.id, "assembly": assembly.id}
+        uow.commit()
+    return ids
+
+
+def _respondents(uow, assembly_id) -> dict[str, Respondent]:
+    return {r.external_id: r for r in uow.respondents.get_by_assembly_id(assembly_id)}
+
+
+def test_switching_on_checked_everyone(postgres_session_factory, project):
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        states = {key: r.address_check for key, r in _respondents(uow, project["assembly"]).items()}
+    assert states == {
+        "twelve": AddressCheckState.OK,
+        "fourteen": AddressCheckState.OK,
+        "sixteen": AddressCheckState.CHECK,
+    }
+
+
+def test_a_replace_keeps_ids_drops_links_and_rechecks(postgres_session_factory, project):
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        before = _respondents(uow, project["assembly"])
+        kept_id = before["twelve"].address_check_matched_id
+        before["sixteen"].decide_address_check(AddressCheckDecision.BAD, project["admin"])
+        uow.commit()
+
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        result = replace_invited_addresses(uow, project["admin"], project["assembly"], SECOND_LIST)
+        uow.commit()
+
+    assert (result.report.added, result.report.removed, result.report.unchanged) == (1, 1, 1)
+    assert result.recheck.bad_decisions_cleared == 1
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        after = _respondents(uow, project["assembly"])
+        assert after["twelve"].address_check_matched_id == kept_id
+        assert after["fourteen"].address_check is AddressCheckState.CHECK
+        assert after["fourteen"].address_check_matched_id is None
+        assert after["sixteen"].address_check is AddressCheckState.OK
+        assert after["sixteen"].address_check_matched_id is not None
+        assert [c.author_id for c in after["sixteen"].comments][-1] == project["admin"]
+
+
+def test_deleting_the_list_keeps_results_and_switches_off(postgres_session_factory, project):
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        assert delete_invited_addresses(uow, project["admin"], project["assembly"]) == 2
+        uow.commit()
+
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        assert uow.assemblies.get(project["assembly"]).address_check.enabled is False
+        after = _respondents(uow, project["assembly"])
+        assert after["twelve"].address_check is AddressCheckState.OK
+        assert after["twelve"].address_check_matched_id is None
+        assert uow.invited_addresses.count_for_assembly(project["assembly"]) == 0

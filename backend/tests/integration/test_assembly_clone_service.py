@@ -6,6 +6,14 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from opendlp.domain.address_check import (
+    AddressCheckCalc,
+    AddressCheckDecision,
+    AddressCheckReason,
+    AddressCheckSettings,
+    AddressCheckState,
+    InvitedAddress,
+)
 from opendlp.domain.assembly import AssemblyGSheet, SelectionRunRecord
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
@@ -545,3 +553,95 @@ def test_first_assembly_date_in_the_past_is_copied(postgres_session_factory, peo
     result = _clone(postgres_session_factory, people["admin"], old.id)
 
     assert result.assembly.first_assembly_date == date.today() - timedelta(days=400)
+
+
+class TestCloneAddressCheck:
+    @staticmethod
+    def _set_up_address_check(postgres_session_factory, source_id, *, enabled=True) -> dict:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assembly = uow.assemblies.get(source_id)
+            assembly.address_check = AddressCheckSettings(
+                assembly_id=source_id,
+                enabled=enabled,
+                postcode_field_key="postcode",
+                address_line_field_keys=["region"],
+            )
+            matched = InvitedAddress(assembly_id=source_id, postcode="AB1 2CD", lines=["12 HIGH STREET"])
+            other = InvitedAddress(assembly_id=source_id, postcode="ZZ9 9ZZ", lines=["15 VICTORIA ROAD"])
+            uow.invited_addresses.bulk_add([matched, other])
+            uow.flush()
+            pool = uow.respondents.get_by_external_id(source_id, "pool")
+            pool.address_check_calc = AddressCheckCalc.OK
+            pool.address_check_matched_id = matched.id
+            selected = uow.respondents.get_by_external_id(source_id, "selected")
+            selected.address_check_calc = AddressCheckCalc.CHECK
+            selected.address_check_reason = AddressCheckReason.NO_NUMBER_MATCH
+            selected.address_check_decision = AddressCheckDecision.BAD
+            ids = {"matched": matched.id, "other": other.id}
+            uow.commit()
+        return ids
+
+    def test_without_respondents_the_questions_are_copied_and_the_check_is_off(
+        self, postgres_session_factory, people, source
+    ):
+        self._set_up_address_check(postgres_session_factory, source["id"])
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"])
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            settings = uow.assemblies.get(result.assembly.id).address_check
+            assert settings.enabled is False
+            assert (settings.postcode_field_key, settings.address_line_field_keys) == ("postcode", ["region"])
+            assert settings.assembly_id == result.assembly.id
+            assert uow.invited_addresses.count_for_assembly(result.assembly.id) == 0
+            assert uow.assemblies.get(source["id"]).address_check.enabled is True
+
+    def test_without_questions_nothing_of_the_check_is_copied(self, postgres_session_factory, people, source):
+        self._set_up_address_check(postgres_session_factory, source["id"])
+
+        result = _clone(
+            postgres_session_factory, people["admin"], source["id"], CloneOptions(questions=False, registration=False)
+        )
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(result.assembly.id).address_check is None
+
+    def test_with_respondents_the_list_the_results_and_the_switch_are_copied(
+        self, postgres_session_factory, people, source
+    ):
+        ids = self._set_up_address_check(postgres_session_factory, source["id"])
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"], FULL)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(result.assembly.id).address_check.enabled is True
+            copies = {a.postcode: a for a in uow.invited_addresses.list_for_assembly(result.assembly.id)}
+            assert {postcode: a.lines for postcode, a in copies.items()} == {
+                "AB1 2CD": ["12 HIGH STREET"],
+                "ZZ9 9ZZ": ["15 VICTORIA ROAD"],
+            }
+            assert {a.id for a in copies.values()}.isdisjoint(ids.values())
+            respondents = {r.external_id: r for r in uow.respondents.get_by_assembly_id(result.assembly.id)}
+            assert respondents["pool"].address_check is AddressCheckState.OK
+            assert respondents["pool"].address_check_matched_id == copies["AB1 2CD"].id
+            assert respondents["selected"].address_check is AddressCheckState.BAD
+            assert respondents["selected"].address_check_reason is AddressCheckReason.NO_NUMBER_MATCH
+            assert respondents["selected"].address_check_matched_id is None
+            assert uow.invited_addresses.count_for_assembly(source["id"]) == 2
+        assert result.counts["invited_addresses"] == 2
+
+    def test_with_respondents_a_check_that_was_off_stays_off(self, postgres_session_factory, people, source):
+        self._set_up_address_check(postgres_session_factory, source["id"], enabled=False)
+
+        result = _clone(postgres_session_factory, people["admin"], source["id"], FULL)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(result.assembly.id).address_check.enabled is False
+            assert uow.invited_addresses.count_for_assembly(result.assembly.id) == 2
+
+    def test_a_project_that_never_used_the_check(self, postgres_session_factory, people, source):
+        result = _clone(postgres_session_factory, people["admin"], source["id"], FULL)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.assemblies.get(result.assembly.id).address_check is None
+        assert result.counts["invited_addresses"] == 0

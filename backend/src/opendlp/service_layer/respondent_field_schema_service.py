@@ -33,6 +33,7 @@ from opendlp.domain.respondent_field_schema import (
     humanise_field_key,
 )
 from opendlp.domain.respondents import is_reserved_import_header, normalise_field_name
+from opendlp.service_layer.address_check_service import questions_used_by_address_check
 from opendlp.service_layer.constants import MAX_DISTINCT_VALUES_FOR_AUTO_ADD, SORT_ORDER_STEP
 from opendlp.service_layer.derivation_service import derivations_depending_on
 from opendlp.service_layer.exceptions import (
@@ -910,6 +911,10 @@ def delete_field(
                 key=field.field_key,
                 deps=", ".join(f.field_key for f in dependents),
             )
+        )
+    if field.field_key in questions_used_by_address_check(uow, assembly_id):
+        raise FieldDefinitionConflictError(
+            _l("'%(key)s' cannot be deleted — it is used by the address check", key=field.field_key)
         )
     uow.respondent_field_definitions.delete(field)
     uow.record(events.RegistrationQuestionsChanged(assembly_id))

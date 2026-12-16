@@ -621,6 +621,18 @@ An ordinary edit requires a comment. A review is sixty decisions in a row (§8).
 
 ---
 
+### As built (step 5)
+
+- Two modules: `invited_address_service.py` (the list) and `address_check_service.py` (settings, switch, and applying the check). The list service imports the check service, never the other way.
+- `recheck_pool`, `apply_address_check`, the two context loaders and `RecheckReport` were written in this step, because switching on and replacing the list both need the recheck. Step 6 is left with calling them from the write paths.
+- `replace_invited_addresses` returns `InviteUploadResult(report, recheck)`; `recheck` is None when the check is off. `preview_invited_addresses` returns the same `InviteUploadReport` plus the first five rows.
+- A file whose rows are all headings, blank or without address lines is refused as empty.
+- `switch_off_address_check(uow, assembly)` asks no permission: `delete_invited_addresses` has asked `DELETE_INVITED_ADDRESSES` and must switch the check off on an archived project too. Switching off records `RespondentsChanged`, because who is available changes.
+- `enable_address_check` refuses a Google Sheet project (`DataSource.GSHEET`).
+- `AddressCheckError` (curated) is raised for every refusal of settings or the switch. The delete guard raises the existing `FieldDefinitionConflictError`.
+- Clone: `counts["invited_addresses"]` is reported when respondents are cloned.
+- The SQL `delete_many` and `delete_all_for_assembly` flush before they expire the session, so a change waiting in it is not lost.
+
 ## 7. The gate
 
 ### First, one rule in one place
@@ -824,7 +836,7 @@ Each step is on its own branch, stacked on the one before, so each can be its ow
 - [x] 2. Measuring script — branch `1335-address-check-2-measure`
 - [x] 3. Availability rule in one place — branch `1335-address-check-3-availability`. SQL: `_passes_selection_checks()`; domain: `Respondent.passes_selection_checks()`
 - [x] 4. Data — branch `1335-address-check-4-data`
-- [ ] 5. Invite list and settings services
+- [x] 5. Invite list and settings services — branch `1335-address-check-5-list-and-settings`
 - [ ] 6. Applying the check
 - [ ] 7. The gate
 - [ ] 8. Review services
