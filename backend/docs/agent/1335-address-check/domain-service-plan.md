@@ -812,7 +812,7 @@ Each step is on its own branch, stacked on the one before, so each can be its ow
 
 - [x] 1. Matcher — branch `1335-address-check-1-matcher`
 - [x] 2. Measuring script — branch `1335-address-check-2-measure`
-- [ ] 3. Availability rule in one place
+- [x] 3. Availability rule in one place — branch `1335-address-check-3-availability`. SQL: `_passes_selection_checks()`; domain: `Respondent.passes_selection_checks()`
 - [ ] 4. Data
 - [ ] 5. Invite list and settings services
 - [ ] 6. Applying the check
