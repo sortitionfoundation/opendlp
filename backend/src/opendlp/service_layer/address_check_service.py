@@ -22,6 +22,7 @@ from opendlp.domain.address_matching import (
     ListedAddress,
     MatchResult,
     MatchRules,
+    PreparedAddresses,
     check_address,
 )
 from opendlp.domain.assembly import Assembly
@@ -75,7 +76,7 @@ class AddressCheckContext:
     """Everything needed to check one respondent's address without another trip through the settings."""
 
     settings: AddressCheckSettings
-    candidates_for: Callable[[str], list[ListedAddress]]
+    candidates_for: Callable[[str], PreparedAddresses]
     rules: MatchRules = DEFAULT_RULES
 
 
@@ -276,11 +277,13 @@ def load_address_check_context(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) 
     settings = _settings_if_on(uow, assembly_id)
     if settings is None:
         return None
-    found: dict[str, list[ListedAddress]] = {}
+    found: dict[str, PreparedAddresses] = {}
 
-    def candidates_for(key: str) -> list[ListedAddress]:
+    def candidates_for(key: str) -> PreparedAddresses:
         if key not in found:
-            found[key] = [as_listed(a) for a in uow.invited_addresses.get_by_postcode_keys(assembly_id, [key])]
+            found[key] = PreparedAddresses(
+                as_listed(a) for a in uow.invited_addresses.get_by_postcode_keys(assembly_id, [key])
+            )
         return found[key]
 
     return AddressCheckContext(settings=settings, candidates_for=candidates_for)
@@ -302,7 +305,9 @@ def load_address_check_context_for_batch(
     by_key: dict[str, list[ListedAddress]] = {}
     for address in uow.invited_addresses.get_by_postcode_keys(assembly_id, keys):
         by_key.setdefault(address.postcode_key, []).append(as_listed(address))
-    return AddressCheckContext(settings=settings, candidates_for=lambda key: by_key.get(key, []))
+    prepared = {key: PreparedAddresses(listed) for key, listed in by_key.items()}
+    nothing = PreparedAddresses(())
+    return AddressCheckContext(settings=settings, candidates_for=lambda key: prepared.get(key, nothing))
 
 
 def load_address_check_context_for_respondents(
@@ -332,9 +337,23 @@ def entered_address(respondent: Respondent, settings: AddressCheckSettings) -> E
     return EnteredAddress(postcode=postcode, lines=lines)
 
 
+def check_entered_address(
+    entered: EnteredAddress, context: AddressCheckContext, *, rank_candidates: bool
+) -> MatchResult:
+    """The matcher's verdict on an address, from the invited addresses at its postcode. Stores nothing.
+
+    With `rank_candidates` the result lists those addresses best first, for a person to look at.
+    """
+    return check_address(
+        entered,
+        context.candidates_for(postcode_key(entered.postcode)),
+        context.rules,
+        rank_candidates=rank_candidates,
+    )
+
+
 def _check(respondent: Respondent, context: AddressCheckContext) -> MatchResult:
-    entered = entered_address(respondent, context.settings)
-    return check_address(entered, context.candidates_for(postcode_key(entered.postcode)), context.rules)
+    return check_entered_address(entered_address(respondent, context.settings), context, rank_candidates=False)
 
 
 def apply_address_check(

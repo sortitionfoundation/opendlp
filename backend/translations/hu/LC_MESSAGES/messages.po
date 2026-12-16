@@ -3284,6 +3284,24 @@ msgstr ""
 msgid "Upload the invited addresses before switching the address check on"
 msgstr ""
 
+#: src/opendlp/service_layer/address_review_service.py
+msgid "The address check is switched off for this project"
+msgstr ""
+
+#: src/opendlp/service_layer/address_review_service.py
+msgid ""
+"This respondent's details have been deleted, so there is no address to "
+"check"
+msgstr ""
+
+#: src/opendlp/service_layer/address_review_service.py
+msgid "Choose OK or BAD"
+msgstr ""
+
+#: src/opendlp/service_layer/address_review_service.py
+msgid "That address is not one of this project's invited addresses"
+msgstr ""
+
 #: src/opendlp/service_layer/assembly_clone_service.py
 msgid ""
 "The registration form needs its questions. Clone the questions too, or "

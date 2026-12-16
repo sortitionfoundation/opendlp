@@ -1,4 +1,4 @@
-"""ABOUTME: Integration tests for the address check's services against PostgreSQL: the list, edits and erasure
+"""ABOUTME: Integration tests for the address check's services against PostgreSQL: the list, edits, erasure, review
 ABOUTME: Covers what the fakes cannot: ids kept across a replace, the foreign key, and the recheck in one transaction"""
 
 import pytest
@@ -8,6 +8,12 @@ from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import GlobalRole
 from opendlp.service_layer.address_check_service import enable_address_check
+from opendlp.service_layer.address_review_service import (
+    address_review_queue,
+    clear_address_check_decision,
+    decide_address_check,
+    get_address_review,
+)
 from opendlp.service_layer.assembly_service import create_assembly
 from opendlp.service_layer.invited_address_service import delete_invited_addresses, replace_invited_addresses
 from opendlp.service_layer.respondent_service import delete_respondent, update_respondent
@@ -126,3 +132,35 @@ def test_erasing_a_respondent_clears_the_check_and_keeps_the_address(postgres_se
         assert erased.address_check is AddressCheckState.NOT_CHECKED
         assert erased.address_check_matched_id is None
         assert uow.invited_addresses.count_for_assembly(project["assembly"]) == 2
+
+
+def test_a_review_decision_is_saved_and_can_be_undone(postgres_session_factory, project):
+    admin, assembly_id = project["admin"], project["assembly"]
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        (waiting,) = address_review_queue(uow, admin, assembly_id)
+        review = get_address_review(uow, admin, assembly_id, waiting.respondent_id)
+        assert waiting.external_id == "sixteen"
+        assert len(review.candidates) == 2
+        chosen = review.candidates[0].invited_address_id
+        decide_address_check(uow, admin, assembly_id, waiting.respondent_id, AddressCheckDecision.OK, chosen, "rang")
+        uow.commit()
+
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        assert address_review_queue(uow, admin, assembly_id) == []
+        sixteen = _respondents(uow, assembly_id)["sixteen"]
+        assert sixteen.address_check is AddressCheckState.OK
+        assert sixteen.address_check_matched_id == chosen
+        review = get_address_review(uow, admin, assembly_id, sixteen.id)
+        assert review.matched.id == chosen
+        assert len(review.also_matched) == 1
+        clear_address_check_decision(uow, admin, assembly_id, sixteen.id)
+        uow.commit()
+
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        sixteen = _respondents(uow, assembly_id)["sixteen"]
+        assert sixteen.address_check is AddressCheckState.CHECK
+        assert sixteen.address_check_matched_id is None
+        assert [c.text for c in sixteen.comments][-2:] == [
+            "Address check: CHECK → OK. rang",
+            "Address check: OK → CHECK. Decision cleared.",
+        ]
