@@ -1,18 +1,20 @@
 """ABOUTME: Measures the address matcher against a spreadsheet where people have already done the check
-ABOUTME: Reads two tabs of a Google Sheet, runs the matcher and prints counts only - never an address
+ABOUTME: Reads two tabs of a Google Sheet, runs the matcher and prints counts and column headings - never an address
 
 Run it as:
 
     uv run python -m scripts.measure_address_matcher \\
         --sheet-url https://docs.google.com/spreadsheets/d/... \\
         --respondents-tab Respondents --invited-tab "UK Delivery Addresses" \\
-        --postcode-col zip_royal_mail --line-col address_line_1 --line-col address_line_2 \\
-        --final-col address_check --option 0 --option 3
+        --postcode-col F --line-col C --line-col D --final-col AE --option 0 --option 3
 
 Each --option is one of the sets of rules in MATCH_OPTIONS; 0 is the rules in
 use. Every report after it says how many respondents that option moves.
 
-The respondents tab has a heading row; the columns are named by their headings.
+The columns of the respondents tab are named by their letters, as two can have
+the same heading. Its first row is taken as headings, and a row with nothing in
+the postcode and address columns is left out. Cells are read as they are shown,
+so a formula gives its result.
 The invited tab is read in the upload format: the postcode in the first column
 and the address lines after it. The sheet is only read, and nothing is saved.
 """
@@ -29,6 +31,7 @@ from pathlib import Path
 
 import gspread
 from gspread.exceptions import APIError, SpreadsheetNotFound, WorksheetNotFound
+from gspread.utils import column_letter_to_index
 from sortition_algorithms import make_gsheet_client
 
 from opendlp import config
@@ -56,12 +59,15 @@ REQUEST_TIMEOUT_SECONDS = 60
 
 @dataclass(frozen=True)
 class MeasureColumns:
-    """The headings of the respondents tab the measurement reads. The last two may be empty."""
+    """The letters of the respondents tab's columns the measurement reads. The last two may be empty."""
 
     postcode: str
     lines: tuple[str, ...]
     formula: str = ""
     final: str = ""
+
+    def named(self) -> tuple[str, ...]:
+        return tuple(letter for letter in (self.postcode, *self.lines, self.formula, self.final) if letter)
 
 
 @dataclass
@@ -194,16 +200,35 @@ def format_report(
     return "\n".join(lines)
 
 
-def rows_as_dicts(values: Sequence[Sequence[str]], columns: MeasureColumns) -> list[dict[str, str]]:
-    """Turn a tab with a heading row into one dict per row, checking the named columns are there."""
+def _column_index(letter: str) -> int:
+    """The position in a row of the column with this letter: A is 0."""
+    name = letter.strip()
+    if not (name.isascii() and name.isalpha()):
+        raise MeasureError(f"{letter!r} is not a column letter. Use letters such as A, AE or BC.")
+    return column_letter_to_index(name) - 1
+
+
+def column_headings(values: Sequence[Sequence[str]], columns: MeasureColumns) -> list[tuple[str, str]]:
+    """Each column letter with its heading, so that whoever runs the script can see they are the right ones."""
     if not values:
         raise MeasureError("The respondents tab is empty.")
-    headings = [str(cell).strip() for cell in values[0]]
-    wanted = [columns.postcode, *columns.lines, *(name for name in (columns.formula, columns.final) if name)]
-    missing = [name for name in wanted if name not in headings]
-    if missing:
-        raise MeasureError(f"The respondents tab has no column called: {', '.join(missing)}")
-    return [dict(zip(headings, (str(cell) for cell in row), strict=False)) for row in values[1:] if any(row)]
+    headings = []
+    for letter in columns.named():
+        index = _column_index(letter)
+        if index >= len(values[0]):
+            raise MeasureError(f"The respondents tab has no column {letter}.")
+        headings.append((letter, str(values[0][index]).strip()))
+    return headings
+
+
+def rows_by_letter(values: Sequence[Sequence[str]], columns: MeasureColumns) -> list[dict[str, str]]:
+    """One dict per respondent, keyed by column letter, leaving out rows with no postcode or address."""
+    positions = {letter: _column_index(letter) for letter in columns.named()}
+    rows = [
+        {letter: str(row[index]) if index < len(row) else "" for letter, index in positions.items()}
+        for row in values[1:]
+    ]
+    return [row for row in rows if any(row[letter].strip() for letter in (columns.postcode, *columns.lines))]
 
 
 def _service_account_email(credentials: Path) -> str:
@@ -237,10 +262,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--sheet-url", required=True)
     parser.add_argument("--respondents-tab", required=True)
     parser.add_argument("--invited-tab", required=True)
-    parser.add_argument("--postcode-col", required=True, help="heading of the respondents' postcode column")
-    parser.add_argument("--line-col", action="append", required=True, help="heading of an address line; repeat it")
-    parser.add_argument("--formula-col", default="", help="heading of the column holding the formula's ok/CHECK")
-    parser.add_argument("--final-col", default="", help="heading of the column holding the reviewed ok/CHECK/BAD")
+    parser.add_argument("--postcode-col", required=True, help="letter of the respondents' postcode column, such as AE")
+    parser.add_argument("--line-col", action="append", required=True, help="letter of an address line; repeat it")
+    parser.add_argument("--formula-col", default="", help="letter of the column holding the formula's ok/CHECK")
+    parser.add_argument("--final-col", default="", help="letter of the column holding the reviewed ok/CHECK/BAD")
     parser.add_argument("--credentials", type=Path, default=None, help="service account file (GOOGLE_AUTH_JSON_PATH)")
     parser.add_argument("--word-threshold", type=int, action="append", help="repeat to compare several")
     parser.add_argument("--no-number-threshold", type=int, default=MatchRules().no_number_threshold)
@@ -268,10 +293,14 @@ def main(argv: list[str] | None = None) -> int:
             [args.respondents_tab, args.invited_tab],
             args.credentials or config.get_google_auth_json_path(),
         )
-        respondents = rows_as_dicts(respondent_values, columns)
+        headings = column_headings(respondent_values, columns)
+        respondents = rows_by_letter(respondent_values, columns)
     except MeasureError as error:
         print(error, file=sys.stderr)
         return 1
+    for letter, heading in headings:
+        print(f"Column {letter}: {heading or '(no heading)'}")
+    print(f"Rows left out, no postcode or address: {len(respondent_values) - 1 - len(respondents)}")
     invited = read_invite_table(invited_values)
     print(f"Invited addresses read: {len(invited.rows)} at {invited.distinct_postcodes} postcodes")
     if invited.heading_skipped:

@@ -8,11 +8,12 @@ from opendlp.domain.address_matching import DEFAULT_RULES, MATCH_OPTIONS, MatchR
 from scripts.measure_address_matcher import (
     MeasureColumns,
     MeasureError,
+    column_headings,
     format_report,
     main,
     measure,
     read_tabs,
-    rows_as_dicts,
+    rows_by_letter,
 )
 
 COLUMNS = MeasureColumns(postcode="postcode", lines=("line1", "line2"), formula="formula", final="final")
@@ -113,18 +114,53 @@ class TestFormatReport:
         assert "Moved from" not in format_report(report, COLUMNS, DEFAULT_RULES)
 
 
-class TestRowsAsDicts:
-    def test_reads_rows_by_their_headings(self):
-        values = [["postcode", "line1", "line2", "formula", "final"], ["AB1 2CD", "12 High St", "", "ok", "ok"], []]
-        assert rows_as_dicts(values, COLUMNS) == [respondent("12 High St", formula="ok", final="ok")]
+class TestReadingColumnsByLetter:
+    COLUMNS = MeasureColumns(postcode="A", lines=("C", "d"), final="AB")
 
-    def test_a_missing_column_is_named(self):
-        with pytest.raises(MeasureError, match="line2"):
-            rows_as_dicts([["postcode", "line1", "formula", "final"]], COLUMNS)
+    def _row(self, *cells: str, final: str = "") -> list[str]:
+        return [*cells, *[""] * (27 - len(cells)), final]
+
+    def test_two_columns_with_the_same_heading_are_told_apart(self):
+        values = [
+            self._row("postcode", "address_line_1", "address_line_1", "address_line_2", final="address_check"),
+            self._row("AB1 2CD", "Wrong Lodge", "12 High St", "Anytown", final="ok"),
+        ]
+        assert rows_by_letter(values, self.COLUMNS) == [{"A": "AB1 2CD", "C": "12 High St", "d": "Anytown", "AB": "ok"}]
+        assert column_headings(values, self.COLUMNS) == [
+            ("A", "postcode"),
+            ("C", "address_line_1"),
+            ("d", "address_line_2"),
+            ("AB", "address_check"),
+        ]
+
+    def test_rows_with_no_postcode_or_address_are_left_out(self):
+        """Including a row where a formula filled down the sheet still shows a result."""
+        values = [
+            self._row("postcode"),
+            self._row("AB1 2CD", "", "12 High St"),
+            self._row(),
+            self._row(" ", "", " ", final="CHECK"),
+            self._row("AB1 2CD"),
+        ]
+        assert [row["A"] for row in rows_by_letter(values, self.COLUMNS)] == ["AB1 2CD", "AB1 2CD"]
+
+    def test_a_short_row_is_read_as_blank_cells(self):
+        assert rows_by_letter([self._row("postcode"), ["AB1 2CD"]], self.COLUMNS) == [
+            {"A": "AB1 2CD", "C": "", "d": "", "AB": ""}
+        ]
+
+    def test_a_column_past_the_end_is_named(self):
+        with pytest.raises(MeasureError, match="no column C"):
+            column_headings([["postcode", "line1"]], self.COLUMNS)
+
+    @pytest.mark.parametrize("letter", ["address_line_1", "3", "A1"])
+    def test_something_that_is_not_a_letter_is_refused(self, letter):
+        with pytest.raises(MeasureError, match="not a column letter"):
+            column_headings([self._row()], MeasureColumns(postcode=letter, lines=("A",)))
 
     def test_an_empty_tab_is_refused(self):
         with pytest.raises(MeasureError, match="empty"):
-            rows_as_dicts([], COLUMNS)
+            column_headings([], self.COLUMNS)
 
 
 class TestCredentials:
@@ -137,8 +173,8 @@ class TestCredentials:
             "--sheet-url=https://docs.google.com/spreadsheets/d/x",
             "--respondents-tab=R",
             "--invited-tab=I",
-            "--postcode-col=postcode",
-            "--line-col=line1",
+            "--postcode-col=A",
+            "--line-col=B",
             f"--credentials={tmp_path / 'absent.json'}",
         ])
         assert code == 1
