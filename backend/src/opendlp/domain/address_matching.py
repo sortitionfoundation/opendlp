@@ -19,11 +19,11 @@ import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from enum import Enum
 from itertools import pairwise
 from types import MappingProxyType
 
-from opendlp.domain.address_check import AddressCheckCalc, AddressCheckReason
-from opendlp.domain.respondent_derivation import normalise_lookup_key
+from opendlp.domain.address_check import AddressCheckCalc, AddressCheckReason, postcode_key
 
 # An address longer than this is not an address. The limits keep the cost of
 # scoring bounded whatever is typed into the form.
@@ -103,10 +103,19 @@ _JOINER_SPLIT = re.compile(r"[/\-]")
 _DIGITS_AND_LETTER = re.compile(r"^(\d+)[^\W\d_]?$", re.UNICODE)
 
 
+class NumberRule(Enum):
+    """When two addresses have "the same numbers". EXACT is the rule in use; the others are for measuring."""
+
+    EXACT = "exact"
+    ANY_ORDER = "any_order"
+    SPLIT_ANY_ORDER = "split_any_order"
+
+
 @dataclass(frozen=True)
 class MatchRules:
     word_threshold: int = 80
     no_number_threshold: int = 95
+    number_rule: NumberRule = NumberRule.EXACT
     abbreviations: Mapping[str, str] = DEFAULT_ABBREVIATIONS
     low_weight_words: frozenset[str] = DEFAULT_LOW_WEIGHT_WORDS
 
@@ -159,11 +168,6 @@ class MatchResult:
     reason: AddressCheckReason
     matched_id: uuid.UUID | None
     candidates: tuple[Candidate, ...]
-
-
-def postcode_key(postcode: str) -> str:
-    """The key the invited addresses are narrowed by. The one function to change when a country is added."""
-    return normalise_lookup_key(postcode)
 
 
 def _tokens(lines: Iterable[str]) -> list[str]:
@@ -253,6 +257,16 @@ def _number_parts(numbers: Sequence[str]) -> set[str]:
     return parts
 
 
+def same_numbers(a: Sequence[str], b: Sequence[str], rule: NumberRule) -> bool:
+    if rule is NumberRule.EXACT:
+        return tuple(a) == tuple(b)
+    if rule is NumberRule.ANY_ORDER:
+        return sorted(a) == sorted(b)
+    return sorted(part for token in a for part in _JOINER_SPLIT.split(token) if part) == sorted(
+        part for token in b for part in _JOINER_SPLIT.split(token) if part
+    )
+
+
 def _is_subsequence(short: Sequence[str], long: Sequence[str]) -> bool:
     remaining = iter(long)
     return all(token in remaining for token in short)
@@ -303,7 +317,7 @@ def _score(
 ) -> _Scored | None:
     """Score one listed address. With `worth_suggesting_only`, None for one too unlike to be worth scoring."""
     listed_parsed = parse_address(listed.lines, rules)
-    numbers_match = entered.parsed.numbers == listed_parsed.numbers
+    numbers_match = same_numbers(entered.parsed.numbers, listed_parsed.numbers, rules.number_rule)
     shares_number = bool(entered.number_parts & _number_parts(listed_parsed.numbers))
     if worth_suggesting_only:
         if entered.parsed.numbers and not (numbers_match or shares_number):

@@ -1,0 +1,258 @@
+"""ABOUTME: Measures the address matcher against a spreadsheet where people have already done the check
+ABOUTME: Reads two tabs of a Google Sheet, runs the matcher and prints counts only - never an address
+
+Run it as:
+
+    uv run python -m scripts.measure_address_matcher \\
+        --sheet-url https://docs.google.com/spreadsheets/d/... \\
+        --respondents-tab Respondents --invited-tab "UK Delivery Addresses" \\
+        --postcode-col zip_royal_mail --line-col address_line_1 --line-col address_line_2 \\
+        --final-col address_check
+
+The respondents tab has a heading row; the columns are named by their headings.
+The invited tab is read in the upload format: the postcode in the first column
+and the address lines after it. The sheet is only read, and nothing is saved.
+"""
+
+import argparse
+import json
+import sys
+import uuid
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from itertools import product
+from pathlib import Path
+
+import gspread
+from gspread.exceptions import APIError, SpreadsheetNotFound, WorksheetNotFound
+from sortition_algorithms import make_gsheet_client
+
+from opendlp import config
+from opendlp.domain.address_check import (
+    AddressCheckCalc,
+    AddressCheckReason,
+    InviteRow,
+    postcode_key,
+    read_invite_table,
+)
+from opendlp.domain.address_matching import (
+    EnteredAddress,
+    ListedAddress,
+    MatchRules,
+    NumberRule,
+    check_address,
+    suggest_addresses,
+)
+
+REQUEST_TIMEOUT_SECONDS = 60
+
+
+@dataclass(frozen=True)
+class MeasureColumns:
+    """The headings of the respondents tab the measurement reads. The last two may be empty."""
+
+    postcode: str
+    lines: tuple[str, ...]
+    formula: str = ""
+    final: str = ""
+
+
+@dataclass
+class MeasureReport:
+    respondents: int = 0
+    matcher_ok: int = 0
+    matcher_check: int = 0
+    check_by_reason: Counter[AddressCheckReason] = field(default_factory=Counter)
+    postcode_not_on_list_with_a_suggestion: int = 0
+    formula_check: int = 0
+    formula_check_matcher_ok: int = 0
+    formula_ok_matcher_check: int = 0
+    human_bad: int = 0
+    human_bad_matcher_ok: int = 0
+    human_ok_matcher_check: int = 0
+
+
+class MeasureError(Exception):
+    """Something the person running the script can put right, said without a traceback."""
+
+
+def _is(value: str, word: str) -> bool:
+    return value.strip().upper() == word
+
+
+def _listed(invited: Sequence[InviteRow]) -> list[ListedAddress]:
+    return [ListedAddress(invited_address_id=uuid.uuid4(), postcode=row.postcode, lines=row.lines) for row in invited]
+
+
+def measure(
+    respondents: Sequence[dict[str, str]],
+    invited: Sequence[InviteRow],
+    columns: MeasureColumns,
+    rules: MatchRules,
+) -> MeasureReport:
+    """Run the matcher over every respondent and count what it said against what the sheet says."""
+    listed = _listed(invited)
+    by_postcode: dict[str, list[ListedAddress]] = {}
+    for address in listed:
+        if address.postcode:
+            by_postcode.setdefault(postcode_key(address.postcode), []).append(address)
+
+    report = MeasureReport()
+    for row in respondents:
+        entered = EnteredAddress(
+            postcode=row.get(columns.postcode, ""),
+            lines=tuple(row.get(line, "") for line in columns.lines),
+        )
+        result = check_address(entered, by_postcode.get(postcode_key(entered.postcode), []), rules)
+        is_ok = result.calc is AddressCheckCalc.OK
+        report.respondents += 1
+        report.matcher_ok += is_ok
+        report.matcher_check += not is_ok
+        if not is_ok:
+            report.check_by_reason[result.reason] += 1
+        if result.reason is AddressCheckReason.POSTCODE_NOT_ON_LIST and suggest_addresses(entered, listed, rules, 1):
+            report.postcode_not_on_list_with_a_suggestion += 1
+        _count_against_the_sheet(report, row, columns, is_ok)
+    return report
+
+
+def _count_against_the_sheet(report: MeasureReport, row: dict[str, str], columns: MeasureColumns, is_ok: bool) -> None:
+    if columns.formula:
+        formula = row.get(columns.formula, "")
+        if _is(formula, "CHECK"):
+            report.formula_check += 1
+            report.formula_check_matcher_ok += is_ok
+        elif _is(formula, "OK"):
+            report.formula_ok_matcher_check += not is_ok
+    if columns.final:
+        final = row.get(columns.final, "")
+        if _is(final, "BAD"):
+            report.human_bad += 1
+            report.human_bad_matcher_ok += is_ok
+        elif _is(final, "OK"):
+            report.human_ok_matcher_check += not is_ok
+
+
+def format_report(report: MeasureReport, columns: MeasureColumns, rules: MatchRules) -> str:
+    """The report as text. Counts only: it can be pasted anywhere."""
+    heading = (
+        f"Rules: numbers {rules.number_rule.value}, words {rules.word_threshold}, "
+        f"named houses {rules.no_number_threshold}"
+    )
+    lines = [
+        heading,
+        f"  Respondents                                  {report.respondents}",
+        f"  Matcher says OK                              {report.matcher_ok}",
+        f"  Matcher says CHECK                           {report.matcher_check}",
+    ]
+    lines.extend(
+        f"    {reason.value:<43}{report.check_by_reason[reason]}"
+        for reason in AddressCheckReason
+        if report.check_by_reason[reason]
+    )
+    lines.append(f"  Postcode not on list, a suggestion found     {report.postcode_not_on_list_with_a_suggestion}")
+    if columns.formula:
+        lines += [
+            f"  Formula said CHECK                           {report.formula_check}",
+            f"    of which the matcher says OK               {report.formula_check_matcher_ok}",
+            f"  Formula said ok, the matcher says CHECK      {report.formula_ok_matcher_check}",
+        ]
+    if columns.final:
+        lines += [
+            f"  Marked BAD by a person                       {report.human_bad}",
+            f"    of which the matcher says OK (must be 0)   {report.human_bad_matcher_ok}",
+            f"  Marked ok by a person, the matcher says CHECK {report.human_ok_matcher_check}",
+        ]
+    return "\n".join(lines)
+
+
+def rows_as_dicts(values: Sequence[Sequence[str]], columns: MeasureColumns) -> list[dict[str, str]]:
+    """Turn a tab with a heading row into one dict per row, checking the named columns are there."""
+    if not values:
+        raise MeasureError("The respondents tab is empty.")
+    headings = [str(cell).strip() for cell in values[0]]
+    wanted = [columns.postcode, *columns.lines, *(name for name in (columns.formula, columns.final) if name)]
+    missing = [name for name in wanted if name not in headings]
+    if missing:
+        raise MeasureError(f"The respondents tab has no column called: {', '.join(missing)}")
+    return [dict(zip(headings, (str(cell) for cell in row), strict=False)) for row in values[1:] if any(row)]
+
+
+def _service_account_email(credentials: Path) -> str:
+    try:
+        return str(json.loads(credentials.read_text()).get("client_email", ""))
+    except OSError, ValueError:
+        return ""
+
+
+def read_tabs(sheet_url: str, tabs: Sequence[str], credentials: Path) -> list[list[list[str]]]:
+    """Every cell of each named tab. Read-only."""
+    if not credentials.is_file():
+        raise MeasureError(f"No service account file at {credentials}. Pass --credentials.")
+    email = _service_account_email(credentials)
+    try:
+        client = make_gsheet_client(
+            credentials, request_timeout=REQUEST_TIMEOUT_SECONDS, http_client=gspread.HTTPClient
+        )
+        spreadsheet = client.open_by_url(sheet_url)
+        return [spreadsheet.worksheet(tab).get_all_values() for tab in tabs]
+    except WorksheetNotFound as error:
+        raise MeasureError(f"The spreadsheet has no tab called {error}.") from error
+    except (PermissionError, SpreadsheetNotFound, APIError) as error:
+        raise MeasureError(
+            f"Could not open the spreadsheet. Share it (view only is enough) with the service account {email}."
+        ) from error
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--sheet-url", required=True)
+    parser.add_argument("--respondents-tab", required=True)
+    parser.add_argument("--invited-tab", required=True)
+    parser.add_argument("--postcode-col", required=True, help="heading of the respondents' postcode column")
+    parser.add_argument("--line-col", action="append", required=True, help="heading of an address line; repeat it")
+    parser.add_argument("--formula-col", default="", help="heading of the column holding the formula's ok/CHECK")
+    parser.add_argument("--final-col", default="", help="heading of the column holding the reviewed ok/CHECK/BAD")
+    parser.add_argument("--credentials", type=Path, default=None, help="service account file (GOOGLE_AUTH_JSON_PATH)")
+    parser.add_argument("--word-threshold", type=int, action="append", help="repeat to compare several")
+    parser.add_argument("--no-number-threshold", type=int, default=MatchRules().no_number_threshold)
+    parser.add_argument(
+        "--number-rule", action="append", choices=[rule.value for rule in NumberRule], help="repeat to compare several"
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    columns = MeasureColumns(
+        postcode=args.postcode_col, lines=tuple(args.line_col), formula=args.formula_col, final=args.final_col
+    )
+    try:
+        respondent_values, invited_values = read_tabs(
+            args.sheet_url,
+            [args.respondents_tab, args.invited_tab],
+            args.credentials or config.get_google_auth_json_path(),
+        )
+        respondents = rows_as_dicts(respondent_values, columns)
+    except MeasureError as error:
+        print(error, file=sys.stderr)
+        return 1
+    invited = read_invite_table(invited_values)
+    print(f"Invited addresses read: {len(invited.rows)} at {invited.distinct_postcodes} postcodes")
+    if invited.heading_skipped:
+        print("The first row of the invited tab looked like a heading and was left out.")
+
+    thresholds = args.word_threshold or [MatchRules().word_threshold]
+    number_rules = [NumberRule(value) for value in args.number_rule or [NumberRule.EXACT.value]]
+    for number_rule, threshold in product(number_rules, thresholds):
+        rules = MatchRules(
+            word_threshold=threshold, no_number_threshold=args.no_number_threshold, number_rule=number_rule
+        )
+        print()
+        print(format_report(measure(respondents, invited.rows, columns, rules), columns, rules))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
