@@ -3237,6 +3237,53 @@ msgstr "A kiválasztás eredményeinek írása az adatbázisba"
 msgid "Writing results to database failed: %(error)s"
 msgstr "Az eredmények adatbázisba írása sikertelen: %(error)s"
 
+#: src/opendlp/service_layer/address_check_service.py
+msgid "Choose the question that holds the postcode"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+msgid "Choose at least one question that holds a line of the address"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+msgid "The postcode question cannot also be a line of the address"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+msgid "Each address question can only be chosen once"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+#, python-format
+msgid "'%(key)s' is not one of this project's questions"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+#, python-format
+msgid ""
+"'%(key)s' is worked out from other answers, so it cannot be part of the "
+"address"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+#, python-format
+msgid "'%(key)s' is a checkbox, so it cannot be part of the address"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+msgid "The address check is not available for a project that uses a Google Sheet"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+msgid ""
+"Choose the postcode and address questions before switching the address "
+"check on"
+msgstr ""
+
+#: src/opendlp/service_layer/address_check_service.py
+msgid "Upload the invited addresses before switching the address check on"
+msgstr ""
+
 #: src/opendlp/service_layer/assembly_clone_service.py
 msgid ""
 "The registration form needs its questions. Clone the questions too, or "
@@ -3614,6 +3661,22 @@ msgstr "A kép túl sok képpontot tartalmaz"
 msgid "The image could not be read"
 msgstr "A képet nem sikerült beolvasni"
 
+#: src/opendlp/service_layer/invited_address_service.py
+#, python-format
+msgid ""
+"Row %(row)d cannot be used: a cell is longer than %(length)d characters, "
+"or the address has more than %(lines)d lines."
+msgstr ""
+
+#: src/opendlp/service_layer/invited_address_service.py
+#, python-format
+msgid "The file has too many addresses. The limit is %(limit)d."
+msgstr ""
+
+#: src/opendlp/service_layer/invited_address_service.py
+msgid "The file has no addresses in it."
+msgstr ""
+
 #: src/opendlp/service_layer/login_rate_limit_service.py
 msgid "sign-in"
 msgstr "bejelentkezés"
@@ -3852,6 +3915,11 @@ msgstr "'%(key)s' rögzített mező nem törölhető"
 #, python-format
 msgid "'%(key)s' cannot be deleted — it is used to derive: %(deps)s"
 msgstr "\"%(key)s\" nem törölhető – ebből származtatott mezők: %(deps)s"
+
+#: src/opendlp/service_layer/respondent_field_schema_service.py
+#, python-format
+msgid "'%(key)s' cannot be deleted — it is used by the address check"
+msgstr ""
 
 #: src/opendlp/service_layer/respondent_field_schema_service.py
 #, python-format
