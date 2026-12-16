@@ -881,7 +881,7 @@ Each step is on its own branch, stacked on the one before, so each can be its ow
 - [x] 6. Applying the check — branch `1335-address-check-6-apply`
 - [x] 7. The gate — branch `1335-address-check-7-gate`
 - [x] 8. Review services — branch `1335-address-check-8-review`
-- [ ] 9. Documentation
+- [x] 9. Documentation — branch `1335-address-check-9-docs`
 
 No step waits on an open question. Steps 1 and 3 are independent of each other and of everything else, and go first (Q24).
 

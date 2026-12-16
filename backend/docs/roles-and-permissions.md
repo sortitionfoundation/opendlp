@@ -75,6 +75,10 @@ Read-only (no personal data) holds the first two rows and nothing else.
 | `EDIT_REGISTRATION_URLS` | a registration page's URL and short URL | ✓ | | |
 | `PUBLISH_REGISTRATION` | publish, unpublish and reopen registration pages | ✓ | | |
 | `CLOSE_REGISTRATION` | close registration pages | ✓ | | |
+| `MANAGE_ADDRESS_CHECK` | the address check's questions, uploading the invited addresses, switching the check on and off | ✓ | | |
+| `REVIEW_ADDRESS_CHECK` | the queue of addresses to look at; deciding one is OK or BAD, and undoing that | ✓ | | |
+| `EXPORT_INVITED_ADDRESSES` | download the invited addresses | ✓ | | |
+| `DELETE_INVITED_ADDRESSES` | delete the invited addresses | ✓ | | |
 
 ### `GlobalPermission` — held everywhere
 
@@ -248,11 +252,15 @@ The Team card hides the bin and the pencil that would be refused.
 `WITHHELD_WHILE_ARCHIVED` (`domain/permissions.py`) from everyone, admins
 included: `EDIT_PROJECT_DETAILS`, `EDIT_TARGETS`, `EDIT_RESPONDENT_FIELDS`,
 `ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`, `RECORD_CONFIRMATIONS`,
-`RUN_SELECTION`, `EDIT_REGISTRATION` and `PUBLISH_REGISTRATION`. What stays:
+`RUN_SELECTION`, `EDIT_REGISTRATION`, `PUBLISH_REGISTRATION`,
+`MANAGE_ADDRESS_CHECK` and `REVIEW_ADDRESS_CHECK`. What stays:
 
-- looking, and every export;
+- looking, and every export, `EXPORT_INVITED_ADDRESSES` among them;
 - what a data subject can ask for: `EDIT_RESPONDENTS` (correcting someone's
   details) and `DELETE_RESPONDENTS` (erasing them);
+- `DELETE_INVITED_ADDRESSES`: the invited addresses are personal data, and an
+  archived project is when someone tidies them away. See
+  [the address check](address-check.md#permissions);
 - taking things down: `CLOSE_REGISTRATION` and `CANCEL_TASK`;
 - `EDIT_REGISTRATION_URLS`, so a page's address can be given up, or moved out of
   the way of one another project took in the meantime, before unarchiving. An
