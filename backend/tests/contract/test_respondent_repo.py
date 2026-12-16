@@ -187,7 +187,7 @@ class TestCountAvailableForSelection:
         # Not available: can_attend=False
         _make_respondent(respondent_backend, assembly.id, external_id="R005", can_attend=False)
 
-        assert respondent_backend.repo.count_available_for_selection(assembly.id) == 2
+        assert respondent_backend.repo.count_available_for_selection(assembly.id, address_check=False) == 2
 
 
 class TestDelete:
@@ -668,7 +668,7 @@ class TestIncludeDeletedFiltering:
         _make_respondent(respondent_backend, assembly.id, external_id="R-POOL")
         _make_respondent(respondent_backend, assembly.id, external_id="R-DEAD", status=RespondentStatus.DELETED)
 
-        assert respondent_backend.repo.count_available_for_selection(assembly.id) == 1
+        assert respondent_backend.repo.count_available_for_selection(assembly.id, address_check=False) == 1
 
 
 class TestGetSelectedAttributeValueCounts:
@@ -850,7 +850,9 @@ class TestGetAttributeValueAvailableCounts:
             can_attend=True,
         )
 
-        assert respondent_backend.repo.get_attribute_value_available_counts(assembly.id, "gender") == {"Female": 2}
+        assert respondent_backend.repo.get_attribute_value_available_counts(
+            assembly.id, "gender", address_check=False
+        ) == {"Female": 2}
 
     def test_excludes_the_ineligible_and_those_who_cannot_attend(self, respondent_backend: ContractBackend):
         assembly = respondent_backend.make_assembly()
@@ -870,7 +872,9 @@ class TestGetAttributeValueAvailableCounts:
             can_attend=False,
         )
 
-        assert respondent_backend.repo.get_attribute_value_available_counts(assembly.id, "gender") == {"Female": 1}
+        assert respondent_backend.repo.get_attribute_value_available_counts(
+            assembly.id, "gender", address_check=False
+        ) == {"Female": 1}
 
     def test_counts_only_the_pool(self, respondent_backend: ContractBackend):
         """Selected, confirmed and withdrawn respondents are no longer available to select."""
@@ -887,10 +891,15 @@ class TestGetAttributeValueAvailableCounts:
                 status=status,
             )
 
-        assert respondent_backend.repo.get_attribute_value_available_counts(assembly.id, "gender") == {"Female": 1}
+        assert respondent_backend.repo.get_attribute_value_available_counts(
+            assembly.id, "gender", address_check=False
+        ) == {"Female": 1}
 
     def test_returns_empty_for_an_assembly_with_no_respondents(self, respondent_backend: ContractBackend):
-        assert respondent_backend.repo.get_attribute_value_available_counts(uuid.uuid4(), "gender") == {}
+        assert (
+            respondent_backend.repo.get_attribute_value_available_counts(uuid.uuid4(), "gender", address_check=False)
+            == {}
+        )
 
 
 class TestGetByAssemblyIdStatuses:
@@ -1315,3 +1324,60 @@ class TestPaginatedAddressCheckFilter:
 
         _found, total = backend.repo.get_by_assembly_id_paginated(assembly.id)
         assert total == 2
+
+
+class TestTheAddressCheckGate:
+    """Available for selection, with the project's address check applied and without."""
+
+    def _pool(self, backend: ContractBackend) -> uuid.UUID:
+        """One respondent of each address check value in the pool, and an OK one who is not available anyway."""
+        assembly = backend.make_assembly()
+        for calc, decision in [
+            (AddressCheckCalc.OK, AddressCheckDecision.NONE),
+            (AddressCheckCalc.CHECK, AddressCheckDecision.OK),
+            (AddressCheckCalc.CHECK, AddressCheckDecision.NONE),
+            (AddressCheckCalc.OK, AddressCheckDecision.BAD),
+            (AddressCheckCalc.NOT_CHECKED, AddressCheckDecision.NONE),
+        ]:
+            respondent = _checked(backend, assembly.id, calc=calc, decision=decision)
+            respondent.attributes = {"gender": "Female"}
+        selected = _checked(backend, assembly.id, calc=AddressCheckCalc.OK, status=RespondentStatus.SELECTED)
+        selected.attributes = {"gender": "Female"}
+        backend.commit()
+        return assembly.id
+
+    def test_count_available(self, respondent_backend: ContractBackend):
+        assembly_id = self._pool(respondent_backend)
+        assert respondent_backend.repo.count_available_for_selection(assembly_id, address_check=True) == 2
+        assert respondent_backend.repo.count_available_for_selection(assembly_id, address_check=False) == 5
+
+    def test_available_counts_by_value(self, respondent_backend: ContractBackend):
+        assembly_id = self._pool(respondent_backend)
+        repo = respondent_backend.repo
+        assert repo.get_attribute_value_available_counts(assembly_id, "gender", address_check=True) == {"Female": 2}
+        assert repo.get_attribute_value_available_counts(assembly_id, "gender", address_check=False) == {"Female": 5}
+
+    def test_the_pool_a_selection_reads(self, respondent_backend: ContractBackend):
+        assembly_id = self._pool(respondent_backend)
+        gated = respondent_backend.repo.get_by_assembly_id(
+            assembly_id, status=RespondentStatus.POOL, eligible_only=True, address_check=AddressCheckState.OK
+        )
+        assert len(gated) == 2
+        assert {r.address_check for r in gated} == {AddressCheckState.OK}
+        ungated = respondent_backend.repo.get_by_assembly_id(
+            assembly_id, status=RespondentStatus.POOL, eligible_only=True
+        )
+        assert len(ungated) == 5
+
+    def test_the_filter_reads_each_value(self, respondent_backend: ContractBackend):
+        assembly_id = self._pool(respondent_backend)
+        counts = {
+            state: len(respondent_backend.repo.get_by_assembly_id(assembly_id, address_check=state))
+            for state in AddressCheckState
+        }
+        assert counts == {
+            AddressCheckState.NOT_CHECKED: 1,
+            AddressCheckState.OK: 3,
+            AddressCheckState.CHECK: 1,
+            AddressCheckState.BAD: 1,
+        }

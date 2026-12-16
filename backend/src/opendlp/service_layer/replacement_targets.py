@@ -21,6 +21,7 @@ from opendlp.domain.respondents import matching_attribute_column
 from opendlp.domain.selection_settings import SelectionSettings
 from opendlp.domain.targets import ReplacementMinMax, replacement_min_max
 from opendlp.domain.value_objects import SELECTED_RESPONDENT_STATUSES
+from opendlp.service_layer.address_check_service import address_check_is_on
 from opendlp.service_layer.error_translation import translate_sortition_error
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
 from opendlp.service_layer.permissions import (
@@ -209,13 +210,16 @@ def _build_category(
     assembly_id: uuid.UUID,
     category: TargetCategory,
     attribute_columns: list[str],
+    address_check: bool,
 ) -> ReplacementCategory:
     attribute_name = matching_attribute_column(category.name, attribute_columns)
     held_by_value: dict[str, int] = {}
     available_by_value: dict[str, int] = {}
     if attribute_name:
         held_by_value = uow.respondents.get_selected_attribute_value_counts(assembly_id, attribute_name)
-        available_by_value = uow.respondents.get_attribute_value_available_counts(assembly_id, attribute_name)
+        available_by_value = uow.respondents.get_attribute_value_available_counts(
+            assembly_id, attribute_name, address_check=address_check
+        )
     return ReplacementCategory(
         name=category.name,
         category_id=category.id,
@@ -243,8 +247,9 @@ def build_replacement_plan(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly
     status_counts = uow.respondents.count_by_status(assembly_id)
     held_total = sum(status_counts.get(status, 0) for status in SELECTED_RESPONDENT_STATUSES)
     attribute_columns = uow.respondents.get_attribute_columns(assembly_id)
+    address_check = address_check_is_on(uow, assembly_id)
     categories = [
-        _build_category(uow, assembly_id, category, attribute_columns)
+        _build_category(uow, assembly_id, category, attribute_columns, address_check)
         for category in uow.target_categories.get_by_assembly_id(assembly_id)
     ]
     return ReplacementPlan(
@@ -492,7 +497,10 @@ def validate_replacement_form(
         result.errors.append(translate_sortition_error(e))
         return result
 
-    select_data = adapters.SelectionData(OpenDLPDataAdapter(uow, assembly_id, targets_snapshot=result.targets_snapshot))
+    data_source = OpenDLPDataAdapter(
+        uow, assembly_id, address_check=address_check_is_on(uow, assembly_id), targets_snapshot=result.targets_snapshot
+    )
+    select_data = adapters.SelectionData(data_source)
     try:
         # without the min/max check, which is reported just below in our own words
         features, _f_report = select_data.load_features(validate_min_max=False)

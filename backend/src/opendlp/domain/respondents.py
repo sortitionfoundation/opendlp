@@ -415,8 +415,15 @@ class Respondent:
         """
         return self.eligible is not False and self.can_attend is not False
 
-    def is_available_for_selection(self) -> bool:
-        """Check if respondent is available for selection"""
+    def is_available_for_selection(self, *, address_check: bool) -> bool:
+        """Whether a selection may pick this respondent.
+
+        ``address_check`` says whether the project's address check applies. If
+        it does, only an address check of OK will do: someone waiting for a
+        decision, refused, or never checked is not available.
+        """
+        if address_check and self.address_check is not AddressCheckState.OK:
+            return False
         return self.selection_status == RespondentStatus.POOL and self.passes_selection_checks()
 
     @property

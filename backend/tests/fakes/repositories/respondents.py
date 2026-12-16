@@ -56,6 +56,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         status: RespondentStatus | None = None,
         eligible_only: bool = False,
         include_deleted: bool = False,
+        address_check: AddressCheckState | None = None,
     ) -> list[Respondent]:
         results = [r for r in self._items if r.assembly_id == assembly_id]
         if status:
@@ -64,6 +65,8 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             results = [r for r in results if r.selection_status != RespondentStatus.DELETED]
         if eligible_only:
             results = [r for r in results if r.passes_selection_checks()]
+        if address_check is not None:
+            results = [r for r in results if r.address_check is address_check]
         return results
 
     def count_by_registration_page(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
@@ -186,8 +189,12 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         ]
         return sorted(matched, key=lambda r: (r.created_at, r.id))
 
-    def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
-        return sum(1 for r in self._items if r.assembly_id == assembly_id and r.is_available_for_selection())
+    def count_available_for_selection(self, assembly_id: uuid.UUID, *, address_check: bool) -> int:
+        return sum(
+            1
+            for r in self._items
+            if r.assembly_id == assembly_id and r.is_available_for_selection(address_check=address_check)
+        )
 
     def count_by_selection_run(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
         counts: dict[uuid.UUID, int] = {}
@@ -290,10 +297,12 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             by_status[r.selection_status] = by_status.get(r.selection_status, 0) + 1
         return counts
 
-    def get_attribute_value_available_counts(self, assembly_id: uuid.UUID, attribute_name: str) -> dict[str, int]:
+    def get_attribute_value_available_counts(
+        self, assembly_id: uuid.UUID, attribute_name: str, *, address_check: bool
+    ) -> dict[str, int]:
         counts: dict[str, int] = {}
         for r in self._items:
-            if r.assembly_id != assembly_id or not r.is_available_for_selection():
+            if r.assembly_id != assembly_id or not r.is_available_for_selection(address_check=address_check):
                 continue
             val = _as_text(r.attributes.get(attribute_name) if r.attributes else None)
             if val is not None:

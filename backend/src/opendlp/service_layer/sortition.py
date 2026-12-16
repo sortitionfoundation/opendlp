@@ -29,6 +29,7 @@ from opendlp.domain.value_objects import (
     SelectionRunStatus,
     SelectionTaskType,
 )
+from opendlp.service_layer.address_check_service import address_check_is_on, address_check_run_settings
 from opendlp.service_layer.error_translation import translate_sortition_error
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
@@ -514,7 +515,7 @@ def check_db_selection_data(
             num_people=0,
         )
 
-    data_source = OpenDLPDataAdapter(uow, assembly_id)
+    data_source = OpenDLPDataAdapter(uow, assembly_id, address_check=address_check_is_on(uow, assembly_id))
     select_data = adapters.SelectionData(data_source)
 
     try:
@@ -540,6 +541,12 @@ def check_db_selection_data(
     )
 
 
+def _address_check_used(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, apply: bool) -> dict[str, Any]:
+    """The address check entry for a run's settings_used: nothing at all while the project's check is off."""
+    used = address_check_run_settings(uow, assembly_id, apply=apply)
+    return {} if used is None else {"address_check": used}
+
+
 @require_project_permission(ProjectPermission.RUN_SELECTION)
 def start_db_select_task(
     uow: AbstractUnitOfWork,
@@ -548,7 +555,17 @@ def start_db_select_task(
     test_selection: bool = False,
     *,
     task_runner: TaskRunner,
+    apply_address_check: bool = True,
 ) -> uuid.UUID:
+    """Start a selection, or a test selection, over the database.
+
+    While the project's address check is on, only respondents whose address
+    check is OK are in the pool. ``apply_address_check=False`` leaves the check
+    out of this one run. Which it was, and the counts at the time, are stored
+    under settings_used["address_check"].
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
     assembly = uow.assemblies.get(assembly_id)
     if not assembly:
         raise AssemblyNotFoundError(f"Assembly {assembly_id} not found")
@@ -595,6 +612,7 @@ def start_db_select_task(
             "check_same_address": settings_obj.check_same_address,
             "check_same_address_columns": settings_obj.check_same_address_columns,
             "columns_to_keep": settings_obj.columns_to_keep,
+            **_address_check_used(uow, assembly_id, apply_address_check),
         },
         targets_used=target_categories_to_snapshot(target_categories),
         user_id=user_id,
@@ -614,6 +632,7 @@ def start_db_replace_task(
     replacement_info: dict[str, Any],
     *,
     task_runner: TaskRunner,
+    apply_address_check: bool = True,
 ) -> uuid.UUID:
     """Start a replacement selection over the database.
 
@@ -622,6 +641,9 @@ def start_db_replace_task(
     values alongside the used ones. ``replacement_info`` is the headline
     arithmetic (places held, places to fill, the number used) and is stored
     under settings_used["replacement"].
+
+    The address check applies as it does to an initial selection, with the same
+    ``apply_address_check=False`` to leave it out of this one run.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -667,6 +689,7 @@ def start_db_replace_task(
             "check_same_address_columns": settings_obj.check_same_address_columns,
             "columns_to_keep": settings_obj.columns_to_keep,
             "replacement": replacement_info,
+            **_address_check_used(uow, assembly_id, apply_address_check),
         },
         targets_used=targets_snapshot,
         user_id=user_id,

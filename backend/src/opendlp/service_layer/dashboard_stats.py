@@ -21,6 +21,7 @@ from opendlp.domain.value_objects import (
     RespondentStatus,
     headline_registration_count,
 )
+from opendlp.service_layer.address_check_service import address_check_is_on
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
 from opendlp.service_layer.permissions import (
@@ -212,6 +213,7 @@ def _build_category(
     assembly_id: uuid.UUID,
     category: TargetCategory,
     attribute_columns: list[str],
+    address_check: bool,
 ) -> DashboardCategory:
     """One category's rows, counted from the respondents holding each of its values.
 
@@ -224,7 +226,9 @@ def _build_category(
     available_by_value: dict[str, int] = {}
     if attribute_name:
         counts_by_value = uow.respondents.get_attribute_value_counts_by_status(assembly_id, attribute_name)
-        available_by_value = uow.respondents.get_attribute_value_available_counts(assembly_id, attribute_name)
+        available_by_value = uow.respondents.get_attribute_value_available_counts(
+            assembly_id, attribute_name, address_check=address_check
+        )
 
     target_pcts = category.percentages_from_minmax()
     rows = [
@@ -263,7 +267,10 @@ def get_assembly_dashboard_report(
     """
     context = _load_dashboard_context(uow, assembly_id)
     attribute_columns = uow.respondents.get_attribute_columns(assembly_id)
-    categories = [_build_category(uow, assembly_id, category, attribute_columns) for category in context.categories]
+    address_check = address_check_is_on(uow, assembly_id)
+    categories = [
+        _build_category(uow, assembly_id, category, attribute_columns, address_check) for category in context.categories
+    ]
 
     unmet_targets = [
         UnmetTarget(

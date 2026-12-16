@@ -28,7 +28,7 @@ class _StubRespondentRepository:
         self.queried_attributes.append(attribute_name)
         return self._by_status
 
-    def get_attribute_value_available_counts(self, assembly_id, attribute_name):
+    def get_attribute_value_available_counts(self, assembly_id, attribute_name, *, address_check):
         return self._available
 
 
@@ -136,7 +136,7 @@ class TestBuildingACategory:
             TargetValue(value="Female", min=1, max=1, percentage_target=60.0),
         )
 
-        result = _build_category(self._uow(), uuid.uuid4(), category, ["gender"])
+        result = _build_category(self._uow(), uuid.uuid4(), category, ["gender"], False)
 
         assert [row.population_pct for row in result.rows] == [40.0, 60.0]
         assert [row.target_pct for row in result.rows] == [50.0, 50.0]
@@ -147,7 +147,7 @@ class TestBuildingACategory:
             TargetValue(value="Female", min=3, max=5),
         )
 
-        result = _build_category(self._uow(), uuid.uuid4(), category, ["gender"])
+        result = _build_category(self._uow(), uuid.uuid4(), category, ["gender"], False)
 
         # (1 + 3) and (3 + 5) out of 12
         assert [row.target_pct for row in result.rows] == [pytest.approx(33.3), pytest.approx(66.7)]
@@ -160,7 +160,7 @@ class TestBuildingACategory:
             TargetValue(value="Female", min=1, max=1),
         )
 
-        result = _build_category(self._uow(), uuid.uuid4(), category, ["gender"])
+        result = _build_category(self._uow(), uuid.uuid4(), category, ["gender"], False)
 
         assert [row.population_pct for row in result.rows] == [90.0, None]
         assert [row.target_pct for row in result.rows] == [50.0, 50.0]
@@ -174,7 +174,7 @@ class TestBuildingACategory:
             },
         )
 
-        result = _build_category(uow, uuid.uuid4(), category, ["gender"])
+        result = _build_category(uow, uuid.uuid4(), category, ["gender"], False)
 
         assert result.rows[0].pool_count == 3
         assert result.unmatched_count == 3
@@ -184,14 +184,14 @@ class TestBuildingACategory:
         category = _category(TargetValue(value="Male", min=0, max=10))
         uow = self._uow(by_status={"Other": {RespondentStatus.WITHDRAWN: 5}})
 
-        assert _build_category(uow, uuid.uuid4(), category, ["gender"]).unmatched_count == 0
+        assert _build_category(uow, uuid.uuid4(), category, ["gender"], False).unmatched_count == 0
 
     def test_a_category_matching_no_attribute_keeps_its_values_at_zero(self):
         """The targets are still set - there is just nothing to measure them against."""
         category = _category(TargetValue(value="Male", min=4, max=6))
         uow = self._uow(by_status={"Male": {RespondentStatus.POOL: 99}})
 
-        result = _build_category(uow, uuid.uuid4(), category, ["postcode"])
+        result = _build_category(uow, uuid.uuid4(), category, ["postcode"], False)
 
         assert uow.respondents.queried_attributes == []
         assert result.rows[0].pool_count == 0
@@ -199,7 +199,7 @@ class TestBuildingACategory:
         assert result.unmatched_count == 0
 
     def test_a_category_with_no_values_has_no_rows(self):
-        assert _build_category(self._uow(), uuid.uuid4(), _category(), ["gender"]).rows == []
+        assert _build_category(self._uow(), uuid.uuid4(), _category(), ["gender"], False).rows == []
 
 
 class TestThePercentageHelper:

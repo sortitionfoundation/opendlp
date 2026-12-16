@@ -168,6 +168,7 @@ def run_db_select(
             settings,
             report,
             run_log=run_log,
+            address_check=selection_run.run_applies_address_check(uow, task_id),
             targets_snapshot=targets_snapshot,
             number_to_select=number_people_wanted,
         )
