@@ -381,13 +381,16 @@ class Respondent:
             selection_run_id=selection_run_id,
         )
 
+    def passes_selection_checks(self) -> bool:
+        """The part of "available for selection" that is about the respondent and not their status.
+
+        Only an explicit False rules someone out; None means not yet set.
+        """
+        return self.eligible is not False and self.can_attend is not False
+
     def is_available_for_selection(self) -> bool:
         """Check if respondent is available for selection"""
-        return (
-            self.selection_status == RespondentStatus.POOL
-            and self.eligible is not False
-            and self.can_attend is not False
-        )
+        return self.selection_status == RespondentStatus.POOL and self.passes_selection_checks()
 
     def get_attribute(self, key: str, default: Any = None) -> Any:
         """Safely get attribute value"""

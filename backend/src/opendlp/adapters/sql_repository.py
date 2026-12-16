@@ -4,7 +4,21 @@ ABOUTME: Provides concrete database operations using SQLAlchemy sessions"""
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, and_, cast, delete, distinct, func, insert, literal, or_, select, text, update
+from sqlalchemy import (
+    JSON,
+    ColumnElement,
+    and_,
+    cast,
+    delete,
+    distinct,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Query
 from sqlalchemy.orm.util import identity_key
@@ -1324,6 +1338,19 @@ class SqlAlchemyTargetCategoryRepository(SqlAlchemyRepository, TargetCategoryRep
         return result.rowcount  # type: ignore[attr-defined, no-any-return]
 
 
+def _passes_selection_checks() -> ColumnElement[bool]:
+    """The part of "available for selection" that is about the respondent and not their status.
+
+    The one SQL statement of the rule; `Respondent.passes_selection_checks` is
+    the same rule on a loaded respondent. The flags are three-way states:
+    True=yes, False=no, None=not yet set. Only an explicit False rules someone out.
+    """
+    return and_(
+        or_(orm.respondents.c.eligible == True, orm.respondents.c.eligible.is_(None)),  # noqa: E712
+        or_(orm.respondents.c.can_attend == True, orm.respondents.c.can_attend.is_(None)),  # noqa: E712
+    )
+
+
 class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository):
     """SQLAlchemy implementation of RespondentRepository."""
 
@@ -1351,14 +1378,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
             query = query.filter(orm.respondents.c.selection_status != RespondentStatus.DELETED)
 
         if eligible_only:
-            # These are three-way states: True=yes, False=no, None=not yet set.
-            # Only exclude respondents explicitly marked as False.
-            query = query.filter(
-                and_(
-                    or_(orm.respondents.c.eligible == True, orm.respondents.c.eligible.is_(None)),  # noqa: E712
-                    or_(orm.respondents.c.can_attend == True, orm.respondents.c.can_attend.is_(None)),  # noqa: E712
-                )
-            )
+            query = query.filter(_passes_selection_checks())
 
         return query.order_by(orm.respondents.c.created_at.desc()).all()
 
@@ -1450,14 +1470,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
             query = query.filter(orm.respondents.c.selection_run_id == selection_run_id)
 
         if eligible_only:
-            # These are three-way states: True=yes, False=no, None=not yet set.
-            # Only exclude respondents explicitly marked as False.
-            query = query.filter(
-                and_(
-                    or_(orm.respondents.c.eligible == True, orm.respondents.c.eligible.is_(None)),  # noqa: E712
-                    or_(orm.respondents.c.can_attend == True, orm.respondents.c.can_attend.is_(None)),  # noqa: E712
-                )
-            )
+            query = query.filter(_passes_selection_checks())
 
         total_count = query.count()
         offset = (page - 1) * per_page
@@ -1502,8 +1515,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
                 and_(
                     orm.respondents.c.assembly_id == assembly_id,
                     orm.respondents.c.selection_status == RespondentStatus.POOL,
-                    or_(orm.respondents.c.eligible == True, orm.respondents.c.eligible.is_(None)),  # noqa: E712
-                    or_(orm.respondents.c.can_attend == True, orm.respondents.c.can_attend.is_(None)),  # noqa: E712
+                    _passes_selection_checks(),
                 )
             )
             .count()
@@ -1701,8 +1713,7 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
                     orm.respondents.c.assembly_id == assembly_id,
                     orm.respondents.c.attributes[attribute_name].isnot(None),
                     orm.respondents.c.selection_status == RespondentStatus.POOL,
-                    or_(orm.respondents.c.eligible == True, orm.respondents.c.eligible.is_(None)),  # noqa: E712
-                    or_(orm.respondents.c.can_attend == True, orm.respondents.c.can_attend.is_(None)),  # noqa: E712
+                    _passes_selection_checks(),
                 )
             )
             .group_by(val_col)

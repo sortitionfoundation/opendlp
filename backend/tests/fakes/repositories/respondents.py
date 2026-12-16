@@ -61,7 +61,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         elif not include_deleted:
             results = [r for r in results if r.selection_status != RespondentStatus.DELETED]
         if eligible_only:
-            results = [r for r in results if r.eligible is not False and r.can_attend is not False]
+            results = [r for r in results if r.passes_selection_checks()]
         return results
 
     def count_by_registration_page(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
@@ -117,7 +117,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         if selection_run_id is not None:
             results = [r for r in results if r.selection_run_id == selection_run_id]
         if eligible_only:
-            results = [r for r in results if r.eligible is not False and r.can_attend is not False]
+            results = [r for r in results if r.passes_selection_checks()]
         total_count = len(results)
         offset = (page - 1) * per_page
         paginated = results[offset : offset + per_page]
@@ -149,14 +149,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         return counts
 
     def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
-        return sum(
-            1
-            for r in self._items
-            if r.assembly_id == assembly_id
-            and r.selection_status == RespondentStatus.POOL
-            and r.eligible is not False
-            and r.can_attend is not False
-        )
+        return sum(1 for r in self._items if r.assembly_id == assembly_id and r.is_available_for_selection())
 
     def count_by_selection_run(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
         counts: dict[uuid.UUID, int] = {}
@@ -262,9 +255,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
     def get_attribute_value_available_counts(self, assembly_id: uuid.UUID, attribute_name: str) -> dict[str, int]:
         counts: dict[str, int] = {}
         for r in self._items:
-            if r.assembly_id != assembly_id or r.selection_status != RespondentStatus.POOL:
-                continue
-            if r.eligible is False or r.can_attend is False:
+            if r.assembly_id != assembly_id or not r.is_available_for_selection():
                 continue
             val = _as_text(r.attributes.get(attribute_name) if r.attributes else None)
             if val is not None:

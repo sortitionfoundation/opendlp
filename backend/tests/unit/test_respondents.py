@@ -766,3 +766,20 @@ class TestIsReservedImportHeader:
     @pytest.mark.parametrize("header", ["Email", "consent", "can_attend", "selection_status", "created_at", "age"])
     def test_names_the_import_lifts_or_skips_or_keeps(self, header):
         assert not is_reserved_import_header(header)
+
+
+class TestPassesSelectionChecks:
+    """The status-free half of "available for selection", shared with the fake repository."""
+
+    @pytest.mark.parametrize(
+        ("eligible", "can_attend", "expected"),
+        [(True, True, True), (None, None, True), (False, True, False), (True, False, False), (None, False, False)],
+    )
+    def test_only_an_explicit_false_rules_someone_out(self, eligible, can_attend, expected):
+        resp = Respondent(assembly_id=uuid.uuid4(), external_id="R1", eligible=eligible, can_attend=can_attend)
+        assert resp.passes_selection_checks() is expected
+
+    def test_status_does_not_matter(self):
+        resp = Respondent(assembly_id=uuid.uuid4(), external_id="R1", selection_status=RespondentStatus.SELECTED)
+        assert resp.passes_selection_checks() is True
+        assert resp.is_available_for_selection() is False
