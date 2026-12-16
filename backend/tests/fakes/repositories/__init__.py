@@ -19,6 +19,7 @@ from tests.fakes.repositories.registration import (
     FakeRespondentEmailSendRecordRepository,
 )
 from tests.fakes.repositories.respondents import (
+    FakeInvitedAddressRepository,
     FakeRespondentFieldDefinitionRepository,
     FakeRespondentFieldMappingEntryRepository,
     FakeRespondentRepository,
@@ -41,6 +42,7 @@ __all__ = [
     "FakeAssemblyRepository",
     "FakeEmailConfirmationTokenRepository",
     "FakeEmailTemplateRepository",
+    "FakeInvitedAddressRepository",
     "FakePasswordResetTokenRepository",
     "FakeRegistrationContentBlockRepository",
     "FakeRegistrationDocumentRepository",

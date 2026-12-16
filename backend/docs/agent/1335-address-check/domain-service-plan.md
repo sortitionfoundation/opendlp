@@ -200,6 +200,16 @@ New methods on `Respondent`:
 
 `RespondentAction.ADDRESS_CHECK` is added, with its label. The comment text is stored in English like the existing "Status: OLD → NEW." comments, and never contains an address (§5).
 
+### As built (step 4)
+
+- The enums, their label dicts, `InvitedAddress` and `AddressCheckSettings` are all in `domain/address_check.py`, the labels beside the enums they name (not in `value_objects.py`). `AddressCheckState.is_waiting` is the one statement of "waiting": `CHECK` or not checked.
+- One method does both of the matcher's writes: `record_address_check(result, clear_decision_by=None, clear_reason="")`. Without `clear_decision_by` a decision and the address picked for it are left alone. With it, an existing decision is cleared, the matcher's address taken, and a comment written in that user's name — which is what an address edit (step 6) and the recheck's `BAD` → `OK` (Q11) both need.
+- `decide_address_check` with `BAD` always empties the matched id.
+- `AddressCheckSettings.entered_values(attributes)` returns the postcode and lines as text; the service builds the matcher's `EnteredAddress` from it, so the settings do not import the matcher.
+- `RespondentAction.ADDRESS_CHECK` has no label of its own: no action has one today. That is for the UI plan.
+- Repository methods as listed in §4, except `has_postcode_key` (no rows back from `get_by_postcode_keys` is the answer) and `get` (inherited). `count_by_address_check` takes an optional `status`; the gate's counts pass `POOL`.
+- Migration `5684a1654418`. The foreign key is named `respondents_address_check_matched_id_fkey`.
+
 ### Q4. Store the reason?
 
 §5 says the reason and the candidates are not stored, because they would have to be kept in step with the invite list. I agree about the candidates. I would store the **reason**:
@@ -813,7 +823,7 @@ Each step is on its own branch, stacked on the one before, so each can be its ow
 - [x] 1. Matcher — branch `1335-address-check-1-matcher`
 - [x] 2. Measuring script — branch `1335-address-check-2-measure`
 - [x] 3. Availability rule in one place — branch `1335-address-check-3-availability`. SQL: `_passes_selection_checks()`; domain: `Respondent.passes_selection_checks()`
-- [ ] 4. Data
+- [x] 4. Data — branch `1335-address-check-4-data`
 - [ ] 5. Invite list and settings services
 - [ ] 6. Applying the check
 - [ ] 7. The gate

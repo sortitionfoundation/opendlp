@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
+from opendlp.domain.address_check import AddressCheckState
 from opendlp.domain.value_objects import AssemblyStatus, GSheetExportKind, RespondentStatus, SelectionTaskType
 
 if TYPE_CHECKING:
@@ -13,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
     from datetime import datetime
 
+    from opendlp.domain.address_check import InvitedAddress
     from opendlp.domain.assembly import Assembly, AssemblyGSheet, RunSummary, SelectionRunRecord
     from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
     from opendlp.domain.email_confirmation import EmailConfirmationToken
@@ -627,11 +629,39 @@ class RespondentRepository(AbstractRepository):
         eligible_only: bool = False,
         include_deleted: bool = False,
         selection_run_id: uuid.UUID | None = None,
+        address_check: AddressCheckState | None = None,
     ) -> tuple[list[Respondent], int]:
         """Get paginated respondents for an assembly. Returns (respondents, total_count).
 
         A ``selection_run_id`` keeps only the respondents that run selected.
+        An ``address_check`` keeps only those whose address check value is that one.
         """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_by_address_check(
+        self, assembly_id: uuid.UUID, status: RespondentStatus | None = None
+    ) -> dict[AddressCheckState, int]:
+        """Count an assembly's respondents by their address check value.
+
+        The value is the decision if there is one, otherwise the calculated
+        value. With no ``status``, everyone but DELETED is counted. Only values
+        actually present appear.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
+        """The respondents whose address a person has still to look at, in review order.
+
+        Those in POOL or TEST_SUBMISSION whose address check value is CHECK or
+        not checked, ordered by the reason and then oldest first.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def get_by_matched_address(self, assembly_id: uuid.UUID, invited_address_id: uuid.UUID) -> list[Respondent]:
+        """The respondents matched to one invited address, DELETED left out, oldest first."""
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -874,6 +904,48 @@ class RespondentFieldMappingEntryRepository(AbstractRepository):
     @abc.abstractmethod
     def delete_all_for_field(self, field_id: uuid.UUID) -> int:
         """Delete all entries for a field. Returns count deleted."""
+        raise NotImplementedError
+
+
+class InvitedAddressRepository(AbstractRepository):
+    """Repository interface for InvitedAddress domain objects.
+
+    A project's list runs to tens of thousands of rows, so the interface is
+    built around bulk operations and lookups by postcode key.
+    """
+
+    @abc.abstractmethod
+    def bulk_add(self, items: list[InvitedAddress]) -> None:
+        """Add many invited addresses in one go."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def delete_many(self, item_ids: Collection[uuid.UUID]) -> int:
+        """Delete the invited addresses with these ids. Returns count deleted."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def delete_all_for_assembly(self, assembly_id: uuid.UUID) -> int:
+        """Delete every invited address of an assembly. Returns count deleted."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_for_assembly(self, assembly_id: uuid.UUID) -> int:
+        """Count an assembly's invited addresses."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def get_by_postcode_keys(self, assembly_id: uuid.UUID, postcode_keys: Collection[str]) -> list[InvitedAddress]:
+        """The invited addresses at any of these postcode keys, in one query.
+
+        The empty key is never matched: an address with no postcode is not at
+        anyone's postcode.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def list_for_assembly(self, assembly_id: uuid.UUID) -> list[InvitedAddress]:
+        """Every invited address of an assembly, ordered by postcode key and then as added."""
         raise NotImplementedError
 
 

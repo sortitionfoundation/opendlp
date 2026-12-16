@@ -28,6 +28,7 @@ from opendlp.domain.value_objects import (
 from opendlp.translations import lazy_gettext as _l
 
 if TYPE_CHECKING:
+    from opendlp.domain.address_check import AddressCheckSettings
     from opendlp.domain.assembly_csv import AssemblyCSV
     from opendlp.domain.respondents import Respondent
     from opendlp.domain.selection_settings import SelectionSettings
@@ -66,6 +67,7 @@ class Assembly:
         targets_source: TargetsSource = TargetsSource.UNDECIDED,
         respondents_source: RespondentsSource = RespondentsSource.UNDECIDED,
         allow_multiple_registration_pages: bool = False,
+        address_check: AddressCheckSettings | None = None,
     ):
         if not title or not title.strip():
             raise ValueError("Assembly title is required")
@@ -82,6 +84,7 @@ class Assembly:
         self.gsheet = gsheet
         self.csv = csv
         self.selection_settings = selection_settings
+        self.address_check = address_check
         self.target_categories = target_categories or []
         self.respondents = respondents or []
         self.created_at = created_at or datetime.now(UTC)
@@ -237,6 +240,7 @@ class Assembly:
             targets_source=self.targets_source,
             respondents_source=self.respondents_source,
             allow_multiple_registration_pages=self.allow_multiple_registration_pages,
+            address_check=self.address_check.create_detached_copy() if self.address_check else None,
         )
         detached_assembly.target_categories = [c.create_detached_copy() for c in self.target_categories]
         detached_assembly.respondents = [r.create_detached_copy() for r in self.respondents]

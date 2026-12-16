@@ -8,6 +8,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from opendlp.domain.address_check import (
+    AddressCheckCalc,
+    AddressCheckDecision,
+    AddressCheckReason,
+    AddressCheckState,
+    effective_address_check,
+)
+from opendlp.domain.address_matching import MatchResult
 from opendlp.domain.value_objects import (
     ALLOWED_SELECTION_STATUS_TRANSITIONS,
     RespondentAction,
@@ -109,6 +117,11 @@ _RESERVED_FIELD_NAMES: frozenset[str] = frozenset(
         "created_at",
         "updated_at",
         "comments",
+        "address_check",
+        "address_check_calc",
+        "address_check_reason",
+        "address_check_decision",
+        "address_check_matched_id",
     )
 )
 
@@ -143,6 +156,11 @@ def is_reserved_import_header(header: str) -> bool:
     """
     normalised = normalise_field_name(header)
     return normalised in _RESERVED_FIELD_NAMES and normalised not in _IMPORT_HANDLED_FIELD_NAMES
+
+
+def _state_name(state: AddressCheckState) -> str:
+    """The word a comment uses for an address check value. Stored in English, like the status comments."""
+    return state.value or "NOT CHECKED"
 
 
 def validate_no_field_name_collisions(field_names: Iterable[str]) -> None:
@@ -185,6 +203,10 @@ class Respondent:
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
         comments: list[RespondentComment] | None = None,
+        address_check_calc: AddressCheckCalc = AddressCheckCalc.NOT_CHECKED,
+        address_check_reason: AddressCheckReason = AddressCheckReason.NONE,
+        address_check_decision: AddressCheckDecision = AddressCheckDecision.NONE,
+        address_check_matched_id: uuid.UUID | None = None,
     ):
         if not external_id.strip():
             raise ValueError("external_id is required")
@@ -206,6 +228,10 @@ class Respondent:
         self.created_at = created_at or datetime.now(UTC)
         self.updated_at = updated_at or datetime.now(UTC)
         self.comments: list[RespondentComment] = list(comments) if comments else []
+        self.address_check_calc = address_check_calc
+        self.address_check_reason = address_check_reason
+        self.address_check_decision = address_check_decision
+        self.address_check_matched_id = address_check_matched_id
 
     def mark_as_selected(self, selection_run_id: uuid.UUID) -> None:
         """Mark respondent as selected in a specific selection run"""
@@ -360,6 +386,7 @@ class Respondent:
         self.eligible = None
         self.can_attend = None
         self.attributes = dict.fromkeys(self.attributes, "")
+        self.clear_address_check()
         self.add_comment(comment, author_id, action=RespondentAction.DELETE)
 
     def reset_to_pool(self, author_id: uuid.UUID, selection_run_id: uuid.UUID) -> None:
@@ -391,6 +418,89 @@ class Respondent:
     def is_available_for_selection(self) -> bool:
         """Check if respondent is available for selection"""
         return self.selection_status == RespondentStatus.POOL and self.passes_selection_checks()
+
+    @property
+    def address_check(self) -> AddressCheckState:
+        """The address check value that counts: the decision if there is one, otherwise the calculated value."""
+        return effective_address_check(self.address_check_calc, self.address_check_decision)
+
+    def _comment_on_address_check(self, old: AddressCheckState, author_id: uuid.UUID, text: str) -> None:
+        change = f"Address check: {_state_name(old)} → {_state_name(self.address_check)}."
+        self.add_comment(f"{change} {text}".strip(), author_id, action=RespondentAction.ADDRESS_CHECK)
+
+    def record_address_check(
+        self,
+        result: MatchResult,
+        clear_decision_by: uuid.UUID | None = None,
+        clear_reason: str = "",
+    ) -> bool:
+        """Store what the matcher said. Returns whether anything changed.
+
+        A decision is left alone, and so is the address a reviewer picked for
+        it, unless `clear_decision_by` names the user whose action overrides
+        it: then the decision is cleared with a comment in their name. A
+        calculated value changing writes no comment - it is not a user's act.
+        """
+        before = (
+            self.address_check_calc,
+            self.address_check_reason,
+            self.address_check_decision,
+            self.address_check_matched_id,
+        )
+        old_state = self.address_check
+        had_decision = self.address_check_decision is not AddressCheckDecision.NONE
+        clearing = had_decision and clear_decision_by is not None
+        self.address_check_calc = result.calc
+        self.address_check_reason = result.reason
+        if clearing:
+            self.address_check_decision = AddressCheckDecision.NONE
+        if clearing or not had_decision:
+            self.address_check_matched_id = result.matched_id
+        if clearing and clear_decision_by is not None:
+            self._comment_on_address_check(old_state, clear_decision_by, f"Decision cleared: {clear_reason}".strip())
+        changed = before != (
+            self.address_check_calc,
+            self.address_check_reason,
+            self.address_check_decision,
+            self.address_check_matched_id,
+        )
+        if changed:
+            self.updated_at = datetime.now(UTC)
+        return changed
+
+    def decide_address_check(
+        self,
+        decision: AddressCheckDecision,
+        author_id: uuid.UUID,
+        matched_id: uuid.UUID | None = None,
+        note: str = "",
+    ) -> None:
+        """Record a person's decision of OK or BAD, with a comment saying who and what changed.
+
+        An OK may name the invited address it is; a BAD never does.
+        """
+        if decision is AddressCheckDecision.NONE:
+            raise ValueError("A decision must be OK or BAD; use clear_address_check_decision to remove one")
+        old_state = self.address_check
+        self.address_check_decision = decision
+        self.address_check_matched_id = matched_id if decision is AddressCheckDecision.OK else None
+        self._comment_on_address_check(old_state, author_id, note)
+
+    def clear_address_check_decision(self, author_id: uuid.UUID, note: str = "") -> None:
+        """Remove a person's decision, leaving the calculated value to count again."""
+        if self.address_check_decision is AddressCheckDecision.NONE:
+            return
+        old_state = self.address_check
+        self.address_check_decision = AddressCheckDecision.NONE
+        self.address_check_matched_id = None
+        self._comment_on_address_check(old_state, author_id, f"Decision cleared. {note}".strip())
+
+    def clear_address_check(self) -> None:
+        """Empty everything the address check stored. No comment."""
+        self.address_check_calc = AddressCheckCalc.NOT_CHECKED
+        self.address_check_reason = AddressCheckReason.NONE
+        self.address_check_decision = AddressCheckDecision.NONE
+        self.address_check_matched_id = None
 
     def get_attribute(self, key: str, default: Any = None) -> Any:
         """Safely get attribute value"""
@@ -445,4 +555,8 @@ class Respondent:
             created_at=self.created_at,
             updated_at=self.updated_at,
             comments=list(self.comments),
+            address_check_calc=self.address_check_calc,
+            address_check_reason=self.address_check_reason,
+            address_check_decision=self.address_check_decision,
+            address_check_matched_id=self.address_check_matched_id,
         )

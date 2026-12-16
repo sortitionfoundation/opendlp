@@ -5,6 +5,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from opendlp.domain.address_check import (
+    AddressCheckCalc,
+    AddressCheckDecision,
+    AddressCheckReason,
+    AddressCheckState,
+    InvitedAddress,
+)
 from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.respondents import Respondent, RespondentComment
 from opendlp.domain.value_objects import RespondentAction, RespondentStatus, SelectionRunStatus, SelectionTaskType
@@ -1121,3 +1128,190 @@ class TestSelectionRunFiltering:
         result = respondent_backend.repo.get_by_assembly_id_statuses(assembly.id, None, selection_run_id=first)
 
         assert [r.external_id for r in result] == ["R001"]
+
+
+def _checked(
+    backend: ContractBackend,
+    assembly_id: uuid.UUID,
+    calc: AddressCheckCalc = AddressCheckCalc.NOT_CHECKED,
+    decision: AddressCheckDecision = AddressCheckDecision.NONE,
+    reason: AddressCheckReason = AddressCheckReason.NONE,
+    status: RespondentStatus = RespondentStatus.POOL,
+    created_at: datetime | None = None,
+    matched_id: uuid.UUID | None = None,
+) -> Respondent:
+    respondent = Respondent(
+        assembly_id=assembly_id,
+        external_id=f"EXT-{uuid.uuid4().hex[:8]}",
+        selection_status=status,
+        address_check_calc=calc,
+        address_check_decision=decision,
+        address_check_reason=reason,
+        address_check_matched_id=matched_id,
+        created_at=created_at,
+    )
+    backend.repo.add(respondent)
+    backend.commit()
+    return respondent
+
+
+class TestAddressCheckColumns:
+    def test_the_four_values_round_trip(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        address = InvitedAddress(assembly_id=assembly.id, postcode="AB1 2CD", lines=["12 HIGH ST"])
+        backend.persist(address)
+        backend.commit()
+        respondent = _checked(
+            backend,
+            assembly.id,
+            calc=AddressCheckCalc.CHECK,
+            decision=AddressCheckDecision.OK,
+            reason=AddressCheckReason.FLAT_DIFFERS,
+            matched_id=address.id,
+        )
+
+        fresh = backend.fresh_get_respondent(respondent.id)
+        assert fresh is not None
+        assert fresh.address_check_calc is AddressCheckCalc.CHECK
+        assert fresh.address_check_decision is AddressCheckDecision.OK
+        assert fresh.address_check_reason is AddressCheckReason.FLAT_DIFFERS
+        assert fresh.address_check_matched_id == address.id
+        assert fresh.address_check is AddressCheckState.OK
+
+    def test_a_respondent_made_without_them_is_not_checked(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        respondent = _make_respondent(backend, backend.make_assembly().id)
+
+        fresh = backend.fresh_get_respondent(respondent.id)
+        assert fresh is not None
+        assert fresh.address_check is AddressCheckState.NOT_CHECKED
+        assert fresh.address_check_matched_id is None
+
+
+class TestCountByAddressCheck:
+    def test_the_decision_counts_before_the_calculated_value(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        _checked(backend, assembly.id)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, decision=AddressCheckDecision.OK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK, decision=AddressCheckDecision.BAD)
+        _checked(backend, backend.make_assembly().id, calc=AddressCheckCalc.CHECK)
+
+        assert backend.repo.count_by_address_check(assembly.id) == {
+            AddressCheckState.NOT_CHECKED: 1,
+            AddressCheckState.OK: 2,
+            AddressCheckState.CHECK: 2,
+            AddressCheckState.BAD: 1,
+        }
+
+    def test_deleted_respondents_are_left_out(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK, status=RespondentStatus.DELETED)
+
+        assert backend.repo.count_by_address_check(assembly.id) == {AddressCheckState.OK: 1}
+
+    def test_a_status_narrows_the_count(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, status=RespondentStatus.SELECTED)
+
+        assert backend.repo.count_by_address_check(assembly.id, status=RespondentStatus.POOL) == {
+            AddressCheckState.OK: 1
+        }
+
+    def test_no_respondents_gives_an_empty_count(self, respondent_backend: ContractBackend):
+        assert respondent_backend.repo.count_by_address_check(respondent_backend.make_assembly().id) == {}
+
+
+class TestGetWaitingForAddressCheck:
+    def test_check_and_not_checked_wait_and_decided_do_not(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        check = _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, reason=AddressCheckReason.WORDS_DIFFER)
+        unchecked = _checked(backend, assembly.id)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, decision=AddressCheckDecision.OK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, decision=AddressCheckDecision.BAD)
+
+        assert {r.id for r in backend.repo.get_waiting_for_address_check(assembly.id)} == {check.id, unchecked.id}
+
+    def test_only_the_pool_and_test_submissions_wait(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        pool = _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK)
+        test = _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, status=RespondentStatus.TEST_SUBMISSION)
+        for status in (RespondentStatus.SELECTED, RespondentStatus.CONFIRMED, RespondentStatus.DELETED):
+            _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, status=status)
+
+        assert {r.id for r in backend.repo.get_waiting_for_address_check(assembly.id)} == {pool.id, test.id}
+
+    def test_ordered_by_reason_then_oldest_first(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        older, newer = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 1, 2, tzinfo=UTC)
+        several = _checked(
+            backend, assembly.id, AddressCheckCalc.CHECK, reason=AddressCheckReason.SEVERAL_MATCH, created_at=older
+        )
+        late_typo = _checked(
+            backend,
+            assembly.id,
+            AddressCheckCalc.CHECK,
+            reason=AddressCheckReason.POSTCODE_NOT_ON_LIST,
+            created_at=newer,
+        )
+        early_typo = _checked(
+            backend,
+            assembly.id,
+            AddressCheckCalc.CHECK,
+            reason=AddressCheckReason.POSTCODE_NOT_ON_LIST,
+            created_at=older,
+        )
+        unchecked = _checked(backend, assembly.id, created_at=newer)
+
+        waiting = backend.repo.get_waiting_for_address_check(assembly.id)
+        assert [r.id for r in waiting] == [unchecked.id, early_typo.id, late_typo.id, several.id]
+
+
+class TestGetByMatchedAddress:
+    def test_returns_everyone_matched_to_the_address(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        here = InvitedAddress(assembly_id=assembly.id, postcode="AB1 2CD", lines=["12 HIGH ST"])
+        there = InvitedAddress(assembly_id=assembly.id, postcode="AB1 2CD", lines=["14 HIGH ST"])
+        backend.persist(here, there)
+        backend.commit()
+        first = _checked(backend, assembly.id, calc=AddressCheckCalc.OK, matched_id=here.id)
+        second = _checked(backend, assembly.id, calc=AddressCheckCalc.OK, matched_id=here.id)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK, matched_id=there.id)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK, matched_id=here.id, status=RespondentStatus.DELETED)
+
+        assert {r.id for r in backend.repo.get_by_matched_address(assembly.id, here.id)} == {first.id, second.id}
+
+
+class TestPaginatedAddressCheckFilter:
+    def test_filters_on_the_value_that_counts(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        check = _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, decision=AddressCheckDecision.BAD)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK)
+
+        found, total = backend.repo.get_by_assembly_id_paginated(assembly.id, address_check=AddressCheckState.CHECK)
+        assert total == 1
+        assert [r.id for r in found] == [check.id]
+
+    def test_no_filter_returns_everyone(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK)
+        _checked(backend, assembly.id, calc=AddressCheckCalc.OK)
+
+        _found, total = backend.repo.get_by_assembly_id_paginated(assembly.id)
+        assert total == 2
