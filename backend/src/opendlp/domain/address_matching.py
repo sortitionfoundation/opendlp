@@ -163,11 +163,17 @@ _DIGITS_AND_LETTER = re.compile(r"^(\d+)[^\W\d_]?$", re.UNICODE)
 
 
 class NumberRule(Enum):
-    """When two addresses have "the same numbers". EXACT is the rule in use; the others are for measuring."""
+    """When two addresses have "the same numbers". EXACT is the rule in use; the others are for measuring.
+
+    LABELLED_FLAT lets the flat come before or after the house number, when
+    both addresses say which number is the flat: "12 ELM ROAD, FLAT 2" is
+    "FLAT 2, 12 ELM ROAD" but not "FLAT 12, 2 ELM ROAD". Otherwise it is EXACT.
+    """
 
     EXACT = "exact"
     ANY_ORDER = "any_order"
     SPLIT_ANY_ORDER = "split_any_order"
+    LABELLED_FLAT = "labelled_flat"
 
 
 class FlatRule(Enum):
@@ -243,12 +249,14 @@ class ListedAddress:
 class ParsedAddress:
     """An address split into number tokens (anything with a digit) and word tokens, in order.
 
+    `flat_number` is the number straight after FLAT, UNIT or APARTMENT.
     `flat_ids` and `line_words` (the words again, line by line) are only filled
     in when a rule reads them.
     """
 
     numbers: tuple[str, ...]
     words: tuple[str, ...]
+    flat_number: str = field(default="", compare=False)
     flat_ids: frozenset[str] = field(default=frozenset(), compare=False)
     line_words: tuple[tuple[str, ...], ...] = field(default=(), compare=False)
 
@@ -341,6 +349,16 @@ def _flat_ids(tokens: Sequence[str]) -> frozenset[str]:
     return frozenset(found)
 
 
+def _flat_number(tokens: Sequence[str]) -> str:
+    """The 2 of "FLAT 2, 12 ELM ROAD", or of "12 ELM ROAD, FLAT NO 2". Empty if no number has the label."""
+    for index, token in enumerate(tokens):
+        if token in _FLAT_WORDS:
+            following = [word for word in tokens[index + 1 : index + 3] if word not in {"NO", "NUMBER"}][:1]
+            if following and _has_digit(following[0]):
+                return following[0]
+    return ""
+
+
 def _read_tokens(lines: Iterable[str], rules: MatchRules) -> list[str]:
     tokens = _glue_lone_letters(_tokens(lines))
     return tokens if rules.flat_rule is FlatRule.IGNORE else _expand_floors(tokens)
@@ -365,6 +383,7 @@ def parse_address(lines: Iterable[str], rules: MatchRules = DEFAULT_RULES) -> Pa
     return ParsedAddress(
         numbers=tuple(token for token in tokens if _has_digit(token)),
         words=_words(tokens, rules),
+        flat_number=_flat_number(tokens),
         flat_ids=frozenset() if rules.flat_rule is FlatRule.IGNORE else _flat_ids(tokens),
         line_words=line_words,
     )
@@ -504,6 +523,7 @@ def _number_parts(numbers: Sequence[str]) -> set[str]:
 
 
 def same_numbers(a: Sequence[str], b: Sequence[str], rule: NumberRule) -> bool:
+    """For the rules that need only the numbers. LABELLED_FLAT also needs to know which is the flat."""
     if rule is NumberRule.EXACT:
         return tuple(a) == tuple(b)
     if rule is NumberRule.ANY_ORDER:
@@ -511,6 +531,21 @@ def same_numbers(a: Sequence[str], b: Sequence[str], rule: NumberRule) -> bool:
     return sorted(part for token in a for part in _JOINER_SPLIT.split(token) if part) == sorted(
         part for token in b for part in _JOINER_SPLIT.split(token) if part
     )
+
+
+def _numbers_match(entered: ParsedAddress, listed: ParsedAddress, rule: NumberRule) -> bool:
+    if rule is not NumberRule.LABELLED_FLAT:
+        return same_numbers(entered.numbers, listed.numbers, rule)
+    if not (entered.flat_number and listed.flat_number):
+        return entered.numbers == listed.numbers
+    return entered.flat_number == listed.flat_number and _other_numbers(entered) == _other_numbers(listed)
+
+
+def _other_numbers(parsed: ParsedAddress) -> list[str]:
+    others = list(parsed.numbers)
+    if parsed.flat_number in others:
+        others.remove(parsed.flat_number)
+    return others
 
 
 def _is_subsequence(short: Sequence[str], long: Sequence[str]) -> bool:
@@ -618,7 +653,7 @@ def _score(
     Comparing the words is the slow part. `words_only_if_numbers_match` skips
     it, giving a score of 0, for an address whose numbers differ from those typed.
     """
-    numbers_match = same_numbers(entered.parsed.numbers, item.parsed.numbers, rules.number_rule)
+    numbers_match = _numbers_match(entered.parsed, item.parsed, rules.number_rule)
     shares_number = not entered.number_parts.isdisjoint(item.number_parts)
     if worth_suggesting_only:
         if entered.parsed.numbers and not (numbers_match or shares_number):

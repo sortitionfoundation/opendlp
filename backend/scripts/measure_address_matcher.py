@@ -1,5 +1,5 @@
 """ABOUTME: Measures the address matcher against a spreadsheet where people have already done the check
-ABOUTME: Reads two tabs of a Google Sheet, runs the matcher and prints counts and column headings - never an address
+ABOUTME: Reads two tabs of a Google Sheet, runs the matcher and prints counts and row numbers - never an address
 
 Run it as:
 
@@ -23,8 +23,7 @@ import argparse
 import json
 import sys
 import uuid
-from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import product
 from pathlib import Path
@@ -75,13 +74,12 @@ class MeasureReport:
     respondents: int = 0
     matcher_ok: int = 0
     matcher_check: int = 0
-    check_by_reason: Counter[AddressCheckReason] = field(default_factory=Counter)
+    rows_by_reason: dict[AddressCheckReason, list[int]] = field(default_factory=dict)
     postcode_not_on_list_with_a_suggestion: int = 0
     formula_check: int = 0
     formula_check_matcher_ok: int = 0
     formula_ok_matcher_check: int = 0
-    human_bad: int = 0
-    human_bad_matcher_ok: int = 0
+    bad_rows: set[int] = field(default_factory=set)
     human_ok_matcher_check: int = 0
     ok_rows: set[int] = field(default_factory=set)
 
@@ -99,12 +97,15 @@ def _listed(invited: Sequence[InviteRow]) -> list[ListedAddress]:
 
 
 def measure(
-    respondents: Sequence[dict[str, str]],
+    respondents: Mapping[int, dict[str, str]],
     invited: Sequence[InviteRow],
     columns: MeasureColumns,
     rules: MatchRules,
 ) -> MeasureReport:
-    """Run the matcher over every respondent and count what it said against what the sheet says."""
+    """Run the matcher over every respondent and count what it said against what the sheet says.
+
+    `respondents` is keyed by row number in the sheet, so that the report can say which row to look at.
+    """
     addresses = _listed(invited)
     grouped: dict[str, list[ListedAddress]] = {}
     for address in addresses:
@@ -114,7 +115,7 @@ def measure(
     by_postcode = {key: PreparedAddresses(group, rules) for key, group in grouped.items()}
 
     report = MeasureReport()
-    for index, row in enumerate(respondents):
+    for number, row in respondents.items():
         entered = EnteredAddress(
             postcode=row.get(columns.postcode, ""),
             lines=tuple(row.get(line, "") for line in columns.lines),
@@ -125,16 +126,18 @@ def measure(
         report.matcher_ok += is_ok
         report.matcher_check += not is_ok
         if is_ok:
-            report.ok_rows.add(index)
+            report.ok_rows.add(number)
         else:
-            report.check_by_reason[result.reason] += 1
+            report.rows_by_reason.setdefault(result.reason, []).append(number)
         if result.reason is AddressCheckReason.POSTCODE_NOT_ON_LIST and suggest_addresses(entered, listed, rules, 1):
             report.postcode_not_on_list_with_a_suggestion += 1
-        _count_against_the_sheet(report, row, columns, is_ok)
+        _count_against_the_sheet(report, number, row, columns, is_ok)
     return report
 
 
-def _count_against_the_sheet(report: MeasureReport, row: dict[str, str], columns: MeasureColumns, is_ok: bool) -> None:
+def _count_against_the_sheet(
+    report: MeasureReport, number: int, row: dict[str, str], columns: MeasureColumns, is_ok: bool
+) -> None:
     if columns.formula:
         formula = row.get(columns.formula, "")
         if _is(formula, "CHECK"):
@@ -145,10 +148,21 @@ def _count_against_the_sheet(report: MeasureReport, row: dict[str, str], columns
     if columns.final:
         final = row.get(columns.final, "")
         if _is(final, "BAD"):
-            report.human_bad += 1
-            report.human_bad_matcher_ok += is_ok
+            report.bad_rows.add(number)
         elif _is(final, "OK"):
             report.human_ok_matcher_check += not is_ok
+
+
+def _listing(rows: Iterable[int], bad_rows: set[int]) -> str:
+    """Row numbers, with the ones a person marked BAD saying so."""
+    return ", ".join(f"{row} BAD" if row in bad_rows else str(row) for row in sorted(rows))
+
+
+def _with_rows(line: str, rows: Iterable[int], bad_rows: set[int]) -> list[str]:
+    """A line ending in how many rows there are, and under it which ones."""
+    rows = list(rows)
+    indent = " " * (len(line) - len(line.lstrip()) + 2)
+    return [f"{line}{len(rows)}", *([f"{indent}rows {_listing(rows, bad_rows)}"] if rows else [])]
 
 
 def format_report(
@@ -159,7 +173,7 @@ def format_report(
     option: int = 0,
     in_use: MeasureReport | None = None,
 ) -> str:
-    """The report as text. Counts only: it can be pasted anywhere.
+    """The report as text. Counts and row numbers only, so it can be pasted anywhere.
 
     `in_use` is the same respondents measured with the rules in use, to count
     the ones these rules move.
@@ -174,15 +188,14 @@ def format_report(
         f"  Matcher says OK                              {report.matcher_ok}",
         f"  Matcher says CHECK                           {report.matcher_check}",
     ]
-    lines.extend(
-        f"    {reason.value:<43}{report.check_by_reason[reason]}"
-        for reason in AddressCheckReason
-        if report.check_by_reason[reason]
-    )
+    bad = report.bad_rows
+    for reason in AddressCheckReason:
+        if reason in report.rows_by_reason:
+            lines += _with_rows(f"    {reason.value:<43}", report.rows_by_reason[reason], bad)
     if in_use is not None:
         lines += [
-            f"  Moved from OK to CHECK by these rules        {len(in_use.ok_rows - report.ok_rows)}",
-            f"  Moved from CHECK to OK by these rules        {len(report.ok_rows - in_use.ok_rows)}",
+            *_with_rows("  Moved from OK to CHECK by these rules        ", in_use.ok_rows - report.ok_rows, bad),
+            *_with_rows("  Moved from CHECK to OK by these rules        ", report.ok_rows - in_use.ok_rows, bad),
         ]
     lines.append(f"  Postcode not on list, a suggestion found     {report.postcode_not_on_list_with_a_suggestion}")
     if columns.formula:
@@ -193,8 +206,8 @@ def format_report(
         ]
     if columns.final:
         lines += [
-            f"  Marked BAD by a person                       {report.human_bad}",
-            f"    of which the matcher says OK (must be 0)   {report.human_bad_matcher_ok}",
+            f"  Marked BAD by a person                       {len(bad)}",
+            *_with_rows("    of which the matcher says OK (must be 0)   ", bad & report.ok_rows, bad),
             f"  Marked ok by a person, the matcher says CHECK {report.human_ok_matcher_check}",
         ]
     return "\n".join(lines)
@@ -221,14 +234,18 @@ def column_headings(values: Sequence[Sequence[str]], columns: MeasureColumns) ->
     return headings
 
 
-def rows_by_letter(values: Sequence[Sequence[str]], columns: MeasureColumns) -> list[dict[str, str]]:
-    """One dict per respondent, keyed by column letter, leaving out rows with no postcode or address."""
+def rows_by_letter(values: Sequence[Sequence[str]], columns: MeasureColumns) -> dict[int, dict[str, str]]:
+    """Each respondent's cells by column letter, under their row number in the sheet.
+
+    Rows with no postcode or address are left out.
+    """
     positions = {letter: _column_index(letter) for letter in columns.named()}
-    rows = [
-        {letter: str(row[index]) if index < len(row) else "" for letter, index in positions.items()}
-        for row in values[1:]
-    ]
-    return [row for row in rows if any(row[letter].strip() for letter in (columns.postcode, *columns.lines))]
+    rows = {
+        number: {letter: str(row[index]) if index < len(row) else "" for letter, index in positions.items()}
+        for number, row in enumerate(values[1:], start=2)
+    }
+    needed = (columns.postcode, *columns.lines)
+    return {number: row for number, row in rows.items() if any(row[letter].strip() for letter in needed)}
 
 
 def _service_account_email(credentials: Path) -> str:

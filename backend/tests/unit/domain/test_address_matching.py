@@ -391,6 +391,26 @@ class TestNumberRules:
     def test_the_default_is_exact(self):
         assert MatchRules().number_rule is NumberRule.EXACT
 
+    @pytest.mark.parametrize(
+        ("typed", "invited", "expected"),
+        [
+            ("12 Elm Road, Flat 2", "FLAT 2 12 ELM ROAD", OK),
+            ("12 Elm Road, Apartment No. 2", "FLAT 2 12 ELM ROAD", OK),
+            ("Unit 2, 12 Elm Road", "12 ELM ROAD FLAT 2", OK),
+            ("Flat 2, 12 Elm Road", "FLAT 2 12 ELM ROAD", OK),
+            ("Flat 12, 2 Elm Road", "FLAT 2 12 ELM ROAD", CHECK),
+            ("2 Elm Road, Flat 12", "FLAT 2 12 ELM ROAD", CHECK),
+            ("12 Elm Road, 2", "FLAT 2 12 ELM ROAD", CHECK),
+            ("12 Elm Road", "FLAT 2 12 ELM ROAD", CHECK),
+            ("Flat 2, 14 Elm Road", "FLAT 2 12 ELM ROAD", CHECK),
+            ("2 12 Elm Road", "FLAT 2 12 ELM ROAD", OK),
+            ("Ground Floor Flat, 12 Elm Road", "12 ELM ROAD GROUND FLOOR FLAT", OK),
+        ],
+    )
+    def test_a_labelled_flat_may_come_before_or_after_the_house_number(self, typed, invited, expected):
+        rules = MatchRules(number_rule=NumberRule.LABELLED_FLAT)
+        assert check_address(entered(typed), [listed(invited)], rules).calc == expected
+
 
 STREET = [
     "12 HIGH STREET",
