@@ -4,7 +4,7 @@ ABOUTME: The counting is tested on made-up rows; nothing here talks to Google"""
 import pytest
 
 from opendlp.domain.address_check import AddressCheckReason, read_invite_table
-from opendlp.domain.address_matching import MatchRules, NumberRule
+from opendlp.domain.address_matching import DEFAULT_RULES, MATCH_OPTIONS, MatchRules, NumberRule
 from scripts.measure_address_matcher import (
     MeasureColumns,
     MeasureError,
@@ -94,6 +94,23 @@ class TestFormatReport:
         )
         assert "Formula" not in text
         assert "person" not in text
+
+    def test_an_option_says_how_many_respondents_it_moves(self):
+        """One loses an OK to the street type rule, and one gains an OK by having its county ignored."""
+        rows = [
+            respondent("12 High Road", final="ok"),
+            {**respondent("14 High Street", final="ok"), "line2": "Wessex"},
+            respondent("5/12 Sample Street", final="ok"),
+        ]
+        in_use = measure(rows, INVITED, COLUMNS, DEFAULT_RULES)
+        report = measure(rows, INVITED, COLUMNS, MATCH_OPTIONS[4])
+        lines = format_report(report, COLUMNS, MATCH_OPTIONS[4], option=4, in_use=in_use).splitlines()
+        assert lines[0].startswith("Option 4:")
+        assert [line.split()[-1] for line in lines if "Moved from" in line] == ["1", "1"]
+
+    def test_the_rules_in_use_are_not_compared_with_themselves(self):
+        report = measure([respondent("12 High Street")], INVITED, COLUMNS, DEFAULT_RULES)
+        assert "Moved from" not in format_report(report, COLUMNS, DEFAULT_RULES)
 
 
 class TestRowsAsDicts:
