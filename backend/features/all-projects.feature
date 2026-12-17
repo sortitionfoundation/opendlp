@@ -49,6 +49,25 @@ Feature: All projects
     Then the All projects table lists "Faro Energy Jury" with the member tag
     And the All projects table lists "Braga Transport Panel" without the member tag
 
+  Scenario: An admin finds a project by its registration page address
+    Given I am logged in as an admin user
+    And there is an assembly called "Coimbra Water Panel" created by the organiser
+    And "Coimbra Water Panel" has a registration page at "coimbra-water"
+    And there is an assembly called "Evora Food Jury" created by admin
+    When I open All projects from the account menu
+    And I search All projects for the address of the registration page "coimbra-water"
+    Then the All projects table lists "Coimbra Water Panel" without the member tag
+    And the All projects table does not list "Evora Food Jury"
+
+  Scenario: An admin sorts All projects by title from the column header
+    Given I am logged in as an admin user
+    And there is an assembly called "Zagreb Mobility Panel" created by admin
+    And there is an assembly called "Aveiro Coast Jury" created by admin
+    When I open All projects from the account menu
+    And I sort All projects by the "Title" column
+    Then the "Title" column header says the table is sorted ascending
+    And "Aveiro Coast Jury" comes before "Zagreb Mobility Panel" in the All projects table
+
   Scenario: An organiser cannot open All projects
     Given I am logged in as an organiser
     When I visit the backoffice dashboard

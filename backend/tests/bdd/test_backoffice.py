@@ -2803,6 +2803,40 @@ def filter_archived(page: Page):
     page.get_by_role("button", name="Apply filters", exact=True).click()
 
 
+@given(parsers.parse('"{title}" has a registration page at "{slug}"'))
+def assembly_has_registration_page_at(title: str, slug: str, admin_user, test_database):
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        registration_page = create_registration_page_with_slugs(
+            uow=uow, user_id=admin_user.id, assembly_id=uuid.UUID(assembly_id), name="Registration page"
+        )
+        registration_page.update_slugs(url_slug=slug)
+        uow.commit()
+
+
+@when(parsers.parse('I search All projects for the address of the registration page "{slug}"'))
+def search_all_projects_for_page_address(page: Page, slug: str):
+    """Paste the page's whole address, as someone whose slug clashes would."""
+    page.get_by_role("textbox", name="Search", exact=True).fill(f"{Urls.base}/register/{slug}")
+    page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+@when(parsers.parse('I sort All projects by the "{column}" column'))
+def sort_all_projects_by_column(page: Page, column: str):
+    page.locator("#projects-table thead").get_by_role("link", name=column, exact=True).click()
+
+
+@then(parsers.parse('the "{column}" column header says the table is sorted {direction}'))
+def column_header_says_sorted(page: Page, column: str, direction: str):
+    expect(page.get_by_role("columnheader", name=column, exact=True)).to_have_attribute("aria-sort", direction)
+
+
+@then(parsers.parse('"{first}" comes before "{second}" in the All projects table'))
+def comes_before_in_all_projects(page: Page, first: str, second: str):
+    titles = page.locator("#projects-table tbody tr td:first-child a").all_inner_texts()
+    assert titles.index(first) < titles.index(second), titles
+
+
 @when(parsers.parse('I filter All projects to the team member "{email}"'))
 def filter_by_team_member(page: Page, email: str):
     """Type part of the address, pick the user from the dropdown, and apply."""
