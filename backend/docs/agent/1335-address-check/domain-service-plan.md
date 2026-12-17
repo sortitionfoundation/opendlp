@@ -698,7 +698,7 @@ A replacement selection's "people already holding a place" (`load_already_select
 
 - `address_review_service.py`: `address_review_queue`, `get_address_review`, `decide_address_check`, `clear_address_check_decision`, with `ReviewQueueEntry` and `AddressReview`. `address_check_counts` is in `address_check_service.py`, where the gate also uses it.
 - Review is for assembly managers (and admins) only: no other role holds `REVIEW_ADDRESS_CHECK` (Q8).
-- `get_address_review` stores nothing. It shows at most 20 candidates at the postcode typed (`CANDIDATE_LIMIT`), best first, and looks through the rest of the list for up to 10 suggestions only when no address at that postcode has the numbers typed.
+- `get_address_review` stores nothing. It shows at most 20 candidates at the postcode typed (`CANDIDATE_LIMIT`), best first, and looks through the rest of the list for up to 10 suggestions only when the matcher says `CHECK` and no address at that postcode has both the numbers and the words typed.
 - Undo runs the matcher again after clearing the decision, so the address the matcher had matched comes back; the domain method alone empties it.
 - A decision of `OK` may name no address. An address named must be one of this project's.
 - Refusals are `AddressCheckError`: the check is off, the respondent is `DELETED`, the address is another project's, or the decision is neither `OK` nor `BAD`.

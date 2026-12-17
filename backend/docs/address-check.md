@@ -131,7 +131,15 @@ and street name. Accepting the house and street on one line does not tell them
 apart.
 
 **A mistyped postcode is always `CHECK`**, even when the rest of the address is
-exact. `suggest_addresses` is what finds the likely match for the reviewer.
+exact. `suggest_addresses` is what finds the likely match for the reviewer. It
+is used whenever nothing at the postcode typed has both the numbers and the
+words, as a typo can land on another postcode that is on the list. In Australia
+that is likely: typed with a wrong postcode from the list, only 1 in about
+90,000 tries was given an `OK`, and the right address was nearly always the first
+suggestion.
+
+The postcode is not optional. Without it, a house number and street shared by
+two places would be an `OK`, and nobody would look at it.
 
 **The matcher must not raise.** A registration must never fail because of the
 check, and the write paths do not wrap the matcher in a `try`. Any input gives
