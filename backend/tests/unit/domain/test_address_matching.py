@@ -613,20 +613,22 @@ class TestOption5Accepts:
             (("Flat 3", "25 Elm Road"), ("FLAT 3", "FLAT 1 & 3-17", "25 ELM ROAD")),
             (("Flat 6, The Oaks", "65 Elm Road"), ("FLAT 6", "THE OAKS", "FLAT 2-6", "THE OAKS", "65 ELM ROAD")),
             (("Flat 2", "23-24 Elm Road"), ("FLAT 2", "23-24", "FLAT 1-4", "23-24 ELM ROAD")),
-            # A number that may be left out
-            (("Flat 12 Donnel Court", "Elm Road"), ("FLAT 12", "DONNEL CT 2-4", "ELM RD", "SAMPLETON")),
             (("Flat 12 Donnel Court 2-4", "Elm Road"), ("FLAT 12", "DONNEL CT 2-4", "ELM RD", "SAMPLETON")),
-            (("13C Elm Road",), ("13C", "13B-13C ELM ROAD", "SAMPLETON")),
             # The flat after the house
             (("15 Elm Road", "Flat 3"), ("FLAT 3", "15 ELM ROAD")),
             (("15 Elm Road, 3",), ("FLAT 3", "15 ELM ROAD")),
             (("10 Elm Rd", "707 Bradbury Court"), ("APARTMENT 707", "BRADBURY CT", "10 ELM RD")),
-            # A room for a flat
-            (("Room 5", "15 Elm Road"), ("FLAT 5", "15 ELM ROAD")),
-            (("Flat 5", "15 Elm Road"), ("ROOM 5", "15 ELM ROAD")),
+            (("Room E", "15 Elm Road"), ("ROOM E", "15 ELM ROAD")),
             (("Room 8, Flat 15", "Elm Court"), ("ROOM 8", "FLAT 15", "ELM COURT")),
-            # A district the list does not have
+            # One line is the house and street, and the others are something the list does not have
             (("8 Scarfell Grn", "Mandrake Park"), ("8 SCARFELL GREEN", "THORNLEY", "SAMPLETON")),
+            (("Shangri-La", "8 Elm Road"), ("8 ELM ROAD", "SAMPLETON")),
+            (("30 Elm Court", "Oak Road"), ("30 ELM COURT", "60 OAK ROAD", "SAMPLETON")),
+            # The address, or the postcode, typed again
+            (("12 Elm Rd", "12 Elm Road"), ("12 ELM ROAD", "SAMPLETON")),
+            (("12 Elm Road, Sampleton, AB1 2CD", "12 Elm Road"), ("12 ELM ROAD", "SAMPLETON")),
+            (("12 Elm Road", "ab12cd"), ("12 ELM ROAD", "SAMPLETON")),
+            (("Flat 2, 12 Elm Road, AB1 2CD",), ("FLAT 2", "12 ELM ROAD")),
             # Leading zeros
             (("02 Elm Road",), ("2 ELM ROAD",)),
             (("Flat 2", "15 Elm Road"), ("FLAT 02", "15 ELM ROAD")),
@@ -653,7 +655,12 @@ class TestOption5Checks:
             (("Flat 15", "Elm Court"), ("ROOM 8", "FLAT 15", "ELM COURT")),
             (("Room 99", "Elm Court"), ("ROOM 99", "FLAT 18 ELM CT", "ELM CT")),
             (("Room E", "15 Elm Road"), ("ROOM A", "15 ELM ROAD")),
-            # A number that says where the home is
+            (("Room 5", "15 Elm Road"), ("FLAT 5", "15 ELM ROAD")),
+            # A number the other address does not have
+            (("Flat 12 Donnel Court", "Elm Road"), ("FLAT 12", "DONNEL CT 2-4", "ELM RD", "SAMPLETON")),
+            (("13C Elm Road",), ("13C", "13B-13C ELM ROAD", "SAMPLETON")),
+            (("1 Oak Court", "8 Elm Road"), ("8 ELM ROAD", "SAMPLETON")),
+            (("8 Elm Road", "9 Elm Road"), ("8 ELM ROAD", "SAMPLETON")),
             (("Flat 2", "Elm Road"), ("FLAT 2", "BLOCK 7", "ELM ROAD")),
             (("Flat 3", "Minta utca"), ("FLAT 3", "MINTA UTCA 12", "MINTAVAROS")),
             # A first line that only looks the same
@@ -667,9 +674,14 @@ class TestOption5Checks:
         assert not says_ok(typed, invited)
 
     def test_two_homes_that_both_fit_are_check(self):
-        invited = [listed("FLAT 2", "ELM CT 2-4", "OAK RD"), listed("FLAT 2", "ELM CT 6-8", "OAK RD")]
-        result = check_address(entered("Flat 2 Elm Court", "Oak Road"), invited, OPTION_5)
+        invited = [listed("2 ELM CT", "OAK RD"), listed("2 ELM CT", "60 OAK RD")]
+        result = check_address(entered("2 Elm Court", "Oak Road"), invited, OPTION_5)
         assert result.reason is AddressCheckReason.SEVERAL_MATCH
+
+    def test_a_postcode_of_digits_is_left_in_the_lines(self):
+        """It could be a house number."""
+        result = check_address(entered("2000 Elm Road", postcode="2000"), [listed("2000 ELM ROAD", postcode="2000")])
+        assert result.calc is OK
 
     def test_a_candidate_shows_the_address_as_it_was_supplied(self):
         address = listed("FLAT 6", "FLAT 1-7", "25 ELM ROAD")

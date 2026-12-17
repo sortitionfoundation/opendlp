@@ -100,15 +100,13 @@ Option 5 adds these to option 4. Each is a separate setting in `MatchRules`:
 | Setting | Effect |
 | --- | --- |
 | `drop_repeated_parts` | `FLAT 6, FLAT 1-7, ELM COURT, ELM COURT` is read as `FLAT 6, ELM COURT`. Our address export writes flats in shared buildings this way |
-| `building_numbers_optional` | the `2-4` of `FLAT 1, ELM COURT 2-4, OAK ROAD` and the `13B-13C` of `13C, 13B-13C OAK ROAD` may be left out |
 | `ignore_leading_zeros` | `02` is `2`; `0/1` stays as it is |
-| `room_is_flat` | `ROOM 8` is `FLAT 8`, unless the address has both words: then the room is inside the flat |
 | `number_rule` is `NEXT_WORD` | `15 ELM ROAD, FLAT 3` is `FLAT 3, 15 ELM ROAD`, when a label or the word after a number shows which number is which |
-| `first_line_is_enough` | with no flat or room, the words after a first line that agrees are not compared |
+| `street_line_is_enough` | with no flat or room, one typed line that is the listed first line will do, if the other lines add no number. So a house name, a district or the address typed twice does no harm |
 | `flat_labels_must_agree` | `3 OAK ROAD` is not `FLAT 3, ELM HOUSE, OAK ROAD`, and `16 OAK ROAD` is not `FLAT, 16 OAK ROAD` |
 
 On three past UK projects, 898 respondents in all, option 4 gave 159 `CHECK`s
-and option 5 gave 121. Neither gave an `OK` to any of the 15 respondents who
+and option 5 gives 112. Neither gave an `OK` to any of the 15 respondents who
 were really `BAD`. Seven of those 15 had a postcode not on the list, so only
 eight test the rules on numbers and words. Reviewers had marked 11 more as
 `BAD` by mistake. Their spreadsheet showed at most six addresses at a postcode
@@ -122,7 +120,7 @@ from 64 `CHECK`s to 129.
 
 **Not yet measured outside the UK.** An Australian postcode covers far more homes
 than a UK one, so two suburbs sharing a postcode can have the same house number
-and street name. `first_line_is_enough` would not tell them apart. Measure it on
+and street name. `street_line_is_enough` would not tell them apart. Measure it on
 a reviewed Australian project before relying on it there.
 
 **A mistyped postcode is always `CHECK`**, even when the rest of the address is
