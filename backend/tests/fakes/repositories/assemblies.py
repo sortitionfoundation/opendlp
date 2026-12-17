@@ -91,6 +91,14 @@ class FakeAssemblyRepository(FakeRepository, AssemblyRepository):
             member = self._users.get(query.member_user_id)
             member_ids = {role.assembly_id for role in member.assembly_roles} if member else set()
             assemblies = [a for a in assemblies if a.id in member_ids]
+        if query.search:
+            term = query.search.lower()
+            slug_match_ids = {
+                page.assembly_id
+                for page in self._registration_pages.all()
+                if term in page.url_slug.lower() or term in page.short_url_slug.lower()
+            }
+            assemblies = [a for a in assemblies if term in a.title.lower() or a.id in slug_match_ids]
 
         sort_keys: dict[AssemblySort, Any] = {
             AssemblySort.CREATED: lambda a: a.created_at,

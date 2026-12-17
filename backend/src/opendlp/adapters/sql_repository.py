@@ -365,6 +365,23 @@ class SqlAlchemyAssemblyRepository(SqlAlchemyRepository, AssemblyRepository):
                 orm.user_assembly_roles.c.user_id == query.member_user_id
             )
             assemblies = assemblies.filter(orm.assemblies.c.id.in_(member_ids))
+        if query.search:
+            # autoescape: a % or _ in the search is a character to find, not a wildcard.
+            pages = orm.registration_pages.c
+            slug_matches = (
+                select(pages.id)
+                .where(pages.assembly_id == orm.assemblies.c.id)
+                .where(
+                    or_(
+                        pages.url_slug.icontains(query.search, autoescape=True),
+                        pages.short_url_slug.icontains(query.search, autoescape=True),
+                    )
+                )
+                .exists()
+            )
+            assemblies = assemblies.filter(
+                or_(orm.assemblies.c.title.icontains(query.search, autoescape=True), slug_matches)
+            )
 
         total_count = assemblies.count()
 
