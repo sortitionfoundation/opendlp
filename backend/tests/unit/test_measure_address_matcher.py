@@ -54,7 +54,7 @@ class TestMeasure:
         ]
         report = measure(sheet(*rows), INVITED, COLUMNS, MatchRules())
         assert report.formula_check == 2
-        assert report.formula_check_matcher_ok == 0
+        assert report.formula_check_matcher_ok == 1
         assert report.bad_rows == {3}
         assert not report.bad_rows & report.ok_rows
 
