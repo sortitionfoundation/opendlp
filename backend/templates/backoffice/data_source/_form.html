@@ -39,11 +39,14 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
    is uploading. The answer redraws the dialog with the count, or with the
    reasons the file was refused above the field. #}
 {% set auto_upload = 'hx-trigger="change" hx-encoding="multipart/form-data" hx-disabled-elt="#project-dialog-form button, #project-dialog-form select, #project-dialog-form input"' %}
+{# The status region is always on the page and only its text is hidden, so a
+   screen reader is already watching it when the text appears. A region that
+   is itself display: none until the upload starts is often not announced. #}
 {% macro upload_pending(id, text) %}
-    <p id="{{ id }}"
-       class="csv-upload-pending mt-2 text-body-sm"
-       role="status"
-       style="color: var(--color-secondary-text)">{{ text }}</p>
+    <div id="{{ id }}" role="status">
+        <p class="csv-upload-pending mt-2 text-body-sm"
+           style="color: var(--color-secondary-text)">{{ text }}</p>
+    </div>
 {% endmacro %}
 {# Where the data is managed. In the create dialog that was the step before; on
    an existing project it can still change until the project has data. #}
