@@ -17,7 +17,7 @@ from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory
 from opendlp.domain.users import User, UserAssemblyRole
 from opendlp.domain.value_objects import AssemblyRole, AssemblyStatus, DataSource, GlobalRole, RespondentStatus
-from opendlp.entrypoints.all_projects_params import AllProjectsParams
+from opendlp.entrypoints.all_projects_params import MAX_SEARCH_LENGTH, AllProjectsParams
 from opendlp.service_layer.exceptions import InsufficientPermissions, UserNotFoundError
 from opendlp.service_layer.project_listing import DEFAULT_PER_PAGE, list_all_projects, list_your_projects
 from opendlp.service_layer.repositories import AssemblyListQuery, AssemblySort
@@ -195,6 +195,92 @@ class TestAllProjectsParams:
         params = AllProjectsParams.from_query_string("status=archived&sort=updated&dir=asc&page=3&evil=https://x.test")
 
         assert params.url_args() == {"status": "archived", "sort": "updated", "dir": "asc", "page": 3}
+
+
+class TestAllProjectsSearch:
+    def test_reads_the_search_trimmed(self) -> None:
+        params = AllProjectsParams.from_args({"q": "  Climate panel "})
+
+        assert params.search == "Climate panel"
+        assert params.list_query() == AssemblyListQuery(search="Climate panel")
+        assert params.is_filtered
+        assert params.url_args() == {"q": "Climate panel"}
+
+    @pytest.mark.parametrize("value", ["", "   ", "x" * (MAX_SEARCH_LENGTH + 1), "nul\x00byte"])
+    def test_a_blank_overlong_or_unstorable_search_is_no_filter(self, value: str) -> None:
+        """A shared or bookmarked URL never fails: what cannot be searched for is dropped."""
+        params = AllProjectsParams.from_args({"q": value})
+
+        assert params.search == ""
+        assert params.list_query() == AssemblyListQuery()
+        assert not params.is_filtered
+        assert params.url_args() == {}
+
+    def test_the_longest_search_is_kept(self) -> None:
+        assert AllProjectsParams.from_args({"q": "x" * MAX_SEARCH_LENGTH}).search == "x" * MAX_SEARCH_LENGTH
+
+    @pytest.mark.parametrize(
+        ("pasted", "term"),
+        [
+            ("https://opendlp.example/register/climate-2026", "climate-2026"),
+            ("https://opendlp.example/register/climate-2026/thank-you?x=1#top", "climate-2026"),
+            ("http://localhost:5000/r/cl26", "cl26"),
+            ("opendlp.example/register/climate-2026", "climate-2026"),
+            ("/r/cl26?utm=mail", "cl26"),
+            # Not a registration address: searched as typed.
+            ("https://opendlp.example/backoffice/dashboard", "https://opendlp.example/backoffice/dashboard"),
+            ("https://opendlp.example/register/", "https://opendlp.example/register/"),
+            ("Climate and/or housing", "Climate and/or housing"),
+            ("climate-2026", "climate-2026"),
+        ],
+    )
+    def test_a_pasted_registration_url_searches_for_its_slug(self, pasted: str, term: str) -> None:
+        params = AllProjectsParams.from_args({"q": pasted})
+
+        # The box keeps what was pasted; the query looks for the slug.
+        assert params.search == pasted
+        assert params.list_query().search == term
+
+    def test_round_trips_with_the_other_filters(self) -> None:
+        params = AllProjectsParams.from_query_string("q=climate&status=all&page=2")
+
+        assert params.url_args() == {"status": "all", "q": "climate", "page": 2}
+
+
+class TestAllProjectsSortHeaders:
+    def test_the_current_column_turns_the_other_way(self) -> None:
+        params = AllProjectsParams.from_args({})  # created, newest first
+
+        assert params.aria_sort("created") == "descending"
+        assert params.sort_args("created") == {"sort": "created", "dir": "asc"}
+
+    def test_another_column_starts_in_its_own_default_direction(self) -> None:
+        params = AllProjectsParams.from_args({"sort": "created", "dir": "asc"})
+
+        assert params.aria_sort("title") == "none"
+        assert params.aria_sort("updated") == "none"
+        assert params.sort_args("title") == {"sort": "title", "dir": "asc"}
+        # Back to the default view: nothing in the query string.
+        assert params.sort_args("created") == {}
+        assert params.sort_args("updated") == {"sort": "updated", "dir": "desc"}
+
+    def test_a_header_keeps_the_filters_and_goes_back_to_the_first_page(self) -> None:
+        params = AllProjectsParams.from_args({
+            "sort": "title",
+            "dir": "asc",
+            "q": "panel",
+            "page": "3",
+            "per_page": "50",
+        })
+
+        assert params.aria_sort("title") == "ascending"
+        assert params.sort_args("title") == {"q": "panel", "sort": "title", "dir": "desc", "per_page": 50}
+
+    def test_the_filter_form_keeps_the_sort_and_page_size(self) -> None:
+        params = AllProjectsParams.from_args({"sort": "updated", "dir": "asc", "per_page": "50", "status": "all"})
+
+        assert params.form_kept_args() == {"sort": "updated", "dir": "asc", "per_page": 50}
+        assert AllProjectsParams().form_kept_args() == {}
 
 
 class TestListYourProjects:
