@@ -52,10 +52,10 @@ Feature: All projects
   Scenario: An admin finds a project by its registration page address
     Given I am logged in as an admin user
     And there is an assembly called "Coimbra Water Panel" created by the organiser
-    And "Coimbra Water Panel" has a registration page at "coimbra-water"
+    And "Coimbra Water Panel" has a registration page at "rios-limpos-2027"
     And there is an assembly called "Evora Food Jury" created by admin
     When I open All projects from the account menu
-    And I search All projects for the address of the registration page "coimbra-water"
+    And I search All projects for the address of the registration page "rios-limpos-2027"
     Then the All projects table lists "Coimbra Water Panel" without the member tag
     And the All projects table does not list "Evora Food Jury"
 

@@ -2807,9 +2807,12 @@ def filter_archived(page: Page):
 def assembly_has_registration_page_at(title: str, slug: str, admin_user, test_database):
     assembly_id = _assembly_name_id_cache.find_title(title, test_database)
     with SqlAlchemyUnitOfWork(test_database) as uow:
-        registration_page = create_registration_page_with_slugs(
+        created = create_registration_page_with_slugs(
             uow=uow, user_id=admin_user.id, assembly_id=uuid.UUID(assembly_id), name="Registration page"
         )
+        # The service hands back a detached copy; the slug is set on the stored page.
+        registration_page = uow.registration_pages.get(created.id)
+        assert registration_page is not None
         registration_page.update_slugs(url_slug=slug)
         uow.commit()
 
