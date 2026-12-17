@@ -9,6 +9,7 @@ from flask.testing import FlaskClient
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.value_objects import AssemblyRole, DataSource, RespondentsSource, TargetsSource
 from opendlp.service_layer.user_service import assign_assembly_role
+from tests.component.helpers import element_tag
 from tests.data import VALID_GSHEET_URL
 from tests.fakes import FakeStore, FakeUnitOfWork
 
@@ -143,12 +144,6 @@ class TestOpeningTheDialog:
         assert 'role="dialog"' not in response.data.decode()
 
 
-def _tag(html: str, element_id: str) -> str:
-    """The opening tag of the element with this id."""
-    before, after = html.split(f'id="{element_id}"', 1)
-    return before.rsplit("<", 1)[1] + after.split(">", 1)[0]
-
-
 def _chosen(html: str, select_id: str) -> str:
     """The value of the option a dropdown shows as selected."""
     options = html.split(f'id="{select_id}"', 1)[1].split("</select>", 1)[0]
@@ -170,8 +165,8 @@ class TestOpeningReadyForAnUpload:
         assert _chosen(html, "project-targets-source") == "csv"
         assert _chosen(html, "project-respondents-source") == ""
         assert "targetsSource: 'csv'" in html
-        assert "data-dialog-initial-focus" in _tag(html, "project-targets-file")
-        assert "data-dialog-initial-focus" not in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-targets-file")
+        assert "data-dialog-initial-focus" not in element_tag(html, "project-targets-source")
 
     def test_respondents_opens_on_import_from_csv_with_focus_on_the_file(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -181,8 +176,8 @@ class TestOpeningReadyForAnUpload:
         assert _chosen(html, "project-respondents-source") == "csv"
         assert _chosen(html, "project-targets-source") == ""
         assert "respondentsSource: 'csv'" in html
-        assert "data-dialog-initial-focus" in _tag(html, "project-respondents-file")
-        assert "data-dialog-initial-focus" not in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-respondents-file")
+        assert "data-dialog-initial-focus" not in element_tag(html, "project-targets-source")
 
     def test_opening_it_saves_nothing(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -197,7 +192,7 @@ class TestOpeningReadyForAnUpload:
 
         assert _chosen(html, "project-targets-source") == ""
         assert _chosen(html, "project-respondents-source") == ""
-        assert "data-dialog-initial-focus" in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-targets-source")
 
     def test_targets_already_here_leave_the_dropdown_alone(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -213,7 +208,7 @@ class TestOpeningReadyForAnUpload:
         html = self._open(logged_in_admin, existing_assembly, "targets")
 
         assert _chosen(html, "project-targets-source") == "manual"
-        assert "data-dialog-initial-focus" in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-targets-source")
 
     def test_a_google_sheets_project_ignores_it(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -295,7 +290,7 @@ class TestChoosingAFileUploadsIt:
     def test_choosing_a_targets_file_posts_it_to_the_upload(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:
-        tag = _tag(self._html(logged_in_admin, existing_assembly), "project-targets-file")
+        tag = element_tag(self._html(logged_in_admin, existing_assembly), "project-targets-file")
 
         assert f'hx-post="{_base(existing_assembly)}/upload-targets"' in tag
         assert 'hx-trigger="change"' in tag
@@ -305,7 +300,7 @@ class TestChoosingAFileUploadsIt:
     def test_choosing_a_respondents_file_posts_it_to_the_upload(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:
-        tag = _tag(self._html(logged_in_admin, existing_assembly), "project-respondents-file")
+        tag = element_tag(self._html(logged_in_admin, existing_assembly), "project-respondents-file")
 
         assert f'hx-post="{_base(existing_assembly)}/upload-respondents"' in tag
         assert 'hx-trigger="change"' in tag
@@ -330,15 +325,15 @@ class TestChoosingAFileUploadsIt:
         html = self._html(logged_in_admin, existing_assembly)
 
         for field in ("project-targets-file", "project-respondents-file"):
-            assert 'hx-disabled-elt="#project-dialog-form button, ' in _tag(html, field)
+            assert 'hx-disabled-elt="#project-dialog-form button, ' in element_tag(html, field)
 
     def test_each_upload_says_it_is_running(self, logged_in_admin: FlaskClient, existing_assembly: Assembly) -> None:
         html = self._html(logged_in_admin, existing_assembly)
 
-        assert 'hx-indicator="#project-targets-uploading"' in _tag(html, "project-targets-file")
-        assert 'hx-indicator="#project-respondents-uploading"' in _tag(html, "project-respondents-file")
-        assert 'role="status"' in _tag(html, "project-targets-uploading")
-        assert 'role="status"' in _tag(html, "project-respondents-uploading")
+        assert 'hx-indicator="#project-targets-uploading"' in element_tag(html, "project-targets-file")
+        assert 'hx-indicator="#project-respondents-uploading"' in element_tag(html, "project-respondents-file")
+        assert 'role="status"' in element_tag(html, "project-targets-uploading")
+        assert 'role="status"' in element_tag(html, "project-respondents-uploading")
 
 
 class TestUploadingTargets:
