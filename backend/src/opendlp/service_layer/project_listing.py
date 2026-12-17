@@ -89,9 +89,8 @@ def _list_facts(uow: AbstractUnitOfWork, ids: list[uuid.UUID], stored: dict[uuid
             respondents_count=respondents.get(assembly_id, 0),
             csv_config=None,
         )
-        data_sources[assembly_id], _locked = determine_data_source(
-            gsheets.get(assembly_id), csv_status, stored[assembly_id]
-        )
+        # Whether the source is locked does not matter to a list, only which it is.
+        data_sources[assembly_id] = determine_data_source(gsheets.get(assembly_id), csv_status, stored[assembly_id])[0]
     return _ListFacts(data_sources=data_sources, respondents=respondents, page_statuses=page_statuses)
 
 
