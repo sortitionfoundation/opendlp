@@ -8,22 +8,27 @@ from opendlp.domain.address_matching import DEFAULT_RULES, MATCH_OPTIONS, MatchR
 from scripts.measure_address_matcher import (
     MeasureColumns,
     MeasureError,
+    _parser,
     column_headings,
     format_report,
+    format_review,
     main,
     measure,
     read_tabs,
     rows_by_letter,
+    rows_to_review,
+    run,
 )
 
 COLUMNS = MeasureColumns(postcode="postcode", lines=("line1", "line2"), formula="formula", final="final")
 
-INVITED = read_invite_table([
+INVITE_TABLE = read_invite_table([
     ["AB1 2CD", "12 HIGH STREET", "ANYTOWN"],
     ["AB1 2CD", "14 HIGH STREET", "ANYTOWN"],
     ["AB1 2CD", "5/12 SAMPLE STREET", "ANYTOWN"],
     ["ZZ9 9ZZ", "15 VICTORIA ROAD", "ELSEWHERE"],
-]).rows
+])
+INVITED = INVITE_TABLE.rows
 
 
 def respondent(line1: str, postcode: str = "AB1 2CD", formula: str = "", final: str = "") -> dict[str, str]:
@@ -132,6 +137,89 @@ class TestFormatReport:
     def test_the_rules_in_use_are_not_compared_with_themselves(self):
         report = measure(sheet(respondent("12 High Street")), INVITED, COLUMNS, DEFAULT_RULES)
         assert "Moved from" not in format_report(report, COLUMNS, DEFAULT_RULES)
+
+
+class TestFormatReview:
+    def _review(self, *rows: dict[str, str], rule_sets: dict[str, MatchRules] | None = None) -> list[str]:
+        respondents = sheet(*rows)
+        return format_review(
+            respondents, INVITED, COLUMNS, rule_sets or {"In use": DEFAULT_RULES}, respondents
+        ).splitlines()
+
+    def test_shows_what_was_typed_beside_every_address_at_the_postcode(self):
+        """The best candidate comes first, and other postcodes are left out."""
+        lines = self._review({**respondent("12 High St", formula="CHECK", final="BAD"), "line2": "Anytown"})
+        assert lines[:6] == [
+            "Row 2",
+            "  Typed: 12 High St | Anytown | AB1 2CD",
+            "  Formula: CHECK",
+            "  Person: BAD",
+            "  In use: OK, matched 12 HIGH STREET | ANYTOWN | AB1 2CD",
+            "  Invited at this postcode: 3",
+        ]
+        assert lines[6].startswith("    12 HIGH STREET | ANYTOWN | AB1 2CD  [same numbers, words ")
+        assert len(lines) == 9
+        assert not any("VICTORIA" in line for line in lines)
+
+    def test_says_what_each_set_of_rules_gave(self):
+        rule_sets = {"Strict": DEFAULT_RULES, "Loose": MATCH_OPTIONS[0]}
+        lines = self._review(respondent("12 High Road"), rule_sets=rule_sets)
+        assert "  Strict: CHECK, words_differ" in lines
+        assert "  Loose: OK, matched 12 HIGH STREET | ANYTOWN | AB1 2CD" in lines
+
+    def test_a_postcode_not_on_the_list_shows_the_addresses_most_alike(self):
+        lines = self._review(respondent("15 Victoria Road", postcode="ZZ9 9ZY"))
+        assert "  Invited at this postcode: 0" in lines
+        assert "  Most alike at other postcodes: 1" in lines
+        assert lines[-1].startswith("    15 VICTORIA ROAD | ELSEWHERE | ZZ9 9ZZ")
+
+    def test_a_respondent_who_typed_only_a_postcode_still_sees_the_addresses_there(self):
+        lines = self._review(respondent(""))
+        assert "  In use: CHECK, no_address" in lines
+        assert "    14 HIGH STREET | ANYTOWN | AB1 2CD" in lines
+
+    def test_a_row_with_no_respondent_says_so(self):
+        text = format_review(sheet(), INVITED, COLUMNS, {"In use": DEFAULT_RULES}, [99])
+        assert text == "Row 99\n  No respondent with an address in this row.\n"
+
+    def test_the_rows_to_review_are_the_checks_and_the_bads(self):
+        rows = [
+            respondent("12 High Street", final="BAD"),
+            respondent("14 High Street", final="ok"),
+            respondent("13 High Street", final="ok"),
+        ]
+        assert rows_to_review([measure(sheet(*rows), INVITED, COLUMNS, DEFAULT_RULES)]) == [2, 4]
+
+
+class TestReviewFile:
+    ARGS = ("--sheet-url=x", "--respondents-tab=R", "--invited-tab=I", "--postcode-col=A", "--line-col=B")
+    ROWS = sheet(respondent("12 High Street", final="ok"), respondent("13 High Street", final="ok"))
+
+    def _run(self, *extra: str) -> None:
+        run(_parser().parse_args([*self.ARGS, *extra]), self.ROWS, INVITE_TABLE, COLUMNS)
+
+    def test_addresses_go_to_the_file_and_never_to_the_screen(self, tmp_path, capsys):
+        path = tmp_path / "review.txt"
+        self._run(f"--review-file={path}")
+        printed = capsys.readouterr().out
+        assert "Wrote 1 rows" in printed
+        assert "high street" not in printed.lower()
+        assert "Row 3\n  Typed: 13 High Street | AB1 2CD" in path.read_text()
+        assert path.stat().st_mode & 0o777 == 0o600
+
+    def test_only_the_rows_asked_for_are_written(self, tmp_path):
+        path = tmp_path / "review.txt"
+        self._run(f"--review-file={path}", "--review-rows", "2")
+        assert [line for line in path.read_text().splitlines() if line.startswith("Row")] == ["Row 2"]
+
+    def test_a_file_that_cannot_be_written_is_said_plainly(self, tmp_path):
+        with pytest.raises(MeasureError, match="Could not write the review file"):
+            self._run(f"--review-file={tmp_path / 'absent' / 'review.txt'}")
+
+    def test_rows_without_a_file_are_refused(self, capsys):
+        with pytest.raises(SystemExit):
+            main([*self.ARGS, "--review-rows", "2"])
+        assert "--review-rows needs --review-file" in capsys.readouterr().err
 
 
 class TestReadingColumnsByLetter:
