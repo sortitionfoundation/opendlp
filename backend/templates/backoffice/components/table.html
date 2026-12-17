@@ -1,7 +1,8 @@
 {#
 ABOUTME: Table component macros for backoffice design system
-ABOUTME: Supports tables with hover effect and responsive horizontal scrolling
+ABOUTME: Supports tables with hover effect, responsive horizontal scrolling and server-side sortable headers
 #}
+{% from "backoffice/components/icons.html" import icon_chevron_down, icon_chevron_up %}
 
 {# Table container with responsive horizontal scroll wrapper #}
 {% macro table(id="", classes="") %}
@@ -58,10 +59,15 @@ Args:
     - label: Column header text
     - align: Text alignment ("left", "center", "right"), default "left"
     - classes: Additional CSS classes
+    - sort_href: Makes the header a link that sorts the table by this
+      column, server side. Leave out for a column that does not sort.
+    - aria_sort: "ascending" or "descending" on the column the table is
+      sorted by, which also shows an arrow and a tooltip saying which;
+      leave out (or "none") on the others.
 
 Usage:
   {{ table_head([
-    {"label": "Name"},
+    {"label": "Name", "sort_href": "?sort=name&dir=desc", "aria_sort": "ascending"},
     {"label": "Age", "align": "center"},
     {"label": "Actions", "align": "right"}
   ]) }}
@@ -70,10 +76,28 @@ Usage:
     <tr>
       {% for col in columns %}
         {% set align = col.align | default("left") %}
+        {% set sorted_by = col.aria_sort in ("ascending", "descending") %}
         <th scope="col"
+            {% if sorted_by %}aria-sort="{{ col.aria_sort }}"{% endif %}
             class="px-5 py-3 text-body-sm font-semibold text-{{ align }} {{ col.classes | default('') }}"
             style="color: var(--color-headings); border-bottom: 1px solid var(--color-borders-dividers);">
-          {{ col.label }}
+          {% if col.sort_href %}
+            {# aria-sort on the header says how the table is sorted; the link's
+               name is the label, and following it sorts by this column. #}
+            <a href="{{ col.sort_href }}"
+               class="inline-flex items-center gap-1 hover:underline"
+               style="color: inherit;"
+               {% if sorted_by %}title="{{ _('Ascending') if col.aria_sort == 'ascending' else _('Descending') }}"{% endif %}>
+              {{ col.label }}
+              {% if col.aria_sort == "ascending" %}
+                {{ icon_chevron_up() }}
+              {% elif col.aria_sort == "descending" %}
+                {{ icon_chevron_down() }}
+              {% endif %}
+            </a>
+          {% else %}
+            {{ col.label }}
+          {% endif %}
         </th>
       {% endfor %}
     </tr>
