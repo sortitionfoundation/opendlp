@@ -335,6 +335,23 @@ class TestChoosingAFileUploadsIt:
         assert 'role="status"' in element_tag(html, "project-targets-uploading")
         assert 'role="status"' in element_tag(html, "project-respondents-uploading")
 
+    def test_the_status_region_is_there_before_an_upload_starts(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        """A live region hidden until its text changes is often not announced, so only its text is hidden."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        for region, text in (
+            ("project-targets-uploading", "Uploading targets…"),
+            ("project-respondents-uploading", "Uploading respondents…"),
+        ):
+            tag = element_tag(html, region)
+            assert "csv-upload-pending" not in tag
+            assert "display" not in tag
+            inside = html.split(f'id="{region}"', 1)[1].split("</div>", 1)[0]
+            assert 'class="csv-upload-pending' in inside
+            assert text in inside
+
 
 class TestUploadingTargets:
     def test_an_upload_shows_the_count_and_stays_in_the_dialog(
