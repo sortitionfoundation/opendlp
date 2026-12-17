@@ -637,9 +637,25 @@ class PreparedAddresses:
         return iter(self._items)
 
 
+def _without_postcode(lines: Iterable[str], key: str) -> list[str]:
+    """The lines less the postcode written in them as well, which would look like a house number.
+
+    One that is only digits, as in "NSW 2480", goes only from the end of a line
+    after the first: anywhere else it could be a house number.
+    """
+    lines = [str(line) for line in lines]
+    if not _has_digit(key) or len(key) > _MAX_POSTCODE_KEY:
+        return lines
+    pattern = r"\b" + r"\s*".join(map(re.escape, key)) + r"\b"
+    if any(char.isalpha() for char in key):
+        return [re.sub(pattern, " ", line, flags=re.IGNORECASE) for line in lines]
+    return [*lines[:1], *(re.sub(pattern + r"\s*$", "", line) for line in lines[1:])]
+
+
 def _read_listed(listed: ListedAddress, rules: MatchRules) -> _Listed:
-    parsed = parse_address(listed.lines, rules)
-    return _Listed(listed, parsed, frozenset(_number_parts(parsed.numbers)), postcode_key(listed.postcode))
+    key = postcode_key(listed.postcode)
+    parsed = parse_address(_without_postcode(listed.lines, key), rules)
+    return _Listed(listed, parsed, frozenset(_number_parts(parsed.numbers)), key)
 
 
 def _read_all(addresses: Iterable[ListedAddress] | PreparedAddresses, rules: MatchRules) -> Iterable[_Listed]:
@@ -677,18 +693,6 @@ class _Entered:
     parsed: ParsedAddress
     number_parts: frozenset[str]
     postcode_key: str
-
-
-def _without_postcode(lines: Iterable[str], key: str) -> list[str]:
-    """The lines less the postcode typed again in one of them, where it would look like house numbers.
-
-    A postcode that is only digits stays, as it could be a house number.
-    """
-    lines = [str(line) for line in lines]
-    if not (_has_digit(key) and any(char.isalpha() for char in key)) or len(key) > _MAX_POSTCODE_KEY:
-        return lines
-    typed_again = re.compile(r"\b" + r"\s*".join(map(re.escape, key)) + r"\b", re.IGNORECASE)
-    return [typed_again.sub(" ", line) for line in lines]
 
 
 def _prepare(entered: EnteredAddress, rules: MatchRules) -> _Entered:
