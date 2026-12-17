@@ -151,7 +151,7 @@ The matcher takes plain data (`ListedAddress`) and returns ids. It never sees a 
 
 ### As built (step 1)
 
-**Rules in use:** measuring against the UK address file and one reviewed project led to different rules from the ones described in this section: option 5 of `MATCH_OPTIONS`. See [The address check](../../address-check.md#the-matcher).
+**Rules in use:** measuring against the UK address file and one reviewed project led to different rules from the ones described in this section. See [The address check](../../address-check.md#the-matcher).
 
 Details settled while writing it, each pinned by a test in `tests/unit/domain/test_address_matching.py`:
 
