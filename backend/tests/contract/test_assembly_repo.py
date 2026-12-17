@@ -326,3 +326,48 @@ class TestListPage:
 
         assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=member.id)) == (["Theirs"], 1)
         assert self._titles(assembly_repo_backend, AssemblyListQuery(member_user_id=uuid.uuid4())) == ([], 0)
+
+    def test_search_matches_the_title_in_part_and_ignoring_case(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "Lisbon Climate Panel", 1)
+        self._dated(assembly_repo_backend, "Porto Housing Jury", 2)
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="climate")) == (["Lisbon Climate Panel"], 1)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="PORTO")) == (["Porto Housing Jury"], 1)
+
+    def test_search_matches_a_registration_page_slug_or_short_slug(self, assembly_repo_backend: ContractBackend):
+        lisbon = self._dated(assembly_repo_backend, "Lisbon", 1)
+        porto = self._dated(assembly_repo_backend, "Porto", 2)
+        self._dated(assembly_repo_backend, "Faro", 3)
+        assembly_repo_backend.make_registration_page(assembly_id=lisbon.id, url_slug="climate-2026")
+        # A second page of the same project matches as well, and the project is listed once.
+        assembly_repo_backend.make_registration_page(assembly_id=lisbon.id, url_slug="climate-2026-pt")
+        assembly_repo_backend.make_registration_page(assembly_id=porto.id, url_slug="housing", short_url_slug="hj26")
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="CLIMATE-2026")) == (["Lisbon"], 1)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="hj2")) == (["Porto"], 1)
+
+    def test_search_keeps_the_other_filters(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "Panel A", 1)
+        self._dated(assembly_repo_backend, "Panel B", 2, status=AssemblyStatus.ARCHIVED)
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="panel")) == (["Panel A"], 1)
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="panel", status=None)) == (
+            ["Panel B", "Panel A"],
+            2,
+        )
+
+    def test_search_takes_wildcards_literally(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "100% renewable", 1)
+        self._dated(assembly_repo_backend, "100 percent", 2)
+        self._dated(assembly_repo_backend, "net_zero", 3)
+        self._dated(assembly_repo_backend, "netzero", 4)
+        self._dated(assembly_repo_backend, "back\\slash", 5)
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="0%"))[0] == ["100% renewable"]
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="t_z"))[0] == ["net_zero"]
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="k\\s"))[0] == ["back\\slash"]
+
+    def test_search_that_matches_nothing_gives_an_empty_page(self, assembly_repo_backend: ContractBackend):
+        self._dated(assembly_repo_backend, "Something", 1)
+
+        assert self._titles(assembly_repo_backend, AssemblyListQuery(search="nothing")) == ([], 0)
