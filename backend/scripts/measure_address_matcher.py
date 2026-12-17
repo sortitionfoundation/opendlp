@@ -6,10 +6,11 @@ Run it as:
     uv run python -m scripts.measure_address_matcher \\
         --sheet-url https://docs.google.com/spreadsheets/d/... \\
         --respondents-tab Respondents --invited-tab "UK Delivery Addresses" \\
-        --postcode-col F --line-col C --line-col D --final-col AE --option 4 --option 0
+        --postcode-col F --line-col C --line-col D --final-col AE
 
-Each --option is one of the sets of rules in MATCH_OPTIONS. DEFAULT_OPTION is
-the one in use, and the report on any other says which respondents it moves.
+To see what another threshold would do, add --word-threshold 70, and again for
+each one to compare. The report on any but the rules in use says which
+respondents it moves.
 
 To look at respondents without scrolling around the sheet, add
 
@@ -34,8 +35,7 @@ import json
 import sys
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
-from itertools import product
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import gspread
@@ -53,15 +53,12 @@ from opendlp.domain.address_check import (
     read_invite_table,
 )
 from opendlp.domain.address_matching import (
-    DEFAULT_OPTION,
     DEFAULT_RULES,
-    MATCH_OPTIONS,
     Candidate,
     EnteredAddress,
     ListedAddress,
     MatchResult,
     MatchRules,
-    NumberRule,
     PreparedAddresses,
     check_address,
     suggest_addresses,
@@ -187,12 +184,15 @@ def _with_rows(line: str, rows: Iterable[int], bad_rows: set[int]) -> list[str]:
     return [f"{line}{len(rows)}", *([f"{indent}rows {_listing(rows, bad_rows)}"] if rows else [])]
 
 
+def _rules_name(rules: MatchRules) -> str:
+    return f"Words {rules.word_threshold}, named houses {rules.no_number_threshold}"
+
+
 def format_report(
     report: MeasureReport,
     columns: MeasureColumns,
     rules: MatchRules,
     *,
-    option: int = DEFAULT_OPTION,
     in_use: MeasureReport | None = None,
 ) -> str:
     """The report as text. Counts and row numbers only, so it can be pasted anywhere.
@@ -200,12 +200,8 @@ def format_report(
     `in_use` is the same respondents measured with the rules in use, to count
     the ones these rules move.
     """
-    heading = (
-        f"Option {option}: numbers {rules.number_rule.value}, words {rules.word_threshold}, "
-        f"named houses {rules.no_number_threshold}"
-    )
     lines = [
-        heading,
+        f"{_rules_name(rules)}:",
         f"  Respondents                                  {report.respondents}",
         f"  Matcher says OK                              {report.matcher_ok}",
         f"  Matcher says CHECK                           {report.matcher_check}",
@@ -387,19 +383,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--credentials", type=Path, default=None, help="service account file (GOOGLE_AUTH_JSON_PATH)")
     parser.add_argument("--word-threshold", type=int, action="append", help="repeat to compare several")
     parser.add_argument("--no-number-threshold", type=int, default=MatchRules().no_number_threshold)
-    parser.add_argument(
-        "--number-rule",
-        action="append",
-        choices=[rule.value for rule in NumberRule],
-        help="instead of the option's own; repeat it",
-    )
-    parser.add_argument(
-        "--option",
-        type=int,
-        action="append",
-        choices=sorted(MATCH_OPTIONS),
-        help=f"a set of rules from MATCH_OPTIONS; {DEFAULT_OPTION} is in use; repeat to compare several",
-    )
     parser.add_argument("--review-file", type=Path, default=None, help="write the addresses to look at to this file")
     parser.add_argument(
         "--review-rows", type=int, nargs="+", default=[], help="only these rows of the sheet in the review file"
@@ -407,22 +390,10 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _rule_sets(args: argparse.Namespace) -> list[tuple[int, MatchRules]]:
-    """Every combination of rules asked for, with the number of the option each is based on."""
-    thresholds = args.word_threshold or [MatchRules().word_threshold]
-    number_rules = [NumberRule(value) for value in args.number_rule or []]
+def _rule_sets(args: argparse.Namespace) -> list[MatchRules]:
     return [
-        (
-            option,
-            replace(
-                MATCH_OPTIONS[option],
-                word_threshold=threshold,
-                no_number_threshold=args.no_number_threshold,
-                number_rule=number_rule,
-            ),
-        )
-        for option in args.option or [DEFAULT_OPTION]
-        for number_rule, threshold in product(number_rules or [MATCH_OPTIONS[option].number_rule], thresholds)
+        MatchRules(word_threshold=threshold, no_number_threshold=args.no_number_threshold)
+        for threshold in args.word_threshold or [MatchRules().word_threshold]
     ]
 
 
@@ -436,7 +407,7 @@ def run(
     in_use = measure(respondents, invited.rows, columns, DEFAULT_RULES)
     rule_sets = _rule_sets(args)
     reports = []
-    for option, rules in rule_sets:
+    for rules in rule_sets:
         print()
         if rules == DEFAULT_RULES:
             reports.append(in_use)
@@ -444,12 +415,9 @@ def run(
         else:
             report = measure(respondents, invited.rows, columns, rules)
             reports.append(report)
-            print(format_report(report, columns, rules, option=option, in_use=in_use))
+            print(format_report(report, columns, rules, in_use=in_use))
     if args.review_file:
-        names = {
-            f"Option {option}, numbers {rules.number_rule.value}, words {rules.word_threshold}": rules
-            for option, rules in rule_sets
-        }
+        names = {_rules_name(rules): rules for rules in rule_sets}
         rows = args.review_rows or rows_to_review(reports)
         _write_review(args.review_file, format_review(respondents, invited.rows, columns, names, rows))
         print()

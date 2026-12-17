@@ -4,7 +4,7 @@ ABOUTME: The counting is tested on made-up rows; nothing here talks to Google"""
 import pytest
 
 from opendlp.domain.address_check import AddressCheckReason, read_invite_table
-from opendlp.domain.address_matching import DEFAULT_RULES, MATCH_OPTIONS, MatchRules, NumberRule
+from opendlp.domain.address_matching import DEFAULT_RULES, MatchRules
 from scripts.measure_address_matcher import (
     MeasureColumns,
     MeasureError,
@@ -21,6 +21,8 @@ from scripts.measure_address_matcher import (
 )
 
 COLUMNS = MeasureColumns(postcode="postcode", lines=("line1", "line2"), formula="formula", final="final")
+
+STRICT = MatchRules(word_threshold=100)
 
 INVITE_TABLE = read_invite_table([
     ["AB1 2CD", "12 HIGH STREET", "ANYTOWN"],
@@ -74,10 +76,10 @@ class TestMeasure:
         assert report.rows_by_reason == {AddressCheckReason.POSTCODE_NOT_ON_LIST: [2, 3]}
         assert report.postcode_not_on_list_with_a_suggestion == 1
 
-    def test_a_looser_number_rule_shows_what_loosening_would_clear(self):
-        rows = [respondent("Unit 5 12 Sample Street")]
-        strict = measure(sheet(*rows), INVITED, COLUMNS, MatchRules())
-        loose = measure(sheet(*rows), INVITED, COLUMNS, MatchRules(number_rule=NumberRule.SPLIT_ANY_ORDER))
+    def test_a_looser_threshold_shows_what_loosening_would_clear(self):
+        rows = [respondent("12 Hugh Street")]
+        strict = measure(sheet(*rows), INVITED, COLUMNS, STRICT)
+        loose = measure(sheet(*rows), INVITED, COLUMNS, MatchRules(word_threshold=70))
         assert (strict.matcher_ok, loose.matcher_ok) == (0, 1)
 
     def test_columns_the_sheet_does_not_have_are_not_counted(self):
@@ -108,18 +110,15 @@ class TestFormatReport:
         assert "Formula" not in text
         assert "person" not in text
 
-    def test_an_option_says_how_many_respondents_it_moves(self):
-        """Without the street type rule one gains an OK, and one loses it because its county is compared."""
-        rows = [
-            respondent("12 High Road", final="ok"),
-            {**respondent("14 High Street", final="ok"), "line2": "Wessex"},
-            respondent("5/12 Sample Street", final="ok"),
-        ]
-        in_use = measure(sheet(*rows), INVITED, COLUMNS, DEFAULT_RULES)
-        report = measure(sheet(*rows), INVITED, COLUMNS, MATCH_OPTIONS[0])
-        lines = format_report(report, COLUMNS, MATCH_OPTIONS[0], option=0, in_use=in_use).splitlines()
-        assert lines[0].startswith("Option 0:")
-        assert [line.split()[-1] for line in lines if "Moved from" in line] == ["1", "1"]
+    def test_other_rules_say_how_many_respondents_they_move(self):
+        rows = [respondent("12 Hugh Street", final="ok"), respondent("14 High Street", final="ok")]
+        loose = MatchRules(word_threshold=70)
+        strict_report, loose_report = (measure(sheet(*rows), INVITED, COLUMNS, rules) for rules in (STRICT, loose))
+        lines = format_report(strict_report, COLUMNS, STRICT, in_use=loose_report).splitlines()
+        assert lines[0] == "Words 100, named houses 95:"
+        assert [line.split()[-1] for line in lines if "Moved from" in line] == ["1", "0"]
+        lines = format_report(loose_report, COLUMNS, loose, in_use=strict_report).splitlines()
+        assert [line.split()[-1] for line in lines if "Moved from" in line] == ["0", "1"]
 
     def test_says_which_rows_to_look_at(self):
         """Under each reason, with the ones a person marked BAD picked out."""
@@ -162,8 +161,8 @@ class TestFormatReview:
         assert not any("VICTORIA" in line for line in lines)
 
     def test_says_what_each_set_of_rules_gave(self):
-        rule_sets = {"Strict": DEFAULT_RULES, "Loose": MATCH_OPTIONS[0]}
-        lines = self._review(respondent("12 High Road"), rule_sets=rule_sets)
+        rule_sets = {"Strict": STRICT, "Loose": MatchRules(word_threshold=70)}
+        lines = self._review(respondent("12 Hugh Street"), rule_sets=rule_sets)
         assert "  Strict: CHECK, words_differ" in lines
         assert "  Loose: OK, matched 12 HIGH STREET | ANYTOWN | AB1 2CD" in lines
 
@@ -216,15 +215,10 @@ class TestReviewFile:
         with pytest.raises(MeasureError, match="Could not write the review file"):
             self._run(f"--review-file={tmp_path / 'absent' / 'review.txt'}")
 
-    def test_an_option_keeps_its_own_number_rule_unless_told_otherwise(self, capsys):
-        self._run("--option", "4", "--option", "5")
-        self._run("--option", "5", "--number-rule", "exact")
-        headings = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Option")]
-        assert [heading.split(",")[0] for heading in headings] == [
-            "Option 4: numbers exact",
-            "Option 5: numbers next_word",
-            "Option 5: numbers exact",
-        ]
+    def test_each_threshold_asked_for_gets_a_report(self, capsys):
+        self._run("--word-threshold", "80", "--word-threshold", "70")
+        headings = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Words")]
+        assert headings == ["Words 80, named houses 95:", "Words 70, named houses 95:"]
 
     def test_rows_without_a_file_are_refused(self, capsys):
         with pytest.raises(SystemExit):

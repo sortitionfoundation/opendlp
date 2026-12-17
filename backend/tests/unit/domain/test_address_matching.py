@@ -7,13 +7,9 @@ import pytest
 
 from opendlp.domain.address_check import AddressCheckCalc, AddressCheckReason
 from opendlp.domain.address_matching import (
-    DEFAULT_OPTION,
-    DEFAULT_RULES,
-    MATCH_OPTIONS,
     EnteredAddress,
     ListedAddress,
     MatchRules,
-    NumberRule,
     PreparedAddresses,
     check_address,
     parse_address,
@@ -303,11 +299,10 @@ class TestTheMatcherIsTotal:
         "１２ Ｈｉｇｈ Ｓｔ",
     )
 
-    @pytest.mark.parametrize("rules", MATCH_OPTIONS.values(), ids=list(map(str, MATCH_OPTIONS)))
     @pytest.mark.parametrize("typed", HOSTILE)
-    def test_check_address_never_raises_and_never_says_bad(self, typed, rules):
+    def test_check_address_never_raises_and_never_says_bad(self, typed):
         invited = [listed("12 HIGH STREET"), listed(typed), listed("")]
-        result = check_address(EnteredAddress(postcode=typed, lines=(typed, typed)), invited, rules)
+        result = check_address(EnteredAddress(postcode=typed, lines=(typed, typed)), invited)
         assert result.calc in (OK, CHECK)
 
     @pytest.mark.parametrize("typed", HOSTILE)
@@ -378,20 +373,7 @@ class TestMatchRules:
         assert check_address(entered("15 Victoria Rd"), [listed("15 VICTORIA ROAD")], rules).calc == CHECK
 
 
-class TestNumberRules:
-    """The looser rules exist only so the measuring script can count what the strict one costs."""
-
-    def test_any_order_accepts_reordered_lines(self):
-        rules = MatchRules(number_rule=NumberRule.ANY_ORDER)
-        assert check_address(entered("Flat 2, 12 Elm Road"), [listed("12 ELM ROAD FLAT 2")], rules).calc == OK
-
-    def test_split_any_order_accepts_an_australian_unit(self):
-        rules = MatchRules(number_rule=NumberRule.SPLIT_ANY_ORDER)
-        assert check_address(entered("Unit 5 12 Sample St"), [listed("5/12 SAMPLE ST")], rules).calc == OK
-
-    def test_the_default_is_next_word(self):
-        assert MatchRules().number_rule is NumberRule.NEXT_WORD
-
+class TestTheOrderOfTheNumbers:
     @pytest.mark.parametrize(
         ("typed", "invited", "expected"),
         [
@@ -401,16 +383,15 @@ class TestNumberRules:
             ("Flat 2, 12 Elm Road", "FLAT 2 12 ELM ROAD", OK),
             ("Flat 12, 2 Elm Road", "FLAT 2 12 ELM ROAD", CHECK),
             ("2 Elm Road, Flat 12", "FLAT 2 12 ELM ROAD", CHECK),
-            ("12 Elm Road, 2", "FLAT 2 12 ELM ROAD", CHECK),
+            ("12 Elm Road, 2", "FLAT 2 12 ELM ROAD", OK),
             ("12 Elm Road", "FLAT 2 12 ELM ROAD", CHECK),
             ("Flat 2, 14 Elm Road", "FLAT 2 12 ELM ROAD", CHECK),
             ("2 12 Elm Road", "FLAT 2 12 ELM ROAD", OK),
             ("Ground Floor Flat, 12 Elm Road", "12 ELM ROAD GROUND FLOOR FLAT", OK),
         ],
     )
-    def test_a_labelled_flat_may_come_before_or_after_the_house_number(self, typed, invited, expected):
-        rules = MatchRules(number_rule=NumberRule.LABELLED_FLAT)
-        assert check_address(entered(typed), [listed(invited)], rules).calc == expected
+    def test_the_flat_may_come_before_or_after_the_house_number(self, typed, invited, expected):
+        assert verdict(typed, invited)[0] == expected
 
 
 STREET = [
@@ -460,20 +441,14 @@ class TestCheckingManyAgainstTheSameAddresses:
         return result.calc, result.reason, result.matched_id
 
     @pytest.mark.parametrize("typed", TYPED)
-    @pytest.mark.parametrize("number_rule", list(NumberRule))
-    def test_the_fast_way_gives_the_same_verdict(self, typed, number_rule):
-        rules = MatchRules(number_rule=number_rule)
+    def test_the_fast_way_gives_the_same_verdict(self, typed):
         addresses = [listed(line) for line in STREET]
-        full = check_address(entered(typed), addresses, rules)
+        full = check_address(entered(typed), addresses)
 
-        prepared = PreparedAddresses(addresses, rules)
-        assert self._verdict(check_address(entered(typed), prepared, rules, rank_candidates=False)) == self._verdict(
-            full
-        )
-        assert self._verdict(check_address(entered(typed), addresses, rules, rank_candidates=False)) == self._verdict(
-            full
-        )
-        assert check_address(entered(typed), prepared, rules) == full
+        prepared = PreparedAddresses(addresses)
+        assert self._verdict(check_address(entered(typed), prepared, rank_candidates=False)) == self._verdict(full)
+        assert self._verdict(check_address(entered(typed), addresses, rank_candidates=False)) == self._verdict(full)
+        assert check_address(entered(typed), prepared) == full
 
     @pytest.mark.parametrize(("typed", "invited", "reason"), REASON_CASES)
     def test_the_fast_way_gives_every_reason(self, typed, invited, reason):
@@ -501,111 +476,42 @@ class TestCheckingManyAgainstTheSameAddresses:
         )
 
 
-def ok_under(typed: tuple[str, ...], invited: tuple[str, ...]) -> list[int]:
-    """The options that say OK to this typed address when only `invited` is listed."""
-    return [
-        option
-        for option, rules in MATCH_OPTIONS.items()
-        if check_address(entered(*typed), [listed(*invited)], rules).calc == OK
-    ]
-
-
-class TestMatchOptions:
-    """Sets of rules to choose between."""
-
-    def test_option_5_is_in_use(self):
-        assert DEFAULT_OPTION == 5
-        assert MATCH_OPTIONS[DEFAULT_OPTION] is DEFAULT_RULES
-
-    @pytest.mark.parametrize(
-        ("typed", "invited", "options"),
-        [
-            # A neighbour's address, which should not be OK
-            (("Flat E", "12 Elm Road"), ("FLAT C", "12 ELM ROAD", "SAMPLETON"), [0]),
-            (("Flat E", "12 Elm Road", "Sampleton"), ("FLAT N", "12 ELM ROAD", "SAMPLETON"), [0]),
-            (("First Floor Flat", "12 Elm Road"), ("SECOND FLOOR FLAT", "12 ELM ROAD"), [0]),
-            (("Elm Farm", "Sampleton"), ("ELM FARM COTTAGE", "SAMPLETON"), [0]),
-            (
-                ("7 Oak Lane", "Sampleton", "Great Exampleham"),
-                ("7 BIRCH LANE", "SAMPLETON", "GREAT EXAMPLEHAM"),
-                [0, 1],
-            ),
-            (("12 Elm Road",), ("FLAT C", "12 ELM ROAD"), [0, 1, 2]),
-            (("12 Elm Road",), ("12 ELM STREET",), [0, 1, 2, 3]),
-            (("12 Elm Road East",), ("12 ELM ROAD WEST",), [0, 1, 2, 3]),
-            # The respondent's own address, typed another way
-            (("Flat E", "12 Elm Rd"), ("FLAT E", "12 ELM ROAD", "SAMPLETON"), [0, 1, 2, 3, 4, 5]),
-            (("12 Elm",), ("12 ELM ROAD", "SAMPLETON"), [0, 1, 2, 3, 4, 5]),
-            (("12 Elm Road", "Sampleton", "Wessex"), ("12 ELM ROAD", "SAMPLETON"), [1, 2, 3, 4, 5]),
-            (("GFF", "12 Elm Road"), ("GROUND FLOOR FLAT", "12 ELM ROAD"), [1, 2, 3, 4, 5]),
-            (("Flat, Ground Floor", "12 Elm Road"), ("GROUND FLOOR FLAT", "12 ELM ROAD"), [0, 1, 2, 3, 4, 5]),
-            (("12 Saint Marys Road",), ("12 ST. MARY'S ROAD",), [1, 2, 3, 4, 5]),
-            (("Meadowview", "Sampleton"), ("MEADOW VIEW", "SAMPLETON"), [0, 1, 2, 3, 4, 5]),
-        ],
-    )
-    def test_what_each_option_says_ok_to(self, typed, invited, options):
-        assert ok_under(typed, invited) == options
-
-    def test_a_street_named_like_a_floor_is_not_a_flat(self):
-        address = ("Flat 2", "12 Garden Road")
-        assert parse_address(address, MATCH_OPTIONS[4]).flat_ids == frozenset()
-
-    def test_the_first_line_is_never_left_out_as_an_unknown_ending(self):
-        """Otherwise a wholly different house name would leave only words that agree."""
-        assert ok_under(("Zzyzx", "Sampleton"), ("ELM COTTAGE", "SAMPLETON")) == []
-
-    def test_street_types_settle_which_of_two_namesakes_it_is(self):
-        invited = [listed("12 HIGH STREET"), listed("12 HIGH ROAD")]
-        verdicts = [check_address(entered("12 High Street"), invited, MATCH_OPTIONS[option]) for option in (3, 4)]
-        assert [result.reason for result in verdicts] == [AddressCheckReason.SEVERAL_MATCH, AddressCheckReason.NONE]
-        assert verdicts[1].matched_id == invited[0].invited_address_id
-
-    @pytest.mark.parametrize("option", list(MATCH_OPTIONS))
-    @pytest.mark.parametrize(
-        "typed", ["12 High St", "Flat E 12 High Street", "Elm Cottage", "GFF", "", "Flat", "13 Low Road"]
-    )
-    def test_the_fast_way_gives_the_same_verdict(self, typed, option):
-        rules = MATCH_OPTIONS[option]
-        addresses = [
-            listed("12 HIGH STREET"),
-            listed("FLAT E", "12 HIGH STREET"),
-            listed("ELM COTTAGE"),
-            listed("GROUND FLOOR FLAT"),
-        ]
-        slow = check_address(entered(typed), addresses, rules)
-        fast = check_address(entered(typed), PreparedAddresses(addresses, rules), rules, rank_candidates=False)
-        assert (fast.calc, fast.reason, fast.matched_id) == (slow.calc, slow.reason, slow.matched_id)
+def says_ok(typed: tuple[str, ...], invited: tuple[str, ...]) -> bool:
+    """Whether the typed address is OK when only `invited` is listed. The fast way must agree."""
+    addresses = [listed(*invited)]
+    slow = check_address(entered(*typed), addresses)
+    fast = check_address(entered(*typed), PreparedAddresses(addresses), rank_candidates=False)
+    assert (fast.calc, fast.reason) == (slow.calc, slow.reason)
+    return slow.calc is OK
 
 
 class TestAStreetNamedOnlyWithCommonWords:
     """ "Crescent Road" holds no word the score normally counts."""
 
-    @pytest.mark.parametrize("option", list(MATCH_OPTIONS))
     @pytest.mark.parametrize("street", ["Crescent Road", "Park Rd", "The Avenue", "North Street"])
-    def test_it_matches_when_the_town_is_left_out(self, street, option):
-        invited = [listed(f"4 {street.upper()}", "SAMPLETON")]
-        assert check_address(entered(f"4 {street}"), invited, MATCH_OPTIONS[option]).calc is OK
+    def test_it_matches_when_the_town_is_left_out(self, street):
+        assert says_ok((f"4 {street}",), (f"4 {street.upper()}", "SAMPLETON"))
 
     def test_another_such_street_is_check(self):
-        assert ok_under(("4 Park Road",), ("4 GROVE ROAD", "SAMPLETON")) == []
+        assert not says_ok(("4 Park Road",), ("4 GROVE ROAD", "SAMPLETON"))
 
 
-OPTION_5 = MATCH_OPTIONS[5]
+class TestTheSameHome:
+    """Ways of writing an address that are still OK."""
 
-
-def says_ok(typed: tuple[str, ...], invited: tuple[str, ...]) -> bool:
-    """Under option 5. The fast way must agree."""
-    addresses = [listed(*invited)]
-    slow = check_address(entered(*typed), addresses, OPTION_5)
-    fast = check_address(entered(*typed), PreparedAddresses(addresses, OPTION_5), OPTION_5, rank_candidates=False)
-    assert (fast.calc, fast.reason) == (slow.calc, slow.reason)
-    return slow.calc is OK
-
-
-class TestOption5Accepts:
     @pytest.mark.parametrize(
         ("typed", "invited"),
         [
+            # Part of the address left out, shortened or run together
+            (("Flat E", "12 Elm Rd"), ("FLAT E", "12 ELM ROAD", "SAMPLETON")),
+            (("12 Elm",), ("12 ELM ROAD", "SAMPLETON")),
+            (("GFF", "12 Elm Road"), ("GROUND FLOOR FLAT", "12 ELM ROAD")),
+            (("Flat, Ground Floor", "12 Elm Road"), ("GROUND FLOOR FLAT", "12 ELM ROAD")),
+            (("12 Saint Marys Road",), ("12 ST. MARY'S ROAD",)),
+            (("Meadowview", "Sampleton"), ("MEADOW VIEW", "SAMPLETON")),
+            # A county the list does not have
+            (("12 Elm Road", "Sampleton", "Wessex"), ("12 ELM ROAD", "SAMPLETON")),
+            (("Flat E", "12 Elm Road", "Sampleton", "Wessex"), ("FLAT E", "12 ELM ROAD", "SAMPLETON")),
             # An export that gives the flat and then the building it is in
             (("Flat 6", "25 Elm Road"), ("FLAT 6", "FLAT 1-7", "25 ELM ROAD", "SAMPLETON")),
             (("Flat 6, Flat 1-7, 25 Elm Road",), ("FLAT 6", "FLAT 1-7", "25 ELM ROAD", "SAMPLETON")),
@@ -639,11 +545,17 @@ class TestOption5Accepts:
         assert says_ok(typed, invited)
 
 
-class TestOption5Checks:
+class TestAnotherHome:
+    """Addresses near enough to be mistaken for the one listed, which must be CHECK."""
+
     @pytest.mark.parametrize(
         ("typed", "invited"),
         [
             # Another flat, or a house for a flat
+            (("Flat E", "12 Elm Road"), ("FLAT C", "12 ELM ROAD", "SAMPLETON")),
+            (("Flat E", "12 Elm Road", "Sampleton"), ("FLAT N", "12 ELM ROAD", "SAMPLETON")),
+            (("First Floor Flat", "12 Elm Road"), ("SECOND FLOOR FLAT", "12 ELM ROAD")),
+            (("12 Elm Road",), ("FLAT C", "12 ELM ROAD")),
             (("Flat 5", "25 Elm Road"), ("FLAT 6", "FLAT 1-7", "25 ELM ROAD")),
             (("3 Elm Road",), ("FLAT 3", "MINSTER HOUSE", "ELM ROAD", "SAMPLETON")),
             (("16 Elm Road",), ("FLAT", "16 ELM ROAD")),
@@ -651,6 +563,12 @@ class TestOption5Checks:
             (("1 Elm Road", "Flat 4"), ("FLAT 1", "4 ELM ROAD")),
             (("12 Elm Road", "Flat 2"), ("FLAT 12", "2 ELM ROAD")),
             (("47-49 Elm Road",), ("FLAT 8", "47-49", "47-49 ELM ROAD")),
+            # Another street or house name
+            (("7 Oak Lane", "Sampleton", "Great Exampleham"), ("7 BIRCH LANE", "SAMPLETON", "GREAT EXAMPLEHAM")),
+            (("12 Elm Road",), ("12 ELM STREET",)),
+            (("12 Elm Road East",), ("12 ELM ROAD WEST",)),
+            (("Elm Farm", "Sampleton"), ("ELM FARM COTTAGE", "SAMPLETON")),
+            (("Zzyzx", "Sampleton"), ("ELM COTTAGE", "SAMPLETON")),
             # A room inside a flat is not the flat
             (("Flat 15", "Elm Court"), ("ROOM 8", "FLAT 15", "ELM COURT")),
             (("Room 99", "Elm Court"), ("ROOM 99", "FLAT 18 ELM CT", "ELM CT")),
@@ -673,9 +591,16 @@ class TestOption5Checks:
     def test_what_could_be_another_home(self, typed, invited):
         assert not says_ok(typed, invited)
 
+    def test_a_street_named_like_a_floor_is_not_a_flat(self):
+        assert parse_address(("Flat 2", "12 Garden Road")).flat_ids == frozenset()
+
+    def test_street_types_settle_which_of_two_namesakes_it_is(self):
+        invited = [listed("12 HIGH STREET"), listed("12 HIGH ROAD")]
+        assert check_address(entered("12 High Street"), invited).matched_id == invited[0].invited_address_id
+
     def test_two_homes_that_both_fit_are_check(self):
         invited = [listed("2 ELM CT", "OAK RD"), listed("2 ELM CT", "60 OAK RD")]
-        result = check_address(entered("2 Elm Court", "Oak Road"), invited, OPTION_5)
+        result = check_address(entered("2 Elm Court", "Oak Road"), invited)
         assert result.reason is AddressCheckReason.SEVERAL_MATCH
 
     def test_a_postcode_of_digits_is_left_in_the_lines(self):
@@ -685,4 +610,4 @@ class TestOption5Checks:
 
     def test_a_candidate_shows_the_address_as_it_was_supplied(self):
         address = listed("FLAT 6", "FLAT 1-7", "25 ELM ROAD")
-        assert check_address(entered("Flat 6", "25 Elm Road"), [address], OPTION_5).candidates[0].lines == address.lines
+        assert check_address(entered("Flat 6", "25 Elm Road"), [address]).candidates[0].lines == address.lines
