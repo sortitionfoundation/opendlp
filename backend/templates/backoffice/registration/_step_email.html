@@ -5,6 +5,7 @@ ABOUTME: Included by assembly_registration.html when ?section=email
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/icons.html" import icon_copy %}
 {% from "backoffice/components/input.html" import checkbox, input, textarea %}
+{% from "backoffice/registration/_step_nav.html" import step_footer with context %}
 <div id="reg-steps-panel-email"
      role="tabpanel"
      aria-labelledby="reg-steps-tab-email"
@@ -12,10 +13,6 @@ ABOUTME: Included by assembly_registration.html when ?section=email
      class="space-y-4">
     {% set email_save_url = url_for('backoffice_registration.save_assembly_registration_email', assembly_id=assembly.id, url_slug=registration_page.url_slug) %}
     {% set email_test_url = url_for('backoffice_registration.send_assembly_registration_test_email', assembly_id=assembly.id, url_slug=registration_page.url_slug) %}
-    {% set email_edit_url = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug, section='email', edit='1') %}
-    {% set email_view_url = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug, section='email') %}
-    {% set preview_url = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug, section='preview') %}
-    {% set back_url = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug, section='thank-you') %}
                     {# Readiness banner — surfaces problems that would stop the auto-reply from actually being delivered #}
     {% if email_template and not registration_page.auto_reply_enabled %}
         <div class="rounded-lg p-4"
@@ -59,14 +56,8 @@ ABOUTME: Included by assembly_registration.html when ?section=email
                 {{ button(_("Set up auto-reply email"), type="submit", variant="primary") }}
             </form>
         </section>
-                        {# Sticky wizard footer — the auto-reply email is optional, so Back/Next stay
-                           available even before a template exists. #}
-        <div class="wizard-footer" x-scroll-preserve-links>
-            <div class="wizard-footer-box">
-                <span class="mr-auto">{{ button(_("← Back"), variant="tertiary", href=back_url) }}</span>
-                {{ button(_("Next →"), variant="primary", href=preview_url) }}
-            </div>
-        </div>
+        {# The auto-reply email is optional, so Back and Next stay available before it exists. #}
+        {{ step_footer("email") }}
     {% else %}
                         {# Two-box layout mirroring the form section: editor on the left (2/3), variables reference
                            on the right (1/3, sticky). The form wraps both columns and the CTA row so the CTAs
@@ -76,6 +67,7 @@ ABOUTME: Included by assembly_registration.html when ?section=email
                            A hidden <input name="action"> here would be sent as a duplicate and would win
                            over the button value because request.form.get() returns the first entry. #}
         <form method="post"
+              id="reg-step-form"
               action="{{ email_save_url }}"
               x-data
               x-preserve-scroll-on-submit
@@ -88,14 +80,11 @@ ABOUTME: Included by assembly_registration.html when ?section=email
                                     border: 1px solid var(--color-borders-dividers)">
                         <div class="flex items-center justify-between mb-4 gap-4">
                             <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Auto-reply email template") }}</h2>
-                                            {# Header right: the on/off checkbox plus the editorial controls — Edit
-                                               swaps in place to Cancel/Save, mirroring the form step. The checkbox is
-                                               saved with the rest of the form, so it can only be changed in edit mode.
-                                               An unticked checkbox is not submitted, so the hidden field tells the
-                                               save that the checkbox was there to untick. x-scroll-preserve-links
-                                               keeps the scroll position across the Edit/Cancel page reloads, matching
-                                               the form step. #}
-                            <div class="flex items-center gap-4" x-scroll-preserve-links>
+                            {# Header right: the on/off checkbox. It is saved with the rest of the form,
+                               so it can only be changed in edit mode. An unticked checkbox is not
+                               submitted, so the hidden field tells the save that the checkbox was there
+                               to untick. Edit and Save are in the sticky footer. #}
+                            <div class="flex items-center gap-4">
                                 {% if edit_mode %}<input type="hidden" name="auto_reply_enabled_shown" value="1" />{% endif %}
                                 {{ checkbox(name="auto_reply_enabled",
                                 label=_("Send auto-reply email"),
@@ -103,12 +92,6 @@ ABOUTME: Included by assembly_registration.html when ?section=email
                                 disabled=not edit_mode,
                                 dim=false,
                                 value="1") }}
-                                {% if edit_mode %}
-                                    {{ button(_("Cancel"), variant="secondary", href=email_view_url, attrs='@click="guardLeave($event)"') }}
-                                    {{ button(_("Save") , type="submit", variant="primary", attrs='name="action" value="save"') }}
-                                {% elif registration_status != "CLOSED" and not urls_only %}
-                                    {{ button(_("Edit"), variant="secondary", href=email_edit_url) }}
-                                {% endif %}
                             </div>
                         </div>
                         <div class="space-y-4">
@@ -265,25 +248,6 @@ auto-reply". When multi-template support ships this becomes a visible input. #}
                 </form>
             </section>
         {% endif %}
-                        {# Sticky wizard footer — navigation only (Edit/Cancel/Save live in the card header).
-                           While editing, navigation is locked so unsaved changes can't be silently left behind. #}
-        <div class="wizard-footer" x-scroll-preserve-links>
-            <div class="wizard-footer-box">
-                {% if edit_mode %}
-                    <span class="mr-auto flex items-center gap-3">
-                        {{ button(_("← Back"), variant="tertiary", disabled=true, aria_describedby="editing-nav-hint") }}
-                        <span id="editing-nav-hint"
-                              class="text-body-sm"
-                              style="color: var(--color-secondary-text)">
-                            {{ _("Editing in progress — save or cancel to continue") }}
-                        </span>
-                    </span>
-                    {{ button(_("Next →"), variant="primary", disabled=true, aria_describedby="editing-nav-hint") }}
-                {% else %}
-                    <span class="mr-auto">{{ button(_("← Back"), variant="tertiary", href=back_url) }}</span>
-                    {{ button(_("Next →"), variant="primary", href=preview_url) }}
-                {% endif %}
-            </div>
-        </div>
+        {{ step_footer("email", form_id="reg-step-form", can_edit=registration_status != "CLOSED" and not urls_only) }}
     {% endif %}
 </div>

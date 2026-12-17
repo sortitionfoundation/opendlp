@@ -622,9 +622,14 @@ def rename_registration_page(page: Page, name: str, slug: str):
     page.locator("input[name='url_slug']").fill(slug)
 
 
-@when("I save the name and URLs")
+@when("I save the name and URLs and close the editor")
 def save_name_and_urls(page: Page):
-    page.locator("#reg-steps-panel-page").get_by_role("button", name="Save", exact=True).click()
+    page.locator("#reg-steps-panel-page").get_by_role("button", name="Save and close", exact=True).click()
+
+
+@when(parsers.parse('I open the registration page "{name}" from the list'))
+def open_named_registration_page(page: Page, name: str):
+    page.get_by_role("link", name=name, exact=True).first.click()
 
 
 @then("I should be on the read-only name and URLs view")
@@ -642,7 +647,7 @@ def registration_editor_title_is(page: Page, name: str):
 
 @then(parsers.parse('the editor address should use the slug "{slug}"'))
 def editor_address_uses_slug(page: Page, slug: str):
-    expect(page).to_have_url(re.compile(rf".*/registration/{re.escape(slug)}\?section=page.*"))
+    expect(page).to_have_url(re.compile(rf".*/registration/{re.escape(slug)}(\?section=page.*)?$"))
 
 
 @when(parsers.parse('I type "{text}" into the intro content code editor'))
@@ -680,13 +685,21 @@ def type_into_html_content_editor(page: Page, text: str):
 
 @when("I save the registration form")
 def save_registration_form(page: Page):
-    """Submit the form via the 'Save' button; the editor syncs its content back to the textarea.
+    """Submit the step with "Save and close" in the sticky footer; the editor syncs its content
+    back to the textarea.
 
-    Waits for the redirect to the read-only view, so a following step reads what was saved
-    rather than the editor still on screen.
+    Save and close lands on the pages list, so this reopens the same step read-only, and a
+    following step reads what was saved rather than the editor that was on screen.
     """
-    page.get_by_role("button", name="Save", exact=True).click()
-    page.wait_for_url(lambda url: "edit=1" not in url, timeout=PLAYWRIGHT_TIMEOUT)
+    step_url = re.sub(r"&edit=1", "", page.url)
+    page.get_by_role("button", name="Save and close", exact=True).click()
+    page.wait_for_url(lambda url: url.split("?", 1)[0].endswith("/registration"), timeout=PLAYWRIGHT_TIMEOUT)
+    page.goto(step_url)
+
+
+@when("I save and go on to the next step")
+def save_and_go_on(page: Page):
+    page.get_by_role("button", name="Save and Next", exact=True).click()
 
 
 @then(parsers.parse('the saved registration HTML should contain "{text}"'))
@@ -895,23 +908,61 @@ def wizard_footer_is_editor_bottom_edge(page: Page):
     _assert_wizard_footer_is_panel_edge(page)
 
 
-@then("the wizard Next button should be disabled")
-def wizard_next_button_disabled(page: Page):
-    """While editing, the sticky footer's navigation is locked."""
-    expect(page.get_by_role("button", name="Next →")).to_be_disabled()
+@then("the stepper should stay usable while editing")
+def stepper_usable_while_editing(page: Page):
+    """Edit mode carries on from step to step, so every step is a link that keeps edit=1."""
+    expect(page.locator('span.stepper-link[aria-disabled="true"]')).to_have_count(0)
+    links = page.locator("a.stepper-link")
+    expect(links).to_have_count(6)
+    for index in range(6):
+        expect(links.nth(index)).to_have_attribute("href", re.compile(r"edit=1"))
 
 
-@then("the stepper navigation should be disabled")
-def stepper_navigation_disabled(page: Page):
-    """While editing, the stepper renders aria-disabled spans instead of links."""
-    expect(page.locator("a.stepper-link")).to_have_count(0)
-    expect(page.locator('span.stepper-link[aria-disabled="true"]')).to_have_count(6)
+@when(parsers.parse('I go to the "{label}" step'))
+def go_to_step(page: Page, label: str):
+    page.get_by_role("tab", name=label).click()
 
 
-@when("I click the Cancel button in the editor header")
-def click_editor_cancel(page: Page):
-    """Cancel renders as a link-button in the editor card header."""
-    page.get_by_role("button", name="Cancel", exact=True).click()
+@then(parsers.parse('I should be on the "{section}" step in edit mode'))
+def on_step_in_edit_mode(page: Page, section: str):
+    page.wait_for_url(lambda url: f"section={section}" in url and "edit=1" in url, timeout=PLAYWRIGHT_TIMEOUT)
+    expect(page.locator(f"#reg-steps-panel-{section}")).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@then("the step being edited should show the unsaved changes marker")
+def unsaved_marker_shown(page: Page):
+    expect(page.locator('[aria-selected="true"] [data-unsaved-marker]')).to_be_visible(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@then("the step being edited should not show the unsaved changes marker")
+def unsaved_marker_hidden(page: Page):
+    expect(page.locator('[aria-selected="true"] [data-unsaved-marker]')).to_be_hidden(timeout=PLAYWRIGHT_TIMEOUT)
+
+
+@when("I close the registration editor")
+def close_registration_editor(page: Page):
+    page.get_by_role("link", name="Close and return to the registration pages").click()
+
+
+def _stored_form_html(title: str, test_database) -> str:
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        registration_page = page_for_assembly(uow, assembly_id)
+        assert registration_page is not None
+        return uow.registration_page_html_sources.get_by_page_id(registration_page.id).form_html
+
+
+@then(parsers.parse('the form HTML of "{title}" should contain "{text}"'))
+def stored_form_html_contains(page: Page, title: str, text: str, test_database):
+    """Waits for the page to settle first, so the save has landed."""
+    page.wait_for_load_state("load")
+    assert text in _stored_form_html(title, test_database)
+
+
+@then(parsers.parse('the form HTML of "{title}" should not contain "{text}"'))
+def stored_form_html_not_contains(page: Page, title: str, text: str, test_database):
+    page.wait_for_load_state("load")
+    assert text not in _stored_form_html(title, test_database)
 
 
 @then("I should see the discard changes confirmation")
@@ -1016,21 +1067,6 @@ def stored_form_asks(title: str, label: str, text: str, test_database):
         form_html = uow.registration_page_html_sources.get_by_page_id(registration_page.id).form_html
     assert label in form_html
     assert text not in form_html
-
-
-@then("I should be on the read-only registration form view")
-def on_read_only_form_view(page: Page):
-    """Leaving edit mode lands on the view URL (no edit=1) with a non-editable editor."""
-    page.wait_for_url(lambda url: "edit=1" not in url, timeout=PLAYWRIGHT_TIMEOUT)
-    content = page.locator("textarea[name='html_content'] + .cm-editor .cm-content")
-    expect(content).to_have_attribute("contenteditable", "false", timeout=PLAYWRIGHT_TIMEOUT)
-
-
-@then(parsers.parse('the saved registration HTML should not contain "{text}"'))
-def saved_registration_html_not_contains(page: Page, text: str):
-    """Discarded edits must not be persisted."""
-    editor = page.locator("textarea[name='html_content'] + .cm-editor")
-    expect(editor).not_to_contain_text(text, timeout=PLAYWRIGHT_TIMEOUT)
 
 
 @when("I open the form skeleton preview")

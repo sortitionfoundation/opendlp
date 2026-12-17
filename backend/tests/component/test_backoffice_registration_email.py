@@ -183,9 +183,27 @@ class TestSaveAction:
 
         assert response.status_code == 302
         assert "section=preview" in response.location
+        assert "edit=1" in response.location
         # save_and_next still saves the data.
         saved = _get_template(fake_store, template.id)
         assert saved.subject == "Updated subject"
+
+    def test_save_and_close_saves_and_lands_on_the_pages_list(self, logged_in_admin, fake_store, assembly_id):
+        template = _seed_template(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, auto_reply_template_id=template.id)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/email/save",
+            data={
+                "return_to": "list",
+                "template_subject": "Closing subject",
+                "template_body_html": "<p>Closing body</p>",
+            },
+        )
+
+        assert response.status_code == 302
+        assert response.location.endswith(f"/backoffice/project/{assembly_id}/registration")
+        assert _get_template(fake_store, template.id).subject == "Closing subject"
 
     def test_save_ignores_posted_template_id(self, logged_in_admin, fake_store, assembly_id):
         # Save always targets the page's assigned template. A posted template_id is
@@ -713,8 +731,8 @@ class TestReplyTo:
         assert response.status_code == 200
         body = response.get_data(as_text=True)
         assert "The email address for replies is not valid" in body
-        # Back in edit mode, so the Save button is offered again.
-        assert 'name="action" value="save"' in body
+        # Back in edit mode, so the save buttons are offered again.
+        assert 'name="action" value="save_and_next"' in body
 
     def test_edit_mode_has_reply_to_fields_explained_in_info_icons(self, logged_in_admin, fake_store, assembly_id):
         template = _seed_template(fake_store, assembly_id)
