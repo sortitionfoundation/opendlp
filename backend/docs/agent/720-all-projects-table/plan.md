@@ -4,6 +4,10 @@ Status: **implemented**. As projects pile up, the backoffice home page lists
 only the projects the viewer is a member of, and admins get a separate All
 projects table with pagination, sorting, filters and row actions.
 
+Later changes: the search box, the sortable column headers and the home page
+without its All projects button are in
+[1453-project-search](../1453-project-search/plan.md).
+
 ## 1. Decisions
 
 - **Your projects lists your own, for everyone.** The home page
