@@ -2179,6 +2179,10 @@ body {
  * that is the always-present role="status" region, and only the text inside
  * it is shown and hidden. This uses display rather than HTMX's own indicator
  * opacity, so screen readers do not read the hidden text.
+ *
+ * An upload that fails outright leaves its reason in .csv-upload-error, in the
+ * same region (init/upload-retry.js). It is shown whenever it has text, not
+ * only during a request, and takes no room while it is empty.
  */
 @layer components {
     .csv-upload-pending {
@@ -2187,6 +2191,10 @@ body {
 
     .htmx-request > .csv-upload-pending {
         display: block;
+    }
+
+    .csv-upload-error:empty {
+        display: none;
     }
 }
 

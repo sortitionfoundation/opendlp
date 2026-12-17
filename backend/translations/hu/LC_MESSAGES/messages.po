@@ -7720,6 +7720,11 @@ msgid ""
 msgstr "Biztosan törlöd az összes jelentkezőt? Ez a művelet nem vonható vissza."
 
 #: templates/backoffice/data_source/_form.html
+#, fuzzy
+msgid "The file could not be uploaded. Choose it again to try again."
+msgstr "A fájl feltöltése nem sikerült. Az újrapróbáláshoz válaszd ki újra."
+
+#: templates/backoffice/data_source/_form.html
 msgid "This cannot change now the project has Google Sheets settings."
 msgstr ""
 "Ez már nem módosítható, mert a projektnek vannak Google Táblázat-"
