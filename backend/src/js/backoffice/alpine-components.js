@@ -37,8 +37,10 @@ import { submitOnChange } from "../components/submit-on-change.js";
 import { registerFocusMagic } from "../init/focus-magic.js";
 import { initFocusRestore } from "../init/focus-restore.js";
 import { registerFormConfirm } from "../init/form-confirm.js";
+import { initUploadRetry } from "../init/upload-retry.js";
 
 initFocusRestore();
+initUploadRetry();
 
 document.addEventListener("alpine:init", function () {
   registerFocusMagic();

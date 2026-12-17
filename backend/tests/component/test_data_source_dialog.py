@@ -352,6 +352,23 @@ class TestChoosingAFileUploadsIt:
             assert 'class="csv-upload-pending' in inside
             assert text in inside
 
+    def test_a_failed_upload_can_be_reported_in_the_status_region(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        """An upload that fails outright swaps nothing in, so the page script says so from the template's text."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        for field, region in (
+            ("project-targets-file", "project-targets-uploading"),
+            ("project-respondents-file", "project-respondents-uploading"),
+        ):
+            assert f'data-upload-status="{region}"' in element_tag(html, field)
+            assert 'data-upload-error="The file could not be uploaded. Choose it again to try again."' in element_tag(
+                html, region
+            )
+            inside = html.split(f'id="{region}"', 1)[1].split("</div>", 1)[0]
+            assert "data-upload-error-text></p>" in inside
+
 
 class TestUploadingTargets:
     def test_an_upload_shows_the_count_and_stays_in_the_dialog(

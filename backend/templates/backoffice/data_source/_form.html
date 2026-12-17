@@ -41,11 +41,20 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
 {% set auto_upload = 'hx-trigger="change" hx-encoding="multipart/form-data" hx-disabled-elt="#project-dialog-form button, #project-dialog-form select, #project-dialog-form input"' %}
 {# The status region is always on the page and only its text is hidden, so a
    screen reader is already watching it when the text appears. A region that
-   is itself display: none until the upload starts is often not announced. #}
+   is itself display: none until the upload starts is often not announced.
+   An upload that fails outright (a server error, a timeout, a dropped
+   connection) has nothing to swap in, so init/upload-retry.js clears the file
+   field, letting the same file be chosen again, and writes data-upload-error
+   into the empty line below; the next upload clears it. #}
 {% macro upload_pending(id, text) %}
-    <div id="{{ id }}" role="status">
+    <div id="{{ id }}"
+         role="status"
+         data-upload-error="{{ _('The file could not be uploaded. Choose it again to try again.') }}">
         <p class="csv-upload-pending mt-2 text-body-sm"
            style="color: var(--color-secondary-text)">{{ text }}</p>
+        <p class="csv-upload-error mt-2 text-body-sm"
+           style="color: var(--color-error-text)"
+           data-upload-error-text></p>
     </div>
 {% endmacro %}
 {# Where the data is managed. In the create dialog that was the step before; on
@@ -134,7 +143,7 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
                 label=_("CSV File") ,
                 accept=".csv",
                 hint=_("Select a CSV file with targets. It is uploaded as soon as you choose it."),
-                attrs=auto_upload ~ ' hx-post="' ~ ds.urls.upload_targets ~ '" hx-params="not file" hx-indicator="#project-targets-uploading" ' ~ ('data-dialog-initial-focus aria-invalid="true" aria-describedby="project-targets-file-problem"' if ds.targets_errors else ('data-dialog-initial-focus' if ds.focus_upload == "targets" else ''))
+                attrs=auto_upload ~ ' hx-post="' ~ ds.urls.upload_targets ~ '" hx-params="not file" hx-indicator="#project-targets-uploading" data-upload-status="project-targets-uploading" ' ~ ('data-dialog-initial-focus aria-invalid="true" aria-describedby="project-targets-file-problem"' if ds.targets_errors else ('data-dialog-initial-focus' if ds.focus_upload == "targets" else ''))
                 ) }}
                 {{ upload_pending("project-targets-uploading", _("Uploading targets…")) }}
                 {{ example_csv_link("examples/example-targets.csv",
@@ -193,7 +202,7 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
                         label=_("CSV File") ,
                         accept=".csv",
                         hint=_("Select a CSV file with respondent data. It is uploaded as soon as you choose it, with the ID column above."),
-                        attrs=auto_upload ~ ' hx-post="' ~ ds.urls.upload_respondents ~ '" hx-params="not csv_file" hx-indicator="#project-respondents-uploading" ' ~ ((('data-dialog-initial-focus' if not ds.targets_errors else '') ~ ' aria-invalid="true" aria-describedby="project-respondents-file-problem"') if ds.respondents_errors else ('data-dialog-initial-focus' if ds.focus_upload == "respondents" else ''))
+                        attrs=auto_upload ~ ' hx-post="' ~ ds.urls.upload_respondents ~ '" hx-params="not csv_file" hx-indicator="#project-respondents-uploading" data-upload-status="project-respondents-uploading" ' ~ ((('data-dialog-initial-focus' if not ds.targets_errors else '') ~ ' aria-invalid="true" aria-describedby="project-respondents-file-problem"') if ds.respondents_errors else ('data-dialog-initial-focus' if ds.focus_upload == "respondents" else ''))
                         ) }}
                         {{ upload_pending("project-respondents-uploading", _("Uploading respondents…")) }}
                     </div>
