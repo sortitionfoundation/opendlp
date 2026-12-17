@@ -388,14 +388,17 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--word-threshold", type=int, action="append", help="repeat to compare several")
     parser.add_argument("--no-number-threshold", type=int, default=MatchRules().no_number_threshold)
     parser.add_argument(
-        "--number-rule", action="append", choices=[rule.value for rule in NumberRule], help="repeat to compare several"
+        "--number-rule",
+        action="append",
+        choices=[rule.value for rule in NumberRule],
+        help="instead of the option's own; repeat it",
     )
     parser.add_argument(
         "--option",
         type=int,
         action="append",
         choices=sorted(MATCH_OPTIONS),
-        help=f"a set of rules, 0 (loosest) to 4 (strictest); {DEFAULT_OPTION} is in use; repeat to compare several",
+        help=f"a set of rules from MATCH_OPTIONS; {DEFAULT_OPTION} is in use; repeat to compare several",
     )
     parser.add_argument("--review-file", type=Path, default=None, help="write the addresses to look at to this file")
     parser.add_argument(
@@ -407,7 +410,7 @@ def _parser() -> argparse.ArgumentParser:
 def _rule_sets(args: argparse.Namespace) -> list[tuple[int, MatchRules]]:
     """Every combination of rules asked for, with the number of the option each is based on."""
     thresholds = args.word_threshold or [MatchRules().word_threshold]
-    number_rules = [NumberRule(value) for value in args.number_rule or [NumberRule.EXACT.value]]
+    number_rules = [NumberRule(value) for value in args.number_rule or []]
     return [
         (
             option,
@@ -418,7 +421,8 @@ def _rule_sets(args: argparse.Namespace) -> list[tuple[int, MatchRules]]:
                 number_rule=number_rule,
             ),
         )
-        for option, number_rule, threshold in product(args.option or [DEFAULT_OPTION], number_rules, thresholds)
+        for option in args.option or [DEFAULT_OPTION]
+        for number_rule, threshold in product(number_rules or [MATCH_OPTIONS[option].number_rule], thresholds)
     ]
 
 

@@ -154,6 +154,14 @@ _ALWAYS_A_FLAT = MappingProxyType({
 })
 _FLOOR_ABBREVIATIONS = MappingProxyType({"GFF": "GROUND", "FFF": "FIRST", "SFF": "SECOND", "TFF": "TOP"})
 
+# Words for part of a building that can have an address of its own.
+_HOME_WORDS = _FLAT_WORDS | {"FLATS", "UNITS", "APARTMENTS", "ROOM", "STUDIO", "SUITE", "MAISONETTE"}
+# A number after one of these says where the home is, so it cannot be left out.
+_NUMBER_NEEDED_AFTER = _HOME_WORDS | {"BLOCK", "FLOOR", "LEVEL", "PHASE", "PLOT", "TOWER", "WING", "OF", "NO", "NUMBER"}
+_FLAT_LINE_WORDS = (
+    _FLAT_WORDS | _FLAT_POSITIONS | _ALWAYS_A_FLAT.keys() | {"FLATS", "UNITS", "APARTMENTS", "FLOOR", "AND", "TO"}
+)
+
 # Two words less alike than this are different words.
 _ROUGHLY_ALIKE = 0.6
 
@@ -161,6 +169,11 @@ _JOINERS = "/-"
 _WORD_START = 3
 _SEPARATORS = re.compile(r"[^\w/\-]+", re.UNICODE)
 _JOINER_SPLIT = re.compile(r"[/\-]")
+_LEADING_ZEROS = re.compile(r"(?<![\w.])0+(?=[1-9])", re.ASCII)
+_ROOM_LABEL = re.compile(r"\bROOM(?= +(?:\d|[A-Z]\b))", re.ASCII)
+_NAME_THEN_NUMBER = re.compile(r"^(?P<name>.*\b(?P<last>[A-Z.']{2,})) +\d+[A-Z]?(?:-\d+[A-Z]?)?$", re.ASCII)
+_NUMBER_AND_LETTER = re.compile(r"^\d+[A-Z]$", re.ASCII)
+_RANGE_THEN_STREET = re.compile(r"^\d+[A-Z]?-\d+[A-Z]? +(?P<street>.+)$", re.ASCII)
 _DIGITS_AND_LETTER = re.compile(r"^(\d+)[^\W\d_]?$", re.UNICODE)
 
 
@@ -170,12 +183,17 @@ class NumberRule(Enum):
     LABELLED_FLAT lets the flat come before or after the house number, when
     both addresses say which number is the flat: "12 ELM ROAD, FLAT 2" is
     "FLAT 2, 12 ELM ROAD" but not "FLAT 12, 2 ELM ROAD". Otherwise it is EXACT.
+
+    NEXT_WORD lets two numbers come in either order when something says which
+    is which: the same word follows one of them in both addresses ("12 ELM"),
+    or both label it as the flat.
     """
 
     EXACT = "exact"
     ANY_ORDER = "any_order"
     SPLIT_ANY_ORDER = "split_any_order"
     LABELLED_FLAT = "labelled_flat"
+    NEXT_WORD = "next_word"
 
 
 class FlatRule(Enum):
@@ -194,6 +212,18 @@ class MatchRules:
     0 (no rule) to 1. `house_name_needed` asks for the listed first line when
     no number is typed. `ignore_unknown_ending` leaves out closing lines, such
     as a county, that match nothing listed.
+
+    The rest are for addresses written out by an export, or typed loosely:
+
+    - `drop_repeated_parts`: "FLAT 6, FLAT 1-7, ELM COURT, ELM COURT" is "FLAT 6, ELM COURT"
+    - `ignore_leading_zeros`: "02" is "2", but "0/1" stays as it is
+    - `room_is_flat`: "ROOM 8" is "FLAT 8", unless the address has both
+    - `building_numbers_optional`: the 2-4 of "FLAT 1, ELM COURT 2-4, OAK ROAD"
+      and the 13B-13C of "13C, 13B-13C OAK ROAD" may be left out
+    - `first_line_is_enough`: with no flat or room in either address, the words
+      after a first line that agrees are not compared
+    - `flat_labels_must_agree`: "3 OAK ROAD" is not "FLAT 3, ELM HOUSE, OAK ROAD",
+      and "12 OAK ROAD" is not "FLAT, 12 OAK ROAD"
     """
 
     word_threshold: int = 80
@@ -206,13 +236,20 @@ class MatchRules:
     ignore_unknown_ending: bool = True
     least_like_word: float = _ROUGHLY_ALIKE
     street_types_must_agree: bool = True
+    drop_repeated_parts: bool = False
+    ignore_leading_zeros: bool = False
+    room_is_flat: bool = False
+    building_numbers_optional: bool = False
+    first_line_is_enough: bool = False
+    flat_labels_must_agree: bool = False
 
 
 DEFAULT_RULES = MatchRules()
 DEFAULT_OPTION = 4
 
-# Sets of rules to choose between, loosest first. Each adds to the one before,
-# and DEFAULT_OPTION is the one in use.
+# Sets of rules to choose between. 0 to 4 go from loosest to strictest, each
+# adding to the one before. 5 accepts more ways of writing the same address than
+# 4, and tells a flat from a house better. DEFAULT_OPTION is the one in use.
 _OPTION_3 = replace(DEFAULT_RULES, street_types_must_agree=False)
 _OPTION_2 = replace(_OPTION_3, flat_rule=FlatRule.MUST_NOT_CONFLICT)
 _OPTION_1 = replace(_OPTION_2, least_like_word=0.0)
@@ -229,6 +266,16 @@ MATCH_OPTIONS: Mapping[int, MatchRules] = MappingProxyType({
     2: _OPTION_2,
     3: _OPTION_3,
     4: DEFAULT_RULES,
+    5: replace(
+        DEFAULT_RULES,
+        number_rule=NumberRule.NEXT_WORD,
+        drop_repeated_parts=True,
+        ignore_leading_zeros=True,
+        room_is_flat=True,
+        building_numbers_optional=True,
+        first_line_is_enough=True,
+        flat_labels_must_agree=True,
+    ),
 })
 
 
@@ -250,12 +297,22 @@ class ListedAddress:
 
 
 @dataclass(frozen=True)
+class NumberInPlace:
+    """A number, the word straight after it (empty if there is none), and whether it is labelled as a flat."""
+
+    number: str
+    next_word: str
+    is_flat: bool
+
+
+@dataclass(frozen=True)
 class ParsedAddress:
     """An address split into number tokens (anything with a digit) and word tokens, in order.
 
     `flat_number` is the number straight after FLAT, UNIT or APARTMENT.
-    `flat_ids` and `line_words` (the words again, line by line) are only filled
-    in when a rule reads them.
+    `has_bare_flat` is for a line that is only "FLAT", when nothing says which. `flat_ids`, `line_words`
+    (the words again, line by line), `first_line_numbers` and `places` are only
+    filled in when a rule reads them.
     """
 
     numbers: tuple[str, ...]
@@ -263,6 +320,9 @@ class ParsedAddress:
     flat_number: str = field(default="", compare=False)
     flat_ids: frozenset[str] = field(default=frozenset(), compare=False)
     line_words: tuple[tuple[str, ...], ...] = field(default=(), compare=False)
+    first_line_numbers: tuple[str, ...] = field(default=(), compare=False)
+    places: tuple[NumberInPlace, ...] = field(default=(), compare=False)
+    has_bare_flat: bool = field(default=False, compare=False)
 
     @property
     def is_empty(self) -> bool:
@@ -378,24 +438,144 @@ def _words(tokens: Sequence[str], rules: MatchRules) -> tuple[str, ...]:
     )
 
 
-def parse_address(lines: Iterable[str], rules: MatchRules = DEFAULT_RULES) -> ParsedAddress:
+def _parts(lines: Iterable[str]) -> list[str]:
+    """The lines in upper case, split at commas as well, so that an address typed on one line reads the same."""
+    text = "\n".join(str(line) for line in lines)[:MAX_ADDRESS_CHARS]
+    text = unicodedata.normalize("NFKC", text).upper()
+    return [part.strip() for part in re.split(r"[,\n]", text) if part.strip()]
+
+
+def _is_flat_line(tokens: Sequence[str]) -> bool:
+    """Whether a line only says which flat: "FLAT 1-7", "GARDEN FLAT", but not "FLAT 18 ELM COURT"."""
+    has_label = any(token in _FLAT_LINE_WORDS and token.rstrip("S") in _FLAT_WORDS for token in tokens)
+    return has_label and all(token in _FLAT_LINE_WORDS or len(token) == 1 or token[0].isdigit() for token in tokens)
+
+
+def _without_repeats(parts: list[str]) -> list[str]:
+    """Less any flat line after a first line that is one, and any line that starts a later line. The first stays.
+
+    Exports of addresses in shared buildings give the home and then the
+    building it is in, which repeats the name and lists all the flats.
+    """
+    tokens = [_tokens([part]) for part in parts]
+    flat_first = bool(tokens) and _is_flat_line(tokens[0])
+    kept = [index for index in range(len(parts)) if index == 0 or not (flat_first and _is_flat_line(tokens[index]))]
+    return [
+        parts[index]
+        for position, index in enumerate(kept)
+        if index == 0 or not any(tokens[later][: len(tokens[index])] == tokens[index] for later in kept[position + 1 :])
+    ]
+
+
+def _room_as_flat(parts: list[str]) -> list[str]:
+    if any(not _FLAT_WORDS.isdisjoint(_tokens([part])) for part in parts):
+        return parts
+    return [_ROOM_LABEL.sub("FLAT", part) for part in parts]
+
+
+def _tidied(lines: Iterable[str], rules: MatchRules) -> tuple[str, ...]:
+    """The lines as the rules that rewrite an address leave them."""
     lines = tuple(lines)
+    if rules.ignore_leading_zeros:
+        lines = tuple(_LEADING_ZEROS.sub("", str(line)) for line in lines)
+    if not (rules.drop_repeated_parts or rules.room_is_flat or rules.building_numbers_optional):
+        return lines
+    parts = _parts(lines)
+    if rules.room_is_flat:
+        parts = _room_as_flat(parts)
+    if rules.drop_repeated_parts:
+        parts = _without_repeats(parts)
+    return tuple(parts)
+
+
+def _names_a_street(part: str, rules: MatchRules) -> bool:
+    return any(rules.abbreviations.get(token, token) in STREET_TYPES for token in _tokens([part]))
+
+
+def _without_building_number(parts: tuple[str, ...], rules: MatchRules) -> tuple[str, ...]:
+    """ "FLAT 1, ELM COURT 2-4, OAK ROAD" less the 2-4.
+
+    Only when a street follows. Otherwise the line may be the street itself,
+    in a country that writes the house number after it.
+    """
+    for index, part in enumerate(parts):
+        found = _NAME_THEN_NUMBER.match(part)
+        if not found or found["last"] in _NUMBER_NEEDED_AFTER:
+            continue
+        others = (*parts[:index], *parts[index + 1 :])
+        if index and any(_names_a_street(later, rules) for later in parts[index + 1 :]) and _has_digit("".join(others)):
+            return (*parts[:index], found["name"], *parts[index + 1 :])
+    return parts
+
+
+def _without_range_before_street(parts: tuple[str, ...]) -> tuple[str, ...]:
+    """ "13C, 13B-13C OAK ROAD" as "13C, OAK ROAD"."""
+    if len(parts) > 1 and _NUMBER_AND_LETTER.match(parts[0]):
+        found = _RANGE_THEN_STREET.match(parts[1])
+        if found:
+            return (parts[0], found["street"], *parts[2:])
+    return parts
+
+
+def _places(tokens: Sequence[str], rules: MatchRules) -> tuple[NumberInPlace, ...]:
+    places = []
+    for index, token in enumerate(tokens):
+        if not _has_digit(token):
+            continue
+        before = [word for word in tokens[max(0, index - 2) : index] if word not in {"NO", "NUMBER"}][-1:]
+        after = [word for word in tokens[index + 1 : index + 3] if word != "THE"][:1]
+        word = after[0] if after and not _has_digit(after[0]) and after[0] not in _HOME_WORDS else ""
+        is_flat = bool(before) and before[0] in _HOME_WORDS
+        places.append(NumberInPlace(token, rules.abbreviations.get(word, word), is_flat))
+    return tuple(places)
+
+
+def parse_address(lines: Iterable[str], rules: MatchRules = DEFAULT_RULES) -> ParsedAddress:
+    return _parse_tidied(_tidied(lines, rules), rules)
+
+
+def _parse_tidied(lines: tuple[str, ...], rules: MatchRules) -> ParsedAddress:
     tokens = _read_tokens(lines, rules)
-    line_words: tuple[tuple[str, ...], ...] = ()
-    if rules.house_name_needed or rules.ignore_unknown_ending:
-        line_words = tuple(_words(_read_tokens([line], rules), rules) for line in lines if str(line).strip())
+    line_tokens: list[list[str]] = []
+    if rules.house_name_needed or rules.ignore_unknown_ending or rules.first_line_is_enough:
+        line_tokens = [_read_tokens([line], rules) for line in lines if str(line).strip()]
+    flat_ids = frozenset() if rules.flat_rule is FlatRule.IGNORE else _flat_ids(tokens)
+    needs_places = rules.flat_labels_must_agree or rules.number_rule is NumberRule.NEXT_WORD
     return ParsedAddress(
         numbers=tuple(token for token in tokens if _has_digit(token)),
         words=_words(tokens, rules),
         flat_number=_flat_number(tokens),
-        flat_ids=frozenset() if rules.flat_rule is FlatRule.IGNORE else _flat_ids(tokens),
-        line_words=line_words,
+        flat_ids=flat_ids,
+        line_words=tuple(_words(line, rules) for line in line_tokens),
+        first_line_numbers=tuple(token for token in chain.from_iterable(line_tokens[:1]) if _has_digit(token)),
+        places=_places(tokens, rules) if needs_places else (),
+        has_bare_flat=not flat_ids and any(len(line) == 1 and line[0] in _FLAT_WORDS for line in line_tokens),
     )
+
+
+def _readings(lines: Iterable[str], rules: MatchRules) -> tuple[ParsedAddress, ...]:
+    """A listed address as written, then with each number that may be left out gone."""
+    parts = _tidied(lines, rules)
+    ways = [parts]
+    if rules.building_numbers_optional:
+        ways += [_without_building_number(parts, rules), _without_range_before_street(parts)]
+    return tuple(_parse_tidied(way, rules) for way in dict.fromkeys(ways))
 
 
 def _significant_words(words: Sequence[str], rules: MatchRules) -> list[str]:
     significant = [word for word in words if word not in rules.low_weight_words]
     return significant or list(words)
+
+
+def _words_to_compare(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> tuple[list[str], list[str]]:
+    """The words typed that matter, and the listed words to look for them in.
+
+    For "4 CRESCENT ROAD" every word is a low weight one, so all the listed
+    words are needed: the others would only be the town.
+    """
+    if rules.low_weight_words.issuperset(entered.words):
+        return list(entered.words), list(listed.words)
+    return _significant_words(entered.words, rules), _significant_words(listed.words, rules)
 
 
 def _similarity(a: str, b: str) -> float:
@@ -421,10 +601,9 @@ def word_score(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules 
     "Meadowview" finds "MEADOW VIEW". Words the respondent left out cost
     nothing. With no words typed there is nothing to disagree with: 100.
     """
-    entered_words = _significant_words(entered.words, rules)
+    entered_words, listed_words = _words_to_compare(entered, listed, rules)
     if not entered_words:
         return 100
-    listed_words = _significant_words(listed.words, rules)
     if not listed_words:
         return 0
     targets = _targets(listed_words)
@@ -487,11 +666,48 @@ def _has_house_name(entered: ParsedAddress, listed: ParsedAddress, rules: MatchR
 
 
 def _every_word_is_listed(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
-    targets = _targets(_significant_words(listed.words, rules))
-    if not targets:
-        return True
+    entered_words, listed_words = _words_to_compare(entered, listed, rules)
+    targets = _targets(listed_words)
+    return not targets or all(_best_likeness(word, targets) >= rules.least_like_word for word in entered_words)
+
+
+def _flat_labels_agree(entered: ParsedAddress, listed: ParsedAddress) -> bool:
+    """Whether no number is a flat in one address and a house, or another flat, in the other."""
+    if entered.has_bare_flat != listed.has_bare_flat:
+        return False
+    typed, given = ({place.number for place in parsed.places if place.is_flat} for parsed in (entered, listed))
+    if typed and given and typed != given:
+        return False
+    return not any(_is_a_house_not_the_flat(place, listed.places) for place in entered.places)
+
+
+def _is_a_house_not_the_flat(typed: NumberInPlace, listed: Iterable[NumberInPlace]) -> bool:
+    """ "3 OAK ROAD" against "FLAT 3, ELM HOUSE, OAK ROAD": the number has no label and goes with another word."""
+    if typed.is_flat or not typed.next_word:
+        return False
+    same_number = [place for place in listed if place.number == typed.number]
+    return bool(same_number) and all(
+        place.is_flat and place.next_word and _similarity(typed.next_word, place.next_word) < _ROUGHLY_ALIKE
+        for place in same_number
+    )
+
+
+def _first_lines_agree(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """Whether the first lines are the same house on the same street, in addresses with no flat or room."""
+    if not (entered.line_words and listed.line_words and entered.first_line_numbers):
+        return False
+    if entered.first_line_numbers != listed.first_line_numbers:
+        return False
+    if entered.flat_ids or listed.flat_ids or not _HOME_WORDS.isdisjoint((*entered.words, *listed.words)):
+        return False
+    typed, given = (replace(parsed, words=parsed.line_words[0]) for parsed in (entered, listed))
+    if not (typed.words and given.words):
+        return False
+    if any(kind.intersection(typed.words) != kind.intersection(given.words) for kind in (STREET_TYPES, COMPASS_WORDS)):
+        return False
     return all(
-        _best_likeness(word, targets) >= rules.least_like_word for word in _significant_words(entered.words, rules)
+        word_score(one, other, rules) >= rules.word_threshold and _every_word_is_listed(one, other, rules)
+        for one, other in ((typed, given), (given, typed))
     )
 
 
@@ -502,6 +718,8 @@ def _passes_optional_rules(entered: ParsedAddress, listed: ParsedAddress, rules:
     if rules.flat_rule is not FlatRule.IGNORE and not _flats_agree(entered, listed, rules.flat_rule):
         return False
     if rules.street_types_must_agree and not _street_types_agree(entered, listed):
+        return False
+    if rules.flat_labels_must_agree and not _flat_labels_agree(entered, listed):
         return False
     if rules.house_name_needed and not entered.numbers and not _has_house_name(entered, listed, rules):
         return False
@@ -527,7 +745,7 @@ def _number_parts(numbers: Sequence[str]) -> set[str]:
 
 
 def same_numbers(a: Sequence[str], b: Sequence[str], rule: NumberRule) -> bool:
-    """For the rules that need only the numbers. LABELLED_FLAT also needs to know which is the flat."""
+    """For the rules that need only the numbers. The others also need to know which number is which."""
     if rule is NumberRule.EXACT:
         return tuple(a) == tuple(b)
     if rule is NumberRule.ANY_ORDER:
@@ -538,11 +756,30 @@ def same_numbers(a: Sequence[str], b: Sequence[str], rule: NumberRule) -> bool:
 
 
 def _numbers_match(entered: ParsedAddress, listed: ParsedAddress, rule: NumberRule) -> bool:
+    if rule is NumberRule.NEXT_WORD:
+        return entered.numbers == listed.numbers or _same_two_numbers(entered.places, listed.places)
     if rule is not NumberRule.LABELLED_FLAT:
         return same_numbers(entered.numbers, listed.numbers, rule)
     if not (entered.flat_number and listed.flat_number):
         return entered.numbers == listed.numbers
     return entered.flat_number == listed.flat_number and _other_numbers(entered) == _other_numbers(listed)
+
+
+def _same_two_numbers(entered: Sequence[NumberInPlace], listed: Sequence[NumberInPlace]) -> bool:
+    """Whether the same two numbers, in the other order, are shown to be the same flat and house."""
+    given = {place.number: place for place in listed}
+    if not (len(entered) == len(listed) == len(given) == 2) or {place.number for place in entered} != given.keys():
+        return False
+    settled = False
+    for typed in entered:
+        place = given[typed.number]
+        if typed.is_flat and place.is_flat:
+            settled = True
+        elif typed.next_word and place.next_word:
+            if _similarity(typed.next_word, place.next_word) < _ROUGHLY_ALIKE:
+                return False
+            settled = True
+    return settled
 
 
 def _other_numbers(parsed: ParsedAddress) -> list[str]:
@@ -559,10 +796,13 @@ def _is_subsequence(short: Sequence[str], long: Sequence[str]) -> bool:
 
 @dataclass(frozen=True)
 class _Listed:
+    """A listed address. `readings` starts with `parsed`, and holds the other ways it may be written."""
+
     listed: ListedAddress
     parsed: ParsedAddress
     number_parts: frozenset[str]
     postcode_key: str
+    readings: tuple[ParsedAddress, ...]
 
 
 class PreparedAddresses:
@@ -593,8 +833,9 @@ class PreparedAddresses:
 
 
 def _read_listed(listed: ListedAddress, rules: MatchRules) -> _Listed:
-    parsed = parse_address(listed.lines, rules)
-    return _Listed(listed, parsed, frozenset(_number_parts(parsed.numbers)), postcode_key(listed.postcode))
+    readings = _readings(listed.lines, rules)
+    parsed = readings[0]
+    return _Listed(listed, parsed, frozenset(_number_parts(parsed.numbers)), postcode_key(listed.postcode), readings)
 
 
 def _read_all(addresses: Iterable[ListedAddress] | PreparedAddresses, rules: MatchRules) -> Iterable[_Listed]:
@@ -640,8 +881,9 @@ def _prepare(entered: EnteredAddress, rules: MatchRules) -> _Entered:
 
 
 def _shares_word_start(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
-    starts = {word[:_WORD_START] for word in _significant_words(listed.words, rules)}
-    return any(word[:_WORD_START] in starts for word in _significant_words(entered.words, rules))
+    entered_words, listed_words = _words_to_compare(entered, listed, rules)
+    starts = {word[:_WORD_START] for word in listed_words}
+    return any(word[:_WORD_START] in starts for word in entered_words)
 
 
 def _score(
@@ -657,7 +899,10 @@ def _score(
     Comparing the words is the slow part. `words_only_if_numbers_match` skips
     it, giving a score of 0, for an address whose numbers differ from those typed.
     """
-    numbers_match = _numbers_match(entered.parsed, item.parsed, rules.number_rule)
+    matching = (reading for reading in item.readings if _numbers_match(entered.parsed, reading, rules.number_rule))
+    same_numbers = next(matching, None)
+    numbers_match = same_numbers is not None
+    listed = same_numbers or item.parsed
     shares_number = not entered.number_parts.isdisjoint(item.number_parts)
     if worth_suggesting_only:
         if entered.parsed.numbers and not (numbers_match or shares_number):
@@ -667,13 +912,13 @@ def _score(
     compare_words = numbers_match or not words_only_if_numbers_match
     typed = entered.parsed
     if compare_words and rules.ignore_unknown_ending:
-        typed = _without_unknown_ending(typed, item.parsed)
+        typed = _without_unknown_ending(typed, listed)
     return _Scored(
         listed=item.listed,
-        parsed=item.parsed,
+        parsed=listed,
         numbers_match=numbers_match,
         shares_number=shares_number,
-        score=word_score(typed, item.parsed, rules) if compare_words else 0,
+        score=word_score(typed, listed, rules) if compare_words else 0,
         same_postcode=entered.postcode_key == item.postcode_key,
     )
 
@@ -682,15 +927,18 @@ def _ranked(scored: list[_Scored]) -> list[_Scored]:
     return sorted(scored, key=_Scored.sort_key, reverse=True)
 
 
+def _is_same_address(parsed: ParsedAddress, item: _Scored, rules: MatchRules) -> bool:
+    """Whether the words agree too, once the numbers do."""
+    if rules.first_line_is_enough and _first_lines_agree(parsed, item.parsed, rules):
+        return True
+    return item.score >= rules.word_threshold and _passes_optional_rules(parsed, item.parsed, rules)
+
+
 def _decide_with_numbers(
     parsed: ParsedAddress, scored: list[_Scored], rules: MatchRules
 ) -> tuple[AddressCheckReason, _Scored | None]:
     same_numbers = [item for item in scored if item.numbers_match]
-    fits = [
-        item
-        for item in same_numbers
-        if item.score >= rules.word_threshold and _passes_optional_rules(parsed, item.parsed, rules)
-    ]
+    fits = [item for item in same_numbers if _is_same_address(parsed, item, rules)]
     if len(fits) == 1:
         return AddressCheckReason.NONE, fits[0]
     if fits:
