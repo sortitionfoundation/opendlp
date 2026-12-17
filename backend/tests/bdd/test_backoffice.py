@@ -2754,10 +2754,12 @@ def _all_projects_row(page: Page, title: str) -> Locator:
     return page.locator("#projects-table tbody tr").filter(has=page.get_by_role("link", name=title, exact=True))
 
 
-@when("I open All projects from the dashboard")
+@when("I open All projects from the account menu")
 def open_all_projects(page: Page):
+    """The home page has no button for it: Site Admin, in the account menu, opens on the Projects tab."""
     page.goto(Urls.backoffice_dashboard)
-    page.get_by_role("button", name="All projects", exact=True).click()
+    page.locator("#account-menu-toggle").click()
+    page.get_by_role("link", name="Site Admin", exact=True).click()
     expect(page.get_by_role("heading", name="Site Admin", level=1)).to_be_visible()
     expect(page.get_by_role("tab", name="Projects", exact=True)).to_have_attribute("aria-selected", "true")
 

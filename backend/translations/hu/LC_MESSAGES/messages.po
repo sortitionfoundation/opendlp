@@ -6212,10 +6212,6 @@ msgstr "Archivált projektek"
 msgid "Show projects"
 msgstr ""
 
-#: templates/backoffice/dashboard.html
-msgid "All projects"
-msgstr ""
-
 #: templates/backoffice/dashboard.html templates/public/_hero_demo.html
 msgid "Create project"
 msgstr "Projekt létrehozása"
@@ -6248,7 +6244,7 @@ msgstr "Még nincsenek projektek"
 #, python-format
 msgid ""
 "You are not a member of any project. Every project on this site is under "
-"%(link_start)sAll projects%(link_end)s."
+"the Projects tab of %(link_start)sSite Admin%(link_end)s."
 msgstr ""
 
 #: templates/backoffice/dashboard.html
