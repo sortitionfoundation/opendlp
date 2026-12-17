@@ -11,12 +11,22 @@ Run it as:
 Each --option is one of the sets of rules in MATCH_OPTIONS. DEFAULT_OPTION is
 the one in use, and the report on any other says which respondents it moves.
 
+To look at respondents without scrolling around the sheet, add
+
+    --review-file scratchpad/review.txt --review-rows 110 127
+
+For each row the file shows what was typed, what each set of rules said, and
+the invited addresses at that postcode. Without --review-rows it covers every
+respondent given a CHECK or marked BAD. The file holds people's addresses, so
+keep it out of git, do not share it, and delete it when you have finished.
+
 The columns of the respondents tab are named by their letters, as two can have
 the same heading. Its first row is taken as headings, and a row with nothing in
 the postcode and address columns is left out. Cells are read as they are shown,
 so a formula gives its result.
 The invited tab is read in the upload format: the postcode in the first column
-and the address lines after it. The sheet is only read, and nothing is saved.
+and the address lines after it. The sheet is only read, and nothing is saved but
+the review file.
 """
 
 import argparse
@@ -38,6 +48,7 @@ from opendlp.domain.address_check import (
     AddressCheckCalc,
     AddressCheckReason,
     InviteRow,
+    InviteTable,
     postcode_key,
     read_invite_table,
 )
@@ -45,8 +56,10 @@ from opendlp.domain.address_matching import (
     DEFAULT_OPTION,
     DEFAULT_RULES,
     MATCH_OPTIONS,
+    Candidate,
     EnteredAddress,
     ListedAddress,
+    MatchResult,
     MatchRules,
     NumberRule,
     PreparedAddresses,
@@ -55,6 +68,7 @@ from opendlp.domain.address_matching import (
 )
 
 REQUEST_TIMEOUT_SECONDS = 60
+REVIEW_SUGGESTIONS = 5
 
 
 @dataclass(frozen=True)
@@ -97,6 +111,20 @@ def _listed(invited: Sequence[InviteRow]) -> list[ListedAddress]:
     return [ListedAddress(invited_address_id=uuid.uuid4(), postcode=row.postcode, lines=row.lines) for row in invited]
 
 
+def _group_by_postcode(addresses: Iterable[ListedAddress]) -> dict[str, list[ListedAddress]]:
+    grouped: dict[str, list[ListedAddress]] = {}
+    for address in addresses:
+        if address.postcode:
+            grouped.setdefault(postcode_key(address.postcode), []).append(address)
+    return grouped
+
+
+def _entered(row: Mapping[str, str], columns: MeasureColumns) -> EnteredAddress:
+    return EnteredAddress(
+        postcode=row.get(columns.postcode, ""), lines=tuple(row.get(line, "") for line in columns.lines)
+    )
+
+
 def measure(
     respondents: Mapping[int, dict[str, str]],
     invited: Sequence[InviteRow],
@@ -108,19 +136,12 @@ def measure(
     `respondents` is keyed by row number in the sheet, so that the report can say which row to look at.
     """
     addresses = _listed(invited)
-    grouped: dict[str, list[ListedAddress]] = {}
-    for address in addresses:
-        if address.postcode:
-            grouped.setdefault(postcode_key(address.postcode), []).append(address)
     listed = PreparedAddresses(addresses, rules)
-    by_postcode = {key: PreparedAddresses(group, rules) for key, group in grouped.items()}
+    by_postcode = {key: PreparedAddresses(group, rules) for key, group in _group_by_postcode(addresses).items()}
 
     report = MeasureReport()
     for number, row in respondents.items():
-        entered = EnteredAddress(
-            postcode=row.get(columns.postcode, ""),
-            lines=tuple(row.get(line, "") for line in columns.lines),
-        )
+        entered = _entered(row, columns)
         result = check_address(entered, by_postcode.get(postcode_key(entered.postcode), []), rules)
         is_ok = result.calc is AddressCheckCalc.OK
         report.respondents += 1
@@ -214,6 +235,85 @@ def format_report(
     return "\n".join(lines)
 
 
+def rows_to_review(reports: Iterable[MeasureReport]) -> list[int]:
+    """The respondents given a CHECK by any of the sets of rules, and those a person marked BAD."""
+    rows: set[int] = set()
+    for report in reports:
+        rows |= report.bad_rows.union(*report.rows_by_reason.values())
+    return sorted(rows)
+
+
+def _address_text(lines: Iterable[str], postcode: str) -> str:
+    return " | ".join(part.strip() for part in (*lines, postcode) if part.strip()) or "(nothing)"
+
+
+def _candidate_line(candidate: Candidate) -> str:
+    numbers = "same numbers" if candidate.numbers_match else "other numbers"
+    return f"    {_address_text(candidate.lines, candidate.postcode)}  [{numbers}, words {candidate.word_score}]"
+
+
+def _verdict_line(name: str, result: MatchResult) -> str:
+    if result.calc is not AddressCheckCalc.OK:
+        return f"  {name}: CHECK, {result.reason.value}"
+    matched = next(found for found in result.candidates if found.invited_address_id == result.matched_id)
+    return f"  {name}: OK, matched {_address_text(matched.lines, matched.postcode)}"
+
+
+def format_review(
+    respondents: Mapping[int, dict[str, str]],
+    invited: Sequence[InviteRow],
+    columns: MeasureColumns,
+    rule_sets: Mapping[str, MatchRules],
+    rows: Iterable[int],
+) -> str:
+    """What was typed in each of these rows, beside the invited addresses at that postcode.
+
+    This holds people's addresses, unlike `format_report`. The addresses are in
+    the order the first set of rules ranks them, with its scores.
+    """
+    addresses = _listed(invited)
+    by_postcode = _group_by_postcode(addresses)
+    first_rules = next(iter(rule_sets.values()))
+    listed = PreparedAddresses(addresses, first_rules)
+    entries = []
+    for number in rows:
+        if number not in respondents:
+            entries.append(f"Row {number}\n  No respondent with an address in this row.")
+            continue
+        row = respondents[number]
+        entered = _entered(row, columns)
+        group = by_postcode.get(postcode_key(entered.postcode), [])
+        results = {name: check_address(entered, group, rules) for name, rules in rule_sets.items()}
+        lines = [f"Row {number}", f"  Typed: {_address_text(entered.lines, entered.postcode)}"]
+        if columns.formula:
+            lines.append(f"  Formula: {row.get(columns.formula, '').strip() or '(blank)'}")
+        if columns.final:
+            lines.append(f"  Person: {row.get(columns.final, '').strip() or '(blank)'}")
+        lines += [_verdict_line(name, result) for name, result in results.items()]
+        lines.append(f"  Invited at this postcode: {len(group)}")
+        ranked = next(iter(results.values())).candidates
+        if ranked:
+            lines += [_candidate_line(candidate) for candidate in ranked]
+        else:
+            lines += [f"    {_address_text(address.lines, address.postcode)}" for address in group]
+        if not group:
+            suggestions = suggest_addresses(entered, listed, first_rules, REVIEW_SUGGESTIONS)
+            lines.append(f"  Most alike at other postcodes: {len(suggestions) or 'none found'}")
+            lines += [_candidate_line(candidate) for candidate in suggestions]
+        entries.append("\n".join(lines))
+    return "\n\n".join(entries) + "\n"
+
+
+def _write_review(path: Path, text: str) -> None:
+    """Save the review so that only the person running the script can read it."""
+    try:
+        path.touch(mode=0o600)
+        path.chmod(0o600)
+        path.write_text(text, encoding="utf-8")
+    except OSError as error:
+        raise MeasureError(f"Could not write the review file {path}: {error.strerror}.") from error
+
+
 def _column_index(letter: str) -> int:
     """The position in a row of the column with this letter: A is 0."""
     name = letter.strip()
@@ -297,11 +397,66 @@ def _parser() -> argparse.ArgumentParser:
         choices=sorted(MATCH_OPTIONS),
         help=f"a set of rules, 0 (loosest) to 4 (strictest); {DEFAULT_OPTION} is in use; repeat to compare several",
     )
+    parser.add_argument("--review-file", type=Path, default=None, help="write the addresses to look at to this file")
+    parser.add_argument(
+        "--review-rows", type=int, nargs="+", default=[], help="only these rows of the sheet in the review file"
+    )
     return parser
 
 
+def _rule_sets(args: argparse.Namespace) -> list[tuple[int, MatchRules]]:
+    """Every combination of rules asked for, with the number of the option each is based on."""
+    thresholds = args.word_threshold or [MatchRules().word_threshold]
+    number_rules = [NumberRule(value) for value in args.number_rule or [NumberRule.EXACT.value]]
+    return [
+        (
+            option,
+            replace(
+                MATCH_OPTIONS[option],
+                word_threshold=threshold,
+                no_number_threshold=args.no_number_threshold,
+                number_rule=number_rule,
+            ),
+        )
+        for option, number_rule, threshold in product(args.option or [DEFAULT_OPTION], number_rules, thresholds)
+    ]
+
+
+def run(
+    args: argparse.Namespace,
+    respondents: Mapping[int, dict[str, str]],
+    invited: InviteTable,
+    columns: MeasureColumns,
+) -> None:
+    """Print the report on each set of rules, and write the review file if one was asked for."""
+    in_use = measure(respondents, invited.rows, columns, DEFAULT_RULES)
+    rule_sets = _rule_sets(args)
+    reports = []
+    for option, rules in rule_sets:
+        print()
+        if rules == DEFAULT_RULES:
+            reports.append(in_use)
+            print(format_report(in_use, columns, rules))
+        else:
+            report = measure(respondents, invited.rows, columns, rules)
+            reports.append(report)
+            print(format_report(report, columns, rules, option=option, in_use=in_use))
+    if args.review_file:
+        names = {
+            f"Option {option}, numbers {rules.number_rule.value}, words {rules.word_threshold}": rules
+            for option, rules in rule_sets
+        }
+        rows = args.review_rows or rows_to_review(reports)
+        _write_review(args.review_file, format_review(respondents, invited.rows, columns, names, rows))
+        print()
+        print(f"Wrote {len(rows)} rows to {args.review_file}. It holds people's addresses: delete it when done.")
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.review_rows and not args.review_file:
+        parser.error("--review-rows needs --review-file")
     columns = MeasureColumns(
         postcode=args.postcode_col, lines=tuple(args.line_col), formula=args.formula_col, final=args.final_col
     )
@@ -324,22 +479,11 @@ def main(argv: list[str] | None = None) -> int:
     if invited.heading_skipped:
         print("The first row of the invited tab looked like a heading and was left out.")
 
-    thresholds = args.word_threshold or [MatchRules().word_threshold]
-    number_rules = [NumberRule(value) for value in args.number_rule or [NumberRule.EXACT.value]]
-    in_use = measure(respondents, invited.rows, columns, DEFAULT_RULES)
-    for option, number_rule, threshold in product(args.option or [DEFAULT_OPTION], number_rules, thresholds):
-        rules = replace(
-            MATCH_OPTIONS[option],
-            word_threshold=threshold,
-            no_number_threshold=args.no_number_threshold,
-            number_rule=number_rule,
-        )
-        print()
-        if rules == DEFAULT_RULES:
-            print(format_report(in_use, columns, rules))
-        else:
-            report = measure(respondents, invited.rows, columns, rules)
-            print(format_report(report, columns, rules, option=option, in_use=in_use))
+    try:
+        run(args, respondents, invited, columns)
+    except MeasureError as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
 
 

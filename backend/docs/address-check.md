@@ -73,7 +73,11 @@ Every threshold and word list is in `MatchRules`, so the rules can be tuned
 without touching the code that uses them.
 `scripts/measure_address_matcher.py` measures the matcher against a Google
 Sheet that a person has already reviewed, and prints counts and row
-numbers, never an address.
+numbers, never an address. To look at the respondents behind the numbers, add
+`--review-file scratchpad/review.txt`: the file shows what each one typed beside
+the invited addresses at their postcode. `--review-rows 110 127` limits it to
+those rows. That file holds people's addresses: keep it out of git, and delete
+it when you have finished.
 
 `MATCH_OPTIONS` holds sets of rules, each adding to the one before. **Option 4
 is in use** (`DEFAULT_OPTION`). Pass `--option 4 --option 2` to the script to
