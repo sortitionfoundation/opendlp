@@ -90,7 +90,9 @@ To see what another threshold would do, add `--word-threshold 70`.
 - Lines repeated by our address export are dropped:
   `FLAT 6, FLAT 1-7, ELM COURT, ELM COURT` is read as `FLAT 6, ELM COURT`.
 - A closing line that matches nothing, such as a county, is ignored.
-- The postcode typed again in a line is ignored, unless it is only digits.
+- The postcode written again in a line is ignored, in either address. One that is
+  only digits, as in `NSW 2480`, is ignored only at the end of a line after the
+  first, as anywhere else it could be a house number.
 - `02` is `2`; `0/1` stays as it is.
 
 **Rules that prevent a wrong `OK`:**
@@ -121,10 +123,12 @@ already, so a city that agrees says almost nothing, and one typed differently
 from the list can cause a `CHECK`. On a project of 381 respondents, under earlier
 rules, adding it took the `CHECK`s from 64 to 129.
 
-**Not yet measured outside the UK.** An Australian postcode covers far more homes
+**Outside the UK** the rules have been measured on one Australian project of 98
+respondents: 15 `CHECK`s, where the spreadsheet formula gave 16, and no `OK` to
+the one respondent who was `BAD`. An Australian postcode covers far more homes
 than a UK one, so two suburbs sharing a postcode can have the same house number
-and street name. Accepting the house and street on one line would not tell them apart. Measure it on
-a reviewed Australian project before relying on it there.
+and street name. Accepting the house and street on one line does not tell them
+apart.
 
 **A mistyped postcode is always `CHECK`**, even when the rest of the address is
 exact. `suggest_addresses` is what finds the likely match for the reviewer.

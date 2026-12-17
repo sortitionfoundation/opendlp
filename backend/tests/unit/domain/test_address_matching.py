@@ -603,7 +603,13 @@ class TestAnotherHome:
         result = check_address(entered("2 Elm Court", "Oak Road"), invited)
         assert result.reason is AddressCheckReason.SEVERAL_MATCH
 
-    def test_a_postcode_of_digits_is_left_in_the_lines(self):
+    @pytest.mark.parametrize("typed", [("Unit 2 13 Elm Street",), ("Unit 2 13 Elm Street", "Sampleton NSW 2480")])
+    def test_a_postcode_of_digits_is_not_a_house_number_at_the_end_of_an_address(self, typed):
+        invited = [listed("UNIT 2 13 ELM ST, SAMPLETON", "NSW 2480", postcode="2480")]
+        assert check_address(entered(*typed, postcode="2480"), invited).calc is OK
+        assert check_address(entered("Unit 3 13 Elm Street", postcode="2480"), invited).calc is CHECK
+
+    def test_a_postcode_of_digits_is_left_at_the_start_of_an_address(self):
         """It could be a house number."""
         result = check_address(entered("2000 Elm Road", postcode="2000"), [listed("2000 ELM ROAD", postcode="2000")])
         assert result.calc is OK
