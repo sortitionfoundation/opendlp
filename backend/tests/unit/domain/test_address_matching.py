@@ -158,13 +158,12 @@ class TestWhereTheSpreadsheetFormulaFails:
         assert (result.calc, result.reason) == (CHECK, AddressCheckReason.POSTCODE_NOT_ON_LIST)
 
 
-class TestSameNumbersMeansSameTokensInTheSameOrder:
-    """The strict starting rule: each of these is CHECK with the candidate offered."""
+class TestNumbersMustBeTheSame:
+    """The numbers must agree, in an order that shows which is the flat and which the house."""
 
     @pytest.mark.parametrize(
         ("typed", "invited"),
         [
-            ("Flat 2, 12 Elm Road", "12 ELM ROAD FLAT 2"),
             ("Flat 12, 2 Elm Road", "FLAT 2 12 ELM ROAD"),
             ("Unit 5 12 Sample St", "5/12 SAMPLE ST"),
             ("U5/12 Sample St", "5/12 SAMPLE ST"),
@@ -187,9 +186,10 @@ class TestSameNumbersMeansSameTokensInTheSameOrder:
             ("1F2 50 Some St", "1F2, 50 SOME STREET"),
             ("5/12 Sample Street", "5/12 SAMPLE ST"),
             ("Flat 2, 12 Elm Road", "FLAT 2 OAK MANSIONS 12 ELM ROAD"),
+            ("Flat 2, 12 Elm Road", "12 ELM ROAD FLAT 2"),
         ],
     )
-    def test_the_same_notation_is_ok(self, typed, invited):
+    def test_the_same_numbers_are_ok(self, typed, invited):
         assert verdict(typed, invited)[0] == OK
 
 
@@ -203,9 +203,9 @@ class TestMissingParts:
     def test_only_a_number_is_check_when_two_candidates_have_it(self):
         assert verdict("12", "12 HIGH STREET", "12 LOW STREET") == (CHECK, AddressCheckReason.SEVERAL_MATCH)
 
-    def test_a_town_the_list_does_not_have_is_check(self):
-        """What was typed must be found in the invited address; extra words are not waved through."""
-        assert verdict("12 High Street, Anytown, Countyshire", "12 HIGH STREET") == (
+    def test_a_building_the_list_does_not_have_is_check(self):
+        """For a flat, a name typed before the street must be found in the invited address."""
+        assert verdict("Flat 2, Elm House, 12 High Street", "FLAT 2, 12 HIGH STREET") == (
             CHECK,
             AddressCheckReason.WORDS_DIFFER,
         )
@@ -389,8 +389,8 @@ class TestNumberRules:
         rules = MatchRules(number_rule=NumberRule.SPLIT_ANY_ORDER)
         assert check_address(entered("Unit 5 12 Sample St"), [listed("5/12 SAMPLE ST")], rules).calc == OK
 
-    def test_the_default_is_exact(self):
-        assert MatchRules().number_rule is NumberRule.EXACT
+    def test_the_default_is_next_word(self):
+        assert MatchRules().number_rule is NumberRule.NEXT_WORD
 
     @pytest.mark.parametrize(
         ("typed", "invited", "expected"),
@@ -513,8 +513,8 @@ def ok_under(typed: tuple[str, ...], invited: tuple[str, ...]) -> list[int]:
 class TestMatchOptions:
     """Sets of rules to choose between."""
 
-    def test_option_4_is_in_use(self):
-        assert DEFAULT_OPTION == 4
+    def test_option_5_is_in_use(self):
+        assert DEFAULT_OPTION == 5
         assert MATCH_OPTIONS[DEFAULT_OPTION] is DEFAULT_RULES
 
     @pytest.mark.parametrize(

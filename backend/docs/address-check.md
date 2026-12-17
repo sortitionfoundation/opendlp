@@ -53,9 +53,10 @@ question or an imported column cannot use them.
   produces a verdict.
 
 The rule is strict on numbers and forgiving on words. To be `OK`, exactly one
-invited address at the postcode must have the same number tokens in the same
-order ("2/12" is not "12/2", "42" is not "42B"), and words at least 80% alike
-("Victoia Rd" finds "VICTORIA ROAD"). With no numbers typed, the bar is 95%.
+invited address at the postcode must have the same number tokens ("2/12" is not
+"12/2", "42" is not "42B"), and words at least 80% alike ("Victoia Rd" finds
+"VICTORIA ROAD"). The numbers must be in the same order, unless the words beside
+them show which is the flat and which the house. With no numbers typed, the bar is 95%.
 Flat letters, floors, house names and street types have rules of their own,
 listed under the options below. Anything else is `CHECK`, with a reason:
 
@@ -79,11 +80,11 @@ the invited addresses at their postcode. `--review-rows 110 127` limits it to
 those rows. That file holds people's addresses: keep it out of git, and delete
 it when you have finished.
 
-`MATCH_OPTIONS` holds sets of rules, each adding to the one before. **Option 4
-is in use** (`DEFAULT_OPTION`). Pass `--option 4 --option 2` to the script to
+`MATCH_OPTIONS` holds sets of rules, each adding to the one before. **Option 5
+is in use** (`DEFAULT_OPTION`). Pass `--option 5 --option 4` to the script to
 compare them on one sheet. Options 0 to 4 go from loosest to strictest. Option 5
-is being measured: it says OK to more ways of writing the same address than
-option 4, and tells a flat from a house better.
+says OK to more ways of writing the same address than option 4, and tells a flat
+from a house better.
 
 | Option | Adds |
 | --- | --- |
@@ -106,8 +107,10 @@ Option 5 adds these to option 4. Each is a separate setting in `MatchRules`:
 | `first_line_is_enough` | with no flat or room, the words after a first line that agrees are not compared |
 | `flat_labels_must_agree` | `3 OAK ROAD` is not `FLAT 3, ELM HOUSE, OAK ROAD`, and `16 OAK ROAD` is not `FLAT, 16 OAK ROAD` |
 
-On two past projects, 671 respondents in all, options 3 and 4 gave no `OK` to
-any of the 15 respondents who were really `BAD`. Reviewers had marked 11 more as
+On three past UK projects, 898 respondents in all, option 4 gave 159 `CHECK`s
+and option 5 gave 121. Neither gave an `OK` to any of the 15 respondents who
+were really `BAD`. Seven of those 15 had a postcode not on the list, so only
+eight test the rules on numbers and words. Reviewers had marked 11 more as
 `BAD` by mistake. Their spreadsheet showed at most six addresses at a postcode
 and did not say when there were more, so look again at a `BAD` the matcher calls
 `OK` before taking it as a fault in the matcher.
@@ -116,6 +119,14 @@ and did not say when there were more, so look again at a `BAD` the matcher calls
 already, so a city that agrees says almost nothing, and one typed differently
 from the list causes a `CHECK`. On the 381-respondent project, adding it took option 4
 from 64 `CHECK`s to 129.
+
+**Not yet measured outside the UK.** An Australian postcode covers far more homes
+than a UK one, so two suburbs sharing a postcode can have the same house number
+and street name. `first_line_is_enough` would not tell them apart. Measure it on
+a reviewed Australian project before relying on it there.
+
+**A mistyped postcode is always `CHECK`**, even when the rest of the address is
+exact. `suggest_addresses` is what finds the likely match for the reviewer.
 
 **The matcher must not raise.** A registration must never fail because of the
 check, and the write paths do not wrap the matcher in a `try`. Any input gives
@@ -126,7 +137,7 @@ that test passing rather than adding an `except`.
 and again. `PreparedAddresses` reads a set of addresses into numbers and words
 once, and `check_address(..., rank_candidates=False)` skips comparing words
 where the verdict cannot use them. Rechecking 2,000 respondents against 30,000
-addresses in 30 postcodes takes a few seconds. Both paths must give the same
+addresses in 30 postcodes takes under ten seconds. Both paths must give the same
 verdict: `TestCheckingManyAgainstTheSameAddresses` runs every case both ways.
 
 ## The data

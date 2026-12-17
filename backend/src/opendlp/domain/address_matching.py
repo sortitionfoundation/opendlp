@@ -228,7 +228,7 @@ class MatchRules:
 
     word_threshold: int = 80
     no_number_threshold: int = 95
-    number_rule: NumberRule = NumberRule.EXACT
+    number_rule: NumberRule = NumberRule.NEXT_WORD
     abbreviations: Mapping[str, str] = DEFAULT_ABBREVIATIONS
     low_weight_words: frozenset[str] = DEFAULT_LOW_WEIGHT_WORDS
     flat_rule: FlatRule = FlatRule.MUST_BE_THE_SAME
@@ -236,21 +236,31 @@ class MatchRules:
     ignore_unknown_ending: bool = True
     least_like_word: float = _ROUGHLY_ALIKE
     street_types_must_agree: bool = True
-    drop_repeated_parts: bool = False
-    ignore_leading_zeros: bool = False
-    room_is_flat: bool = False
-    building_numbers_optional: bool = False
-    first_line_is_enough: bool = False
-    flat_labels_must_agree: bool = False
+    drop_repeated_parts: bool = True
+    ignore_leading_zeros: bool = True
+    room_is_flat: bool = True
+    building_numbers_optional: bool = True
+    first_line_is_enough: bool = True
+    flat_labels_must_agree: bool = True
 
 
 DEFAULT_RULES = MatchRules()
-DEFAULT_OPTION = 4
+DEFAULT_OPTION = 5
 
 # Sets of rules to choose between. 0 to 4 go from loosest to strictest, each
 # adding to the one before. 5 accepts more ways of writing the same address than
 # 4, and tells a flat from a house better. DEFAULT_OPTION is the one in use.
-_OPTION_3 = replace(DEFAULT_RULES, street_types_must_agree=False)
+_OPTION_4 = replace(
+    DEFAULT_RULES,
+    number_rule=NumberRule.EXACT,
+    drop_repeated_parts=False,
+    ignore_leading_zeros=False,
+    room_is_flat=False,
+    building_numbers_optional=False,
+    first_line_is_enough=False,
+    flat_labels_must_agree=False,
+)
+_OPTION_3 = replace(_OPTION_4, street_types_must_agree=False)
 _OPTION_2 = replace(_OPTION_3, flat_rule=FlatRule.MUST_NOT_CONFLICT)
 _OPTION_1 = replace(_OPTION_2, least_like_word=0.0)
 _OPTION_0 = replace(
@@ -265,17 +275,8 @@ MATCH_OPTIONS: Mapping[int, MatchRules] = MappingProxyType({
     1: _OPTION_1,
     2: _OPTION_2,
     3: _OPTION_3,
-    4: DEFAULT_RULES,
-    5: replace(
-        DEFAULT_RULES,
-        number_rule=NumberRule.NEXT_WORD,
-        drop_repeated_parts=True,
-        ignore_leading_zeros=True,
-        room_is_flat=True,
-        building_numbers_optional=True,
-        first_line_is_enough=True,
-        flat_labels_must_agree=True,
-    ),
+    4: _OPTION_4,
+    5: DEFAULT_RULES,
 })
 
 
