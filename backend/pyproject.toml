@@ -70,6 +70,11 @@ dev = [
   "types-qrcode>=8.2.0.20250914",
   "types-wtforms>=3.3.0.20261103",
 ]
+# The target steward's MCP server (docs/steward.md): `uv sync --group steward`.
+# Kept out of the default groups and the image; only entrypoints/mcp/ imports it.
+steward = [
+  "mcp>=2.3.0",
+]
 
 [tool.uv]
 # this provides a "cooldown" to avoid supply chain issues - requires uv>=0.9.17
@@ -133,6 +138,16 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = 'whitenoise.*'
 ignore_missing_imports = true
+
+# mcp is in the optional `steward` group, so it may not be installed. When it
+# is, it is type-checked as usual.
+[[tool.mypy.overrides]]
+module = 'mcp.*'
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = 'opendlp.entrypoints.mcp.*'
+disallow_any_unimported = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -313,6 +328,8 @@ fail_under = 80
 # - alembic - sqlalchemy migration - might be used directly in cli when we write it
 # - gunicorn - web server for production
 DEP002 = ["alembic", "gunicorn"]
+# - mcp - in the optional `steward` group, imported only by entrypoints/mcp/
+DEP004 = ["mcp"]
 
 [tool.djlint]
 profile = "jinja"
