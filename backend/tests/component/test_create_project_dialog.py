@@ -7,6 +7,7 @@ from flask.testing import FlaskClient
 
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.value_objects import DataSource, RespondentsSource, TargetsSource
+from tests.component.helpers import element_tag
 from tests.data import VALID_GSHEET_URL
 from tests.fakes import FakeStore, FakeUnitOfWork
 
@@ -267,20 +268,14 @@ class TestMovingBetweenSteps:
         assert _step(logged_in_user, 1).status_code == 403
 
 
-def _tag(html: str, element_id: str) -> str:
-    """The opening tag of the element with this id."""
-    before, after = html.split(f'id="{element_id}"', 1)
-    return before.rsplit("<", 1)[1] + after.split(">", 1)[0]
-
-
 class TestChoosingAFileUploadsIt:
     """A file chosen on the last step is uploaded at once, so Save never leaves one behind."""
 
     def test_before_the_project_exists_each_file_posts_to_its_upload(self, logged_in_admin: FlaskClient) -> None:
         html = _step(logged_in_admin, 2, location="csv", targets_source="csv", respondents_source="csv").data.decode()
 
-        targets = _tag(html, "project-targets-file")
-        respondents = _tag(html, "project-respondents-file")
+        targets = element_tag(html, "project-targets-file")
+        respondents = element_tag(html, "project-respondents-file")
         assert f'hx-post="{NEW}/upload-targets"' in targets
         assert f'hx-post="{NEW}/upload-respondents"' in respondents
         assert 'hx-trigger="change"' in targets
@@ -303,7 +298,7 @@ class TestChoosingAFileUploadsIt:
         ).data.decode()
 
         (project,) = _projects(fake_store)
-        respondents = _tag(html, "project-respondents-file")
+        respondents = element_tag(html, "project-respondents-file")
         assert f'hx-post="/backoffice/project/{project.id}/data-source/upload-respondents"' in respondents
         assert 'hx-trigger="change"' in respondents
 
