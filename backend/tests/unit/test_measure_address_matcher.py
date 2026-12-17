@@ -216,6 +216,16 @@ class TestReviewFile:
         with pytest.raises(MeasureError, match="Could not write the review file"):
             self._run(f"--review-file={tmp_path / 'absent' / 'review.txt'}")
 
+    def test_an_option_keeps_its_own_number_rule_unless_told_otherwise(self, capsys):
+        self._run("--option", "4", "--option", "5")
+        self._run("--option", "5", "--number-rule", "exact")
+        headings = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Option")]
+        assert [heading.split(",")[0] for heading in headings] == [
+            "Option 4: numbers exact",
+            "Option 5: numbers next_word",
+            "Option 5: numbers exact",
+        ]
+
     def test_rows_without_a_file_are_refused(self, capsys):
         with pytest.raises(SystemExit):
             main([*self.ARGS, "--review-rows", "2"])

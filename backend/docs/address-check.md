@@ -81,7 +81,9 @@ it when you have finished.
 
 `MATCH_OPTIONS` holds sets of rules, each adding to the one before. **Option 4
 is in use** (`DEFAULT_OPTION`). Pass `--option 4 --option 2` to the script to
-compare them on one sheet.
+compare them on one sheet. Options 0 to 4 go from loosest to strictest. Option 5
+is being measured: it says OK to more ways of writing the same address than
+option 4, and tells a flat from a house better.
 
 | Option | Adds |
 | --- | --- |
@@ -90,13 +92,29 @@ compare them on one sheet.
 | 2 | every significant word typed must be roughly like a listed word |
 | 3 | a flat letter or floor given by only one of the two addresses is a CHECK |
 | 4 | street types and compass words must not conflict |
+| 5 | the rules below |
 
-On a past project of 381 respondents, 7 of them marked `BAD` by a person, option
-4 gave 64 `CHECK`s and was the only one to give no `BAD` respondent an `OK`.
+Option 5 adds these to option 4. Each is a separate setting in `MatchRules`:
+
+| Setting | Effect |
+| --- | --- |
+| `drop_repeated_parts` | `FLAT 6, FLAT 1-7, ELM COURT, ELM COURT` is read as `FLAT 6, ELM COURT`. Our address export writes flats in shared buildings this way |
+| `building_numbers_optional` | the `2-4` of `FLAT 1, ELM COURT 2-4, OAK ROAD` and the `13B-13C` of `13C, 13B-13C OAK ROAD` may be left out |
+| `ignore_leading_zeros` | `02` is `2`; `0/1` stays as it is |
+| `room_is_flat` | `ROOM 8` is `FLAT 8`, unless the address has both words: then the room is inside the flat |
+| `number_rule` is `NEXT_WORD` | `15 ELM ROAD, FLAT 3` is `FLAT 3, 15 ELM ROAD`, when a label or the word after a number shows which number is which |
+| `first_line_is_enough` | with no flat or room, the words after a first line that agrees are not compared |
+| `flat_labels_must_agree` | `3 OAK ROAD` is not `FLAT 3, ELM HOUSE, OAK ROAD`, and `16 OAK ROAD` is not `FLAT, 16 OAK ROAD` |
+
+On two past projects, 671 respondents in all, options 3 and 4 gave no `OK` to
+any of the 15 respondents who were really `BAD`. Reviewers had marked 11 more as
+`BAD` by mistake. Their spreadsheet showed at most six addresses at a postcode
+and did not say when there were more, so look again at a `BAD` the matcher calls
+`OK` before taking it as a fault in the matcher.
 
 **Leave the city out of the address questions.** The postcode has to match
 already, so a city that agrees says almost nothing, and one typed differently
-from the list causes a `CHECK`. On the same project, adding it took option 4
+from the list causes a `CHECK`. On the 381-respondent project, adding it took option 4
 from 64 `CHECK`s to 129.
 
 **The matcher must not raise.** A registration must never fail because of the
