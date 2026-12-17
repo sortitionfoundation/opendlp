@@ -27,10 +27,8 @@ ABOUTME: Each card opens its project; its managers archive or unarchive it from 
         </div>
         <div class="flex flex-wrap items-center gap-3">
             {# This page lists only the projects the viewer is a member of, admins
-               included; an admin finds every other project in the All projects table. #}
-            {% if GlobalPermission.SEE_ALL_PROJECTS in perms %}
-                {{ button(_("All projects"), href=url_for('admin.list_projects'), variant="secondary") }}
-            {% endif %}
+               included; an admin finds every other project in the Projects tab of
+               Site Admin, which the account menu leads to. #}
             {% if GlobalPermission.CREATE_PROJECT in perms %}
                 {{ button(_("Create project"), href=url_for('data_source.new_project'), variant="primary", aria_haspopup="dialog", attrs=open_create_dialog ~ ' data-focus-id="create-project"') }}
             {% endif %}
@@ -62,7 +60,7 @@ ABOUTME: Each card opens its project; its managers archive or unarchive it from 
                 <p style="color: var(--color-body-text);" class="text-body-md mb-2">{{ _("No projects yet") }}</p>
                 {% if GlobalPermission.SEE_ALL_PROJECTS in perms %}
                     <p style="color: var(--color-secondary-text);" class="text-body-md mb-4">
-                        {{ _("You are not a member of any project. Every project on this site is under %(link_start)sAll projects%(link_end)s.",
+                        {{ _("You are not a member of any project. Every project on this site is under the Projects tab of %(link_start)sSite Admin%(link_end)s.",
                         link_start=('<a href="' ~ url_for('admin.list_projects') ~ '" class="underline" style="color: var(--color-links)">')|safe,
                             link_end=("</a>"|safe)) }}
                     </p>

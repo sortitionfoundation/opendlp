@@ -381,9 +381,10 @@ class TestRowActions:
 
 
 class TestYourProjects:
-    def test_an_admin_sees_only_their_own_projects_and_a_link_to_all(
+    def test_an_admin_sees_only_their_own_projects_and_no_all_projects_button(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
     ) -> None:
+        """Every project is in Site Admin, which the account menu leads to."""
         mine = _project(fake_store, "Mine")
         _give_role(fake_store, admin_user, mine)
         someone_elses = _project(fake_store, "Someone else's")
@@ -392,13 +393,18 @@ class TestYourProjects:
 
         assert f'id="assembly-{mine.id}"' in html
         assert f'id="assembly-{someone_elses.id}"' not in html
-        assert f'href="{PAGE}"' in html
+        assert "All projects" not in html
+        assert f'href="{PAGE}"' not in html
+        assert re.search(r'<a href="/admin/"[^>]*>(?:(?!</a>).)*Site Admin', html, flags=re.DOTALL)
 
-    def test_an_admin_with_no_projects_is_pointed_to_all_projects(self, logged_in_admin: FlaskClient) -> None:
+    def test_an_admin_with_no_projects_is_pointed_to_site_admin(self, logged_in_admin: FlaskClient) -> None:
         html = logged_in_admin.get("/backoffice/dashboard").data.decode()
 
         assert 'id="no-assemblies-card"' in html
-        assert "You are not a member of any project." in html
+        card = html[html.index('id="no-assemblies-card"') :]
+        assert "You are not a member of any project." in card
+        assert re.search(r"under\s+the Projects tab of\s+<a href=\"/admin/projects\"[^>]*>Site Admin</a>", card)
+        assert "All projects" not in card
 
     @pytest.mark.parametrize("who", ["logged_in_organiser", "logged_in_user"])
     def test_no_one_else_gets_the_link(self, request, who: str) -> None:
