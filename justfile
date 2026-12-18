@@ -119,3 +119,30 @@ deploy-preview-gg-resetdb:
     exit 1
   fi
   ssh -t opendlp-test just --justfile /home/gergo/ggpreview/justfile resetdb
+
+# build docker with the current code, copy the image to the preview server and run on gg.preview
+deploy-preview-gg2:
+  #!/usr/bin/env bash
+  set -euxo pipefail
+  if [ "${CLAUDECODE:-0}" == "1" ]; then
+    echo "claude code is not allowed to deploy"
+    exit 1
+  fi
+  echo "*** Building docker image ***"
+  git show --no-patch --format='%cd %h' --date=format:'%Y-%m-%d' HEAD > backend/generated_version.txt
+  docker build --platform linux/amd64 -t opendlp:ggpreview2 backend/
+  # the double-s in pussh is NOT a typo
+  echo "*** Pushing docker image to preview server ***"
+  docker pussh opendlp:ggpreview2 opendlp-test
+  echo "*** Restarting preview docker compose ***"
+  ssh opendlp-test just --justfile /home/gergo/ggpreview2/justfile update
+
+# for gg.preview - reset the database with the one from the main demo instance
+deploy-preview-gg2-resetdb:
+  #!/usr/bin/env bash
+  set -euxo pipefail
+  if [ "${CLAUDECODE:-0}" == "1" ]; then
+    echo "claude code is not allowed to deploy"
+    exit 1
+  fi
+  ssh -t opendlp-test just --justfile /home/gergo/ggpreview2/justfile resetdb
