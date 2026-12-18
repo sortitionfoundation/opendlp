@@ -57,6 +57,11 @@ class TestParseAddress:
     def test_a_lone_letter_after_a_flat_token_is_not_joined(self):
         assert parse_address(["2/1 a Some Street"]).numbers == ("2/1",)
 
+    def test_a_letter_starting_the_next_line_is_not_glued(self):
+        """A comma or a new line between them means the letter belongs to what follows."""
+        assert parse_address(["Unit 5", "A One Business Park"]).numbers == ("5",)
+        assert parse_address(["Unit 5, A One Business Park"]).numbers == ("5",)
+
     def test_abbreviations_are_expanded(self):
         assert parse_address(["12 Elm Rd"]).words == ("ELM", "ROAD")
 
