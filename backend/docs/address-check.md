@@ -163,7 +163,8 @@ that test passing rather than adding an `except`.
 **Speed.** A whole-pool recheck asks about the same postcode's addresses again
 and again. `PreparedAddresses` reads a set of addresses into numbers and words
 once, and `check_address(..., rank_candidates=False)` skips comparing words
-where the verdict cannot use them. Rechecking 2,000 respondents against 30,000
+where the verdict cannot use them. How alike two words are is cached, because a
+postcode's addresses repeat the same words. Rechecking 2,000 respondents against 30,000
 addresses in 30 postcodes takes under ten seconds. Both paths must give the same
 verdict: `TestCheckingManyAgainstTheSameAddresses` runs every case both ways.
 
