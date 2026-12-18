@@ -4982,6 +4982,7 @@ msgstr ""
 #: templates/admin/projects.html
 #: templates/backoffice/assembly_registration.html
 #: templates/backoffice/components/assembly_tabs.html
+#: templates/backoffice/components/project_card.html
 #: templates/backoffice/project_details/_registration_card.html
 msgid "Registration"
 msgstr "Regisztráció"
@@ -5056,6 +5057,7 @@ msgid "Member"
 msgstr ""
 
 #: templates/admin/projects.html templates/admin/users_export_modal.html
+#: templates/backoffice/components/project_card.html
 #: templates/backoffice/dashboard_export_modal.html
 #: templates/backoffice/respondents/export_modal.html
 #: templates/backoffice/targets/export_modal.html
@@ -6910,12 +6912,6 @@ msgstr "Előző"
 #: templates/backoffice/data_source/_dialog.html
 msgid "Next"
 msgstr "Következő"
-
-#: templates/backoffice/components/project_card.html
-#: templates/public/_hero_demo.html
-#, python-format
-msgid "Created: %(date)s"
-msgstr "Létrehozva: %(date)s"
 
 #: templates/backoffice/components/project_card.html
 #, python-format
@@ -10690,6 +10686,11 @@ msgstr ""
 #: templates/public/_hero_demo.html
 msgid "Youth Panel on Transport"
 msgstr "Ifjúsági testület a közlekedésről"
+
+#: templates/public/_hero_demo.html
+#, python-format
+msgid "Created: %(date)s"
+msgstr "Létrehozva: %(date)s"
 
 #: templates/public/_hero_demo.html
 msgid "How should young people get around our city?"

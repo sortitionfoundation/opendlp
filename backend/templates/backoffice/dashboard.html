@@ -47,7 +47,9 @@ ABOUTME: Each card opens its project; its managers archive or unarchive it from 
                     show_status=show_archived,
                     can_archive=card.can_archive,
                     published_pages_count=card.published_pages_count,
-                    return_query="show=archived" if show_archived else "") }}
+                    return_query="show=archived" if show_archived else "",
+                    registration=card.registration,
+                    uses_google_sheets=card.uses_google_sheets) }}
                 {% endfor %}
             </div>
         {% elif show_archived %}
