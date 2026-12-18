@@ -1,11 +1,11 @@
 {#
 ABOUTME: Site Admin projects list - every project in a filtered, sorted, paginated table
-ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, each row has a menu of actions
+ABOUTME: The Projects tab of Site Admin; filters, search and sort are query parameters, each row has a menu of actions
 #}
 {% extends "backoffice/base_page.html" %}
 {% from "admin/_header.html" import admin_header, admin_tab_panel %}
 {% from "backoffice/components/section.html" import section %}
-{% from "backoffice/components/input.html" import select %}
+{% from "backoffice/components/input.html" import input, select %}
 {% from "backoffice/components/search_dropdown.html" import search_dropdown %}
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/table.html" import table, table_head, table_body, table_row, table_cell, table_cell_custom %}
@@ -26,10 +26,15 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
         </p>
 
         {% call section() %}
+            {# The column headers sort the table; the form keeps their sort and the
+               page size in hidden fields, so applying filters does not lose them. #}
             <form method="get"
                   action="{{ url_for('admin.list_projects') }}"
                   class="flex flex-wrap items-end gap-4"
-                  aria-label="{{ _('Filter and sort projects') }}">
+                  aria-label="{{ _('Filter projects') }}">
+                {% for key, value in params.form_kept_args().items() %}
+                    <input type="hidden" name="{{ key }}" value="{{ value }}" />
+                {% endfor %}
                 <div>
                     {{ select("status", label=_("Status"), id="filter-status", options=[
                     {"value": "active", "label": _("Active")},
@@ -45,6 +50,16 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
                     ], value=params.registration) }}
                 </div>
                 <div class="flex-1 min-w-64">
+                    {{ input("q",
+                    label=_("Search"),
+                    id="filter-search",
+                    value=params.search,
+                    placeholder=_("Search by title or registration URL"),
+                    attrs='maxlength="200"',
+                    clear_label=_("Clear search"),
+                    clear_submits=true) }}
+                </div>
+                <div class="flex-1 min-w-64">
                     {{ search_dropdown("member",
                     label=_("Team member's email"),
                     id="filter-member",
@@ -55,22 +70,9 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
                     clear_label=_("Clear email"),
                     clear_submits=true) }}
                 </div>
-                <div>
-                    {{ select("sort", label=_("Sort by"), id="sort-by", options=[
-                    {"value": "created", "label": _("Created")},
-                    {"value": "updated", "label": _("Last updated")},
-                    {"value": "title", "label": _("Title")}
-                    ], value=params.sort) }}
-                </div>
-                <div>
-                    {{ select("dir", label=_("Order"), id="sort-dir", options=[
-                    {"value": "desc", "label": _("Descending")},
-                    {"value": "asc", "label": _("Ascending")}
-                    ], value=params.direction) }}
-                </div>
                 <div class="flex items-center gap-4">
-                    {{ button(_("Apply filters"), type="submit") }}
                     {{ button(_("Clear all"), variant="tertiary", href=url_for('admin.list_projects')) }}
+                    {{ button(_("Apply filters"), type="submit") }}
                 </div>
             </form>
         {% endcall %}
@@ -82,13 +84,15 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
         {% if listing.rows %}
             <div>
                 {% call table(id="projects-table") %}
+                    {# Title, Created and Updated sort the table; their links keep the filters. #}
                     {{ table_head([
-                    {"label": _("Title")},
+                    {"label": _("Title"), "sort_href": url_for('admin.list_projects', **params.sort_args("title")), "aria_sort": params.aria_sort("title")},
                     {"label": _("Status")},
                     {"label": _("Registration")},
                     {"label": _("Data source")},
                     {"label": _("Respondents"), "align": "right"},
-                    {"label": _("Created")},
+                    {"label": _("Created"), "sort_href": url_for('admin.list_projects', **params.sort_args("created")), "aria_sort": params.aria_sort("created")},
+                    {"label": _("Updated"), "sort_href": url_for('admin.list_projects', **params.sort_args("updated")), "aria_sort": params.aria_sort("updated")},
                     {"label": _("Actions"), "align": "right"}
                     ]) }}
                     {% call table_body() %}
@@ -109,6 +113,7 @@ ABOUTME: The Projects tab of Site Admin; filters and sort are query parameters, 
                                 {{ table_cell(_("Google Sheets") if row.data_source == "gsheet" else _("OpenDLP")) }}
                                 {{ table_cell(row.respondents_count, align="right") }}
                                 {{ table_cell(row.created_at|dateformat('medium')) }}
+                                {{ table_cell(row.updated_at|dateformat('medium')) }}
                                 {% call table_cell_custom(align="right") %}
                                     {% set menu_id = "project-actions-" ~ loop.index %}
                                     {# A WAI-ARIA menu button, as dropdown_button draws it, but with a

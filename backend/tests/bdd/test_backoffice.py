@@ -2754,10 +2754,12 @@ def _all_projects_row(page: Page, title: str) -> Locator:
     return page.locator("#projects-table tbody tr").filter(has=page.get_by_role("link", name=title, exact=True))
 
 
-@when("I open All projects from the dashboard")
+@when("I open All projects from the account menu")
 def open_all_projects(page: Page):
+    """The home page has no button for it: Site Admin, in the account menu, opens on the Projects tab."""
     page.goto(Urls.backoffice_dashboard)
-    page.get_by_role("button", name="All projects", exact=True).click()
+    page.locator("#account-menu-toggle").click()
+    page.get_by_role("link", name="Site Admin", exact=True).click()
     expect(page.get_by_role("heading", name="Site Admin", level=1)).to_be_visible()
     expect(page.get_by_role("tab", name="Projects", exact=True)).to_have_attribute("aria-selected", "true")
 
@@ -2799,6 +2801,43 @@ def confirm_archiving(page: Page):
 def filter_archived(page: Page):
     page.locator("#filter-status").select_option("archived")
     page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+@given(parsers.parse('"{title}" has a registration page at "{slug}"'))
+def assembly_has_registration_page_at(title: str, slug: str, admin_user, test_database):
+    assembly_id = _assembly_name_id_cache.find_title(title, test_database)
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        created = create_registration_page_with_slugs(
+            uow=uow, user_id=admin_user.id, assembly_id=uuid.UUID(assembly_id), name="Registration page"
+        )
+        # The service hands back a detached copy; the slug is set on the stored page.
+        registration_page = uow.registration_pages.get(created.id)
+        assert registration_page is not None
+        registration_page.update_slugs(url_slug=slug)
+        uow.commit()
+
+
+@when(parsers.parse('I search All projects for the address of the registration page "{slug}"'))
+def search_all_projects_for_page_address(page: Page, slug: str):
+    """Paste the page's whole address, as someone whose slug clashes would."""
+    page.get_by_role("textbox", name="Search", exact=True).fill(f"{Urls.base}/register/{slug}")
+    page.get_by_role("button", name="Apply filters", exact=True).click()
+
+
+@when(parsers.parse('I sort All projects by the "{column}" column'))
+def sort_all_projects_by_column(page: Page, column: str):
+    page.locator("#projects-table thead").get_by_role("link", name=column, exact=True).click()
+
+
+@then(parsers.parse('the "{column}" column header says the table is sorted {direction}'))
+def column_header_says_sorted(page: Page, column: str, direction: str):
+    expect(page.get_by_role("columnheader", name=column, exact=True)).to_have_attribute("aria-sort", direction)
+
+
+@then(parsers.parse('"{first}" comes before "{second}" in the All projects table'))
+def comes_before_in_all_projects(page: Page, first: str, second: str):
+    titles = page.locator("#projects-table tbody tr td:first-child a").all_inner_texts()
+    assert titles.index(first) < titles.index(second), titles
 
 
 @when(parsers.parse('I filter All projects to the team member "{email}"'))

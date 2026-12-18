@@ -168,12 +168,16 @@ class AssemblyListQuery:
         registration page, False for those with none, None for either.
     member_user_id: only those the user with this id holds a role on. None for
         no such filter; an id that names nobody matches nothing.
+    search: only those whose title, or the URL slug or short URL slug of any
+        of their registration pages, contains this text, case ignored. `%`, `_`
+        and `\\` are taken literally. Empty for no such filter.
     sort, descending: the order. Ties are broken by id, so paging is stable.
     """
 
     status: AssemblyStatus | None = AssemblyStatus.ACTIVE
     registration_published: bool | None = None
     member_user_id: uuid.UUID | None = None
+    search: str = ""
     sort: AssemblySort = AssemblySort.CREATED
     descending: bool = True
 
