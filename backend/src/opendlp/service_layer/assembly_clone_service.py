@@ -3,6 +3,7 @@ ABOUTME: Copies chosen parts - targets, questions, registration pages, responden
 
 import dataclasses
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from opendlp.domain.assembly import Assembly
@@ -116,7 +117,36 @@ def count_respondents_to_clone(uow: AbstractUnitOfWork, user_id: uuid.UUID, sour
     return uow.respondents.count_by_assembly_id(source_assembly_id)
 
 
-def choose_clone_title(uow: AbstractUnitOfWork, user_id: uuid.UUID, source_title: str, requested: str) -> str:
+def english_copy_title(source_title: str, number: int) -> str:
+    """ "<title> (copy)", then "<title> (copy 2)" and on: the copy titles outside a request, as the CLI's."""
+    return f"{source_title} (copy)" if number == 1 else f"{source_title} (copy {number})"
+
+
+# Builds the Nth copy title from the source's; a web form passes a translated one in.
+CopyTitle = Callable[[str, int], str]
+
+
+def suggest_clone_title(
+    uow: AbstractUnitOfWork, user_id: uuid.UUID, source_title: str, copy_title: CopyTitle = english_copy_title
+) -> str:
+    """The first copy title the title rule allows, or "" when every one up to MAX_COPY_NUMBER is taken.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    for number in range(1, MAX_COPY_NUMBER + 1):
+        candidate = copy_title(source_title, number)
+        if is_title_available(uow, user_id, candidate):
+            return candidate
+    return ""
+
+
+def choose_clone_title(
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    source_title: str,
+    requested: str,
+    copy_title: CopyTitle = english_copy_title,
+) -> str:
     """The requested title if the title rule allows it, else the first free "<source> (copy N)".
 
     Raises AssemblyTitleTaken when the requested title is taken, or no copy title is free.
@@ -126,15 +156,18 @@ def choose_clone_title(uow: AbstractUnitOfWork, user_id: uuid.UUID, source_title
     if requested.strip():
         check_title_available(uow, user_id, requested)
         return requested.strip()
-    candidates = [f"{source_title} (copy)"] + [f"{source_title} (copy {n})" for n in range(2, MAX_COPY_NUMBER + 1)]
-    for candidate in candidates:
-        if is_title_available(uow, user_id, candidate):
-            return candidate
-    raise AssemblyTitleTaken(candidates[-1])
+    suggested = suggest_clone_title(uow, user_id, source_title, copy_title)
+    if not suggested:
+        raise AssemblyTitleTaken(copy_title(source_title, MAX_COPY_NUMBER))
+    return suggested
 
 
 def clone_assembly(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, source_assembly_id: uuid.UUID, options: CloneOptions
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    source_assembly_id: uuid.UUID,
+    options: CloneOptions,
+    copy_title: CopyTitle = english_copy_title,
 ) -> CloneResult:
     """Copy a project held in OpenDLP, and the parts of it that `options` ask for, under new IDs.
 
@@ -142,13 +175,16 @@ def clone_assembly(
     settings, respondent comments and DELETED respondents are never copied.
     Registration pages start in TEST with fresh slugs.
 
+    Without ``options.title`` the copy is titled by ``copy_title``; a web
+    route passes a translated one in, and the CLI keeps the English default.
+
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     validate_clone_options(options)
     user, source = _load_source(uow, user_id, source_assembly_id)
     if options.respondents:
         check_project_permission(user, source, ProjectPermission.VIEW_RESPONDENTS)
-    title = choose_clone_title(uow, user_id, source.title, options.title)
+    title = choose_clone_title(uow, user_id, source.title, options.title, copy_title)
 
     created = create_assembly(
         uow,

@@ -10,6 +10,7 @@ from opendlp.service_layer.assembly_clone_service import (
     CloneOptions,
     choose_clone_title,
     clone_status,
+    suggest_clone_title,
     validate_clone_options,
 )
 from opendlp.service_layer.exceptions import AssemblyTitleTaken, InvalidCloneOptions
@@ -105,3 +106,22 @@ class TestChooseCloneTitle:
 
         with pytest.raises(AssemblyTitleTaken):
             choose_clone_title(uow, organiser.id, "Climate", "demo ")
+
+    def test_a_translated_copy_title_is_used(self, uow, organiser):
+        self._own(uow, organiser, "Climate (másolat)")
+
+        def hungarian(title, number):
+            return f"{title} (másolat)" if number == 1 else f"{title} ({number}. másolat)"
+
+        assert choose_clone_title(uow, organiser.id, "Climate", "", hungarian) == "Climate (2. másolat)"
+
+    def test_suggestion_is_the_first_free_copy_title(self, uow, organiser):
+        self._own(uow, organiser, "Climate (copy)")
+
+        assert suggest_clone_title(uow, organiser.id, "Climate") == "Climate (copy 2)"
+
+    def test_suggestion_is_empty_when_every_copy_title_is_taken(self, uow, organiser):
+        for title in ["Climate (copy)"] + [f"Climate (copy {n})" for n in range(2, 10)]:
+            self._own(uow, organiser, title)
+
+        assert suggest_clone_title(uow, organiser.id, "Climate") == ""

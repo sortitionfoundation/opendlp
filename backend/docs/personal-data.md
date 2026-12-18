@@ -184,6 +184,12 @@ command is for training and demo data only: it refuses to copy respondents witho
 `--for-training-or-demo`, and asks for confirmation before it does. Deleted respondents are never
 copied. See [Command Line Interface](cli.md#projects).
 
+The Clone project page (`/backoffice/project/<id>/clone`) does the same from the web. It offers
+the respondents only to someone who may see them, warns that they may be real people when they
+are ticked, and will not clone them without a ticked "These respondents contain no real personal
+data" box. The clone service refuses the same request without that confirmation, whichever way it
+arrives.
+
 When adding a table that holds personal data, add a corresponding `DELETE` to
 `_delete_all_test_data()` in `tests/conftest.py` and to `delete_all_except_standard_users()` in
 `tests/bdd/conftest.py`, respecting foreign-key ordering.
