@@ -3,6 +3,18 @@ ABOUTME: Stepper component macro — numbered step navigation with tabs or wizar
 ABOUTME: mode="tabs" uses tablist ARIA; mode="wizard" uses list + aria-current="step"
 #}
 {% from "backoffice/components/icons.html" import icon_check_20, icon_warning_20 %}
+{% macro unsaved_marker(expression) %}
+    {# Hidden until Alpine shows it, so a step never claims unsaved changes it does not have. #}
+    <span class="stepper-unsaved inline-flex items-center"
+          x-show="{{ expression }}"
+          style="display: none"
+          data-unsaved-marker>
+        <span class="inline-block w-2 h-2 rounded-full"
+              style="background-color: var(--color-warning-600)"
+              aria-hidden="true"></span>
+        <span class="sr-only">({{ _("unsaved changes") }})</span>
+    </span>
+{% endmacro %}
 {% macro stepper(items=[], aria_label="", id="", mode="tabs", preserve_scroll=false, disabled=false, ids=true) %}
     {#
     Numbered step navigation with two semantic modes.
@@ -16,6 +28,9 @@ ABOUTME: mode="tabs" uses tablist ARIA; mode="wizard" uses list + aria-current="
                             (active=true → "active", else "inactive")
         - active: bool (optional, mirrors tabs macro)
         - disabled: bool (optional, only meaningful in wizard mode)
+        - unsaved_when: an Alpine expression (optional). While it is true the step
+                        shows an "unsaved changes" dot after its label, announced
+                        to screen readers - e.g. "editDirty" on the step being edited
         - Any additional attributes pass through to the anchor element
 
     aria_label: accessible label for the step navigation (REQUIRED)
@@ -84,7 +99,7 @@ ABOUTME: mode="tabs" uses tablist ARIA; mode="wizard" uses list + aria-current="
                    doesn't re-escape them when concatenating with the escaped Markup value. #}
                 {% set extra_attrs = [] %}
                 {% for key, value in item.items() %}
-                    {% if key not in ["label", "href", "active", "disabled", "key", "state"] %}
+                    {% if key not in ["label", "href", "active", "disabled", "key", "state", "unsaved_when"] %}
                         {% set _ = extra_attrs.append(key ~ ('="' | safe) ~ (value | e) ~ ('"' | safe)) %}
                     {% endif %}
                 {% endfor %}
@@ -108,6 +123,7 @@ ABOUTME: mode="tabs" uses tablist ARIA; mode="wizard" uses list + aria-current="
                                 {% endif %}
                             </span>
                             <span class="stepper-label">{{ item.label }}</span>
+                            {% if item.unsaved_when %}{{ unsaved_marker(item.unsaved_when) }}{% endif %}
                             {# Visually-hidden state so screen readers announce done/error steps.
                                Active is already announced via aria-selected / aria-current. #}
                             {% if state == "done" %}
@@ -135,6 +151,7 @@ ABOUTME: mode="tabs" uses tablist ARIA; mode="wizard" uses list + aria-current="
                                 {% endif %}
                             </span>
                             <span class="stepper-label">{{ item.label }}</span>
+                            {% if item.unsaved_when %}{{ unsaved_marker(item.unsaved_when) }}{% endif %}
                             {# Visually-hidden state so screen readers announce done/error steps.
                                Active is already announced via aria-selected / aria-current. #}
                             {% if state == "done" %}

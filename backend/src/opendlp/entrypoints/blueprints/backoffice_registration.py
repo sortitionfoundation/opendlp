@@ -541,10 +541,15 @@ def _post_save_redirect(assembly_id: uuid.UUID, url_slug: str, action: str, orig
     so the actions that finish the flow — publish and close — dismiss it by
     landing on the list. Unpublish stays in the editor (the user unpublished in
     order to edit), as do the save actions. ``return_to=list`` (posted by the
-    list's row menu) also lands on the list."""
+    list's row menu, and by the editor's "Save and close") also lands on the list.
+    save_and_next lands on the next step still in edit mode, since edit mode
+    carries on from step to step."""
     if action in ("publish", "close") or request.form.get("return_to") == "list":
         return _list_url(assembly_id)
-    return editor_url(assembly_id, url_slug, section=_post_action_section(action, origin))
+    section = _post_action_section(action, origin)
+    if action == "save_and_next" and section != origin:
+        return editor_url(assembly_id, url_slug, section=section, edit="1")
+    return editor_url(assembly_id, url_slug, section=section)
 
 
 @backoffice_registration_bp.route("/project/<uuid:assembly_id>/registration/<url_slug>/save", methods=["POST"])
@@ -556,7 +561,7 @@ def save_assembly_registration(assembly_id: uuid.UUID, url_slug: str) -> Respons
       - save            → update the name and URLs, the intro, the form HTML or
                           the thank-you page;
                           land back in read-only on the step it was posted from.
-      - save_and_next   → as save, then advance to the next step (page → intro
+      - save_and_next   → as save, then advance to the next step, still in edit mode (page → intro
                           → form → thank-you page → auto-reply email).
       - publish         → transition TEST → PUBLISHED. No HTML update. Lands on
                           the pages list — the editor modal is done.
@@ -783,8 +788,10 @@ def _handle_email_action_save(
         if request.form.get("auto_reply_enabled_shown"):
             set_auto_reply_enabled(uow, current_user.id, page.id, bool(request.form.get("auto_reply_enabled")))
     flash(_("Auto-reply email saved"), "success")
+    if request.form.get("return_to") == "list":
+        return _list_url(assembly_id)
     if advance:
-        return editor_url(assembly_id, url_slug, section="preview")
+        return editor_url(assembly_id, url_slug, section="preview", edit="1")
     return _email_section_url(assembly_id, url_slug)
 
 
@@ -817,6 +824,8 @@ def save_assembly_registration_email(assembly_id: uuid.UUID, url_slug: str) -> R
                  Lands the user in edit mode so they can immediately customise it.
     - save     → update subject / body_html / reply-to on the page's assigned template,
                  and turn the auto-reply on or off when the form carried its checkbox.
+                 ``return_to=list`` ("Save and close") then lands on the pages list.
+    - save_and_next → as save, then on to the preview step, still in edit mode.
     """
     action = request.form.get("action", "save")
     try:
@@ -988,12 +997,14 @@ def create_assembly_registration_page(assembly_id: uuid.UUID) -> ResponseReturnV
 )
 @login_required
 def set_registration_form_auto_generate(assembly_id: uuid.UUID, url_slug: str) -> ResponseReturnValue:
-    """Turn generating the page's form from the questions on or off, landing on the read-only Form step.
+    """Turn generating the page's form from the questions on or off, landing on the Form step.
 
-    A switch that is off is not submitted, so its absence means off.
+    A switch that is off is not submitted, so its absence means off. The switch
+    posts ``edit=1`` when it was changed in edit mode, which carries on.
     """
     on = request.form.get("auto_generate_form") == "1"
-    form_step_url = editor_url(assembly_id, url_slug, section="form")
+    edit_kwargs = {"edit": "1"} if request.form.get("edit") == "1" else {}
+    form_step_url = editor_url(assembly_id, url_slug, section="form", **edit_kwargs)
     try:
         uow = bootstrap.get_flask_uow()
         with uow:

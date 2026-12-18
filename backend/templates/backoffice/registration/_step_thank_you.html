@@ -5,18 +5,15 @@ ABOUTME: Included by assembly_registration.html when ?section=thank-you
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/input.html" import textarea, radio_group %}
 {% from "backoffice/registration/_assets.html" import asset_list %}
+{% from "backoffice/registration/_step_nav.html" import step_footer with context %}
 <div id="reg-steps-panel-thank-you"
      role="tabpanel"
      aria-labelledby="reg-steps-tab-thank-you"
      tabindex="0">
-    {% set edit_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="thank-you", edit="1") %}
-    {% set view_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="thank-you") %}
-    {% set next_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="email") %}
-    {% set back_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="form") %}
     {% set intro_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="intro") %}
-    {% set save_label = _("Save and Republish") if registration_status == "PUBLISHED" else _("Save") %}
     {% set thank_you_choice = "standard" if thank_you_use_default else "own" %}
     <form method="post"
+          id="reg-step-form"
           action="{{ url_for('backoffice_registration.save_assembly_registration', assembly_id=assembly.id, url_slug=registration_page.url_slug) }}"
           x-data
           x-preserve-scroll-on-submit
@@ -32,17 +29,7 @@ ABOUTME: Included by assembly_registration.html when ?section=thank-you
                 <section class="rounded-lg p-6"
                          style="background-color: var(--color-tables-cards);
                                 border: 1px solid var(--color-borders-dividers)">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Thank-you page") }}</h2>
-                        <div class="flex items-center gap-2" x-scroll-preserve-links>
-                            {% if edit_mode %}
-                                {{ button(_("Cancel"), variant="secondary", href=view_url, attrs='@click="guardLeave($event)"') }}
-                                {{ button(save_label, type="submit", variant="primary", attrs='name="action" value="save"') }}
-                            {% elif registration_status != "CLOSED" and not urls_only %}
-                                {{ button(_("Edit"), variant="secondary", href=edit_url) }}
-                            {% endif %}
-                        </div>
-                    </div>
+                    <h2 class="text-heading-lg mb-4" style="color: var(--color-headings);">{{ _("Thank-you page") }}</h2>
                     <div class="space-y-4">
                         <p class="text-body-sm" style="color: var(--color-secondary-text);">
                             {{ _("Choose what respondents see after they send the form.") }}
@@ -155,23 +142,5 @@ ABOUTME: Included by assembly_registration.html when ?section=thank-you
             {% endif %}
         </div>
     </form>
-    {# Sticky wizard footer - navigation only. #}
-    <div class="wizard-footer" x-scroll-preserve-links>
-        <div class="wizard-footer-box">
-            {% if edit_mode %}
-                <span class="mr-auto flex items-center gap-3">
-                    {{ button(_("← Back"), variant="tertiary", disabled=true, aria_describedby="editing-nav-hint") }}
-                    <span id="editing-nav-hint"
-                          class="text-body-sm"
-                          style="color: var(--color-secondary-text)">
-                        {{ _("Editing in progress — save or cancel to continue") }}
-                    </span>
-                </span>
-                {{ button(_("Next →"), variant="primary", disabled=true, aria_describedby="editing-nav-hint") }}
-            {% else %}
-                <span class="mr-auto">{{ button(_("← Back"), variant="tertiary", href=back_url) }}</span>
-                {{ button(_("Next →"), variant="primary", href=next_url) }}
-            {% endif %}
-        </div>
-    </div>
+    {{ step_footer("thank-you", form_id="reg-step-form", can_edit=registration_status != "CLOSED" and not urls_only) }}
 </div>
