@@ -11,6 +11,7 @@ from sortition_algorithms.errors import BadDataError, ParseTableMultiError, Sele
 from sortition_algorithms.features import MAX_FLEX_UNSET
 from sortition_algorithms.utils import RunReport
 
+from opendlp.domain.address_check import AddressCheckState
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import flex_is_set_on_all
 from opendlp.domain.value_objects import SELECTED_RESPONDENT_STATUSES, RespondentStatus
@@ -32,6 +33,7 @@ class OpenDLPDataAdapter(AbstractDataSource):
         uow: AbstractUnitOfWork,
         assembly_id: uuid.UUID,
         *,
+        address_check: bool,
         eligible_only: bool = True,
         targets_snapshot: list[dict[str, Any]] | None = None,
     ) -> None:
@@ -39,6 +41,8 @@ class OpenDLPDataAdapter(AbstractDataSource):
         Args:
           uow: The UnitOfWork for accessing data
           assembly_id: The ID of the Assembly to get data for
+          address_check: Whether the project's address check applies. If it does,
+            only people whose address check is OK are read as eligible.
           eligible_only: Whether to get only eligible people. If False, we get all people.
           targets_snapshot: Feature data to use instead of the assembly's target
             categories, in the shape target_categories_to_snapshot() produces. A
@@ -47,6 +51,7 @@ class OpenDLPDataAdapter(AbstractDataSource):
         """
         self.uow = uow
         self.assembly_id = assembly_id
+        self.address_check = address_check
         self.eligible_only = eligible_only
         self.targets_snapshot = targets_snapshot
 
@@ -123,13 +128,17 @@ class OpenDLPDataAdapter(AbstractDataSource):
                 self.assembly_id,
                 status=RespondentStatus.POOL,
                 eligible_only=True,
+                address_check=AddressCheckState.OK if self.address_check else None,
             )
             if not respondents:
-                raise BadDataError(
+                message = (
                     "No eligible respondents found for selection. "
                     "Check that respondents have been uploaded, have status POOL "
                     "and are not marked as ineligible or unable to attend."
                 )
+                if self.address_check:
+                    message += " The address check is on, so only respondents whose address check is OK are eligible."
+                raise BadDataError(message)
         else:
             # DELETED respondents are omitted from the people feed: the
             # sortition-algorithms validator rejects blanked attribute values.

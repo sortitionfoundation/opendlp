@@ -39,7 +39,7 @@ class TestOpenDLPDataAdapter:
 
         # Test adapter reading features
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=30)
@@ -87,7 +87,7 @@ class TestOpenDLPDataAdapter:
             uow.commit()
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             settings = Settings(id_column="external_id", columns_to_keep=[])
@@ -153,7 +153,7 @@ class TestOpenDLPDataAdapter:
         settings = Settings(id_column="external_id", columns_to_keep=[])
         with subtests.test("Default - eligible_only is True"), uow:
             # Test adapter - should only load NB001
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id, eligible_only=True)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False, eligible_only=True)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=1)
@@ -164,7 +164,7 @@ class TestOpenDLPDataAdapter:
 
         with subtests.test("All people - eligible_only is False"), uow:
             # Test adapter with eligible_only=False - should load all 4
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id, eligible_only=False)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False, eligible_only=False)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=1)
@@ -178,7 +178,7 @@ class TestOpenDLPDataAdapter:
         uow = SqlAlchemyUnitOfWork(postgres_session_factory)
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             # Load empty features
@@ -193,7 +193,7 @@ class TestOpenDLPDataAdapter:
             uow.commit()
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             settings = Settings(id_column="external_id", columns_to_keep=[])
@@ -236,7 +236,7 @@ class TestOpenDLPDataAdapter:
 
         # When we try to load people, we should get a clear error about no eligible respondents
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             settings = Settings(id_column="external_id", columns_to_keep=[])
@@ -300,7 +300,7 @@ class TestOpenDLPDataAdapter:
         # NB001 (None/None) and NB002 (True/True) should be included
         # NB003 (False/True) and NB004 (True/False) should be excluded
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             settings = Settings(id_column="external_id", columns_to_keep=[])
@@ -331,7 +331,7 @@ class TestOpenDLPDataAdapter:
 
         # Test adapter
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=30)
@@ -364,7 +364,7 @@ class TestOpenDLPDataAdapter:
             uow.commit()
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=30)
@@ -388,7 +388,7 @@ class TestOpenDLPDataAdapter:
             uow.commit()
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=30)
@@ -402,7 +402,7 @@ class TestOpenDLPDataAdapter:
         uow = SqlAlchemyUnitOfWork(postgres_session_factory)
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
 
             assert adapter.people_data_container == "OpenDLP respondents database"
             assert adapter.already_selected_data_container == "OpenDLP already selected respondents"
@@ -435,7 +435,7 @@ class TestOpenDLPDataAdapter:
 
         settings = Settings(id_column="external_id", columns_to_keep=[])
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id, eligible_only=True)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False, eligible_only=True)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=1)
@@ -473,7 +473,7 @@ class TestOpenDLPDataAdapter:
 
         settings = Settings(id_column="external_id", columns_to_keep=[])
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id, eligible_only=False)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False, eligible_only=False)
             select_data = SelectionData(adapter)
 
             features, _ = select_data.load_features(number_to_select=1)
@@ -504,7 +504,7 @@ class TestTargetsSnapshotOverride:
             }
         ]
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id, targets_snapshot=snapshot)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False, targets_snapshot=snapshot)
             features, _ = SelectionData(adapter).load_features()
 
         assert features["Gender"]["Male"].min == 4
@@ -524,7 +524,7 @@ class TestTargetsSnapshotOverride:
             }
         ]
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id, targets_snapshot=snapshot)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False, targets_snapshot=snapshot)
             features, _ = SelectionData(adapter).load_features()
 
         assert features["Gender"]["Male"].min_flex == 2
@@ -564,7 +564,7 @@ class TestAlreadySelectedFeed:
         )
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             already_selected, _ = SelectionData(adapter).load_already_selected(settings)
 
         assert set(already_selected) == {"S1", "C1"}
@@ -580,7 +580,7 @@ class TestAlreadySelectedFeed:
         settings = Settings(id_column="external_id", columns_to_keep=[])
 
         with uow:
-            adapter = OpenDLPDataAdapter(uow, test_assembly.id)
+            adapter = OpenDLPDataAdapter(uow, test_assembly.id, address_check=False)
             already_selected, _ = SelectionData(adapter).load_already_selected(settings)
 
         assert already_selected.count == 0

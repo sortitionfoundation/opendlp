@@ -26,6 +26,12 @@ from opendlp.domain.value_objects import (
     SelectionRunStatus,
     SelectionTaskType,
 )
+from opendlp.service_layer.address_check_service import (
+    address_answers,
+    apply_address_check,
+    apply_address_check_to_new,
+    load_address_check_context,
+)
 from opendlp.service_layer.derivation_service import (
     apply_derivations,
     load_mapping_lookups,
@@ -86,6 +92,7 @@ def create_respondent(
 
     field_definitions = uow.respondent_field_definitions.list_by_assembly(assembly_id)
     apply_derivations(respondent, field_definitions, load_mapping_lookups(uow, field_definitions))
+    apply_address_check(respondent, load_address_check_context(uow, assembly_id))
 
     uow.respondents.add(respondent)
     uow.record(events.RespondentsChanged(assembly_id))
@@ -243,6 +250,8 @@ def import_respondents_from_rows(
                 for key in outcome.overwrote_supplied
             )
         respondents.append(respondent)
+
+    apply_address_check_to_new(uow, assembly_id, respondents)
 
     # Bulk add for performance
     uow.respondents.bulk_add(respondents)
@@ -527,6 +536,9 @@ def update_respondent(
         raise RespondentNotFoundError(f"Respondent {respondent_id} not found in assembly {assembly_id}")
     assert isinstance(respondent, Respondent)
 
+    address_check = load_address_check_context(uow, assembly_id)
+    address_before = address_answers(respondent, address_check)
+
     respondent.apply_edit(
         author_id=user_id,
         comment=comment,
@@ -549,6 +561,8 @@ def update_respondent(
         load_mapping_lookups(uow, field_definitions),
         keep_supplied_on_fallback=False,
     )
+    if address_answers(respondent, address_check) != address_before:
+        apply_address_check(respondent, address_check, address_edited_by=user_id)
     uow.record(events.RespondentsChanged(assembly_id))
 
 

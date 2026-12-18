@@ -633,6 +633,12 @@ An ordinary edit requires a comment. A review is sixty decisions in a row (§8).
 - Clone: `counts["invited_addresses"]` is reported when respondents are cloned.
 - The SQL `delete_many` and `delete_all_for_assembly` flush before they expire the session, so a change waiting in it is not lost.
 
+### As built (step 6)
+
+- The import checks its batch through `apply_address_check_to_new(uow, assembly_id, respondents)`, after the row loop and before `bulk_add`, so the invited addresses at every postcode in the file come back in one query.
+- `update_respondent` takes `address_answers(respondent, context)` before and after the edit and its derivations. The answers are compared as the check reads them (trimmed), so an edit that only adds a space is not an address change.
+- The flag on `apply_address_check` is `address_edited_by: uuid.UUID | None`, the editor's id, rather than a boolean plus an author.
+
 ## 7. The gate
 
 ### First, one rule in one place
@@ -685,6 +691,17 @@ A replacement selection's "people already holding a place" (`load_already_select
 ### Q19. Test selections
 
 **Decided:** a test selection (`TEST_SELECT_FROM_DB`) uses the same loading path and applies the gate exactly as a real one does, with the same per-run override.
+
+### As built (step 7)
+
+One departure from Q18, on the two methods that return a list:
+
+- `count_available_for_selection`, `get_attribute_value_available_counts` and `Respondent.is_available_for_selection` take the required keyword `address_check: bool`, as decided. So do `OpenDLPDataAdapter` and `load_db_selection_data`. Leaving it out is a type error.
+- `get_by_assembly_id` and `get_by_assembly_id_paginated` do **not** take a required boolean. `get_by_assembly_id` has about 150 callers, nearly all of which are not asking about availability, and the paginated method already had `address_check: AddressCheckState | None` as its list filter (§4) — the same name with another meaning. Instead `get_by_assembly_id` gained that same optional filter, and the one caller that reads a selection's pool, `OpenDLPDataAdapter`, passes `address_check=AddressCheckState.OK` when its own required `address_check` is true. The adapter cannot be built without saying, so the guarantee holds at the only place that reads the pool.
+- In SQL the rule is `_available_for_selection(address_check)`, beside `_passes_selection_checks()`.
+- `address_check_run_settings(uow, assembly_id, apply=...)` builds the `settings_used["address_check"]` entry; `selection_run.run_applies_address_check(uow, task_id)` is what the task reads. A run record without the key, or a task whose record cannot be found, does not apply the check.
+- The dashboard and the replacement plan read the project's switch once and pass it to each category, instead of once per category.
+- `OpenDLPDataAdapter`'s "No eligible respondents" message is still English and untranslated, as it was; the address check clause is added to it in the same way.
 
 ---
 
@@ -837,8 +854,8 @@ Each step is on its own branch, stacked on the one before, so each can be its ow
 - [x] 3. Availability rule in one place — branch `1335-address-check-3-availability`. SQL: `_passes_selection_checks()`; domain: `Respondent.passes_selection_checks()`
 - [x] 4. Data — branch `1335-address-check-4-data`
 - [x] 5. Invite list and settings services — branch `1335-address-check-5-list-and-settings`
-- [ ] 6. Applying the check
-- [ ] 7. The gate
+- [x] 6. Applying the check — branch `1335-address-check-6-apply`
+- [x] 7. The gate — branch `1335-address-check-7-gate`
 - [ ] 8. Review services
 - [ ] 9. Documentation
 

@@ -15,6 +15,7 @@ from opendlp import config
 from opendlp.adapters.sql_repository import SqlAlchemySelectionRunRecordRepository
 from opendlp.adapters.tabular_export import CsvExportTarget
 from opendlp.bootstrap import bootstrap
+from opendlp.domain.address_check import AddressCheckCalc
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
 from opendlp.domain.respondents import Respondent
@@ -130,6 +131,7 @@ def _make_run_record(assembly_id: uuid.UUID, postgres_session_factory) -> uuid.U
 def _load(
     session_factory, assembly_id: uuid.UUID, settings: Settings, run_log: RecordingRunLog | None = None, **kwargs
 ) -> selection_run.LoadedData:
+    kwargs.setdefault("address_check", False)
     with bootstrap(session_factory=session_factory) as uow:
         loaded = selection_run.load_db_selection_data(
             uow, assembly_id, settings, RunReport(), run_log=run_log or RecordingRunLog(), **kwargs
@@ -695,3 +697,73 @@ class TestStartedSelectionRunsThroughTheTaskRunner:
                 if r.selection_status == RespondentStatus.SELECTED
             ]
         assert sorted(selected) == sorted(panel)
+
+
+class TestTheAddressCheckGate:
+    """A selection whose run record says the address check applies picks only from addresses that are OK."""
+
+    @staticmethod
+    def _mark_ok(session_factory, assembly_id: uuid.UUID, *external_ids: str) -> None:
+        with bootstrap(session_factory=session_factory) as uow:
+            for external_id in external_ids:
+                respondent = uow.respondents.get_by_external_id(assembly_id, external_id)
+                respondent.address_check_calc = AddressCheckCalc.OK
+            uow.commit()
+
+    @staticmethod
+    def _record_address_check(session_factory, task_id: uuid.UUID, applied: bool) -> None:
+        with bootstrap(session_factory=session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            record.settings_used = {"address_check": {"applied": applied, "ok": 2, "waiting": 2, "bad": 0}}
+            uow.commit()
+
+    def _run(self, session_factory, assembly_id, test_settings, *, applied: bool):
+        task_id = _make_run_record(assembly_id, session_factory)
+        self._record_address_check(session_factory, task_id, applied)
+        success, panels, _report = run_db_select(
+            task_id=task_id,
+            assembly_id=assembly_id,
+            number_people_wanted=2,
+            settings=test_settings,
+            test_selection=False,
+            uow_factory=uow_factory_over(session_factory),
+        )
+        return task_id, success, panels
+
+    def test_the_pool_is_only_the_ok_addresses(self, postgres_session_factory, assembly_with_data, test_settings):
+        self._mark_ok(postgres_session_factory, assembly_with_data, "NB001", "NB003")
+
+        gated = _load(postgres_session_factory, assembly_with_data, test_settings, address_check=True)
+        ungated = _load(postgres_session_factory, assembly_with_data, test_settings, address_check=False)
+
+        assert (gated.people.count, ungated.people.count) == (2, 4)
+
+    def test_a_run_that_applies_the_check_selects_only_ok_addresses(
+        self, postgres_session_factory, assembly_with_data, test_settings
+    ):
+        self._mark_ok(postgres_session_factory, assembly_with_data, "NB001", "NB003")
+
+        _task_id, success, panels = self._run(postgres_session_factory, assembly_with_data, test_settings, applied=True)
+
+        assert success is True
+        assert set(panels[0]) == {"NB001", "NB003"}
+
+    def test_a_run_that_leaves_the_check_out_selects_from_everyone(
+        self, postgres_session_factory, assembly_with_data, test_settings
+    ):
+        """Nobody here has an OK address, so a selection can only succeed if the check was left out."""
+        _task_id, success, panels = self._run(
+            postgres_session_factory, assembly_with_data, test_settings, applied=False
+        )
+
+        assert success is True
+        assert len(panels[0]) == 2
+
+    def test_a_run_with_nobody_ok_fails_and_says_why(self, postgres_session_factory, assembly_with_data, test_settings):
+        task_id, success, _panels = self._run(postgres_session_factory, assembly_with_data, test_settings, applied=True)
+
+        assert success is False
+        with bootstrap(session_factory=postgres_session_factory) as uow:
+            record = uow.selection_run_records.get_by_task_id(task_id)
+            assert record.status == SelectionRunStatus.FAILED
+            assert "only respondents whose address check is OK are eligible" in record.error_message

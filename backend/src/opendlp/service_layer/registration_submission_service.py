@@ -24,6 +24,7 @@ from opendlp.domain.validators import (
     validate_integer,
 )
 from opendlp.domain.value_objects import RespondentAction, RespondentSourceType, RespondentStatus
+from opendlp.service_layer.address_check_service import apply_address_check, load_address_check_context
 from opendlp.service_layer.derivation_service import apply_derivations, load_mapping_lookups
 from opendlp.service_layer.registration_page_service import (
     find_registration_page_by_url_slug,
@@ -233,6 +234,7 @@ def _create_and_save_respondent(
     )
 
     apply_derivations(respondent, field_definitions, load_mapping_lookups(uow, field_definitions))
+    apply_address_check(respondent, load_address_check_context(uow, assembly_id))
 
     uow.respondents.add(respondent)
     uow.commit()

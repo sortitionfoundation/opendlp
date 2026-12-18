@@ -578,11 +578,13 @@ class RespondentRepository(AbstractRepository):
         status: RespondentStatus | None = None,
         eligible_only: bool = False,
         include_deleted: bool = False,
+        address_check: AddressCheckState | None = None,
     ) -> list[Respondent]:
         """Get respondents for an assembly, optionally filtered.
 
         DELETED respondents are excluded unless include_deleted=True or
-        status=RespondentStatus.DELETED is passed explicitly.
+        status=RespondentStatus.DELETED is passed explicitly. With
+        ``address_check``, only those whose address check has that value.
         """
         raise NotImplementedError
 
@@ -690,8 +692,12 @@ class RespondentRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
-    def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
-        """Count respondents available for selection."""
+    def count_available_for_selection(self, assembly_id: uuid.UUID, *, address_check: bool) -> int:
+        """Count respondents available for selection.
+
+        ``address_check`` says whether the project's address check applies: if
+        so, only respondents whose address check is OK are available.
+        """
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -788,11 +794,15 @@ class RespondentRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
-    def get_attribute_value_available_counts(self, assembly_id: uuid.UUID, attribute_name: str) -> dict[str, int]:
+    def get_attribute_value_available_counts(
+        self, assembly_id: uuid.UUID, attribute_name: str, *, address_check: bool
+    ) -> dict[str, int]:
         """Counts of each distinct value among the respondents available to select.
 
         Available means POOL, with neither ``eligible`` nor ``can_attend``
-        explicitly False - the same set the selection algorithm is given.
+        explicitly False - the same set the selection algorithm is given. With
+        ``address_check``, the project's address check applies and only
+        respondents whose address check is OK are available.
         """
         raise NotImplementedError
 

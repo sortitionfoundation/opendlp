@@ -22,6 +22,7 @@ from opendlp.domain.targets import (
     validate_comment,
     validate_source_url,
 )
+from opendlp.service_layer.address_check_service import address_check_is_on
 from opendlp.translations import gettext as _
 
 from .constants import MAX_DISTINCT_VALUES_FOR_AUTO_ADD, SORT_ORDER_STEP
@@ -476,7 +477,7 @@ def get_feature_collection_for_assembly(
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.VIEW_PROJECT)
 
     # Use SelectionData with our custom adapter
-    adapter = OpenDLPDataAdapter(uow, assembly_id)
+    adapter = OpenDLPDataAdapter(uow, assembly_id, address_check=address_check_is_on(uow, assembly_id))
     select_data = SelectionData(adapter)
 
     # Load features using sortition-algorithms

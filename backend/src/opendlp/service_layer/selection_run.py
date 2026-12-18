@@ -148,6 +148,21 @@ def claim_assembly_for_writing(uow: AbstractUnitOfWork, task_id: uuid.UUID, repo
     return True
 
 
+def run_applies_address_check(uow: AbstractUnitOfWork, task_id: uuid.UUID) -> bool:
+    """Whether this run leaves out respondents whose address check is not OK.
+
+    Read from the run record, which is the one statement of what the run did:
+    it was decided, from the project's switch and the choice of the person
+    starting the run, when the run was started.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    record = uow.selection_run_records.get_by_task_id(task_id)
+    if record is None:
+        return False
+    return bool((record.settings_used.get("address_check") or {}).get("applied", False))
+
+
 def load_db_selection_data(
     uow: AbstractUnitOfWork,
     assembly_id: uuid.UUID,
@@ -155,6 +170,7 @@ def load_db_selection_data(
     report: RunReport,
     *,
     run_log: RunLog,
+    address_check: bool,
     targets_snapshot: list[dict[str, Any]] | None = None,
     number_to_select: int = 0,
 ) -> LoadedData | RunFailure:
@@ -171,11 +187,16 @@ def load_db_selection_data(
     load, so a target that cannot fit the selection is reported against that
     number rather than against another target.
 
+    With ``address_check`` the pool is only the respondents whose address check
+    is OK. The people already holding a place are loaded whatever theirs says.
+
     Only reads. The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     run_log.add(_("Starting database data load"))
     try:
-        data_source = OpenDLPDataAdapter(uow, assembly_id, targets_snapshot=targets_snapshot)
+        data_source = OpenDLPDataAdapter(
+            uow, assembly_id, address_check=address_check, targets_snapshot=targets_snapshot
+        )
         select_data = adapters.SelectionData(data_source)
 
         features, f_report = select_data.load_features(number_to_select)

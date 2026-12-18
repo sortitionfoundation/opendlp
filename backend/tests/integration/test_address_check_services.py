@@ -1,4 +1,4 @@
-"""ABOUTME: Integration tests for replacing and deleting a project's invited addresses against PostgreSQL
+"""ABOUTME: Integration tests for the address check's services against PostgreSQL: the list, edits and erasure
 ABOUTME: Covers what the fakes cannot: ids kept across a replace, the foreign key, and the recheck in one transaction"""
 
 import pytest
@@ -10,6 +10,7 @@ from opendlp.domain.value_objects import GlobalRole
 from opendlp.service_layer.address_check_service import enable_address_check
 from opendlp.service_layer.assembly_service import create_assembly
 from opendlp.service_layer.invited_address_service import delete_invited_addresses, replace_invited_addresses
+from opendlp.service_layer.respondent_service import delete_respondent, update_respondent
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 
 FIRST_LIST = "AB1 2CD,12 HIGH STREET\nAB1 2CD,14 HIGH STREET\n"
@@ -91,3 +92,37 @@ def test_deleting_the_list_keeps_results_and_switches_off(postgres_session_facto
         assert after["twelve"].address_check is AddressCheckState.OK
         assert after["twelve"].address_check_matched_id is None
         assert uow.invited_addresses.count_for_assembly(project["assembly"]) == 0
+
+
+def test_an_address_edit_is_rechecked_and_saved(postgres_session_factory, project):
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        sixteen = _respondents(uow, project["assembly"])["sixteen"]
+        sixteen.decide_address_check(AddressCheckDecision.BAD, project["admin"])
+        uow.commit()
+
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        sixteen = _respondents(uow, project["assembly"])["sixteen"]
+        update_respondent(
+            uow, project["admin"], project["assembly"], sixteen.id, "moved", attributes={"line1": "14 High Street"}
+        )
+        uow.commit()
+
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        sixteen = _respondents(uow, project["assembly"])["sixteen"]
+        assert sixteen.address_check is AddressCheckState.OK
+        assert sixteen.address_check_decision is AddressCheckDecision.NONE
+        assert sixteen.address_check_matched_id is not None
+        assert sixteen.comments[-1].text == "Address check: BAD → OK. Decision cleared: the address was edited"
+
+
+def test_erasing_a_respondent_clears_the_check_and_keeps_the_address(postgres_session_factory, project):
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        twelve = _respondents(uow, project["assembly"])["twelve"]
+        delete_respondent(uow, project["admin"], project["assembly"], twelve.id, "asked to be forgotten")
+        uow.commit()
+
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        erased = uow.respondents.get_by_external_id(project["assembly"], "twelve")
+        assert erased.address_check is AddressCheckState.NOT_CHECKED
+        assert erased.address_check_matched_id is None
+        assert uow.invited_addresses.count_for_assembly(project["assembly"]) == 2
