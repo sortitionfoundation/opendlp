@@ -43,7 +43,20 @@ question or an imported column cannot use them.
 
 ## The matcher
 
-the `domain/address_matching/` package. Plain Python: no database, no Flask.
+The `domain/address_matching/` package. Plain Python: no database, no Flask.
+
+| Module | What it does |
+| --- | --- |
+| `reading.py` | Reads an address into numbers, words and flat labels (`parse_address`). Holds the word lists and `MatchRules`. |
+| `rules.py` | The questions asked of one typed and one listed address: how alike the words are, whether the numbers agree, the ways of writing that are accepted, and `GUARDS`. |
+| `deciding.py` | Scores every candidate with the rules and gives the verdict (`check_address`) or the ranking (`suggest_addresses`). |
+
+`GUARDS` in `rules.py` is the list of what stops an `OK` that a word score would
+allow: a different flat, street type or house name. Each guard takes the typed
+address, the listed address and the rules, and answers yes or no. A new rule of
+that kind is a new function in that list.
+
+Import from `opendlp.domain.address_matching`, not from the modules inside it.
 
 - `check_address(entered, candidates)` gives the verdict. `candidates` must be
   the invited addresses **at the respondent's postcode**. A different postcode

@@ -1,8 +1,13 @@
 """ABOUTME: The questions asked of one typed address and one listed address
 ABOUTME: How alike the words are, whether the numbers agree, and whether anything conflicts
+
+In four parts. The first two measure: how alike the words are, and whether the
+numbers are the same. The third holds the ways of writing an address that are
+accepted as the same address. The fourth is the guards: `GUARDS` lists what a
+word score cannot tell, and any one of them failing stops an OK.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from difflib import SequenceMatcher
 from itertools import chain, pairwise
@@ -22,6 +27,9 @@ from opendlp.domain.address_matching.reading import (
 _ROUGHLY_ALIKE = 0.6
 
 _WORD_START = 3
+
+
+# How alike the words are
 
 
 def _significant_words(words: Sequence[str], rules: MatchRules) -> list[str]:
@@ -73,6 +81,39 @@ def word_score(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules 
     return round(100 * total / len(entered_words))
 
 
+def shares_word_start(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    entered_words, listed_words = _words_to_compare(entered, listed, rules)
+    starts = {word[:_WORD_START] for word in listed_words}
+    return any(word[:_WORD_START] in starts for word in entered_words)
+
+
+# Whether the numbers are the same
+
+
+def numbers_agree(entered: ParsedAddress, listed: ParsedAddress) -> bool:
+    return entered.numbers == listed.numbers or _same_two_numbers(entered.places, listed.places)
+
+
+def _same_two_numbers(entered: Sequence[NumberInPlace], listed: Sequence[NumberInPlace]) -> bool:
+    """Whether the same two numbers, in the other order, are shown to be the same flat and house."""
+    given = {place.number: place for place in listed}
+    if not (len(entered) == len(listed) == len(given) == 2) or {place.number for place in entered} != given.keys():
+        return False
+    settled = False
+    for typed in entered:
+        place = given[typed.number]
+        if typed.is_flat and place.is_flat:
+            settled = True
+        elif typed.next_word and place.next_word:
+            if _similarity(typed.next_word, place.next_word) < _ROUGHLY_ALIKE:
+                return False
+            settled = True
+    return settled
+
+
+# Ways of writing an address that are accepted
+
+
 def without_unknown_ending(entered: ParsedAddress, listed: ParsedAddress) -> ParsedAddress:
     """What was typed, less any closing lines that name no street or flat and match nothing listed.
 
@@ -94,57 +135,6 @@ def _is_unknown_line(line: Sequence[str], targets: set[str]) -> bool:
     if not (STREET_TYPES | FLAT_WORDS).isdisjoint(line):
         return False
     return all(_best_likeness(word, targets) < _ROUGHLY_ALIKE for word in line)
-
-
-def _street_types_agree(entered: ParsedAddress, listed: ParsedAddress) -> bool:
-    """No conflict of street type or of compass word. One that either address leaves out is not a conflict."""
-    for kind in (STREET_TYPES, COMPASS_WORDS):
-        typed, given = kind.intersection(entered.words), kind.intersection(listed.words)
-        if typed and given and not typed <= given:
-            return False
-    return True
-
-
-def _has_house_name(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
-    """Whether every word of the listed first line was typed, alone or run together with a neighbour."""
-    if not listed.line_words:
-        return True
-    targets = _targets(entered.words)
-    name = _significant_words(listed.line_words[0], rules)
-    joined = ["", *(a + b for a, b in pairwise(name)), ""]
-    return all(
-        _best_likeness(word, targets) >= _ROUGHLY_ALIKE
-        or _best_likeness(joined[index], targets) >= _ROUGHLY_ALIKE
-        or _best_likeness(joined[index + 1], targets) >= _ROUGHLY_ALIKE
-        for index, word in enumerate(name)
-    )
-
-
-def _every_word_is_listed(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
-    entered_words, listed_words = _words_to_compare(entered, listed, rules)
-    targets = _targets(listed_words)
-    return not targets or all(_best_likeness(word, targets) >= _ROUGHLY_ALIKE for word in entered_words)
-
-
-def _flat_labels_agree(entered: ParsedAddress, listed: ParsedAddress) -> bool:
-    """Whether no number is a flat in one address and a house, or another flat, in the other."""
-    if entered.has_bare_flat != listed.has_bare_flat:
-        return False
-    typed, given = ({place.number for place in parsed.places if place.is_flat} for parsed in (entered, listed))
-    if typed and given and typed != given:
-        return False
-    return not any(_is_a_house_not_the_flat(place, listed.places) for place in entered.places)
-
-
-def _is_a_house_not_the_flat(typed: NumberInPlace, listed: Iterable[NumberInPlace]) -> bool:
-    """ "3 OAK ROAD" against "FLAT 3, ELM HOUSE, OAK ROAD": the number has no label and goes with another word."""
-    if typed.is_flat or not typed.next_word:
-        return False
-    same_number = [place for place in listed if place.number == typed.number]
-    return bool(same_number) and all(
-        place.is_flat and place.next_word and _similarity(typed.next_word, place.next_word) < _ROUGHLY_ALIKE
-        for place in same_number
-    )
 
 
 def has_the_street_line(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
@@ -178,40 +168,78 @@ def _same_words(typed: tuple[str, ...], given: tuple[str, ...], rules: MatchRule
     )
 
 
-def nothing_conflicts(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
-    """What a word score cannot tell: another flat, street type or house name, or one word that is wholly different."""
-    entered = without_unknown_ending(entered, listed)
-    return (
-        entered.flat_ids == listed.flat_ids
-        and _street_types_agree(entered, listed)
-        and _flat_labels_agree(entered, listed)
-        and (bool(entered.numbers) or _has_house_name(entered, listed, rules))
-        and _every_word_is_listed(entered, listed, rules)
+# The guards: what must not conflict
+
+
+def _same_flat(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """The letters and floors that say which flat it is are the same: "FLAT E" is not "FLAT A"."""
+    return entered.flat_ids == listed.flat_ids
+
+
+def _street_types_agree(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """No conflict of street type or of compass word. One that either address leaves out is not a conflict."""
+    for kind in (STREET_TYPES, COMPASS_WORDS):
+        typed, given = kind.intersection(entered.words), kind.intersection(listed.words)
+        if typed and given and not typed <= given:
+            return False
+    return True
+
+
+def _flat_labels_agree(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """Whether no number is a flat in one address and a house, or another flat, in the other."""
+    if entered.has_bare_flat != listed.has_bare_flat:
+        return False
+    typed, given = ({place.number for place in parsed.places if place.is_flat} for parsed in (entered, listed))
+    if typed and given and typed != given:
+        return False
+    return not any(_is_a_house_not_the_flat(place, listed.places) for place in entered.places)
+
+
+def _is_a_house_not_the_flat(typed: NumberInPlace, listed: Iterable[NumberInPlace]) -> bool:
+    """ "3 OAK ROAD" against "FLAT 3, ELM HOUSE, OAK ROAD": the number has no label and goes with another word."""
+    if typed.is_flat or not typed.next_word:
+        return False
+    same_number = [place for place in listed if place.number == typed.number]
+    return bool(same_number) and all(
+        place.is_flat and place.next_word and _similarity(typed.next_word, place.next_word) < _ROUGHLY_ALIKE
+        for place in same_number
     )
 
 
-def numbers_agree(entered: ParsedAddress, listed: ParsedAddress) -> bool:
-    return entered.numbers == listed.numbers or _same_two_numbers(entered.places, listed.places)
+def _names_the_house(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """With no number typed, whether every word of the listed first line was typed, alone or run together."""
+    if entered.numbers or not listed.line_words:
+        return True
+    targets = _targets(entered.words)
+    name = _significant_words(listed.line_words[0], rules)
+    joined = ["", *(a + b for a, b in pairwise(name)), ""]
+    return all(
+        _best_likeness(word, targets) >= _ROUGHLY_ALIKE
+        or _best_likeness(joined[index], targets) >= _ROUGHLY_ALIKE
+        or _best_likeness(joined[index + 1], targets) >= _ROUGHLY_ALIKE
+        for index, word in enumerate(name)
+    )
 
 
-def _same_two_numbers(entered: Sequence[NumberInPlace], listed: Sequence[NumberInPlace]) -> bool:
-    """Whether the same two numbers, in the other order, are shown to be the same flat and house."""
-    given = {place.number: place for place in listed}
-    if not (len(entered) == len(listed) == len(given) == 2) or {place.number for place in entered} != given.keys():
-        return False
-    settled = False
-    for typed in entered:
-        place = given[typed.number]
-        if typed.is_flat and place.is_flat:
-            settled = True
-        elif typed.next_word and place.next_word:
-            if _similarity(typed.next_word, place.next_word) < _ROUGHLY_ALIKE:
-                return False
-            settled = True
-    return settled
-
-
-def shares_word_start(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+def _every_word_is_listed(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """Whether each word typed that matters is roughly like some listed word: "ELMS" is not in "OAK COTTAGE"."""
     entered_words, listed_words = _words_to_compare(entered, listed, rules)
-    starts = {word[:_WORD_START] for word in listed_words}
-    return any(word[:_WORD_START] in starts for word in entered_words)
+    targets = _targets(listed_words)
+    return not targets or all(_best_likeness(word, targets) >= _ROUGHLY_ALIKE for word in entered_words)
+
+
+Guard = Callable[[ParsedAddress, ParsedAddress, MatchRules], bool]
+
+GUARDS: tuple[Guard, ...] = (
+    _same_flat,
+    _street_types_agree,
+    _flat_labels_agree,
+    _names_the_house,
+    _every_word_is_listed,
+)
+
+
+def nothing_conflicts(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """What a word score cannot tell: another flat, street type or house name, or one word that is wholly different."""
+    entered = without_unknown_ending(entered, listed)
+    return all(guard(entered, listed, rules) for guard in GUARDS)
