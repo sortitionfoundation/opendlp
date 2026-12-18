@@ -8,6 +8,7 @@ from sqlalchemy.orm import relationship, sessionmaker
 from opendlp.adapters import orm
 from opendlp.config import bool_environ_get, get_db_uri
 from opendlp.domain import (
+    address_check,
     assembly,
     assembly_csv,
     assembly_export_gsheet,
@@ -147,6 +148,12 @@ def start_mappers() -> None:
                     cascade="all, delete-orphan",
                     uselist=False,
                 ),
+                "address_check": relationship(
+                    address_check.AddressCheckSettings,
+                    back_populates="assembly",
+                    cascade="all, delete-orphan",
+                    uselist=False,
+                ),
                 "target_categories": relationship(
                     targets.TargetCategory,
                     cascade="all, delete-orphan",
@@ -207,6 +214,22 @@ def start_mappers() -> None:
                 ),
             },
         )
+
+        # Map AddressCheckSettings domain object to address_check_settings table
+        orm.mapper_registry.map_imperatively(
+            address_check.AddressCheckSettings,
+            orm.address_check_settings,
+            properties={
+                "assembly": relationship(
+                    assembly.Assembly,
+                    back_populates="address_check",
+                ),
+            },
+        )
+
+        # Map InvitedAddress independently - read in bulk through its repository,
+        # never through an Assembly relationship.
+        orm.mapper_registry.map_imperatively(address_check.InvitedAddress, orm.invited_addresses)
 
         # Map SelectionRunRecord domain object to selection_run_records table
         orm.mapper_registry.map_imperatively(assembly.SelectionRunRecord, orm.selection_run_records)

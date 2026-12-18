@@ -33,6 +33,10 @@ class ProjectPermission(Enum):
     EDIT_REGISTRATION_URLS = "edit-registration-urls"
     PUBLISH_REGISTRATION = "publish-registration"
     CLOSE_REGISTRATION = "close-registration"
+    MANAGE_ADDRESS_CHECK = "manage-address-check"
+    REVIEW_ADDRESS_CHECK = "review-address-check"
+    EXPORT_INVITED_ADDRESSES = "export-invited-addresses"
+    DELETE_INVITED_ADDRESSES = "delete-invited-addresses"
 
 
 class GlobalPermission(Enum):
@@ -75,8 +79,11 @@ PROJECT_ROLE_GRANTS: Mapping[AssemblyRole, frozenset[ProjectPermission]] = {
 # and deleting respondents (a request to correct or erase someone's details
 # must still be honoured), closing registration pages, cancelling a task,
 # archiving and unarchiving, and the team. A page's URLs also stay editable
-# while archived, so an address can be given up. An action that stays allowed
-# has a permission of its own: nothing overrides this set.
+# while archived, so an address can be given up. The invited addresses can
+# still be downloaded and deleted - they are personal data to tidy away - but
+# setting up the address check and reviewing addresses change who can be
+# selected. An action that stays allowed has a permission of its own: nothing
+# overrides this set.
 WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.EDIT_PROJECT_DETAILS,
     P.EDIT_TARGETS,
@@ -87,6 +94,8 @@ WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.RUN_SELECTION,
     P.EDIT_REGISTRATION,
     P.PUBLISH_REGISTRATION,
+    P.MANAGE_ADDRESS_CHECK,
+    P.REVIEW_ADDRESS_CHECK,
 })
 
 GLOBAL_ROLE_GRANTS: Mapping[GlobalRole, GlobalRoleGrants] = {

@@ -23,6 +23,7 @@ from tests.fakes.repositories.registration import (
     FakeRespondentEmailSendRecordRepository,
 )
 from tests.fakes.repositories.respondents import (
+    FakeInvitedAddressRepository,
     FakeRespondentFieldDefinitionRepository,
     FakeRespondentFieldMappingEntryRepository,
     FakeRespondentRepository,
@@ -66,6 +67,7 @@ _REPO_NAMES = (
     "respondents",
     "respondent_field_definitions",
     "respondent_field_mapping_entries",
+    "invited_addresses",
     "registration_content_blocks",
     "registration_pages",
     "registration_page_html_sources",
@@ -104,6 +106,7 @@ class FakeStore:
         self.respondents = FakeRespondentRepository()
         self.respondent_field_definitions = FakeRespondentFieldDefinitionRepository()
         self.respondent_field_mapping_entries = FakeRespondentFieldMappingEntryRepository()
+        self.invited_addresses = FakeInvitedAddressRepository(respondents=self.respondents)
         self.registration_content_blocks = FakeRegistrationContentBlockRepository()
         self.registration_page_html_sources = FakeRegistrationPageHtmlRepository()
         self.registration_images = FakeRegistrationImageRepository()

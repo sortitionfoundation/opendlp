@@ -14,6 +14,7 @@ from opendlp.adapters.sql_repository import (
     SqlAlchemyAssemblyRepository,
     SqlAlchemyEmailConfirmationTokenRepository,
     SqlAlchemyEmailTemplateRepository,
+    SqlAlchemyInvitedAddressRepository,
     SqlAlchemyPasswordResetTokenRepository,
     SqlAlchemyRegistrationContentBlockRepository,
     SqlAlchemyRegistrationDocumentRepository,
@@ -52,6 +53,7 @@ from tests.fakes import (
     FakeAssemblyGSheetRepository,
     FakeEmailConfirmationTokenRepository,
     FakeEmailTemplateRepository,
+    FakeInvitedAddressRepository,
     FakePasswordResetTokenRepository,
     FakeRegistrationContentBlockRepository,
     FakeRegistrationDocumentRepository,
@@ -497,6 +499,13 @@ def registration_content_block_backend(request, postgres_session) -> ContractBac
     return SqlContractBackend(
         repo=SqlAlchemyRegistrationContentBlockRepository(postgres_session), session=postgres_session
     )
+
+
+@pytest.fixture(params=["fake", "sql"], ids=["fake", "sql"])
+def invited_address_backend(request, postgres_session) -> ContractBackend:
+    if request.param == "fake":
+        return FakeContractBackend(repo=FakeInvitedAddressRepository(), commit=lambda: None)
+    return SqlContractBackend(repo=SqlAlchemyInvitedAddressRepository(postgres_session), session=postgres_session)
 
 
 @pytest.fixture(params=["fake", "sql"], ids=["fake", "sql"])

@@ -18,6 +18,54 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
+#: src/opendlp/domain/address_check.py
+msgid "Not checked"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "OK"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "Check"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "Bad"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "No reason"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "No address was entered"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "The postcode is not on the list of invited addresses"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "No invited address at this postcode has the same number"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "The street number matches, but the flat is written differently"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "Part of the address is missing"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "The number matches, but the rest of the address is different"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "More than one invited address matches"
+msgstr ""
+
 #: src/opendlp/domain/assembly.py
 msgid "Reading spreadsheet…"
 msgstr "Táblázat olvasása…"

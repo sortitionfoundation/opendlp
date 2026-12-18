@@ -13,6 +13,7 @@ from opendlp.adapters.sql_repository import (
     SqlAlchemyAssemblyRepository,
     SqlAlchemyEmailConfirmationTokenRepository,
     SqlAlchemyEmailTemplateRepository,
+    SqlAlchemyInvitedAddressRepository,
     SqlAlchemyPasswordResetTokenRepository,
     SqlAlchemyRegistrationContentBlockRepository,
     SqlAlchemyRegistrationDocumentRepository,
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
         AssemblyRepository,
         EmailConfirmationTokenRepository,
         EmailTemplateRepository,
+        InvitedAddressRepository,
         PasswordResetTokenRepository,
         RegistrationContentBlockRepository,
         RegistrationDocumentRepository,
@@ -100,6 +102,7 @@ class AbstractUnitOfWork(abc.ABC):
     respondents: RespondentRepository
     respondent_field_definitions: RespondentFieldDefinitionRepository
     respondent_field_mapping_entries: RespondentFieldMappingEntryRepository
+    invited_addresses: InvitedAddressRepository
     registration_content_blocks: RegistrationContentBlockRepository
     registration_pages: RegistrationPageRepository
     registration_page_html_sources: RegistrationPageHtmlRepository
@@ -284,6 +287,7 @@ class SqlAlchemyUnitOfWork(AbstractUnitOfWork):
         self.respondents = SqlAlchemyRespondentRepository(self.session)
         self.respondent_field_definitions = SqlAlchemyRespondentFieldDefinitionRepository(self.session)
         self.respondent_field_mapping_entries = SqlAlchemyRespondentFieldMappingEntryRepository(self.session)
+        self.invited_addresses = SqlAlchemyInvitedAddressRepository(self.session)
         self.registration_content_blocks = SqlAlchemyRegistrationContentBlockRepository(self.session)
         self.registration_pages = SqlAlchemyRegistrationPageRepository(self.session)
         self.registration_page_html_sources = SqlAlchemyRegistrationPageHtmlRepository(self.session)

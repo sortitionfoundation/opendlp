@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Collection
 from typing import Any
 
+from opendlp.domain.address_check import AddressCheckReason, AddressCheckState, InvitedAddress
 from opendlp.domain.respondent_field_schema import (
     RespondentFieldDefinition,
     RespondentFieldMappingEntry,
@@ -19,6 +20,7 @@ from opendlp.domain.value_objects import (
     RespondentStatus,
 )
 from opendlp.service_layer.repositories import (
+    InvitedAddressRepository,
     RespondentFieldDefinitionRepository,
     RespondentFieldMappingEntryRepository,
     RespondentRepository,
@@ -61,7 +63,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         elif not include_deleted:
             results = [r for r in results if r.selection_status != RespondentStatus.DELETED]
         if eligible_only:
-            results = [r for r in results if r.eligible is not False and r.can_attend is not False]
+            results = [r for r in results if r.passes_selection_checks()]
         return results
 
     def count_by_registration_page(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
@@ -108,8 +110,11 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         eligible_only: bool = False,
         include_deleted: bool = False,
         selection_run_id: uuid.UUID | None = None,
+        address_check: AddressCheckState | None = None,
     ) -> tuple[list[Respondent], int]:
         results = [r for r in self._items if r.assembly_id == assembly_id]
+        if address_check is not None:
+            results = [r for r in results if r.address_check is address_check]
         if status:
             results = [r for r in results if r.selection_status == status]
         elif not include_deleted:
@@ -117,7 +122,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
         if selection_run_id is not None:
             results = [r for r in results if r.selection_run_id == selection_run_id]
         if eligible_only:
-            results = [r for r in results if r.eligible is not False and r.can_attend is not False]
+            results = [r for r in results if r.passes_selection_checks()]
         total_count = len(results)
         offset = (page - 1) * per_page
         paginated = results[offset : offset + per_page]
@@ -148,15 +153,41 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
                 counts[r.assembly_id] = counts.get(r.assembly_id, 0) + 1
         return counts
 
-    def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
-        return sum(
-            1
+    def count_by_address_check(
+        self, assembly_id: uuid.UUID, status: RespondentStatus | None = None
+    ) -> dict[AddressCheckState, int]:
+        counts: dict[AddressCheckState, int] = {}
+        for r in self._items:
+            if r.assembly_id != assembly_id:
+                continue
+            if r.selection_status != status if status else r.selection_status == RespondentStatus.DELETED:
+                continue
+            counts[r.address_check] = counts.get(r.address_check, 0) + 1
+        return counts
+
+    def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
+        reason_order = {reason: position for position, reason in enumerate(AddressCheckReason)}
+        waiting = [
+            r
             for r in self._items
             if r.assembly_id == assembly_id
-            and r.selection_status == RespondentStatus.POOL
-            and r.eligible is not False
-            and r.can_attend is not False
-        )
+            and r.selection_status in (RespondentStatus.POOL, RespondentStatus.TEST_SUBMISSION)
+            and r.address_check.is_waiting
+        ]
+        return sorted(waiting, key=lambda r: (reason_order[r.address_check_reason], r.created_at, r.id))
+
+    def get_by_matched_address(self, assembly_id: uuid.UUID, invited_address_id: uuid.UUID) -> list[Respondent]:
+        matched = [
+            r
+            for r in self._items
+            if r.assembly_id == assembly_id
+            and r.address_check_matched_id == invited_address_id
+            and r.selection_status != RespondentStatus.DELETED
+        ]
+        return sorted(matched, key=lambda r: (r.created_at, r.id))
+
+    def count_available_for_selection(self, assembly_id: uuid.UUID) -> int:
+        return sum(1 for r in self._items if r.assembly_id == assembly_id and r.is_available_for_selection())
 
     def count_by_selection_run(self, assembly_id: uuid.UUID) -> dict[uuid.UUID, int]:
         counts: dict[uuid.UUID, int] = {}
@@ -262,9 +293,7 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
     def get_attribute_value_available_counts(self, assembly_id: uuid.UUID, attribute_name: str) -> dict[str, int]:
         counts: dict[str, int] = {}
         for r in self._items:
-            if r.assembly_id != assembly_id or r.selection_status != RespondentStatus.POOL:
-                continue
-            if r.eligible is False or r.can_attend is False:
+            if r.assembly_id != assembly_id or not r.is_available_for_selection():
                 continue
             val = _as_text(r.attributes.get(attribute_name) if r.attributes else None)
             if val is not None:
@@ -343,3 +372,46 @@ class FakeRespondentFieldMappingEntryRepository(FakeRepository, RespondentFieldM
         before = len(self._items)
         self._items = [e for e in self._items if e.field_id != field_id]
         return before - len(self._items)
+
+
+class FakeInvitedAddressRepository(FakeRepository, InvitedAddressRepository):
+    """Fake in-memory InvitedAddressRepository.
+
+    Given the respondents repository, deleting an address empties the matched
+    id of any respondent pointing at it, as the foreign key does in Postgres.
+    """
+
+    def __init__(self, items: list[Any] | None = None, respondents: FakeRespondentRepository | None = None):
+        super().__init__(items)
+        self._respondents = respondents
+
+    def bulk_add(self, items: list[InvitedAddress]) -> None:
+        self._items.extend(items)
+
+    def _forget(self, deleted_ids: set[uuid.UUID]) -> None:
+        if self._respondents is None:
+            return
+        for respondent in self._respondents.all():
+            if respondent.address_check_matched_id in deleted_ids:
+                respondent.address_check_matched_id = None
+
+    def delete_many(self, item_ids: Collection[uuid.UUID]) -> int:
+        doomed = {a.id for a in self._items if a.id in set(item_ids)}
+        self._items = [a for a in self._items if a.id not in doomed]
+        self._forget(doomed)
+        return len(doomed)
+
+    def delete_all_for_assembly(self, assembly_id: uuid.UUID) -> int:
+        return self.delete_many([a.id for a in self._items if a.assembly_id == assembly_id])
+
+    def count_for_assembly(self, assembly_id: uuid.UUID) -> int:
+        return sum(1 for a in self._items if a.assembly_id == assembly_id)
+
+    def get_by_postcode_keys(self, assembly_id: uuid.UUID, postcode_keys: Collection[str]) -> list[InvitedAddress]:
+        wanted = {key for key in postcode_keys if key}
+        found = [a for a in self._items if a.assembly_id == assembly_id and a.postcode_key in wanted]
+        return sorted(found, key=lambda a: (a.postcode_key, a.created_at, a.id))
+
+    def list_for_assembly(self, assembly_id: uuid.UUID) -> list[InvitedAddress]:
+        found = [a for a in self._items if a.assembly_id == assembly_id]
+        return sorted(found, key=lambda a: (a.postcode_key, a.created_at, a.id))
