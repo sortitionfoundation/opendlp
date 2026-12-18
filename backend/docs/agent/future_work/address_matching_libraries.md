@@ -6,7 +6,7 @@ knowledge, not from running them on our data.
 
 ## The question
 
-`src/opendlp/domain/address_matching.py` is written by hand and was tuned on
+`src/opendlp/domain/address_matching/` is written by hand and was tuned on
 four past projects (three in the UK, one in Australia). Would an open source
 address library parse more reliably, and be less tied to the projects we
 happened to have?

@@ -43,7 +43,7 @@ question or an imported column cannot use them.
 
 ## The matcher
 
-`domain/address_matching.py`. Plain Python: no database, no Flask.
+the `domain/address_matching/` package. Plain Python: no database, no Flask.
 
 - `check_address(entered, candidates)` gives the verdict. `candidates` must be
   the invited addresses **at the respondent's postcode**. A different postcode
