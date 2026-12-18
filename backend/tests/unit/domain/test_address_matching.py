@@ -10,6 +10,7 @@ from opendlp.domain.address_matching import (
     EnteredAddress,
     ListedAddress,
     MatchRules,
+    NumberRule,
     check_address,
     parse_address,
     postcode_key,
@@ -370,3 +371,18 @@ class TestMatchRules:
         rules = MatchRules(abbreviations={})
         assert check_address(entered("15 Victoria Road"), [listed("15 VICTORIA ROAD")], rules).calc == OK
         assert check_address(entered("15 Victoria Rd"), [listed("15 VICTORIA ROAD")], rules).calc == CHECK
+
+
+class TestNumberRules:
+    """The looser rules exist only so the measuring script can count what the strict one costs."""
+
+    def test_any_order_accepts_reordered_lines(self):
+        rules = MatchRules(number_rule=NumberRule.ANY_ORDER)
+        assert check_address(entered("Flat 2, 12 Elm Road"), [listed("12 ELM ROAD FLAT 2")], rules).calc == OK
+
+    def test_split_any_order_accepts_an_australian_unit(self):
+        rules = MatchRules(number_rule=NumberRule.SPLIT_ANY_ORDER)
+        assert check_address(entered("Unit 5 12 Sample St"), [listed("5/12 SAMPLE ST")], rules).calc == OK
+
+    def test_the_default_is_exact(self):
+        assert MatchRules().number_rule is NumberRule.EXACT
