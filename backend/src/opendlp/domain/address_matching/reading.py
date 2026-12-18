@@ -7,7 +7,7 @@ import unicodedata
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from itertools import takewhile
+from itertools import chain, takewhile
 from types import MappingProxyType
 
 # An address longer than this is not an address. The limits keep the cost of
@@ -233,7 +233,9 @@ def _tokens(lines: Iterable[str]) -> list[str]:
 
 
 def _has_digit(token: str) -> bool:
-    return any(char.isdigit() for char in token)
+    if token.isalpha():
+        return False
+    return token.isdigit() or any(char.isdigit() for char in token)
 
 
 def _glue_lone_letters(tokens: list[str]) -> list[str]:
@@ -362,8 +364,8 @@ def without_postcode(lines: Iterable[str], key: str) -> list[str]:
 
 def parse_address(lines: Iterable[str], rules: MatchRules = DEFAULT_RULES) -> ParsedAddress:
     lines = _tidied(lines)
-    tokens = _read_tokens(lines)
     line_tokens = [_read_tokens([line]) for line in lines]
+    tokens = list(chain.from_iterable(line_tokens))[:MAX_TOKENS]
     flat_ids = _flat_ids(tokens)
     return ParsedAddress(
         numbers=tuple(token for token in tokens if _has_digit(token)),

@@ -10,6 +10,7 @@ word score cannot tell, and any one of them failing stops an OK.
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from difflib import SequenceMatcher
+from functools import lru_cache
 from itertools import chain, pairwise
 
 from opendlp.domain.address_matching.reading import (
@@ -48,6 +49,7 @@ def _words_to_compare(entered: ParsedAddress, listed: ParsedAddress, rules: Matc
     return _significant_words(entered.words, rules), _significant_words(listed.words, rules)
 
 
+@lru_cache(maxsize=65536)
 def _similarity(a: str, b: str) -> float:
     if a == b:
         return 1.0
