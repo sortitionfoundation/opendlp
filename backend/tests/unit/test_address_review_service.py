@@ -11,6 +11,7 @@ from opendlp.domain.address_check import (
     AddressCheckDecision,
     AddressCheckReason,
     AddressCheckState,
+    InvitedAddress,
 )
 from opendlp.domain.value_objects import AssemblyRole, RespondentAction, RespondentStatus
 from opendlp.service_layer.address_check_service import AddressCheckError, recheck_pool
@@ -114,10 +115,26 @@ class TestOneReview:
         assert [s.invited_address_id for s in review.suggestions] == [project["invited"]["elsewhere"].id]
         assert review.suggestions[0].same_postcode is False
 
-    def test_no_suggestions_when_an_address_at_the_postcode_has_the_number(self, uow, project):
+    def test_no_suggestions_when_the_matcher_says_ok(self, uow, project):
         review = self._review(uow, project, "matches")
         assert review.suggestions == []
         assert review.candidates[0].invited_address_id == project["invited"]["twelve"].id
+
+    def test_the_same_number_on_another_street_does_not_hide_the_suggestions(self, uow, project):
+        """A mistyped postcode that is on the list too, where someone else lives at a number 12."""
+        uow.invited_addresses.add(InvitedAddress(project["assembly"].id, "ZZ9 9ZZ", ["12 MILL LANE"]))
+        typed = add_respondent(uow, project["assembly"], "12 Mill Lane")
+        review = get_address_review(uow, project["user"].id, project["assembly"].id, typed.id)
+        assert review.candidates[0].numbers_match
+        assert review.suggestions[0].lines == ("12 MILL LANE",)
+
+    def test_no_suggestions_when_a_check_has_the_numbers_and_words_at_the_postcode(self, uow, project):
+        """The street type is what differs, so the reviewer needs no other postcode."""
+        uow.invited_addresses.add(InvitedAddress(project["assembly"].id, "ZZ9 9ZZ", ["12 HIGH ROAD"]))
+        typed = add_respondent(uow, project["assembly"], "12 High Road")
+        recheck_pool(uow, project["assembly"].id, caused_by=project["user"].id)
+        review = get_address_review(uow, project["user"].id, project["assembly"].id, typed.id)
+        assert (review.calc, review.suggestions) == (AddressCheckCalc.CHECK, [])
 
     def test_an_empty_address_has_nothing_to_offer(self, uow, project):
         review = self._review(uow, project, "no_address")

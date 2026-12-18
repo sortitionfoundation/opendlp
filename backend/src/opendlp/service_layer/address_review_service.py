@@ -15,7 +15,7 @@ from opendlp.domain.address_check import (
     InvitedAddress,
     postcode_key,
 )
-from opendlp.domain.address_matching import Candidate, suggest_addresses
+from opendlp.domain.address_matching import Candidate, MatchRules, suggest_addresses
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
@@ -58,8 +58,9 @@ class AddressReview:
 
     ``candidates`` are the invited addresses at the postcode typed, best first,
     and only the best few of a long list.
-    ``suggestions`` are from the whole list, and only offered when no address
-    at that postcode has the numbers typed: the postcode may be the mistake.
+    ``suggestions`` are from other postcodes, as the postcode may be the mistake.
+    There are none when the matcher says OK, or when an address at the postcode
+    typed has both the numbers and the words.
     """
 
     respondent_id: uuid.UUID
@@ -117,6 +118,11 @@ def address_review_queue(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_i
     return [_entry(respondent, assembly) for respondent in uow.respondents.get_waiting_for_address_check(assembly_id)]
 
 
+def _found_at_the_postcode(candidates: list[Candidate], rules: MatchRules) -> bool:
+    """Whether one has the numbers and the words. Number 12 on another street is not enough."""
+    return any(found.numbers_match and found.word_score >= rules.word_threshold for found in candidates)
+
+
 def get_address_review(
     uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID, respondent_id: uuid.UUID
 ) -> AddressReview:
@@ -131,10 +137,10 @@ def get_address_review(
     respondent = _respondent_to_review(uow, assembly_id, respondent_id)
 
     entered = entered_address(respondent, context.settings)
-    ranked = check_entered_address(entered, context, rank_candidates=True).candidates
-    candidates = list(ranked[:CANDIDATE_LIMIT])
+    result = check_entered_address(entered, context, rank_candidates=True)
+    candidates = list(result.candidates[:CANDIDATE_LIMIT])
     suggestions: list[Candidate] = []
-    if not any(candidate.numbers_match for candidate in candidates):
+    if result.calc is not AddressCheckCalc.OK and not _found_at_the_postcode(candidates, context.rules):
         here = postcode_key(entered.postcode)
         elsewhere = (
             as_listed(address)
