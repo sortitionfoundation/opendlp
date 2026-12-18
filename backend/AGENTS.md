@@ -114,6 +114,10 @@ See [docs/configuration.md](docs/configuration.md) for complete configuration re
   is on (the switch under the pages list on the Registration tab); it cannot be
   turned off while the project has more than one page. Enforced in
   `registration_page_service`
+- A project's address check, while on, keeps a respondent out of selection until
+  their address check is OK. Ask `respondent.address_check` (a person's decision
+  if there is one, otherwise what the matcher worked out), never
+  `address_check_calc` alone. See [The address check](docs/address-check.md)
 - Only one task that writes to an assembly (a selection, deleting old tabs,
   reset to pool) may be unfinished at a time; reads never block. See
   [Background Tasks](docs/background_tasks.md#one-writing-task-per-assembly)
@@ -201,6 +205,11 @@ the request.
   `events.RespondentsChanged(assembly_id)`; one that changes the respondent
   fields must record `events.RespondentSchemaChanged(assembly_id)`. The
   automatic Google Sheets export depends on it.
+- A new function that creates a respondent, or edits one's answers, must call
+  `apply_address_check` directly after `apply_derivations`, as the four that
+  exist do. One that forgets leaves its respondents "not checked", which keeps
+  them out of every selection while the project's address check is on. See
+  [The address check](docs/address-check.md#rules-a-change-must-keep).
 - A new function that changes the registration questions, or the headings and
   text among them, must record `events.RegistrationQuestionsChanged(assembly_id)`
   after making its change. The "form is behind" timestamp and the registration
@@ -332,6 +341,7 @@ Before doing any of those, read [docs/personal-data.md](docs/personal-data.md) -
 - [Command Line Interface](docs/cli.md) - System administration CLI commands
 - [Background Tasks](docs/background_tasks.md) - Task system architecture and monitoring
 - [Monitoring](docs/monitoring.md) - Health endpoints and end-to-end monitor selection feature
+- [The Address Check](docs/address-check.md) - Comparing respondents' addresses with the addresses invited: the matcher, the values, the gate on selection, and the rules a change must keep
 - [Respondent Field Spec](docs/respondent_field_spec.md) - Hidden JSON endpoint describing an assembly's respondent columns and their valid values
 - [Targets and Registration Questions](docs/targets-and-registration-questions.md) - How targets get their data from registration questions, and the invariants that keep selection pairing them
 - [Registration Questions List](docs/registration-questions-list.md) - The one ordered list of questions and the headings and text among them: how it is ordered, where new items go, and what reads it

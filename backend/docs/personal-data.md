@@ -184,6 +184,31 @@ command is for training and demo data only: it refuses to copy respondents witho
 `--for-training-or-demo`, and asks for confirmation before it does. Deleted respondents are never
 copied. See [Command Line Interface](cli.md#projects).
 
+### Invited addresses
+
+A project that uses the [address check](address-check.md) holds the list of addresses its
+invitations were sent to, in the `invited_addresses` table. **An address is personal data** even
+with no name beside it: it identifies a household.
+
+- **Why it is kept.** To compare each respondent's address with it, for as long as respondents
+  are registering and being selected. A respondent row holds the id of the address it matched.
+- **What is not kept.** The uploaded file. It is read in memory and only its rows are stored,
+  so the table is the one copy and can be found.
+- **How it is deleted.** `delete_invited_addresses` deletes every row for the project, and stays
+  allowed on an archived project (`DELETE_INVITED_ADDRESSES`). Each respondent's link to an
+  address is emptied by the database; what was worked out and decided about them stays.
+  Deleting a project deletes its list.
+- **Erasing one respondent** blanks their four address check columns along with their other
+  details. Their address on the invited list is not removed: it is the address of a household
+  that was invited, not something the respondent told us. If the household asks to be removed
+  from the list, replace the list with one that leaves them out.
+- **Who can read it.** Only someone holding `EXPORT_INVITED_ADDRESSES` can download the list,
+  and only someone holding `REVIEW_ADDRESS_CHECK` is shown addresses from it while reviewing.
+  Both are held by assembly managers only.
+- **Logs** carry counts and ids, never an address or a postcode.
+- **Cloning with respondents copies the list too**, as separate rows. Like the respondents it
+  goes with, that is for training and demo data only.
+
 When adding a table that holds personal data, add a corresponding `DELETE` to
 `_delete_all_test_data()` in `tests/conftest.py` and to `delete_all_except_standard_users()` in
 `tests/bdd/conftest.py`, respecting foreign-key ordering.
