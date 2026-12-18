@@ -2169,6 +2169,36 @@ body {
 }
 
 /* ========================================
+   CSV UPLOAD ON CHOOSING A FILE
+   ======================================== */
+
+/*
+ * The data source dialog uploads a CSV as soon as it is chosen, and says
+ * "Uploading…" under the file field until the dialog is redrawn. HTMX puts
+ * .htmx-request on the hx-indicator element for the length of the request:
+ * that is the always-present role="status" region, and only the text inside
+ * it is shown and hidden. This uses display rather than HTMX's own indicator
+ * opacity, so screen readers do not read the hidden text.
+ *
+ * An upload that fails outright leaves its reason in .csv-upload-error, in the
+ * same region (init/upload-retry.js). It is shown whenever it has text, not
+ * only during a request, and takes no room while it is empty.
+ */
+@layer components {
+    .csv-upload-pending {
+        display: none;
+    }
+
+    .htmx-request > .csv-upload-pending {
+        display: block;
+    }
+
+    .csv-upload-error:empty {
+        display: none;
+    }
+}
+
+/* ========================================
    INFO TOGGLETIP
    ======================================== */
 

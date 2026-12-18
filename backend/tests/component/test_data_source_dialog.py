@@ -9,6 +9,7 @@ from flask.testing import FlaskClient
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.value_objects import AssemblyRole, DataSource, RespondentsSource, TargetsSource
 from opendlp.service_layer.user_service import assign_assembly_role
+from tests.component.helpers import element_tag
 from tests.data import VALID_GSHEET_URL
 from tests.fakes import FakeStore, FakeUnitOfWork
 
@@ -143,12 +144,6 @@ class TestOpeningTheDialog:
         assert 'role="dialog"' not in response.data.decode()
 
 
-def _tag(html: str, element_id: str) -> str:
-    """The opening tag of the element with this id."""
-    before, after = html.split(f'id="{element_id}"', 1)
-    return before.rsplit("<", 1)[1] + after.split(">", 1)[0]
-
-
 def _chosen(html: str, select_id: str) -> str:
     """The value of the option a dropdown shows as selected."""
     options = html.split(f'id="{select_id}"', 1)[1].split("</select>", 1)[0]
@@ -170,8 +165,8 @@ class TestOpeningReadyForAnUpload:
         assert _chosen(html, "project-targets-source") == "csv"
         assert _chosen(html, "project-respondents-source") == ""
         assert "targetsSource: 'csv'" in html
-        assert "data-dialog-initial-focus" in _tag(html, "project-targets-file")
-        assert "data-dialog-initial-focus" not in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-targets-file")
+        assert "data-dialog-initial-focus" not in element_tag(html, "project-targets-source")
 
     def test_respondents_opens_on_import_from_csv_with_focus_on_the_file(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -181,8 +176,8 @@ class TestOpeningReadyForAnUpload:
         assert _chosen(html, "project-respondents-source") == "csv"
         assert _chosen(html, "project-targets-source") == ""
         assert "respondentsSource: 'csv'" in html
-        assert "data-dialog-initial-focus" in _tag(html, "project-respondents-file")
-        assert "data-dialog-initial-focus" not in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-respondents-file")
+        assert "data-dialog-initial-focus" not in element_tag(html, "project-targets-source")
 
     def test_opening_it_saves_nothing(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -197,7 +192,7 @@ class TestOpeningReadyForAnUpload:
 
         assert _chosen(html, "project-targets-source") == ""
         assert _chosen(html, "project-respondents-source") == ""
-        assert "data-dialog-initial-focus" in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-targets-source")
 
     def test_targets_already_here_leave_the_dropdown_alone(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -213,7 +208,7 @@ class TestOpeningReadyForAnUpload:
         html = self._open(logged_in_admin, existing_assembly, "targets")
 
         assert _chosen(html, "project-targets-source") == "manual"
-        assert "data-dialog-initial-focus" in _tag(html, "project-targets-source")
+        assert "data-dialog-initial-focus" in element_tag(html, "project-targets-source")
 
     def test_a_google_sheets_project_ignores_it(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
@@ -284,6 +279,95 @@ class TestChoosingTheLocation:
         response = logged_in_user.post(f"{_base(existing_assembly)}/refresh", data={"location": "gsheet"}, headers=HTMX)
 
         assert response.status_code == 403
+
+
+class TestChoosingAFileUploadsIt:
+    """A chosen file is uploaded there and then: there is no Upload button to forget before Save."""
+
+    def _html(self, client: FlaskClient, assembly: Assembly) -> str:
+        return client.get(f"{_base(assembly)}", headers=HTMX).data.decode()
+
+    def test_choosing_a_targets_file_posts_it_to_the_upload(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        tag = element_tag(self._html(logged_in_admin, existing_assembly), "project-targets-file")
+
+        assert f'hx-post="{_base(existing_assembly)}/upload-targets"' in tag
+        assert 'hx-trigger="change"' in tag
+        assert 'hx-encoding="multipart/form-data"' in tag
+        assert 'hx-params="not file"' in tag
+
+    def test_choosing_a_respondents_file_posts_it_to_the_upload(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        tag = element_tag(self._html(logged_in_admin, existing_assembly), "project-respondents-file")
+
+        assert f'hx-post="{_base(existing_assembly)}/upload-respondents"' in tag
+        assert 'hx-trigger="change"' in tag
+        assert 'hx-params="not csv_file"' in tag
+
+    def test_there_are_no_upload_buttons(self, logged_in_admin: FlaskClient, existing_assembly: Assembly) -> None:
+        html = self._html(logged_in_admin, existing_assembly)
+
+        assert "Upload targets" not in html
+        assert "Upload respondents" not in html
+
+    def test_the_id_column_comes_before_the_respondents_file(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        """The upload starts when the file is chosen, so the ID column has to be filled in first."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        assert html.index('id="project-respondents-id-column"') < html.index('id="project-respondents-file"')
+
+    def test_save_cannot_overtake_an_upload(self, logged_in_admin: FlaskClient, existing_assembly: Assembly) -> None:
+        """While a file uploads, the dialog's buttons and fields are disabled, Save among them."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        for field in ("project-targets-file", "project-respondents-file"):
+            assert 'hx-disabled-elt="#project-dialog-form button, ' in element_tag(html, field)
+
+    def test_each_upload_says_it_is_running(self, logged_in_admin: FlaskClient, existing_assembly: Assembly) -> None:
+        html = self._html(logged_in_admin, existing_assembly)
+
+        assert 'hx-indicator="#project-targets-uploading"' in element_tag(html, "project-targets-file")
+        assert 'hx-indicator="#project-respondents-uploading"' in element_tag(html, "project-respondents-file")
+        assert 'role="status"' in element_tag(html, "project-targets-uploading")
+        assert 'role="status"' in element_tag(html, "project-respondents-uploading")
+
+    def test_the_status_region_is_there_before_an_upload_starts(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        """A live region hidden until its text changes is often not announced, so only its text is hidden."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        for region, text in (
+            ("project-targets-uploading", "Uploading targets…"),
+            ("project-respondents-uploading", "Uploading respondents…"),
+        ):
+            tag = element_tag(html, region)
+            assert "csv-upload-pending" not in tag
+            assert "display" not in tag
+            inside = html.split(f'id="{region}"', 1)[1].split("</div>", 1)[0]
+            assert 'class="csv-upload-pending' in inside
+            assert text in inside
+
+    def test_a_failed_upload_can_be_reported_in_the_status_region(
+        self, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        """An upload that fails outright swaps nothing in, so the page script says so from the template's text."""
+        html = self._html(logged_in_admin, existing_assembly)
+
+        for field, region in (
+            ("project-targets-file", "project-targets-uploading"),
+            ("project-respondents-file", "project-respondents-uploading"),
+        ):
+            assert f'data-upload-status="{region}"' in element_tag(html, field)
+            assert 'data-upload-error="The file could not be uploaded. Choose it again to try again."' in element_tag(
+                html, region
+            )
+            inside = html.split(f'id="{region}"', 1)[1].split("</div>", 1)[0]
+            assert "data-upload-error-text></p>" in inside
 
 
 class TestUploadingTargets:

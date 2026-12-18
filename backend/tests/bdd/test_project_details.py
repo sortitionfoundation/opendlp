@@ -282,9 +282,8 @@ def choose_registration(page: Page) -> None:
 @when("I upload the example targets in the settings dialog")
 def upload_targets_in_settings(page: Page) -> None:
     dialog = _settings_dialog(page)
-    dialog.locator("#project-targets-file").set_input_files(EXAMPLES / "example-targets.csv")
     with page.expect_response(lambda response: response.url.endswith("/upload-targets")):
-        dialog.get_by_role("button", name="Upload targets", exact=True).click()
+        dialog.locator("#project-targets-file").set_input_files(EXAMPLES / "example-targets.csv")
 
 
 @then(parsers.parse('the settings dialog says "{text}"'))
