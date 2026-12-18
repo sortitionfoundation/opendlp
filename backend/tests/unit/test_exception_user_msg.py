@@ -9,6 +9,7 @@ from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
 from opendlp.domain.registration_page import RegistrationPageNotReady
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
+from opendlp.service_layer.address_check_service import AddressCheckError
 from opendlp.service_layer.exceptions import (
     AssemblyNotFoundError,
     AssemblyTitleTaken,
@@ -93,6 +94,7 @@ CURATED = [
     CannotCloneGSheetAssembly(),
     InvalidCloneOptions("Respondents need the registration questions. Clone the questions too."),
     TargetsCsvError("Invalid percentage 'lots' for Region / North"),
+    AddressCheckError("Upload the invited addresses before switching the address check on"),
 ]
 
 # str() is written for the logs and names the refused permission; user_msg()

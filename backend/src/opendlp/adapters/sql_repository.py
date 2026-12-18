@@ -1952,7 +1952,9 @@ class SqlAlchemyInvitedAddressRepository(SqlAlchemyRepository, InvitedAddressRep
         if not ids:
             return 0
         # The foreign key empties respondents.address_check_matched_id in the
-        # database, so anything already loaded has to be read again.
+        # database, so anything already loaded has to be read again - after
+        # a flush, so that no change waiting in the session is thrown away.
+        self.session.flush()
         self.session.expire_all()
         deleted = 0
         for start in range(0, len(ids), _MAPPING_INSERT_CHUNK):
@@ -1965,6 +1967,7 @@ class SqlAlchemyInvitedAddressRepository(SqlAlchemyRepository, InvitedAddressRep
         return deleted
 
     def delete_all_for_assembly(self, assembly_id: uuid.UUID) -> int:
+        self.session.flush()
         self.session.expire_all()
         result = self.session.execute(
             delete(orm.invited_addresses).where(orm.invited_addresses.c.assembly_id == assembly_id)
