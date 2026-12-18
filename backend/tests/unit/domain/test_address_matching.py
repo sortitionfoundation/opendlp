@@ -525,6 +525,7 @@ class TestTheSameHome:
             (("15 Elm Road, 3",), ("FLAT 3", "15 ELM ROAD")),
             (("10 Elm Rd", "707 Bradbury Court"), ("APARTMENT 707", "BRADBURY CT", "10 ELM RD")),
             (("Room E", "15 Elm Road"), ("ROOM E", "15 ELM ROAD")),
+            (("Room 1, Block E", "Oak Hall"), ("ROOM 1", "BLOCK E", "OAK HALL")),
             (("Room 8, Flat 15", "Elm Court"), ("ROOM 8", "FLAT 15", "ELM COURT")),
             # One line is the house and street, and the others are something the list does not have
             (("8 Scarfell Grn", "Mandrake Park"), ("8 SCARFELL GREEN", "THORNLEY", "SAMPLETON")),
@@ -573,6 +574,8 @@ class TestAnotherHome:
             (("Flat 15", "Elm Court"), ("ROOM 8", "FLAT 15", "ELM COURT")),
             (("Room 99", "Elm Court"), ("ROOM 99", "FLAT 18 ELM CT", "ELM CT")),
             (("Room E", "15 Elm Road"), ("ROOM A", "15 ELM ROAD")),
+            (("Room 1, Block E", "Oak Hall"), ("ROOM 1", "BLOCK A", "OAK HALL")),
+            (("Room 1, Block N", "Oak Hall"), ("ROOM 1", "BLOCK S", "OAK HALL")),
             (("Room 5", "15 Elm Road"), ("FLAT 5", "15 ELM ROAD")),
             # A number the other address does not have
             (("Flat 12 Donnel Court", "Elm Road"), ("FLAT 12", "DONNEL CT 2-4", "ELM RD", "SAMPLETON")),

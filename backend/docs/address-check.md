@@ -98,7 +98,8 @@ To see what another threshold would do, add `--word-threshold 70`.
 **Rules that prevent a wrong `OK`:**
 
 - Flat letters and floors must be the same. One given by only one of the two
-  addresses is a `CHECK`.
+  addresses is a `CHECK`. The letter after `ROOM`, `STUDIO`, `SUITE` or `BLOCK`
+  counts the same way, so `BLOCK E` is not `BLOCK A`.
 - A flat is not a house: `3 OAK ROAD` is not `FLAT 3, ELM HOUSE, OAK ROAD`, and
   `16 OAK ROAD` is not `FLAT, 16 OAK ROAD`.
 - Street types and compass words must not conflict.

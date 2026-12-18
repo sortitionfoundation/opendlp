@@ -123,8 +123,8 @@ COMPASS_WORDS: frozenset[str] = frozenset({"NORTH", "SOUTH", "EAST", "WEST"})
 
 # Read before abbreviations are expanded, so both forms are here.
 _FLAT_WORDS = frozenset({"FLAT", "UNIT", "APARTMENT", "APT"})
-# Words that a letter can follow to say which home it is: "FLAT E", "ROOM E".
-_LETTER_FOLLOWS = _FLAT_WORDS | {"ROOM", "STUDIO", "SUITE"}
+# Words that a letter can follow to say which home it is: "FLAT E", "ROOM E", "BLOCK E".
+_LETTER_FOLLOWS = _FLAT_WORDS | {"ROOM", "STUDIO", "SUITE", "BLOCK"}
 # Words that say which flat it is when they stand next to FLAT or FLOOR.
 _FLAT_POSITIONS = frozenset({
     "BASEMENT",
