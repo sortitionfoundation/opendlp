@@ -429,7 +429,7 @@ class CannotCloneGSheetAssembly(CuratedMessage, ServiceLayerError):
     """Raised when asked to clone a project whose data lives in a Google Sheet."""
 
     def __init__(self) -> None:
-        super().__init__(_("A project that uses a Google Sheet cannot be cloned"))
+        super().__init__(_("A project that uses Google Sheets cannot be cloned"))
 
 
 class InvalidCloneOptions(CuratedMessage, ServiceLayerError):

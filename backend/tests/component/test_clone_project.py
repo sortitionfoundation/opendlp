@@ -106,7 +106,7 @@ class TestTheAction:
         [action] = re.findall(r'<button[^>]*id="clone-project"[^>]*>', html)
         assert "disabled" in action
         assert 'aria-describedby="clone-project-reason"' in action
-        assert "A project that uses a Google Sheet cannot be cloned" in html
+        assert "A project that uses Google Sheets cannot be cloned" in html
 
     def test_a_google_sheets_project_cannot_be_opened_for_cloning(
         self, logged_in_admin: FlaskClient, assembly_with_gsheet: tuple
@@ -115,7 +115,7 @@ class TestTheAction:
 
         response = logged_in_admin.get(_url(assembly), follow_redirects=True)
 
-        assert "A project that uses a Google Sheet cannot be cloned" in response.get_data(as_text=True)
+        assert "A project that uses Google Sheets cannot be cloned" in response.get_data(as_text=True)
 
     def test_an_organiser_who_cannot_see_the_project_is_refused(
         self, logged_in_organiser: FlaskClient, existing_assembly: Assembly

@@ -20,7 +20,7 @@ request arrives.
   needs `VIEW_PROJECT` on the source.
 - A Google Sheets project cannot be cloned (the service raises
   `CannotCloneGSheetAssembly`). Its button is shown disabled, with the reason
-  beside it: "A project that uses a Google Sheet cannot be cloned". A direct
+  beside it: "A project that uses Google Sheets cannot be cloned". A direct
   visit to its clone page goes back to the project's page with the same reason.
 
 ## The clone page

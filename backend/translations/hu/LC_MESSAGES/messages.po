@@ -3605,8 +3605,9 @@ msgstr ""
 
 #: src/opendlp/service_layer/exceptions.py
 #: templates/backoffice/assembly_details.html
-msgid "A project that uses a Google Sheet cannot be cloned"
-msgstr ""
+#, fuzzy
+msgid "A project that uses Google Sheets cannot be cloned"
+msgstr "Google Táblázatot használó projekt nem klónozható"
 
 #: src/opendlp/service_layer/image_processing.py
 msgid "The image file is too large"

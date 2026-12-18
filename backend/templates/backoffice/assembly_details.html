@@ -20,7 +20,7 @@ ABOUTME: Cards for the project's basic details (edited in place), data source, r
     {% if GlobalPermission.CREATE_PROJECT in perms %}
         {% if gsheet %}
             {% set clone_action %}
-                <span id="clone-project-reason" class="text-body-sm" style="color: var(--color-secondary-text);">{{ _("A project that uses a Google Sheet cannot be cloned") }}</span>
+                <span id="clone-project-reason" class="text-body-sm" style="color: var(--color-secondary-text);">{{ _("A project that uses Google Sheets cannot be cloned") }}</span>
                 {{ button(_("Clone project"), variant="secondary", disabled=true, id="clone-project", aria_describedby="clone-project-reason") }}
             {% endset %}
         {% else %}
