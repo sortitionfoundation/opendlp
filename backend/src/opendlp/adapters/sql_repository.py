@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import (
     JSON,
     ColumnElement,
+    Integer,
     String,
     and_,
     case,
@@ -21,7 +22,7 @@ from sqlalchemy import (
     text,
     update,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Query
 from sqlalchemy.orm.util import identity_key
 
@@ -1965,6 +1966,8 @@ class SqlAlchemyInvitedAddressRepository(SqlAlchemyRepository, InvitedAddressRep
                 "postcode": item.postcode,
                 "lines": item.lines,
                 "created_at": item.created_at,
+                "number_parts": item.number_parts,
+                "word_starts": item.word_starts,
             }
             for item in items
         ]
@@ -2027,6 +2030,43 @@ class SqlAlchemyInvitedAddressRepository(SqlAlchemyRepository, InvitedAddressRep
                 )
                 .all()
             )
+        return found
+
+    def get_sharing_search_keys(
+        self,
+        assembly_id: uuid.UUID,
+        *,
+        number_parts: Collection[str],
+        word_starts: Collection[str],
+        away_from_postcode_key: str,
+        limit: int,
+    ) -> list[InvitedAddress]:
+        table = orm.invited_addresses.c
+        column, typed = (table.number_parts, number_parts) if number_parts else (table.word_starts, word_starts)
+        if not typed:
+            return []
+
+        def strings(keys: Collection[str]) -> Any:
+            return cast(sorted(keys), ARRAY(String))
+
+        query = self.session.query(InvitedAddress).filter(
+            table.assembly_id == assembly_id, column.overlap(strings(typed))
+        )
+        order: list[Any] = []
+        if number_parts:
+            order.append(table.number_parts.contains(strings(number_parts)).desc())
+        if word_starts:
+            shared = [cast(table.word_starts.contains(strings([start])), Integer) for start in sorted(word_starts)]
+            order.append(sum(shared[1:], shared[0]).desc())
+        here = away_from_postcode_key
+        if here:
+            query = query.filter(table.postcode_key != here)
+            # How many characters the postcode key starts with that the typed one does too.
+            starts = ((func.left(table.postcode_key, n) == here[:n], n) for n in range(len(here), 0, -1))
+            order.append(case(*starts, else_=0).desc())
+        found: list[InvitedAddress] = (
+            query.order_by(*order, table.postcode_key, table.created_at, table.id).limit(limit).all()
+        )
         return found
 
     def list_for_assembly(self, assembly_id: uuid.UUID) -> list[InvitedAddress]:

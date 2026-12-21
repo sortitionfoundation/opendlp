@@ -86,10 +86,18 @@ def word_score(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules 
     return round(100 * total / len(entered_words))
 
 
+def word_starts(words: Iterable[str]) -> set[str]:
+    return {word[:_WORD_START] for word in words}
+
+
+def typed_word_starts(entered: ParsedAddress, rules: MatchRules) -> set[str]:
+    """The starts of the words typed that matter: one of them must start a listed word."""
+    return word_starts(_significant_words(entered.words, rules))
+
+
 def shares_word_start(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
     entered_words, listed_words = _words_to_compare(entered, listed, rules)
-    starts = {word[:_WORD_START] for word in listed_words}
-    return any(word[:_WORD_START] in starts for word in entered_words)
+    return not word_starts(entered_words).isdisjoint(word_starts(listed_words))
 
 
 # Whether the numbers are the same

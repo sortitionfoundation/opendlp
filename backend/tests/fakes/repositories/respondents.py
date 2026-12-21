@@ -3,6 +3,7 @@ ABOUTME: Part of the tests.fakes package of in-memory test doubles"""
 
 import uuid
 from collections.abc import Collection
+from itertools import takewhile
 from typing import Any
 
 from opendlp.domain.address_check import AddressCheckReason, AddressCheckState, InvitedAddress
@@ -429,6 +430,38 @@ class FakeInvitedAddressRepository(FakeRepository, InvitedAddressRepository):
         wanted = {key for key in postcode_keys if key}
         found = [a for a in self._items if a.assembly_id == assembly_id and a.postcode_key in wanted]
         return sorted(found, key=lambda a: (a.postcode_key, a.created_at, a.id))
+
+    def get_sharing_search_keys(
+        self,
+        assembly_id: uuid.UUID,
+        *,
+        number_parts: Collection[str],
+        word_starts: Collection[str],
+        away_from_postcode_key: str,
+        limit: int,
+    ) -> list[InvitedAddress]:
+        typed = set(number_parts or word_starts)
+        here = away_from_postcode_key
+
+        def keys_of(address: InvitedAddress) -> set[str]:
+            return set(address.number_parts if number_parts else address.word_starts)
+
+        found = [
+            a
+            for a in self._items
+            if a.assembly_id == assembly_id and typed & keys_of(a) and not (here and a.postcode_key == here)
+        ]
+        found.sort(
+            key=lambda a: (
+                not set(number_parts) <= set(a.number_parts),
+                -len(set(word_starts) & set(a.word_starts)),
+                -sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(a.postcode_key, here, strict=False))),
+                a.postcode_key,
+                a.created_at,
+                a.id,
+            )
+        )
+        return found[:limit]
 
     def list_for_assembly(self, assembly_id: uuid.UUID) -> list[InvitedAddress]:
         found = [a for a in self._items if a.assembly_id == assembly_id]

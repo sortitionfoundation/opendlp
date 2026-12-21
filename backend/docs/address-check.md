@@ -168,6 +168,16 @@ that is likely: typed with a wrong postcode from the list, only 1 in about
 90,000 tries was given an `OK`, and the right address was nearly always the first
 suggestion.
 
+The suggestions do not come from reading the whole list. `suggest_addresses`
+only ever offers an address that shares a piece of a number with the one typed
+or, when no number was typed, the first three letters of a word. Each invited
+address is stored with those **search keys** (`listed_search_keys`), and
+`get_sharing_search_keys` finds the addresses that share one with what was
+typed (`entered_search_keys`). At most 1,000 are read, and the matcher picks
+the suggestions from them. When more than 1,000 share a key, those kept are the
+ones with every number typed, then the most words in common, then the postcode
+most like the one typed.
+
 The postcode is not optional. Without it, a house number and street shared by
 two places would be an `OK`, and nobody would look at it.
 
@@ -188,7 +198,7 @@ verdict: `TestCheckingManyAgainstTheSameAddresses` runs every case both ways.
 
 | Table | Holds |
 | --- | --- |
-| `invited_addresses` | one row per invited address: the postcode and lines as supplied, and `postcode_key` (upper case, no spaces) to look them up by |
+| `invited_addresses` | one row per invited address: the postcode and lines as supplied, `postcode_key` (upper case, no spaces) to look them up by, and the search keys `number_parts` and `word_starts` to find them by when the postcode is wrong |
 | `address_check_settings` | one row per project that has set the check up: `enabled`, the postcode question, the address line questions. Reached as `assembly.address_check`, which is `None` until then |
 | `respondents` | the four columns above. `address_check_matched_id` is a foreign key with `ON DELETE SET NULL` |
 
@@ -288,6 +298,15 @@ and is then checked against the new list. Without the lock its result could
 name an address the upload was deleting, and the registration would fail. Two
 uploads at once also wait for each other, and an address that still ends up
 stored twice is kept once by the next upload.
+
+**The search keys are the matcher's reading of the address, stored.** They are
+worked out when an `InvitedAddress` is made, with the default rules. A change
+to how the matcher reads numbers, or to the abbreviations (which change how a
+word starts: `RD` is stored as `ROA`), leaves the stored keys out of date, and
+an address is then missing from the suggestions with no error. Such a change
+needs a data migration that works the keys out again. A test in
+`tests/unit/domain/test_address_matching.py` pins that looking up by the keys
+loses no suggestion.
 
 **No address or postcode in a log line.** Counts and ids only.
 

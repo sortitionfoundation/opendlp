@@ -12,6 +12,7 @@ from opendlp.domain.address_check import (
     MAX_INVITE_POSTCODE_LENGTH,
     MAX_INVITE_ROWS,
     InvitedAddress,
+    InviteRow,
     InviteTable,
     read_invite_table,
 )
@@ -110,7 +111,7 @@ def parse_invited_addresses(csv_content: str, max_rows: int = MAX_INVITE_ROWS) -
 
 @dataclass(frozen=True)
 class _Difference:
-    to_add: list[InvitedAddress]
+    to_add: list[InviteRow]
     to_remove: list[uuid.UUID]
     unchanged: int
 
@@ -131,7 +132,7 @@ def _difference(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, table: InviteTa
             existing[address.match_key] = address
     wanted = {row.match_key: row for row in table.rows}
     return _Difference(
-        to_add=[InvitedAddress.from_row(assembly_id, row) for key, row in wanted.items() if key not in existing],
+        to_add=[row for key, row in wanted.items() if key not in existing],
         to_remove=[address.id for key, address in existing.items() if key not in wanted] + surplus,
         unchanged=sum(1 for key in wanted if key in existing),
     )
@@ -182,7 +183,7 @@ def replace_invited_addresses(
     uow.lock_invited_addresses(assembly_id)
     difference = _difference(uow, assembly_id, table)
     uow.invited_addresses.delete_many(difference.to_remove)
-    uow.invited_addresses.bulk_add(difference.to_add)
+    uow.invited_addresses.bulk_add([InvitedAddress.from_row(assembly_id, row) for row in difference.to_add])
     report = _report(table, difference)
     logger.info(
         "invited addresses replaced",

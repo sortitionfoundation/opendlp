@@ -26,7 +26,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSON
+from sqlalchemy.dialects.postgresql import ARRAY, JSON
 from sqlalchemy.dialects.postgresql import UUID as PostgresUUID
 from sqlalchemy.engine.interfaces import Dialect
 from sqlalchemy.orm import registry
@@ -609,8 +609,13 @@ invited_addresses = Table(
     Column("postcode", String(32), nullable=False),
     Column("lines", JSON, nullable=False, default=list),
     Column("created_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),
+    # The matcher's search keys, for finding addresses like a typed one at other postcodes.
+    Column("number_parts", ARRAY(String), nullable=False, default=list, server_default="{}"),
+    Column("word_starts", ARRAY(String), nullable=False, default=list, server_default="{}"),
     # The index the address check reads: the addresses at one postcode.
     Index("ix_invited_addresses_assembly_postcode_key", "assembly_id", "postcode_key"),
+    Index("ix_invited_addresses_number_parts", "number_parts", postgresql_using="gin"),
+    Index("ix_invited_addresses_word_starts", "word_starts", postgresql_using="gin"),
 )
 
 # A project's address check: whether it is on and which questions hold the address.

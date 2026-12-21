@@ -15,7 +15,7 @@ from opendlp.domain.address_check import (
     InvitedAddress,
     postcode_key,
 )
-from opendlp.domain.address_matching import Candidate, MatchRules, suggest_addresses
+from opendlp.domain.address_matching import Candidate, MatchRules, entered_search_keys, suggest_addresses
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
@@ -39,6 +39,9 @@ logger = structlog.get_logger(__name__)
 # A postcode can hold a thousand addresses; a person can use the best few.
 CANDIDATE_LIMIT = 20
 SUGGESTION_LIMIT = 10
+# How many addresses sharing a number or a word start with the one typed are
+# read from other postcodes, for the matcher to pick the suggestions from.
+SUGGESTION_SEARCH_LIMIT = 1000
 REVIEW_QUEUE_PAGE = 50
 
 
@@ -170,13 +173,17 @@ def get_address_review(
     candidates = list(result.candidates[:CANDIDATE_LIMIT])
     suggestions: list[Candidate] = []
     if result.calc is not AddressCheckCalc.OK and not _found_at_the_postcode(candidates, context.rules):
-        here = postcode_key(entered.postcode)
-        elsewhere = (
-            as_listed(address)
-            for address in uow.invited_addresses.list_for_assembly(assembly_id)
-            if not here or address.postcode_key != here
+        keys = entered_search_keys(entered, context.rules)
+        elsewhere = uow.invited_addresses.get_sharing_search_keys(
+            assembly_id,
+            number_parts=keys.number_parts,
+            word_starts=keys.word_starts,
+            away_from_postcode_key=postcode_key(entered.postcode),
+            limit=SUGGESTION_SEARCH_LIMIT,
         )
-        suggestions = suggest_addresses(entered, elsewhere, context.rules, limit=SUGGESTION_LIMIT)
+        suggestions = suggest_addresses(
+            entered, [as_listed(address) for address in elsewhere], context.rules, limit=SUGGESTION_LIMIT
+        )
 
     matched: InvitedAddress | None = None
     also_matched: list[ReviewQueueEntry] = []

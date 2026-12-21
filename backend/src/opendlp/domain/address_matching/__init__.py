@@ -20,7 +20,10 @@ from opendlp.domain.address_matching.deciding import (
     Candidate,
     MatchResult,
     PreparedAddresses,
+    SearchKeys,
     check_address,
+    entered_search_keys,
+    listed_search_keys,
     suggest_addresses,
 )
 from opendlp.domain.address_matching.reading import (
@@ -56,7 +59,10 @@ __all__ = [
     "NumberInPlace",
     "ParsedAddress",
     "PreparedAddresses",
+    "SearchKeys",
     "check_address",
+    "entered_search_keys",
+    "listed_search_keys",
     "parse_address",
     "postcode_key",
     "suggest_addresses",

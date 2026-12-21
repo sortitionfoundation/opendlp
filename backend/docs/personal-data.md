@@ -192,6 +192,9 @@ with no name beside it: it identifies a household.
 
 - **Why it is kept.** To compare each respondent's address with it, for as long as respondents
   are registering and being selected. A respondent row holds the id of the address it matched.
+- **What is kept with it.** Two columns worked out from each address, to find it by when a
+  respondent's postcode is wrong: the pieces of its numbers and the first three letters of its
+  words. They are in the same row, so they go when the row does.
 - **What is not kept.** The uploaded file. It is read in memory and only its rows are stored,
   so the table is the one copy and can be found.
 - **How it is deleted.** `delete_invited_addresses` deletes every row for the project, and stays

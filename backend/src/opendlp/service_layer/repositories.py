@@ -971,6 +971,29 @@ class InvitedAddressRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def get_sharing_search_keys(
+        self,
+        assembly_id: uuid.UUID,
+        *,
+        number_parts: Collection[str],
+        word_starts: Collection[str],
+        away_from_postcode_key: str,
+        limit: int,
+    ) -> list[InvitedAddress]:
+        """The invited addresses at other postcodes that share a search key with a typed address.
+
+        Those sharing one of `number_parts`; or, when none are given, one of
+        `word_starts`. An address at `away_from_postcode_key` is left out,
+        unless that is empty.
+
+        At most `limit`, so the order decides what a long list loses: those
+        holding every number part given; then those sharing the most word
+        starts; then those whose postcode key starts most like
+        `away_from_postcode_key`; then by postcode key and as added.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def list_for_assembly(self, assembly_id: uuid.UUID) -> list[InvitedAddress]:
         """Every invited address of an assembly, ordered by postcode key and then as added."""
         raise NotImplementedError

@@ -206,3 +206,30 @@ def test_a_review_decision_is_saved_and_can_be_undone(postgres_session_factory, 
             "Address check: CHECK → OK. rang",
             "Address check: OK → CHECK. Decision cleared.",
         ]
+
+
+def test_a_mistyped_postcode_is_suggested_the_address_from_the_uploaded_list(postgres_session_factory, project):
+    """The suggestions are found by the keys stored at upload, not by reading the whole list."""
+    admin, assembly_id = project["admin"], project["assembly"]
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        replace_invited_addresses(
+            uow, admin, assembly_id, FIRST_LIST + "ZZ9 9ZZ,99 HIGH STREET\nAB1 2CE,99 MILL LANE\nAB1 2CE,ROSE COTTAGE\n"
+        )
+        numbered = Respondent(
+            assembly_id=assembly_id, external_id="typo", attributes={"postcode": "AB1 2CX", "line1": "99 Mill Lane"}
+        )
+        named = Respondent(
+            assembly_id=assembly_id, external_id="named", attributes={"postcode": "AB1 2CX", "line1": "Rose Cotage"}
+        )
+        uow.respondents.add(numbered)
+        uow.respondents.add(named)
+        uow.flush()
+
+        by_number = get_address_review(uow, admin, assembly_id, numbered.id).suggestions
+        by_name = get_address_review(uow, admin, assembly_id, named.id).suggestions
+
+        assert [(s.postcode, s.lines) for s in by_number] == [
+            ("AB1 2CE", ("99 MILL LANE",)),
+            ("ZZ9 9ZZ", ("99 HIGH STREET",)),
+        ]
+        assert [(s.postcode, s.lines) for s in by_name] == [("AB1 2CE", ("ROSE COTTAGE",))]

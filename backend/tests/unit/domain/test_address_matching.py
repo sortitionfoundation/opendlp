@@ -12,6 +12,8 @@ from opendlp.domain.address_matching import (
     MatchRules,
     PreparedAddresses,
     check_address,
+    entered_search_keys,
+    listed_search_keys,
     parse_address,
     postcode_key,
     suggest_addresses,
@@ -322,6 +324,63 @@ class TestTheMatcherIsTotal:
 
     def test_the_calculated_value_has_no_bad(self):
         assert {member.name for member in AddressCheckCalc} == {"NOT_CHECKED", "OK", "CHECK"}
+
+
+class TestSearchKeys:
+    """The keys a store finds addresses by, in place of reading the whole list to suggest from."""
+
+    def test_a_listed_address_is_found_by_its_number_pieces_and_word_starts(self):
+        keys = listed_search_keys("AB1 2CD", ["FLAT 2/1", "42B VICTORIA ROAD", "ANYTOWN AB1 2CD"])
+        assert keys.number_parts == {"2", "1", "42B", "42"}
+        assert keys.word_starts == {"FLA", "VIC", "ROA", "ANY"}
+
+    def test_a_typed_address_is_looked_up_by_the_words_that_matter(self):
+        keys = entered_search_keys(entered("Rose Cottage, Mill Lane"))
+        assert keys.number_parts == frozenset()
+        assert keys.word_starts == {"ROS", "COT", "MIL"}
+
+    def test_an_address_of_only_common_words_is_looked_up_by_them_all(self):
+        assert entered_search_keys(entered("Crescent Road")).word_starts == {"CRE", "ROA"}
+
+    TYPED = (
+        "15 Victoria Rd",
+        "Flat 3, 15 Victoria Road",
+        "15B Victoria Road",
+        "1F2, 50 Some Street",
+        "Rose Cottage, Mill Lane",
+        "The Old Forge",
+        "Crescent Road",
+        "42",
+        "Victoria",
+    )
+    LISTED = (
+        ("15 VICTORIA ROAD",),
+        ("FLAT 3", "15 VICTORIA ROAD"),
+        ("15B VICTORIA ROAD",),
+        ("51 VICTORIA ROAD",),
+        ("50/2 SOME STREET",),
+        ("ROSE COTTAGE", "MILL LANE"),
+        ("ROSE VILLA", "HILL LANE"),
+        ("THE OLD FORGE", "CHURCH STREET"),
+        ("4 CRESCENT ROAD",),
+        ("42 THE CRESCENT",),
+        ("VICTORIA HOUSE", "1 STATION ROAD"),
+    )
+
+    @pytest.mark.parametrize("typed", TYPED)
+    def test_looking_up_by_the_keys_loses_no_suggestion(self, typed):
+        everything = [listed(*lines, postcode="ZZ9 9ZZ") for lines in self.LISTED]
+        typed_keys = entered_search_keys(entered(typed))
+
+        def found_by_keys(address: ListedAddress) -> bool:
+            keys = listed_search_keys(address.postcode, address.lines)
+            if typed_keys.number_parts:
+                return not typed_keys.number_parts.isdisjoint(keys.number_parts)
+            return not typed_keys.word_starts.isdisjoint(keys.word_starts)
+
+        narrowed = [address for address in everything if found_by_keys(address)]
+        assert suggest_addresses(entered(typed), narrowed) == suggest_addresses(entered(typed), everything)
+        assert len(narrowed) < len(everything)
 
 
 class TestSuggestAddresses:

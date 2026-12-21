@@ -22,8 +22,10 @@ from opendlp.domain.address_matching.rules import (
     nothing_conflicts,
     numbers_agree,
     shares_word_start,
+    typed_word_starts,
     without_unknown_ending,
     word_score,
+    word_starts,
 )
 
 
@@ -82,6 +84,32 @@ def _read_listed(listed: ListedAddress, rules: MatchRules) -> _Listed:
     key = postcode_key(listed.postcode)
     parsed = parse_address(without_postcode(listed.lines, key), rules)
     return _Listed(listed, parsed, frozenset(number_parts(parsed.numbers)), key)
+
+
+@dataclass(frozen=True)
+class SearchKeys:
+    """What an address is looked up by when its postcode cannot be: the pieces of its numbers, and how its words start.
+
+    `suggest_addresses` only offers a listed address that shares a number
+    piece with the one typed or, when no number was typed, a word start. So a
+    store that keeps a listed address's keys can find the few worth offering
+    without reading the whole list.
+    """
+
+    number_parts: frozenset[str]
+    word_starts: frozenset[str]
+
+
+def listed_search_keys(postcode: str, lines: Iterable[str], rules: MatchRules = DEFAULT_RULES) -> SearchKeys:
+    """The keys to store for a listed address. Every word's start, as which words matter depends on what is typed."""
+    parsed = parse_address(without_postcode(tuple(lines), postcode_key(postcode)), rules)
+    return SearchKeys(frozenset(number_parts(parsed.numbers)), frozenset(word_starts(parsed.words)))
+
+
+def entered_search_keys(entered: EnteredAddress, rules: MatchRules = DEFAULT_RULES) -> SearchKeys:
+    """The keys to look a typed address up by: its number pieces and, to use when it has none, its word starts."""
+    prepared = _prepare(entered, rules)
+    return SearchKeys(prepared.number_parts, frozenset(typed_word_starts(prepared.parsed, rules)))
 
 
 def _read_all(addresses: Iterable[ListedAddress] | PreparedAddresses, rules: MatchRules) -> Iterable[_Listed]:

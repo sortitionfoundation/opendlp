@@ -98,6 +98,96 @@ class TestGetByPostcodeKeys:
         assert [a.postcode for a in found] == ["AB1 2CD", "ZZ9 9ZZ"]
 
 
+def _sharing(backend: ContractBackend, assembly_id: uuid.UUID, **wanted: object) -> list[tuple[str, list[str]]]:
+    asked = {"number_parts": [], "word_starts": [], "away_from_postcode_key": "", "limit": 100} | wanted
+    return [(a.postcode, a.lines) for a in backend.repo.get_sharing_search_keys(assembly_id, **asked)]
+
+
+class TestGetSharingSearchKeys:
+    def test_an_address_is_stored_with_its_keys(self, invited_address_backend: ContractBackend) -> None:
+        backend = invited_address_backend
+        assembly = backend.make_assembly()
+        (address,) = _add(backend, assembly.id, [("AB1 2CD", ["FLAT 2", "42B HIGH STREET"])])
+
+        retrieved = backend.repo.get(address.id)
+        assert retrieved.number_parts == ["2", "42", "42B"]
+        assert retrieved.word_starts == ["FLA", "HIG", "STR"]
+
+    def test_finds_those_sharing_a_number_piece_at_other_postcodes(
+        self, invited_address_backend: ContractBackend
+    ) -> None:
+        backend = invited_address_backend
+        ours, theirs = backend.make_assembly(), backend.make_assembly()
+        _add(
+            backend,
+            ours.id,
+            [
+                ("AB1 2CD", ["12 HIGH ST"]),
+                ("ZZ9 9ZZ", ["12 LOW ST"]),
+                ("ZZ9 9ZZ", ["FLAT 12", "3 LOW ST"]),
+                ("ZZ9 9ZZ", ["13 LOW ST"]),
+                ("", ["12A NO POSTCODE"]),
+            ],
+        )
+        _add(backend, theirs.id, [("ZZ9 9ZZ", ["12 OTHER PROJECT"])])
+
+        found = _sharing(backend, ours.id, number_parts=["12"], word_starts=["LOW"], away_from_postcode_key="AB12CD")
+
+        assert found == [("ZZ9 9ZZ", ["12 LOW ST"]), ("ZZ9 9ZZ", ["FLAT 12", "3 LOW ST"]), ("", ["12A NO POSTCODE"])]
+
+    def test_word_starts_are_used_only_when_no_number_is_given(self, invited_address_backend: ContractBackend) -> None:
+        backend = invited_address_backend
+        assembly = backend.make_assembly()
+        _add(backend, assembly.id, [("ZZ9 9ZZ", ["ROSE COTTAGE"]), ("ZZ9 9ZZ", ["12 ROSE LANE"]), ("ZZ9 9ZZ", ["IVY"])])
+
+        assert _sharing(backend, assembly.id, word_starts=["ROS", "MIL"]) == [
+            ("ZZ9 9ZZ", ["ROSE COTTAGE"]),
+            ("ZZ9 9ZZ", ["12 ROSE LANE"]),
+        ]
+        assert _sharing(backend, assembly.id, number_parts=["99"], word_starts=["ROS"]) == []
+
+    def test_with_no_postcode_typed_nowhere_is_left_out(self, invited_address_backend: ContractBackend) -> None:
+        backend = invited_address_backend
+        assembly = backend.make_assembly()
+        _add(backend, assembly.id, [("AB1 2CD", ["12 HIGH ST"]), ("", ["12 NO POSTCODE"])])
+
+        assert len(_sharing(backend, assembly.id, number_parts=["12"])) == 2
+
+    def test_nothing_to_look_up_finds_nothing(self, invited_address_backend: ContractBackend) -> None:
+        backend = invited_address_backend
+        assembly = backend.make_assembly()
+        _add(backend, assembly.id, [("AB1 2CD", ["12 HIGH ST"])])
+
+        assert _sharing(backend, assembly.id) == []
+
+    def test_the_limit_keeps_every_number_then_a_shared_word_then_the_nearest_postcodes(
+        self, invited_address_backend: ContractBackend
+    ) -> None:
+        backend = invited_address_backend
+        assembly = backend.make_assembly()
+        _add(
+            backend,
+            assembly.id,
+            [
+                ("AA1 1AA", ["12 FAR ST"]),
+                ("AB1 2CE", ["12 NEAR ST"]),
+                ("AB1 9ZZ", ["12 NEARISH ST"]),
+                ("QQ1 1QQ", ["FLAT 3", "12 BOTH NUMBERS ST"]),
+                ("AB1 2CF", ["3 NEAR ST"]),
+                ("YY1 1YY", ["12 MILL LANE"]),
+            ],
+        )
+        asked = {"number_parts": ["12", "3"], "word_starts": ["MIL"], "away_from_postcode_key": "AB12CD"}
+
+        assert _sharing(backend, assembly.id, **asked, limit=5) == [
+            ("QQ1 1QQ", ["FLAT 3", "12 BOTH NUMBERS ST"]),
+            ("YY1 1YY", ["12 MILL LANE"]),
+            ("AB1 2CE", ["12 NEAR ST"]),
+            ("AB1 2CF", ["3 NEAR ST"]),
+            ("AB1 9ZZ", ["12 NEARISH ST"]),
+        ]
+
+
 class TestListForAssembly:
     def test_ordered_by_postcode_key(self, invited_address_backend: ContractBackend) -> None:
         backend = invited_address_backend

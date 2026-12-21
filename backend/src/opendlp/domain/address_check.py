@@ -216,7 +216,12 @@ def read_invite_table(raw_rows: Sequence[Sequence[str]], max_rows: int = MAX_INV
 
 @dataclass
 class InvitedAddress:
-    """One address an invitation was sent to, as supplied. Personal data: never logged."""
+    """One address an invitation was sent to, as supplied. Personal data: never logged.
+
+    `number_parts` and `word_starts` are the matcher's search keys for the
+    address, kept so that addresses like a typed one can be found at other
+    postcodes without reading the whole list.
+    """
 
     assembly_id: uuid.UUID
     postcode: str
@@ -224,11 +229,19 @@ class InvitedAddress:
     postcode_key: str = ""
     id: uuid.UUID = field(default_factory=uuid.uuid4)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    number_parts: list[str] = field(default_factory=list)
+    word_starts: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        # Imported here because the matcher imports this module.
+        from opendlp.domain.address_matching import listed_search_keys  # noqa: PLC0415
+
         self.postcode = self.postcode.strip()
         self.lines = [line.strip() for line in self.lines if line.strip()]
         self.postcode_key = postcode_key(self.postcode)
+        keys = listed_search_keys(self.postcode, self.lines)
+        self.number_parts = sorted(keys.number_parts)
+        self.word_starts = sorted(keys.word_starts)
 
     @classmethod
     def from_row(cls, assembly_id: uuid.UUID, row: InviteRow) -> InvitedAddress:
