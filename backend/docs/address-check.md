@@ -78,7 +78,7 @@ listed below. Anything else is `CHECK`, with a reason:
 | `no_number_match` | no address at the postcode has those numbers |
 | `flat_differs` | an address shares a number but not all of them |
 | `part_missing` | what was typed is part of a longer invited address |
-| `words_differ` | the numbers match but the words, the flat letter or floor, or the street type do not |
+| `words_differ` | no address at the postcode is close enough: the words, the flat letter or floor, or the street type differ, or no number was typed and no name matches |
 | `several_match` | more than one invited address fits |
 
 The thresholds and word lists are in `MatchRules`, so they can be tuned

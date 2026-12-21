@@ -10,6 +10,8 @@ from opendlp.domain.address_check import (
     AddressCheckDecision,
     AddressCheckReason,
     AddressCheckState,
+    address_check_calc_labels,
+    address_check_decision_labels,
     address_check_reason_labels,
     address_check_state_labels,
 )
@@ -62,6 +64,18 @@ class TestTheValueThatCounts:
     def test_every_state_and_reason_has_a_label(self):
         assert set(address_check_state_labels) == set(AddressCheckState)
         assert set(address_check_reason_labels) == set(AddressCheckReason)
+
+    def test_what_was_calculated_and_what_was_decided_have_labels_too(self):
+        assert set(address_check_calc_labels) == set(AddressCheckCalc)
+        assert set(address_check_decision_labels) == set(AddressCheckDecision)
+
+    def test_a_label_reads_the_same_wherever_the_value_is_shown(self):
+        assert str(address_check_calc_labels[AddressCheckCalc.CHECK]) == str(
+            address_check_state_labels[AddressCheckState.CHECK]
+        )
+        assert str(address_check_decision_labels[AddressCheckDecision.BAD]) == str(
+            address_check_state_labels[AddressCheckState.BAD]
+        )
 
 
 class TestRecordAddressCheck:

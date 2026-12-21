@@ -85,14 +85,26 @@ address_check_state_labels = {
     AddressCheckState.BAD: _l("Bad"),
 }
 
+address_check_calc_labels = {
+    AddressCheckCalc.NOT_CHECKED: _l("Not checked"),
+    AddressCheckCalc.OK: _l("OK"),
+    AddressCheckCalc.CHECK: _l("Check"),
+}
+
+address_check_decision_labels = {
+    AddressCheckDecision.NONE: _l("No decision"),
+    AddressCheckDecision.OK: _l("OK"),
+    AddressCheckDecision.BAD: _l("Bad"),
+}
+
 address_check_reason_labels = {
     AddressCheckReason.NONE: _l("No reason"),
     AddressCheckReason.NO_ADDRESS: _l("No address was entered"),
     AddressCheckReason.POSTCODE_NOT_ON_LIST: _l("The postcode is not on the list of invited addresses"),
     AddressCheckReason.NO_NUMBER_MATCH: _l("No invited address at this postcode has the same number"),
-    AddressCheckReason.FLAT_DIFFERS: _l("The street number matches, but the flat is written differently"),
+    AddressCheckReason.FLAT_DIFFERS: _l("Some of the numbers match an invited address, but not all of them"),
     AddressCheckReason.PART_MISSING: _l("Part of the address is missing"),
-    AddressCheckReason.WORDS_DIFFER: _l("The number matches, but the rest of the address is different"),
+    AddressCheckReason.WORDS_DIFFER: _l("No invited address at this postcode is close enough to this one"),
     AddressCheckReason.SEVERAL_MATCH: _l("More than one invited address matches"),
 }
 

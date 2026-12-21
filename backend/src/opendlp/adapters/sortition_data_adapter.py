@@ -16,6 +16,7 @@ from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import flex_is_set_on_all
 from opendlp.domain.value_objects import SELECTED_RESPONDENT_STATUSES, RespondentStatus
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
+from opendlp.translations import gettext as _
 
 # The header this adapter emits for the unique id of each person. Respondents in
 # the database are keyed by Respondent.external_id whatever the uploaded CSV
@@ -131,13 +132,15 @@ class OpenDLPDataAdapter(AbstractDataSource):
                 address_check=AddressCheckState.OK if self.address_check else None,
             )
             if not respondents:
-                message = (
+                message = _(
                     "No eligible respondents found for selection. "
                     "Check that respondents have been uploaded, have status POOL "
                     "and are not marked as ineligible or unable to attend."
                 )
                 if self.address_check:
-                    message += " The address check is on, so only respondents whose address check is OK are eligible."
+                    message += " " + _(
+                        "The address check is on, so only respondents whose address check is OK are eligible."
+                    )
                 raise BadDataError(message)
         else:
             # DELETED respondents are omitted from the people feed: the

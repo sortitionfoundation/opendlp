@@ -260,7 +260,7 @@ class TestDecide:
             self._decide(uow, project, "wrong_number", AddressCheckDecision.OK, matched_id=uuid.uuid4())
 
     def test_no_decision_is_not_a_decision(self, uow, project):
-        with pytest.raises(AddressCheckError, match="Choose OK or BAD"):
+        with pytest.raises(AddressCheckError, match="Choose OK or Bad"):
             self._decide(uow, project, "wrong_number", AddressCheckDecision.NONE)
 
     def test_refused_while_the_check_is_off(self, uow, project):

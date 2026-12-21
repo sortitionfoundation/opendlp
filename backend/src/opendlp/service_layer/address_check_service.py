@@ -222,7 +222,7 @@ def enable_address_check(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_i
     """
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.MANAGE_ADDRESS_CHECK)
     if assembly.data_source == DataSource.GSHEET:
-        raise AddressCheckError(_l("The address check is not available for a project that uses a Google Sheet"))
+        raise AddressCheckError(_l("The address check is not available for a project that uses Google Sheets"))
     settings = _settings_to_change(assembly)
     if not settings.is_configured():
         raise AddressCheckError(_l("Choose the postcode and address questions before switching the address check on"))

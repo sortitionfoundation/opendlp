@@ -18,6 +18,19 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.18.0\n"
 
+#: src/opendlp/adapters/sortition_data_adapter.py
+msgid ""
+"No eligible respondents found for selection. Check that respondents have "
+"been uploaded, have status POOL and are not marked as ineligible or "
+"unable to attend."
+msgstr ""
+
+#: src/opendlp/adapters/sortition_data_adapter.py
+msgid ""
+"The address check is on, so only respondents whose address check is OK "
+"are eligible."
+msgstr ""
+
 #: src/opendlp/domain/address_check.py
 msgid "Not checked"
 msgstr ""
@@ -32,6 +45,10 @@ msgstr ""
 
 #: src/opendlp/domain/address_check.py
 msgid "Bad"
+msgstr ""
+
+#: src/opendlp/domain/address_check.py
+msgid "No decision"
 msgstr ""
 
 #: src/opendlp/domain/address_check.py
@@ -51,7 +68,7 @@ msgid "No invited address at this postcode has the same number"
 msgstr ""
 
 #: src/opendlp/domain/address_check.py
-msgid "The street number matches, but the flat is written differently"
+msgid "Some of the numbers match an invited address, but not all of them"
 msgstr ""
 
 #: src/opendlp/domain/address_check.py
@@ -59,7 +76,7 @@ msgid "Part of the address is missing"
 msgstr ""
 
 #: src/opendlp/domain/address_check.py
-msgid "The number matches, but the rest of the address is different"
+msgid "No invited address at this postcode is close enough to this one"
 msgstr ""
 
 #: src/opendlp/domain/address_check.py
@@ -3271,7 +3288,7 @@ msgid "'%(key)s' is a checkbox, so it cannot be part of the address"
 msgstr ""
 
 #: src/opendlp/service_layer/address_check_service.py
-msgid "The address check is not available for a project that uses a Google Sheet"
+msgid "The address check is not available for a project that uses Google Sheets"
 msgstr ""
 
 #: src/opendlp/service_layer/address_check_service.py
@@ -3295,7 +3312,7 @@ msgid ""
 msgstr ""
 
 #: src/opendlp/service_layer/address_review_service.py
-msgid "Choose OK or BAD"
+msgid "Choose OK or Bad"
 msgstr ""
 
 #: src/opendlp/service_layer/address_review_service.py

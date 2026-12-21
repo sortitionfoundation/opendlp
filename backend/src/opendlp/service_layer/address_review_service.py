@@ -225,7 +225,7 @@ def decide_address_check(
     _context_or_refuse(uow, assembly_id)
     respondent = _respondent_to_review(uow, assembly_id, respondent_id, to_change=True)
     if decision is AddressCheckDecision.NONE:
-        raise AddressCheckError(_l("Choose OK or BAD"))
+        raise AddressCheckError(_l("Choose OK or Bad"))
     if decision is AddressCheckDecision.OK and matched_id is not None:
         address = uow.invited_addresses.get(matched_id)
         if address is None or address.assembly_id != assembly_id:
