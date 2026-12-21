@@ -267,16 +267,25 @@ def _settings_if_on(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> AddressC
     return assembly.address_check
 
 
-def load_address_check_context(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> AddressCheckContext | None:
+def load_address_check_context(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, *, for_write: bool = False
+) -> AddressCheckContext | None:
     """The context for checking one respondent, or None when the project's check is off.
 
     Each postcode looked up is one indexed query, remembered for the life of the context.
+
+    `for_write` is for a caller that will store the result. It waits for any
+    change to the invited addresses to finish, and holds them as they are until
+    the caller's change is committed, so the result cannot name an address
+    that is being deleted.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     settings = _settings_if_on(uow, assembly_id)
     if settings is None:
         return None
+    if for_write:
+        uow.lock_invited_addresses(assembly_id, shared=True)
     found: dict[str, PreparedAddresses] = {}
 
     def candidates_for(key: str) -> PreparedAddresses:
@@ -383,6 +392,8 @@ def apply_address_check_to_new(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
+    if _settings_if_on(uow, assembly_id) is not None:
+        uow.lock_invited_addresses(assembly_id, shared=True)
     context = load_address_check_context_for_respondents(uow, assembly_id, respondents)
     for respondent in respondents:
         apply_address_check(respondent, context)
@@ -396,8 +407,14 @@ def recheck_pool(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, *, caused_by: 
     name of `caused_by`. A BAD given to someone whose address matched all along
     is left alone. A calculated value changing writes no comment.
 
+    The invited addresses are locked first, so that anyone registering or
+    being edited meanwhile waits and is then checked against the new list.
+
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
+    if _settings_if_on(uow, assembly_id) is None:
+        return RecheckReport()
+    uow.lock_invited_addresses(assembly_id)
     respondents = uow.respondents.get_by_assembly_id(assembly_id)
     context = load_address_check_context_for_respondents(uow, assembly_id, respondents)
     if context is None:

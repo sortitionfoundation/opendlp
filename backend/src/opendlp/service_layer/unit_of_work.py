@@ -209,6 +209,17 @@ class AbstractUnitOfWork(abc.ABC):
         """
         raise NotImplementedError
 
+    @abc.abstractmethod
+    def lock_invited_addresses(self, assembly_id: uuid.UUID, *, shared: bool = False) -> None:
+        """Hold a lock on the project's invited addresses until this unit of work commits or rolls back.
+
+        Whatever replaces or deletes the addresses, or rechecks everyone
+        against them, takes it exclusively. Whatever checks one respondent
+        against them takes it `shared`: many can hold it at once, and they
+        wait only while the addresses are being changed.
+        """
+        raise NotImplementedError
+
 
 class UnitOfWorkError(Exception):
     """Exception raised when Unit of Work operations fail."""
@@ -393,3 +404,12 @@ class SqlAlchemyUnitOfWork(AbstractUnitOfWork):
         can never let two tasks on one assembly through.
         """
         self.session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": str(assembly_id)})
+
+    def lock_invited_addresses(self, assembly_id: uuid.UUID, *, shared: bool = False) -> None:
+        """Take a Postgres transaction-scoped advisory lock keyed on the assembly's invited addresses.
+
+        A different key from `lock_assembly_for_write`, so neither waits for
+        the other. Two projects sharing a key only wait for each other.
+        """
+        function = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
+        self.session.execute(text(f"SELECT {function}(hashtext(:key))"), {"key": f"invited-addresses:{assembly_id}"})

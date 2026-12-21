@@ -234,7 +234,7 @@ def _create_and_save_respondent(
     )
 
     apply_derivations(respondent, field_definitions, load_mapping_lookups(uow, field_definitions))
-    apply_address_check(respondent, load_address_check_context(uow, assembly_id))
+    apply_address_check(respondent, load_address_check_context(uow, assembly_id, for_write=True))
 
     uow.respondents.add(respondent)
     uow.commit()

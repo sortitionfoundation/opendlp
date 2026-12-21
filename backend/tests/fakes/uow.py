@@ -161,6 +161,7 @@ class FakeUnitOfWork(AbstractUnitOfWork):
         self.committed = False
         self.expire_all_calls = 0
         self.locked_assembly_ids: list[uuid.UUID] = []
+        self.invited_address_locks: list[tuple[uuid.UUID, bool]] = []
         self._snapshot: dict[str, list[Any]] | None = None
 
     @property
@@ -255,3 +256,9 @@ class FakeUnitOfWork(AbstractUnitOfWork):
         if not self._in_context:
             raise UnitOfWorkError("lock_assembly_for_write is only available inside `with uow:`")
         self.locked_assembly_ids.append(assembly_id)
+
+    def lock_invited_addresses(self, assembly_id: uuid.UUID, *, shared: bool = False) -> None:
+        """Nothing to lock in memory - record the project and whether the lock was shared."""
+        if not self._in_context:
+            raise UnitOfWorkError("lock_invited_addresses is only available inside `with uow:`")
+        self.invited_address_locks.append((assembly_id, shared))

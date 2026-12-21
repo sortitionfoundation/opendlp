@@ -2,6 +2,7 @@
 ABOUTME: Covers what the fakes cannot: ids kept across a replace, the foreign key, and the recheck in one transaction"""
 
 import pytest
+from sqlalchemy import text
 
 from opendlp.domain.address_check import AddressCheckDecision, AddressCheckSettings, AddressCheckState
 from opendlp.domain.respondents import Respondent
@@ -48,6 +49,33 @@ def project(postgres_session_factory) -> dict:
         ids = {"admin": admin.id, "assembly": assembly.id}
         uow.commit()
     return ids
+
+
+def _could_lock(uow, assembly_id, *, shared: bool) -> bool:
+    function = "pg_try_advisory_xact_lock_shared" if shared else "pg_try_advisory_xact_lock"
+    key = f"invited-addresses:{assembly_id}"
+    return bool(uow.session.execute(text(f"SELECT {function}(hashtext(:key))"), {"key": key}).scalar())
+
+
+class TestTheLockOnTheInvitedAddresses:
+    def test_a_respondent_being_checked_waits_while_the_list_is_replaced(self, postgres_session_factory, project):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as replacing:
+            replace_invited_addresses(replacing, project["admin"], project["assembly"], SECOND_LIST)
+            with SqlAlchemyUnitOfWork(postgres_session_factory) as checking:
+                assert not _could_lock(checking, project["assembly"], shared=True)
+            replacing.commit()
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as checking:
+            assert _could_lock(checking, project["assembly"], shared=True)
+
+    def test_two_respondents_can_be_checked_at_once_but_the_list_cannot_change_meanwhile(
+        self, postgres_session_factory, project
+    ):
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as one:
+            one.lock_invited_addresses(project["assembly"], shared=True)
+            with SqlAlchemyUnitOfWork(postgres_session_factory) as other:
+                assert _could_lock(other, project["assembly"], shared=True)
+            with SqlAlchemyUnitOfWork(postgres_session_factory) as replacing:
+                assert not _could_lock(replacing, project["assembly"], shared=False)
 
 
 def _respondents(uow, assembly_id) -> dict[str, Respondent]:

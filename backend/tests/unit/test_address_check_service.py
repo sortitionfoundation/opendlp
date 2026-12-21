@@ -428,6 +428,13 @@ class TestRecheckPool:
         assert report.total == 0
         assert respondent.address_check is AddressCheckState.NOT_CHECKED
         assert uow.events == []
+        assert uow.invited_address_locks == []
+
+    def test_holds_the_invited_addresses_to_itself_while_it_runs(self, uow):
+        assembly = add_project(uow)
+        configure(assembly, enabled=True)
+        recheck_pool(uow, assembly.id, caused_by=uuid.uuid4())
+        assert uow.invited_address_locks[0] == (assembly.id, False)
 
     def test_checks_every_respondent_but_the_deleted(self, uow):
         assembly = add_project(uow)

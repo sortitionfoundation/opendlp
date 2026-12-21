@@ -123,6 +123,20 @@ class TestReplace:
         assert result.recheck is None
         assert uow.invited_addresses.count_for_assembly(assembly.id) == 3
         assert uow.events == []
+        assert uow.invited_address_locks == [(assembly.id, False)]
+
+    def test_an_address_stored_twice_is_kept_once(self, uow):
+        """Two uploads at the same moment can each add the same rows; the next upload puts it right."""
+        user, assembly = add_admin(uow), add_project(uow)
+        first = add_invited(uow, assembly, "12 HIGH STREET", "ANYTOWN")
+        twin = add_invited(uow, assembly, "12 High Street", "Anytown")
+
+        result = replace_invited_addresses(uow, user.id, assembly.id, INVITE_CSV)
+
+        assert (result.report.added, result.report.removed, result.report.unchanged) == (2, 1, 1)
+        assert uow.invited_addresses.count_for_assembly(assembly.id) == 3
+        kept = {first.id, twin.id} & {a.id for a in uow.invited_addresses.list_for_assembly(assembly.id)}
+        assert len(kept) == 1
 
     def test_an_address_in_both_keeps_its_id_so_matches_survive(self, uow):
         user, assembly = add_admin(uow), add_project(uow)
@@ -252,6 +266,7 @@ class TestDelete:
         )
 
         assert delete_invited_addresses(uow, user.id, assembly.id) == 2
+        assert uow.invited_address_locks == [(assembly.id, False)]
 
         assert uow.invited_addresses.count_for_assembly(assembly.id) == 0
         assert assembly.address_check.enabled is False

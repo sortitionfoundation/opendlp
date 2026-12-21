@@ -261,7 +261,17 @@ comment with the action `RespondentAction.ADDRESS_CHECK`. A calculated value
 changing does not: like a recomputed derivation, it is not a person's act.
 
 **A question the check reads cannot be deleted**, whether the check is on or
-off. `delete_field` refuses.
+off. `delete_field` refuses. A question cannot be given a key that is one of
+the check's own names, such as `address_check`: `add_field` refuses.
+
+**Changing the invited addresses and checking a respondent take turns.**
+`uow.lock_invited_addresses(assembly_id)` is held by an upload, a delete and a
+whole-pool recheck. The write paths take it `shared`, by loading their context
+with `for_write=True`. So a registration made during an upload waits for it,
+and is then checked against the new list. Without the lock its result could
+name an address the upload was deleting, and the registration would fail. Two
+uploads at once also wait for each other, and an address that still ends up
+stored twice is kept once by the next upload.
 
 **No address or postcode in a log line.** Counts and ids only.
 

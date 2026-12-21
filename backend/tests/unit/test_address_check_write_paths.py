@@ -47,6 +47,7 @@ class TestManualEntry:
         assert created.address_check is AddressCheckState.OK
         assert created.address_check_matched_id == project["invited"].id
         assert _address_comments(created) == []
+        assert uow.invited_address_locks == [(project["assembly"].id, True)]
 
     def test_an_address_not_on_the_list_waits_for_a_decision(self, uow, project):
         created = respondent_service.create_respondent(
@@ -60,6 +61,7 @@ class TestManualEntry:
         created = respondent_service.create_respondent(
             uow, project["user"].id, project["assembly"].id, "R1", dict(MATCHING)
         )
+        assert uow.invited_address_locks == []
         assert created.address_check is AddressCheckState.NOT_CHECKED
 
 
@@ -90,6 +92,7 @@ class TestImport:
             "R3": AddressCheckState.CHECK,
         }
         assert imported["R3"].address_check_reason is AddressCheckReason.POSTCODE_NOT_ON_LIST
+        assert uow.invited_address_locks == [(project["assembly"].id, True)]
 
     def test_nothing_is_checked_while_the_check_is_off(self, uow, project):
         project["assembly"].address_check.set_enabled(False)
@@ -114,6 +117,7 @@ class TestRegistration:
             uow, assembly_id=published["assembly"].id, form_data=dict(MATCHING), is_test=False
         )
         assert result.respondent.address_check is AddressCheckState.OK
+        assert uow.invited_address_locks == [(published["assembly"].id, True)]
 
     def test_a_registration_from_an_address_not_invited_is_still_accepted(self, uow, published):
         result = submit_registration_by_assembly_id(
@@ -145,6 +149,7 @@ class TestEdit:
         assert respondent.address_check is AddressCheckState.OK
         assert respondent.address_check_matched_id == project["invited"].id
         assert _address_comments(respondent) == []
+        assert uow.invited_address_locks == [(project["assembly"].id, True)]
 
     def test_editing_the_address_clears_a_decision_made_about_the_old_one(self, uow, project):
         respondent = add_respondent(

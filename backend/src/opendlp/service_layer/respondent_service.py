@@ -92,7 +92,7 @@ def create_respondent(
 
     field_definitions = uow.respondent_field_definitions.list_by_assembly(assembly_id)
     apply_derivations(respondent, field_definitions, load_mapping_lookups(uow, field_definitions))
-    apply_address_check(respondent, load_address_check_context(uow, assembly_id))
+    apply_address_check(respondent, load_address_check_context(uow, assembly_id, for_write=True))
 
     uow.respondents.add(respondent)
     uow.record(events.RespondentsChanged(assembly_id))
@@ -536,7 +536,7 @@ def update_respondent(
         raise RespondentNotFoundError(f"Respondent {respondent_id} not found in assembly {assembly_id}")
     assert isinstance(respondent, Respondent)
 
-    address_check = load_address_check_context(uow, assembly_id)
+    address_check = load_address_check_context(uow, assembly_id, for_write=True)
     address_before = address_answers(respondent, address_check)
 
     respondent.apply_edit(

@@ -119,13 +119,20 @@ def _difference(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, table: InviteTa
     """Compare the file with the stored list, so that an address in both keeps its id.
 
     Respondents point at the address they were matched to. Wiping the list and
-    loading it again would cut every one of those links.
+    loading it again would cut every one of those links. An address stored
+    more than once is kept once.
     """
-    existing = {address.match_key: address for address in uow.invited_addresses.list_for_assembly(assembly_id)}
+    existing: dict[tuple[str, tuple[str, ...]], InvitedAddress] = {}
+    surplus: list[uuid.UUID] = []
+    for address in uow.invited_addresses.list_for_assembly(assembly_id):
+        if address.match_key in existing:
+            surplus.append(address.id)
+        else:
+            existing[address.match_key] = address
     wanted = {row.match_key: row for row in table.rows}
     return _Difference(
         to_add=[InvitedAddress.from_row(assembly_id, row) for key, row in wanted.items() if key not in existing],
-        to_remove=[address.id for key, address in existing.items() if key not in wanted],
+        to_remove=[address.id for key, address in existing.items() if key not in wanted] + surplus,
         unchanged=sum(1 for key in wanted if key in existing),
     )
 
@@ -172,6 +179,7 @@ def replace_invited_addresses(
     """
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.MANAGE_ADDRESS_CHECK)
     table = parse_invited_addresses(csv_content)
+    uow.lock_invited_addresses(assembly_id)
     difference = _difference(uow, assembly_id, table)
     uow.invited_addresses.delete_many(difference.to_remove)
     uow.invited_addresses.bulk_add(difference.to_add)
@@ -214,6 +222,7 @@ def delete_invited_addresses(uow: AbstractUnitOfWork, user_id: uuid.UUID, assemb
     _user, assembly = require_project_permission_for(
         uow, user_id, assembly_id, ProjectPermission.DELETE_INVITED_ADDRESSES
     )
+    uow.lock_invited_addresses(assembly_id)
     deleted = uow.invited_addresses.delete_all_for_assembly(assembly_id)
     switch_off_address_check(uow, assembly)
     logger.info("invited addresses deleted", assembly_id=str(assembly_id), user_id=str(user_id), count=deleted)
