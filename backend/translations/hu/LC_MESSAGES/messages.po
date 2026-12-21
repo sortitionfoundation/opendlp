@@ -3688,6 +3688,13 @@ msgstr ""
 
 #: src/opendlp/service_layer/invited_address_service.py
 #, python-format
+msgid ""
+"Row %(row)d cannot be used: its first cell is longer than %(length)d "
+"characters. The postcode goes in the first column."
+msgstr ""
+
+#: src/opendlp/service_layer/invited_address_service.py
+#, python-format
 msgid "The file has too many addresses. The limit is %(limit)d."
 msgstr ""
 

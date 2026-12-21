@@ -9,6 +9,7 @@ import structlog
 from opendlp.domain.address_check import (
     MAX_INVITE_CELL_LENGTH,
     MAX_INVITE_LINES,
+    MAX_INVITE_POSTCODE_LENGTH,
     MAX_INVITE_ROWS,
     InvitedAddress,
     InviteTable,
@@ -59,13 +60,13 @@ class InviteUploadResult:
     recheck: RecheckReport | None = None
 
 
-def parse_invited_addresses(csv_content: str) -> InviteTable:
+def parse_invited_addresses(csv_content: str, max_rows: int = MAX_INVITE_ROWS) -> InviteTable:
     """Read an invite file: postcode in the first column, the address lines after it, no heading.
 
     Raises ``TabularDataError`` if the file cannot be read, holds no address,
-    has a row that is too long or too wide, or has too many rows.
+    has a row that is too long or too wide, or has more than `max_rows` rows.
     """
-    table = read_invite_table(rows_from_csv(csv_content))
+    table = read_invite_table(rows_from_csv(csv_content), max_rows)
     problems = [
         TableProblem(
             kind=PROBLEM_ROW_TOO_LONG,
@@ -80,11 +81,24 @@ def parse_invited_addresses(csv_content: str) -> InviteTable:
         )
         for row in table.refused_rows
     ]
+    problems.extend(
+        TableProblem(
+            kind=PROBLEM_ROW_TOO_LONG,
+            message=_(
+                "Row %(row)d cannot be used: its first cell is longer than %(length)d characters. "
+                "The postcode goes in the first column.",
+                row=row,
+                length=MAX_INVITE_POSTCODE_LENGTH,
+            ),
+            row=row,
+        )
+        for row in table.long_postcode_rows
+    )
     if table.too_many_rows:
         problems.append(
             TableProblem(
                 kind=PROBLEM_TOO_MANY_ROWS,
-                message=_("The file has too many addresses. The limit is %(limit)d.", limit=MAX_INVITE_ROWS),
+                message=_("The file has too many addresses. The limit is %(limit)d.", limit=max_rows),
             )
         )
     if not problems and not table.rows:

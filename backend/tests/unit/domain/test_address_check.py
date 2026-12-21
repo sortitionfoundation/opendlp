@@ -8,6 +8,7 @@ import pytest
 from opendlp.domain.address_check import (
     MAX_INVITE_CELL_LENGTH,
     MAX_INVITE_LINES,
+    MAX_INVITE_POSTCODE_LENGTH,
     AddressCheckSettings,
     InvitedAddress,
     InviteRow,
@@ -34,6 +35,11 @@ class TestReadInviteTable:
         table = read_invite_table([[heading, "Address 1"], ["AB1 2CD", "12 HIGH STREET"]])
         assert table.heading_skipped is True
         assert len(table.rows) == 1
+
+    def test_a_heading_after_blank_rows_is_still_skipped(self):
+        table = read_invite_table([["", ""], [], ["Postcode", "Address 1"], ["AB1 2CD", "12 HIGH STREET"]])
+        assert table.heading_skipped is True
+        assert [row.postcode for row in table.rows] == ["AB1 2CD"]
 
     def test_only_the_first_row_is_tested_for_a_heading(self):
         table = read_invite_table([["AB1 2CD", "12 HIGH STREET"], ["Postcode", "The Old Post Office"]])
@@ -71,9 +77,13 @@ class TestReadInviteTable:
         table = read_invite_table([["AB1 2CD", *[f"LINE {n}" for n in range(MAX_INVITE_LINES + 1)]]])
         assert table.refused_rows == [1]
 
-    def test_too_many_rows_is_flagged(self, monkeypatch):
-        monkeypatch.setattr("opendlp.domain.address_check.MAX_INVITE_ROWS", 2)
-        table = read_invite_table([["AB1 2CD", f"{n} HIGH STREET"] for n in range(1, 5)])
+    def test_a_first_cell_too_long_for_a_postcode_refuses_the_row(self):
+        table = read_invite_table([["AB1 2CD", "12 HIGH STREET"], ["x" * (MAX_INVITE_POSTCODE_LENGTH + 1), "AB1 2CD"]])
+        assert table.long_postcode_rows == [2]
+        assert len(table.rows) == 1
+
+    def test_too_many_rows_is_flagged(self):
+        table = read_invite_table([["AB1 2CD", f"{n} HIGH STREET"] for n in range(1, 5)], max_rows=2)
         assert table.too_many_rows is True
         assert len(table.rows) == 2
 

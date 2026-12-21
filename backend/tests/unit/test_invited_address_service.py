@@ -66,11 +66,21 @@ class TestParse:
         assert (problem.kind, problem.row) == (PROBLEM_ROW_TOO_LONG, 4)
         assert "x" * 20 not in problem.message
 
-    def test_too_many_rows_is_refused(self, monkeypatch):
-        monkeypatch.setattr("opendlp.domain.address_check.MAX_INVITE_ROWS", 2)
+    def test_too_many_rows_is_refused(self):
         with pytest.raises(TabularDataError) as raised:
-            parse_invited_addresses(INVITE_CSV)
-        assert _kinds(raised.value) == [PROBLEM_TOO_MANY_ROWS]
+            parse_invited_addresses(INVITE_CSV, max_rows=2)
+        (problem,) = raised.value.problems
+        assert problem.kind == PROBLEM_TOO_MANY_ROWS
+        assert "2" in problem.message
+
+    def test_an_address_in_the_postcode_column_is_refused_and_named(self):
+        """A file with its columns the wrong way round, which the postcode column could not store."""
+        content = INVITE_CSV + '"12 High Street, Anytown, Barsetshire, United Kingdom",AB1 2CD\n'
+        with pytest.raises(TabularDataError) as raised:
+            parse_invited_addresses(content)
+        (problem,) = raised.value.problems
+        assert (problem.kind, problem.row) == (PROBLEM_ROW_TOO_LONG, 4)
+        assert "Barsetshire" not in problem.message
 
 
 class TestPreview:

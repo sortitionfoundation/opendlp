@@ -15,6 +15,8 @@ from opendlp.translations import lazy_gettext as _l
 MAX_INVITE_ROWS = 200_000
 MAX_INVITE_CELL_LENGTH = 255
 MAX_INVITE_LINES = 12
+# As long as the columns that store a postcode and its key.
+MAX_INVITE_POSTCODE_LENGTH = 32
 
 # What the first cell of a heading row looks like once lower-cased and stripped
 # of everything but letters and digits. No real postcode is one of these.
@@ -125,8 +127,9 @@ class InviteRow:
 class InviteTable:
     """What reading an invite file gave: the rows to store, and counts of everything left out.
 
-    Row numbers are 1-based, as a spreadsheet shows them. `refused_rows` and
-    `too_many_rows` mean the file should not be stored at all.
+    Row numbers are 1-based, as a spreadsheet shows them. `refused_rows`,
+    `long_postcode_rows` and `too_many_rows` mean the file should not be stored
+    at all.
     """
 
     rows: list[InviteRow] = field(default_factory=list)
@@ -135,6 +138,7 @@ class InviteTable:
     rows_without_lines: int = 0
     rows_without_postcode: int = 0
     refused_rows: list[int] = field(default_factory=list)
+    long_postcode_rows: list[int] = field(default_factory=list)
     too_many_rows: bool = False
 
     @property
@@ -154,20 +158,27 @@ def _invite_row(cells: list[str]) -> InviteRow:
     return InviteRow(postcode=postcode, lines=tuple(lines))
 
 
-def read_invite_table(raw_rows: Sequence[Sequence[str]]) -> InviteTable:
+def read_invite_table(raw_rows: Sequence[Sequence[str]], max_rows: int = MAX_INVITE_ROWS) -> InviteTable:
     """Read the rows of an invite file: postcode in the first column, address lines after it, no heading.
 
-    A first row that is plainly a heading is skipped. A repeated postcode at
-    the end of a row is dropped. Rows that are the same address are kept once.
+    A first row that is plainly a heading is skipped, blank rows before it not
+    counted. A repeated postcode at the end of a row is dropped. Rows that are
+    the same address are kept once.
     """
     table = InviteTable()
     seen: set[tuple[str, tuple[str, ...]]] = set()
+    is_first = True
     for row_number, raw in enumerate(raw_rows, start=1):
         cells = [str(cell).strip() for cell in raw]
         if not any(cells):
             continue
-        if row_number == 1 and is_postcode_heading(cells[0]):
+        if is_first and is_postcode_heading(cells[0]):
             table.heading_skipped = True
+            is_first = False
+            continue
+        is_first = False
+        if len(cells[0]) > MAX_INVITE_POSTCODE_LENGTH:
+            table.long_postcode_rows.append(row_number)
             continue
         too_many_lines = sum(1 for cell in cells[1:] if cell) > MAX_INVITE_LINES
         if too_many_lines or any(len(cell) > MAX_INVITE_CELL_LENGTH for cell in cells):
@@ -184,7 +195,7 @@ def read_invite_table(raw_rows: Sequence[Sequence[str]]) -> InviteTable:
         if not row.postcode:
             table.rows_without_postcode += 1
         table.rows.append(row)
-        if len(table.rows) > MAX_INVITE_ROWS:
+        if len(table.rows) > max_rows:
             table.too_many_rows = True
             table.rows.pop()
             break
