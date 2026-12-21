@@ -171,7 +171,9 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
     def get_for_update(self, respondent_id: uuid.UUID) -> Respondent | None:
         return next((r for r in self._items if r.id == respondent_id), None)
 
-    def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
+    def get_waiting_for_address_check(
+        self, assembly_id: uuid.UUID, *, limit: int | None = None, offset: int = 0
+    ) -> list[Respondent]:
         reason_order = {reason: position for position, reason in enumerate(AddressCheckReason)}
         waiting = [
             r
@@ -180,7 +182,11 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             and r.selection_status in (RespondentStatus.POOL, RespondentStatus.TEST_SUBMISSION)
             and r.address_check.is_waiting
         ]
-        return sorted(waiting, key=lambda r: (reason_order[r.address_check_reason], r.created_at, r.id))
+        ordered = sorted(waiting, key=lambda r: (reason_order[r.address_check_reason], r.created_at, r.id))
+        return ordered[offset:] if limit is None else ordered[offset : offset + limit]
+
+    def count_waiting_for_address_check(self, assembly_id: uuid.UUID) -> int:
+        return len(self.get_waiting_for_address_check(assembly_id))
 
     def get_by_matched_address(self, assembly_id: uuid.UUID, invited_address_id: uuid.UUID) -> list[Respondent]:
         matched = [

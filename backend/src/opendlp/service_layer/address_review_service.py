@@ -39,6 +39,7 @@ logger = structlog.get_logger(__name__)
 # A postcode can hold a thousand addresses; a person can use the best few.
 CANDIDATE_LIMIT = 20
 SUGGESTION_LIMIT = 10
+REVIEW_QUEUE_PAGE = 50
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,14 @@ class ReviewQueueEntry:
     display_name: str
     state: AddressCheckState
     reason: AddressCheckReason
+
+
+@dataclass(frozen=True)
+class ReviewQueue:
+    """One page of the review queue, and how many are waiting in all."""
+
+    entries: list[ReviewQueueEntry]
+    total: int
 
 
 @dataclass(frozen=True)
@@ -114,8 +123,15 @@ def _respondent_to_review(
     return respondent
 
 
-def address_review_queue(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> list[ReviewQueueEntry]:
-    """The respondents waiting for a person to look at their address, in the order to review them.
+def address_review_queue(
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    *,
+    limit: int = REVIEW_QUEUE_PAGE,
+    offset: int = 0,
+) -> ReviewQueue:
+    """One page of the respondents waiting for a person to look at their address, in the order to review them.
 
     Empty while the project's check is off.
 
@@ -123,8 +139,12 @@ def address_review_queue(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_i
     """
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.REVIEW_ADDRESS_CHECK)
     if assembly.address_check is None or not assembly.address_check.enabled:
-        return []
-    return [_entry(respondent, assembly) for respondent in uow.respondents.get_waiting_for_address_check(assembly_id)]
+        return ReviewQueue(entries=[], total=0)
+    waiting = uow.respondents.get_waiting_for_address_check(assembly_id, limit=limit, offset=offset)
+    return ReviewQueue(
+        entries=[_entry(respondent, assembly) for respondent in waiting],
+        total=uow.respondents.count_waiting_for_address_check(assembly_id),
+    )
 
 
 def _found_at_the_postcode(candidates: list[Candidate], rules: MatchRules) -> bool:

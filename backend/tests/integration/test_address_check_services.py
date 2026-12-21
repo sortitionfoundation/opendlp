@@ -179,7 +179,7 @@ def test_erasing_a_respondent_clears_the_check_and_keeps_the_address(postgres_se
 def test_a_review_decision_is_saved_and_can_be_undone(postgres_session_factory, project):
     admin, assembly_id = project["admin"], project["assembly"]
     with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
-        (waiting,) = address_review_queue(uow, admin, assembly_id)
+        (waiting,) = address_review_queue(uow, admin, assembly_id).entries
         review = get_address_review(uow, admin, assembly_id, waiting.respondent_id)
         assert waiting.external_id == "sixteen"
         assert len(review.candidates) == 2
@@ -188,7 +188,7 @@ def test_a_review_decision_is_saved_and_can_be_undone(postgres_session_factory, 
         uow.commit()
 
     with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
-        assert address_review_queue(uow, admin, assembly_id) == []
+        assert address_review_queue(uow, admin, assembly_id).total == 0
         sixteen = _respondents(uow, assembly_id)["sixteen"]
         assert sixteen.address_check is AddressCheckState.OK
         assert sixteen.address_check_matched_id == chosen

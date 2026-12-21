@@ -1302,6 +1302,12 @@ class TestGetWaitingForAddressCheck:
         waiting = backend.repo.get_waiting_for_address_check(assembly.id)
         assert [r.id for r in waiting] == [unchecked.id, early_typo.id, late_typo.id, several.id]
 
+        page = backend.repo.get_waiting_for_address_check(assembly.id, limit=2, offset=1)
+        assert [r.id for r in page] == [early_typo.id, late_typo.id]
+        assert [r.id for r in backend.repo.get_waiting_for_address_check(assembly.id, offset=3)] == [several.id]
+        assert backend.repo.count_waiting_for_address_check(assembly.id) == 4
+        assert backend.repo.count_waiting_for_address_check(backend.make_assembly().id) == 0
+
 
 class TestGetByMatchedAddress:
     def test_returns_everyone_matched_to_the_address(self, respondent_backend: ContractBackend):

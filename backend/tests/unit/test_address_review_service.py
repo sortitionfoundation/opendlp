@@ -56,7 +56,7 @@ def project(uow):
 
 class TestQueue:
     def test_lists_those_waiting_and_nobody_else(self, uow, project):
-        queue = address_review_queue(uow, project["user"].id, project["assembly"].id)
+        queue = address_review_queue(uow, project["user"].id, project["assembly"].id).entries
         assert {entry.respondent_id for entry in queue} == {
             project["wrong_number"].id,
             project["wrong_postcode"].id,
@@ -67,7 +67,9 @@ class TestQueue:
     def test_each_entry_carries_the_reason_and_a_name(self, uow, project):
         project["assembly"].respondents = [project["wrong_number"]]
         project["wrong_number"].attributes["name"] = "Ada Example"
-        queue = {e.respondent_id: e for e in address_review_queue(uow, project["user"].id, project["assembly"].id)}
+        queue = {
+            e.respondent_id: e for e in address_review_queue(uow, project["user"].id, project["assembly"].id).entries
+        }
         entry = queue[project["wrong_number"].id]
         assert entry.reason is AddressCheckReason.NO_NUMBER_MATCH
         assert entry.external_id == project["wrong_number"].external_id
@@ -76,16 +78,23 @@ class TestQueue:
         decide_address_check(
             uow, project["user"].id, project["assembly"].id, project["wrong_number"].id, AddressCheckDecision.BAD
         )
-        queue = address_review_queue(uow, project["user"].id, project["assembly"].id)
+        queue = address_review_queue(uow, project["user"].id, project["assembly"].id).entries
         assert project["wrong_number"].id not in {entry.respondent_id for entry in queue}
 
     def test_empty_while_the_check_is_off(self, uow, project):
         project["assembly"].address_check.set_enabled(False)
-        assert address_review_queue(uow, project["user"].id, project["assembly"].id) == []
+        queue = address_review_queue(uow, project["user"].id, project["assembly"].id)
+        assert (queue.entries, queue.total) == ([], 0)
 
     def test_an_assembly_manager_may_review(self, uow, project):
         manager = add_member(uow, project["assembly"], AssemblyRole.ASSEMBLY_MANAGER)
-        assert len(address_review_queue(uow, manager.id, project["assembly"].id)) == 3
+        assert address_review_queue(uow, manager.id, project["assembly"].id).total == 3
+
+    def test_a_page_of_the_queue_says_how_many_wait_in_all(self, uow, project):
+        whole = address_review_queue(uow, project["user"].id, project["assembly"].id).entries
+        page = address_review_queue(uow, project["user"].id, project["assembly"].id, limit=2, offset=1)
+        assert page.entries == whole[1:3]
+        assert page.total == 3
 
     @pytest.mark.parametrize("role", [AssemblyRole.CONFIRMATION_CALLER, AssemblyRole.READ_ONLY])
     def test_review_is_for_managers_only(self, uow, project, role):

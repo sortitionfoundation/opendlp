@@ -662,12 +662,20 @@ class RespondentRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
-    def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
+    def get_waiting_for_address_check(
+        self, assembly_id: uuid.UUID, *, limit: int | None = None, offset: int = 0
+    ) -> list[Respondent]:
         """The respondents whose address a person has still to look at, in review order.
 
         Those in POOL or TEST_SUBMISSION whose address check value is CHECK or
-        not checked, ordered by the reason and then oldest first.
+        not checked, ordered by the reason and then oldest first. `limit` and
+        `offset` give one page of them.
         """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def count_waiting_for_address_check(self, assembly_id: uuid.UUID) -> int:
+        """How many respondents `get_waiting_for_address_check` would give with no limit."""
         raise NotImplementedError
 
     @abc.abstractmethod

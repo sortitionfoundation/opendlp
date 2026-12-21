@@ -204,6 +204,9 @@ class ContractBackend:
     # cross-repository questions differently, which is the exact class of bug
     # these tests exist to catch.
     store: Any = None
+    # The respondents repository beside an invited address repository, whose
+    # deletes reach into it: the foreign key in Postgres, by hand in the fake.
+    respondents: Any = None
 
     def persist(self, *items: Any) -> None:
         """Persist domain objects that the repo under test depends on (e.g. Users for FK)."""
@@ -504,8 +507,13 @@ def registration_content_block_backend(request, postgres_session) -> ContractBac
 @pytest.fixture(params=["fake", "sql"], ids=["fake", "sql"])
 def invited_address_backend(request, postgres_session) -> ContractBackend:
     if request.param == "fake":
-        return FakeContractBackend(repo=FakeInvitedAddressRepository(), commit=lambda: None)
-    return SqlContractBackend(repo=SqlAlchemyInvitedAddressRepository(postgres_session), session=postgres_session)
+        respondents = FakeRespondentRepository()
+        return FakeContractBackend(
+            repo=FakeInvitedAddressRepository(respondents=respondents), commit=lambda: None, respondents=respondents
+        )
+    backend = SqlContractBackend(repo=SqlAlchemyInvitedAddressRepository(postgres_session), session=postgres_session)
+    backend.respondents = SqlAlchemyRespondentRepository(postgres_session)
+    return backend
 
 
 @pytest.fixture(params=["fake", "sql"], ids=["fake", "sql"])

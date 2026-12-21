@@ -1575,18 +1575,25 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
             .first()
         )
 
-    def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
-        return (
-            self.session
-            .query(Respondent)
-            .filter(
-                orm.respondents.c.assembly_id == assembly_id,
-                orm.respondents.c.selection_status.in_([RespondentStatus.POOL, RespondentStatus.TEST_SUBMISSION]),
-                _effective_address_check.in_(_WAITING_FOR_ADDRESS_CHECK),
-            )
-            .order_by(_address_check_reason_order, orm.respondents.c.created_at, orm.respondents.c.id)
-            .all()
+    def _waiting_for_address_check(self, assembly_id: uuid.UUID) -> Any:
+        return self.session.query(Respondent).filter(
+            orm.respondents.c.assembly_id == assembly_id,
+            orm.respondents.c.selection_status.in_([RespondentStatus.POOL, RespondentStatus.TEST_SUBMISSION]),
+            _effective_address_check.in_(_WAITING_FOR_ADDRESS_CHECK),
         )
+
+    def get_waiting_for_address_check(
+        self, assembly_id: uuid.UUID, *, limit: int | None = None, offset: int = 0
+    ) -> list[Respondent]:
+        query = self._waiting_for_address_check(assembly_id).order_by(
+            _address_check_reason_order, orm.respondents.c.created_at, orm.respondents.c.id
+        )
+        waiting: list[Respondent] = query.offset(offset).limit(limit).all()
+        return waiting
+
+    def count_waiting_for_address_check(self, assembly_id: uuid.UUID) -> int:
+        count: int = self._waiting_for_address_check(assembly_id).count()
+        return count
 
     def get_by_matched_address(self, assembly_id: uuid.UUID, invited_address_id: uuid.UUID) -> list[Respondent]:
         return (
@@ -2001,21 +2008,26 @@ class SqlAlchemyInvitedAddressRepository(SqlAlchemyRepository, InvitedAddressRep
         return self.session.query(InvitedAddress).filter(orm.invited_addresses.c.assembly_id == assembly_id).count()
 
     def get_by_postcode_keys(self, assembly_id: uuid.UUID, postcode_keys: Collection[str]) -> list[InvitedAddress]:
-        keys = [key for key in set(postcode_keys) if key]
-        if not keys:
-            return []
-        return (
-            self.session
-            .query(InvitedAddress)
-            .filter(
-                orm.invited_addresses.c.assembly_id == assembly_id,
-                orm.invited_addresses.c.postcode_key.in_(keys),
+        keys = sorted(key for key in set(postcode_keys) if key)
+        found: list[InvitedAddress] = []
+        # In chunks, as a statement can only carry so many values. The keys are
+        # sorted, so the chunks come back in the order of the whole.
+        for start in range(0, len(keys), _MAPPING_INSERT_CHUNK):
+            found.extend(
+                self.session
+                .query(InvitedAddress)
+                .filter(
+                    orm.invited_addresses.c.assembly_id == assembly_id,
+                    orm.invited_addresses.c.postcode_key.in_(keys[start : start + _MAPPING_INSERT_CHUNK]),
+                )
+                .order_by(
+                    orm.invited_addresses.c.postcode_key,
+                    orm.invited_addresses.c.created_at,
+                    orm.invited_addresses.c.id,
+                )
+                .all()
             )
-            .order_by(
-                orm.invited_addresses.c.postcode_key, orm.invited_addresses.c.created_at, orm.invited_addresses.c.id
-            )
-            .all()
-        )
+        return found
 
     def list_for_assembly(self, assembly_id: uuid.UUID) -> list[InvitedAddress]:
         return (
