@@ -3872,6 +3872,13 @@ msgstr ""
 
 #: src/opendlp/service_layer/respondent_field_schema_service.py
 #, python-format
+msgid ""
+"A question cannot have the key '%(key)s', because OpenDLP uses that name "
+"itself"
+msgstr ""
+
+#: src/opendlp/service_layer/respondent_field_schema_service.py
+#, python-format
 msgid "You can't change the type of '%(key)s' — it is used to derive: %(deps)s"
 msgstr "\"%(key)s\" típusát nem módosíthatod – ebből származtatott mezők: %(deps)s"
 

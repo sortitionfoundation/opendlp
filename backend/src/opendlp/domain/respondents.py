@@ -158,6 +158,17 @@ def is_reserved_import_header(header: str) -> bool:
     return normalised in _RESERVED_FIELD_NAMES and normalised not in _IMPORT_HANDLED_FIELD_NAMES
 
 
+def is_reserved_question_key(key: str) -> bool:
+    """True if a question with this key would collide with a reserved Respondent field.
+
+    The questions that fill a top-level field, such as the email address, have
+    that field's name as their key and are not reported.
+    """
+    lifted = {normalise_field_name(name) for name in IMPORT_LIFTED_COLUMNS}
+    normalised = normalise_field_name(key)
+    return normalised in _RESERVED_FIELD_NAMES and normalised not in lifted
+
+
 def _state_name(state: AddressCheckState) -> str:
     """The word a comment uses for an address check value. Stored in English, like the status comments."""
     return state.value or "NOT CHECKED"

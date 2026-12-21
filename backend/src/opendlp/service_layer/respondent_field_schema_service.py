@@ -32,7 +32,7 @@ from opendlp.domain.respondent_field_schema import (
     TargetLinkedFieldError,
     humanise_field_key,
 )
-from opendlp.domain.respondents import is_reserved_import_header, normalise_field_name
+from opendlp.domain.respondents import is_reserved_import_header, is_reserved_question_key, normalise_field_name
 from opendlp.service_layer.address_check_service import questions_used_by_address_check
 from opendlp.service_layer.constants import MAX_DISTINCT_VALUES_FOR_AUTO_ADD, SORT_ORDER_STEP
 from opendlp.service_layer.derivation_service import derivations_depending_on
@@ -250,7 +250,7 @@ def add_field(
         The newly created RespondentFieldDefinition.
 
     Raises:
-        FieldDefinitionConflictError: If a field with this key already exists.
+        FieldDefinitionConflictError: If a field with this key already exists, or the key is a reserved name.
         InsufficientPermissions: If the user cannot manage the assembly.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
@@ -260,6 +260,10 @@ def add_field(
     field_key = field_key.strip()
     if not field_key:
         raise FieldDefinitionConflictError(_l("Field key cannot be empty"))
+    if is_reserved_question_key(field_key):
+        raise FieldDefinitionConflictError(
+            _l("A question cannot have the key '%(key)s', because OpenDLP uses that name itself", key=field_key)
+        )
 
     # Check for duplicate field_key
     existing = uow.respondent_field_definitions.list_by_assembly(assembly_id)

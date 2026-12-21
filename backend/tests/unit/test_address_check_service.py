@@ -44,7 +44,7 @@ from opendlp.service_layer.exceptions import (
     InsufficientPermissions,
     ProjectArchived,
 )
-from opendlp.service_layer.respondent_field_schema_service import delete_field
+from opendlp.service_layer.respondent_field_schema_service import add_field, delete_field
 from tests.unit.address_check_helpers import (
     add_admin,
     add_invited,
@@ -288,6 +288,19 @@ class TestQuestionsUsedAndTheDeleteGuard:
         with pytest.raises(FieldDefinitionConflictError, match="used by the address check"):
             delete_field(uow, user.id, assembly.id, line1.id)
         assert uow.respondent_field_definitions.get(line1.id) is not None
+
+    @pytest.mark.parametrize("key", ["address_check", "Address Check", "address_check_calc", "created_at"])
+    def test_a_question_cannot_take_a_name_a_respondent_already_has(self, uow, key):
+        """Every registration would fail afterwards: an answer under that key cannot be stored."""
+        user, assembly = add_admin(uow), add_project(uow)
+
+        with pytest.raises(FieldDefinitionConflictError, match="OpenDLP uses that name"):
+            add_field(uow, user.id, assembly.id, key)
+        assert uow.respondent_field_definitions.get_by_assembly_and_key(assembly.id, key) is None
+
+    def test_a_question_that_fills_a_field_of_its_own_keeps_its_name(self, uow):
+        user, assembly = add_admin(uow), add_project(uow)
+        assert add_field(uow, user.id, assembly.id, "can_attend").field_key == "can_attend"
 
     def test_a_question_the_check_does_not_use_can_be_deleted(self, uow):
         user, assembly = add_admin(uow), add_project(uow)
