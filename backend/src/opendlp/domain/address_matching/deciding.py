@@ -85,7 +85,7 @@ def _read_listed(listed: ListedAddress, rules: MatchRules) -> _Listed:
 
 
 def _read_all(addresses: Iterable[ListedAddress] | PreparedAddresses, rules: MatchRules) -> Iterable[_Listed]:
-    if isinstance(addresses, PreparedAddresses) and addresses.rules is rules:
+    if isinstance(addresses, PreparedAddresses) and addresses.rules == rules:
         return addresses
     plain = (item.listed for item in addresses) if isinstance(addresses, PreparedAddresses) else addresses
     return (_read_listed(listed, rules) for listed in plain)

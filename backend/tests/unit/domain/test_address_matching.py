@@ -17,6 +17,8 @@ from opendlp.domain.address_matching import (
     suggest_addresses,
     word_score,
 )
+from opendlp.domain.address_matching.deciding import _read_all
+from opendlp.domain.address_matching.rules import without_unknown_ending
 
 OK = AddressCheckCalc.OK
 CHECK = AddressCheckCalc.CHECK
@@ -455,6 +457,12 @@ class TestCheckingManyAgainstTheSameAddresses:
         assert self._verdict(check_address(entered(typed), addresses, rank_candidates=False)) == self._verdict(full)
         assert check_address(entered(typed), prepared) == full
 
+    def test_prepared_addresses_are_read_once_for_rules_that_are_equal(self):
+        """Rules built again with the same values do not make every address be read again."""
+        prepared = PreparedAddresses([listed(line) for line in STREET], MatchRules())
+        assert _read_all(prepared, MatchRules()) is prepared
+        assert _read_all(prepared, MatchRules(word_threshold=70)) is not prepared
+
     @pytest.mark.parametrize(("typed", "invited", "reason"), REASON_CASES)
     def test_the_fast_way_gives_every_reason(self, typed, invited, reason):
         prepared = PreparedAddresses([listed(line) for line in invited])
@@ -490,6 +498,15 @@ def says_ok(typed: tuple[str, ...], invited: tuple[str, ...]) -> bool:
     return slow.calc is OK
 
 
+class TestAClosingLineThatMatchesNothing:
+    def test_the_words_and_numbers_stay_line_for_line(self):
+        """Dropping the county's line drops its numbers' line too, so the two can still be read side by side."""
+        typed = parse_address(["12 Elm Road", "Sampleton", "Barsetshire"])
+        trimmed = without_unknown_ending(typed, parse_address(["12 ELM ROAD", "SAMPLETON"]))
+        assert trimmed.line_words == (("ELM", "ROAD"), ("SAMPLETON",))
+        assert len(trimmed.line_numbers) == len(trimmed.line_words)
+
+
 class TestAStreetNamedOnlyWithCommonWords:
     """ "Crescent Road" holds no word the score normally counts."""
 
@@ -499,6 +516,36 @@ class TestAStreetNamedOnlyWithCommonWords:
 
     def test_another_such_street_is_check(self):
         assert not says_ok(("4 Park Road",), ("4 GROVE ROAD", "SAMPLETON"))
+
+    @pytest.mark.parametrize(
+        ("typed", "invited"),
+        [
+            (("5 West Street", "Sampleton"), ("5 HIGH STREET", "SAMPLETON")),
+            (("5 North Road", "Sampleton"), ("5 CHURCH ROAD", "SAMPLETON")),
+            (("8 The Close", "Sampleton"), ("8 ORCHARD CLOSE", "SAMPLETON")),
+            (("Rose Cottage", "5 North Road"), ("ROSE COTTAGE", "5 CHURCH ROAD")),
+            (("Flat 5 West Street", "Sampleton"), ("FLAT 5", "HIGH STREET", "SAMPLETON")),
+        ],
+    )
+    def test_the_town_does_not_make_up_for_another_street(self, typed, invited):
+        """The line with the number is compared alone, so a town typed as well changes nothing."""
+        assert not says_ok(typed, invited)
+
+    @pytest.mark.parametrize(
+        ("typed", "invited"),
+        [
+            (("5 West Street", "Sampleton"), ("5 WEST STREET", "SAMPLETON")),
+            (("8 The Close", "Sampleton"), ("8 THE CLOSE", "SAMPLETON")),
+            (("12 Elm Rd North", "Sampleton"), ("12 ELM ROAD", "SAMPLETON")),
+            (("Unit 2", "12 Elm Rd", "Sampleton"), ("FLAT 2", "12 ELM ROAD", "SAMPLETON")),
+        ],
+    )
+    def test_the_same_street_with_the_town_is_ok(self, typed, invited):
+        assert says_ok(typed, invited)
+
+    def test_a_street_only_roughly_alike_is_check_whatever_else_matches(self):
+        """ "Mill" is 75% like "Hill": the town's words do not lift it over the bar."""
+        assert not says_ok(("1 Mill Lane", "Upper Town"), ("1 HILL LANE", "UPPER TOWN"))
 
 
 class TestTheSameHome:
@@ -561,6 +608,7 @@ class TestAnotherHome:
             (("Flat E", "12 Elm Road"), ("FLAT C", "12 ELM ROAD", "SAMPLETON")),
             (("Flat E", "12 Elm Road", "Sampleton"), ("FLAT N", "12 ELM ROAD", "SAMPLETON")),
             (("First Floor Flat", "12 Elm Road"), ("SECOND FLOOR FLAT", "12 ELM ROAD")),
+            (("Downstairs flat", "12 Elm Road"), ("UPSTAIRS FLAT", "12 ELM ROAD")),
             (("12 Elm Road",), ("FLAT C", "12 ELM ROAD")),
             (("Flat 5", "25 Elm Road"), ("FLAT 6", "FLAT 1-7", "25 ELM ROAD")),
             (("3 Elm Road",), ("FLAT 3", "MINSTER HOUSE", "ELM ROAD", "SAMPLETON")),
@@ -618,9 +666,9 @@ class TestAnotherHome:
         assert check_address(entered("Unit 3 13 Elm Street", postcode="2480"), invited).calc is CHECK
 
     def test_a_postcode_of_digits_is_left_at_the_start_of_an_address(self):
-        """It could be a house number."""
-        result = check_address(entered("2000 Elm Road", postcode="2000"), [listed("2000 ELM ROAD", postcode="2000")])
-        assert result.calc is OK
+        """It could be a house number. Taken away, the reason would be that part is missing."""
+        result = check_address(entered("2000 Elm Road", postcode="2000"), [listed("2001 ELM ROAD", postcode="2000")])
+        assert (result.calc, result.reason) == (CHECK, AddressCheckReason.NO_NUMBER_MATCH)
 
     def test_a_candidate_shows_the_address_as_it_was_supplied(self):
         address = listed("FLAT 6", "FLAT 1-7", "25 ELM ROAD")

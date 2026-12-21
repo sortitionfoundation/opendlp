@@ -110,22 +110,38 @@ To see what another threshold would do, add `--word-threshold 70`.
 
 **Rules that prevent a wrong `OK`:**
 
-- Flat letters and floors must be the same. One given by only one of the two
-  addresses is a `CHECK`. The letter after `ROOM`, `STUDIO`, `SUITE` or `BLOCK`
+- Flat letters and floors must be the same, `UPSTAIRS` and `DOWNSTAIRS`
+  included. One given by only one of the two addresses is a `CHECK`. The letter after `ROOM`, `STUDIO`, `SUITE` or `BLOCK`
   counts the same way, so `BLOCK E` is not `BLOCK A`.
 - A flat is not a house: `3 OAK ROAD` is not `FLAT 3, ELM HOUSE, OAK ROAD`, and
-  `16 OAK ROAD` is not `FLAT, 16 OAK ROAD`.
+  `16 OAK ROAD` is not `FLAT, 16 OAK ROAD`. The same number with and without
+  the label is accepted, as below.
 - Street types and compass words must not conflict.
 - With no number typed, the listed first line must be there.
 - Every significant word typed must be roughly like a listed word.
+- Each typed line with a number must, taken alone, be at least 80% like the
+  listed address. So a town typed as well cannot make up for another street:
+  `5 WEST STREET, LITTLETON` is not `5 HIGH STREET, LITTLETON`, and
+  `1 MILL LANE, UPPER TOWN` is not `1 HILL LANE, UPPER TOWN`.
+
+**Accepted on purpose**, each of which can give an `OK` for another home:
+
+- A number labelled as a flat by only one address: `5 OAK ROAD` is `OK` against
+  `FLAT 5, OAK ROAD`, and the other way round. People often leave "Flat" out.
+- A number on a later line of the listed address, when a typed line is the
+  listed first line: `12 OAK ROAD` is `OK` against `12 OAK ROAD, FLOOR 2` and
+  against `12 OAK ROAD, BUILDING 3`.
+- A number with no street: `12` is `OK` against `12 OAK ROAD` when no other
+  address at the postcode has a 12. Whether to keep this is undecided.
 
 Looser and stricter sets of rules were compared before these were chosen. Two
 rules were dropped because they earned too little: reading a typed `ROOM 8` as `FLAT 8`
 (no `OK`s on three projects), and letting the `2-4` of `ELM COURT 2-4` be left
 out (3 `OK`s, for the most code). Those addresses are a `CHECK`.
 
-On three past UK projects, 898 respondents in all, these rules give 112
-`CHECK`s. They give no `OK` to any of the 15 respondents who were really `BAD`.
+On three past UK projects, 898 respondents in all, these rules gave 112
+`CHECK`s when measured, which was before the rule on lines with a number was
+added. They give no `OK` to any of the 15 respondents who were really `BAD`.
 Seven of those 15 had a postcode not on the list, so only
 eight test the rules on numbers and words. Reviewers had marked 11 more as
 `BAD` by mistake. Their spreadsheet showed at most six addresses at a postcode

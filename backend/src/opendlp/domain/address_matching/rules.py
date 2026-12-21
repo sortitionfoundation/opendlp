@@ -29,6 +29,9 @@ _ROUGHLY_ALIKE = 0.6
 
 _WORD_START = 3
 
+# Words that label a number and say nothing about the street it is on.
+_NUMBER_LABELS = HOME_WORDS | {"NO", "NUMBER"}
+
 
 # How alike the words are
 
@@ -130,7 +133,7 @@ def without_unknown_ending(entered: ParsedAddress, listed: ParsedAddress) -> Par
     words = tuple(chain.from_iterable(kept))
     if targets.isdisjoint(words):
         return entered
-    return replace(entered, words=words, line_words=tuple(kept))
+    return replace(entered, words=words, line_words=tuple(kept), line_numbers=entered.line_numbers[: len(kept)])
 
 
 def _is_unknown_line(line: Sequence[str], targets: set[str]) -> bool:
@@ -230,6 +233,19 @@ def _every_word_is_listed(entered: ParsedAddress, listed: ParsedAddress, rules: 
     return not targets or all(_best_likeness(word, targets) >= _ROUGHLY_ALIKE for word in entered_words)
 
 
+def _number_lines_are_listed(entered: ParsedAddress, listed: ParsedAddress, rules: MatchRules) -> bool:
+    """Whether each typed line with a number has, taken alone, words like the listed address.
+
+    "5 WEST STREET, LITTLETON" is not "5 HIGH STREET, LITTLETON": the town on
+    another line cannot make up for a street that is different.
+    """
+    for numbers, words in zip(entered.line_numbers, entered.line_words, strict=False):
+        street = tuple(word for word in words if word not in _NUMBER_LABELS)
+        if numbers and street and word_score(ParsedAddress((), street), listed, rules) < rules.word_threshold:
+            return False
+    return True
+
+
 Guard = Callable[[ParsedAddress, ParsedAddress, MatchRules], bool]
 
 GUARDS: tuple[Guard, ...] = (
@@ -238,6 +254,7 @@ GUARDS: tuple[Guard, ...] = (
     _flat_labels_agree,
     _names_the_house,
     _every_word_is_listed,
+    _number_lines_are_listed,
 )
 
 

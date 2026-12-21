@@ -119,6 +119,8 @@ _FLAT_POSITIONS = frozenset({
     "FOURTH",
     "FIFTH",
     "TOP",
+    "UPSTAIRS",
+    "DOWNSTAIRS",
     "UPPER",
     "LOWER",
     "FRONT",
