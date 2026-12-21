@@ -207,7 +207,8 @@ with no name beside it: it identifies a household.
   Both are held by assembly managers only.
 - **Logs** carry counts and ids, never an address or a postcode.
 - **Cloning with respondents copies the list too**, as separate rows. Like the respondents it
-  goes with, that is for training and demo data only.
+  goes with, that is for training and demo data only. It is copied only for someone holding
+  `EXPORT_INVITED_ADDRESSES` on the project being cloned.
 
 When adding a table that holds personal data, add a corresponding `DELETE` to
 `_delete_all_test_data()` in `tests/conftest.py` and to `delete_all_except_standard_users()` in

@@ -630,6 +630,27 @@ class TestCloneAddressCheck:
             assert uow.invited_addresses.count_for_assembly(source["id"]) == 2
         assert result.counts["invited_addresses"] == 2
 
+    def test_the_list_is_left_out_for_someone_who_could_not_download_it(self, postgres_session_factory, source):
+        """The cloner manages the copy, so copying the list would hand it to them."""
+        self._set_up_address_check(postgres_session_factory, source["id"])
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            caller = User(email="caller2@example.com", global_role=GlobalRole.ORGANISER, password_hash="hash")
+            uow.users.add(caller)
+            uow.flush()
+            assign_assembly_role(uow, caller.id, source["id"], AssemblyRole.CONFIRMATION_CALLER)
+            caller_id = caller.id
+            uow.commit()
+
+        result = _clone(postgres_session_factory, caller_id, source["id"], FULL)
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.invited_addresses.count_for_assembly(result.assembly.id) == 0
+            assert uow.assemblies.get(result.assembly.id).address_check.enabled is False
+            respondents = {r.external_id: r for r in uow.respondents.get_by_assembly_id(result.assembly.id)}
+            assert respondents["pool"].address_check_matched_id is None
+        assert result.counts["invited_addresses"] == 0
+        assert result.counts["respondents"] > 0
+
     def test_with_respondents_a_check_that_was_off_stays_off(self, postgres_session_factory, people, source):
         self._set_up_address_check(postgres_session_factory, source["id"], enabled=False)
 

@@ -30,7 +30,7 @@ from .exceptions import (
     InvalidCloneOptions,
     UserNotFoundError,
 )
-from .permissions import check_global_permission, check_project_permission
+from .permissions import check_global_permission, check_project_permission, has_project_permission
 from .registration_page_service import generate_page_url_slug, generate_unique_short_url_slug
 from .unit_of_work import AbstractUnitOfWork
 from .user_service import assign_assembly_role
@@ -191,7 +191,10 @@ def clone_assembly(
 
     if options.respondents:
         stripped_keys = set() if clone_derived else {f.field_key for f in source_fields if f.is_derived}
-        address_ids = _clone_invited_addresses(uow, source, clone)
+        # The clone's manager can download its invited addresses, so they are
+        # copied only for someone who could download them from the source.
+        may_copy_addresses = has_project_permission(user, source, ProjectPermission.EXPORT_INVITED_ADDRESSES)
+        address_ids = _clone_invited_addresses(uow, source, clone) if may_copy_addresses else {}
         counts["invited_addresses"] = len(address_ids)
         counts["respondents"] = _clone_respondents(
             uow, source, clone, page_ids, stripped_keys, options.preserve_respondent_status, address_ids

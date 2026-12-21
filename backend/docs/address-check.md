@@ -314,6 +314,9 @@ Only an assembly manager holds them. See
   with each respondent's match pointing at the copy, and the check left on if
   it was on. Cloning respondents is for training and demonstration data only;
   on a real project it would make a second copy of a list of real addresses.
+  The addresses are left out, and the check left off, for someone who may not
+  download them from the source: whoever clones a project manages the copy, and
+  could download them there.
 
 ## Deploying it
 
