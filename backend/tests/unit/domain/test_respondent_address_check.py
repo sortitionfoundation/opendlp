@@ -142,6 +142,12 @@ class TestDecideAddressCheck:
         assert resp.address_check_matched_id is None
         assert resp.comments[0].text == "Address check: CHECK → OK."
 
+    def test_ok_with_no_address_keeps_the_one_already_matched(self):
+        """So that "who else is at this address" still finds them."""
+        resp = respondent(address_check_calc=AddressCheckCalc.OK, address_check_matched_id=ADDRESS)
+        resp.decide_address_check(AddressCheckDecision.OK, AUTHOR)
+        assert resp.address_check_matched_id == ADDRESS
+
     def test_bad_forgets_any_matched_address(self):
         resp = respondent(address_check_calc=AddressCheckCalc.OK, address_check_matched_id=ADDRESS)
         resp.decide_address_check(AddressCheckDecision.BAD, AUTHOR, matched_id=ADDRESS)

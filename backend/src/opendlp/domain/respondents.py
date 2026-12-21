@@ -495,13 +495,17 @@ class Respondent:
     ) -> None:
         """Record a person's decision of OK or BAD, with a comment saying who and what changed.
 
-        An OK may name the invited address it is; a BAD never does.
+        An OK may name the invited address it is, and keeps the one already
+        matched if it names none. A BAD never has one.
         """
         if decision is AddressCheckDecision.NONE:
             raise ValueError("A decision must be OK or BAD; use clear_address_check_decision to remove one")
         old_state = self.address_check
         self.address_check_decision = decision
-        self.address_check_matched_id = matched_id if decision is AddressCheckDecision.OK else None
+        if decision is AddressCheckDecision.BAD:
+            self.address_check_matched_id = None
+        elif matched_id is not None:
+            self.address_check_matched_id = matched_id
         self._comment_on_address_check(old_state, author_id, note)
 
     def clear_address_check_decision(self, author_id: uuid.UUID, note: str = "") -> None:

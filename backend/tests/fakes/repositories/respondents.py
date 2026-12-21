@@ -168,6 +168,9 @@ class FakeRespondentRepository(FakeRepository, RespondentRepository):
             counts[r.address_check] = counts.get(r.address_check, 0) + 1
         return counts
 
+    def get_for_update(self, respondent_id: uuid.UUID) -> Respondent | None:
+        return next((r for r in self._items if r.id == respondent_id), None)
+
     def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
         reason_order = {reason: position for position, reason in enumerate(AddressCheckReason)}
         waiting = [

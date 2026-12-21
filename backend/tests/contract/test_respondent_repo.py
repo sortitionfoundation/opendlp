@@ -1239,6 +1239,21 @@ class TestCountByAddressCheck:
         assert respondent_backend.repo.count_by_address_check(respondent_backend.make_assembly().id) == {}
 
 
+class TestGetForUpdate:
+    def test_gives_the_respondent_as_stored(self, respondent_backend: ContractBackend):
+        backend = respondent_backend
+        assembly = backend.make_assembly()
+        stored = _checked(backend, assembly.id, calc=AddressCheckCalc.CHECK, reason=AddressCheckReason.WORDS_DIFFER)
+
+        found = backend.repo.get_for_update(stored.id)
+
+        assert found is not None
+        assert (found.id, found.address_check_calc) == (stored.id, AddressCheckCalc.CHECK)
+
+    def test_nobody_by_that_id_is_none(self, respondent_backend: ContractBackend):
+        assert respondent_backend.repo.get_for_update(uuid.uuid4()) is None
+
+
 class TestGetWaitingForAddressCheck:
     def test_check_and_not_checked_wait_and_decided_do_not(self, respondent_backend: ContractBackend):
         backend = respondent_backend

@@ -653,6 +653,15 @@ class RespondentRepository(AbstractRepository):
         raise NotImplementedError
 
     @abc.abstractmethod
+    def get_for_update(self, respondent_id: uuid.UUID) -> Respondent | None:
+        """The respondent as stored now, held so that nobody else can change them until this unit of work ends.
+
+        For a change that reads a respondent and writes back what it read, such
+        as adding a comment: two people doing so at once then take turns.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
     def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
         """The respondents whose address a person has still to look at, in review order.
 

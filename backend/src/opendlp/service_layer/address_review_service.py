@@ -95,8 +95,17 @@ def _context_or_refuse(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> Addre
     return context
 
 
-def _respondent_to_review(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, respondent_id: uuid.UUID) -> Respondent:
-    respondent = uow.respondents.get(respondent_id)
+def _respondent_to_review(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, respondent_id: uuid.UUID, *, to_change: bool = False
+) -> Respondent:
+    """The respondent, if they are this project's and have an address to check.
+
+    `to_change` holds them and the invited addresses until the change is
+    committed, so two reviewers, or a reviewer and a recheck, take turns.
+    """
+    if to_change:
+        uow.lock_invited_addresses(assembly_id, shared=True)
+    respondent = uow.respondents.get_for_update(respondent_id) if to_change else uow.respondents.get(respondent_id)
     if not respondent or respondent.assembly_id != assembly_id:
         raise RespondentNotFoundError(f"Respondent {respondent_id} not found in assembly {assembly_id}")
     assert isinstance(respondent, Respondent)
@@ -188,12 +197,13 @@ def decide_address_check(
     """Record a person's decision that a respondent's address is OK or BAD. The note is optional.
 
     An OK may name the invited address it is, which must be one of this project's.
+    One that names none keeps the address the respondent was already matched to.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.REVIEW_ADDRESS_CHECK)
     _context_or_refuse(uow, assembly_id)
-    respondent = _respondent_to_review(uow, assembly_id, respondent_id)
+    respondent = _respondent_to_review(uow, assembly_id, respondent_id, to_change=True)
     if decision is AddressCheckDecision.NONE:
         raise AddressCheckError(_l("Choose OK or BAD"))
     if decision is AddressCheckDecision.OK and matched_id is not None:
@@ -227,7 +237,7 @@ def clear_address_check_decision(
     """
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.REVIEW_ADDRESS_CHECK)
     context = _context_or_refuse(uow, assembly_id)
-    respondent = _respondent_to_review(uow, assembly_id, respondent_id)
+    respondent = _respondent_to_review(uow, assembly_id, respondent_id, to_change=True)
     if respondent.address_check_decision is AddressCheckDecision.NONE:
         return
     respondent.clear_address_check_decision(user_id, note=note.strip())

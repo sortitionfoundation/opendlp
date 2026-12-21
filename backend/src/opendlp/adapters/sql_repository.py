@@ -1563,6 +1563,18 @@ class SqlAlchemyRespondentRepository(SqlAlchemyRepository, RespondentRepository)
         rows = self.session.execute(query.group_by(value)).all()
         return {AddressCheckState(row.value): row.cnt for row in rows}
 
+    def get_for_update(self, respondent_id: uuid.UUID) -> Respondent | None:
+        # populate_existing reads the row again even when this session already
+        # holds the respondent, so a stale copy cannot hide another writer's commit.
+        return (
+            self.session
+            .query(Respondent)
+            .filter(orm.respondents.c.id == respondent_id)
+            .populate_existing()
+            .with_for_update()
+            .first()
+        )
+
     def get_waiting_for_address_check(self, assembly_id: uuid.UUID) -> list[Respondent]:
         return (
             self.session

@@ -78,6 +78,20 @@ class TestTheLockOnTheInvitedAddresses:
                 assert not _could_lock(replacing, project["assembly"], shared=False)
 
 
+def test_a_decision_being_made_holds_the_respondent(postgres_session_factory, project):
+    """A second reviewer waits for the first, then reads the comments the first one wrote."""
+    free = text("SELECT id FROM respondents WHERE id = :id FOR UPDATE SKIP LOCKED")
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as first:
+        respondent_id = _respondents(first, project["assembly"])["sixteen"].id
+        decide_address_check(first, project["admin"], project["assembly"], respondent_id, AddressCheckDecision.BAD)
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as second:
+            assert second.session.execute(free, {"id": respondent_id}).first() is None
+        first.commit()
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as second:
+        assert second.session.execute(free, {"id": respondent_id}).first() is not None
+        assert second.respondents.get_for_update(respondent_id).address_check is AddressCheckState.BAD
+
+
 def _respondents(uow, assembly_id) -> dict[str, Respondent]:
     return {r.external_id: r for r in uow.respondents.get_by_assembly_id(assembly_id)}
 

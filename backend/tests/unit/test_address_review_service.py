@@ -94,6 +94,35 @@ class TestQueue:
             address_review_queue(uow, member.id, project["assembly"].id)
 
 
+REVIEW_FUNCTIONS = {
+    "queue": lambda uow, user, project: address_review_queue(uow, user.id, project["assembly"].id),
+    "review": lambda uow, user, project: get_address_review(
+        uow, user.id, project["assembly"].id, project["wrong_number"].id
+    ),
+    "decide": lambda uow, user, project: decide_address_check(
+        uow, user.id, project["assembly"].id, project["wrong_number"].id, AddressCheckDecision.OK
+    ),
+    "undo": lambda uow, user, project: clear_address_check_decision(
+        uow, user.id, project["assembly"].id, project["wrong_number"].id
+    ),
+}
+
+
+class TestWhoMayReview:
+    @pytest.mark.parametrize("function", REVIEW_FUNCTIONS)
+    @pytest.mark.parametrize("role", [AssemblyRole.CONFIRMATION_CALLER, AssemblyRole.READ_ONLY])
+    def test_a_member_who_is_not_a_manager_is_refused(self, uow, project, function, role):
+        member = add_member(uow, project["assembly"], role)
+        with pytest.raises(InsufficientPermissions):
+            REVIEW_FUNCTIONS[function](uow, member, project)
+
+    @pytest.mark.parametrize("function", REVIEW_FUNCTIONS)
+    def test_nobody_reviews_an_archived_project(self, uow, project, function):
+        project["assembly"].archive()
+        with pytest.raises(ProjectArchived):
+            REVIEW_FUNCTIONS[function](uow, project["user"], project)
+
+
 class TestOneReview:
     def _review(self, uow, project, key):
         return get_address_review(uow, project["user"].id, project["assembly"].id, project[key].id)
@@ -205,6 +234,11 @@ class TestDecide:
         self._decide(uow, project, "wrong_number", AddressCheckDecision.OK, note="the client agreed")
         assert project["wrong_number"].address_check is AddressCheckState.OK
         assert project["wrong_number"].comments[-1].text == "Address check: BAD → OK. the client agreed"
+
+    def test_a_decision_holds_the_respondent_and_the_addresses_until_it_is_saved(self, uow, project):
+        """Two reviewers at once would otherwise each write back the comments they read, and one would be lost."""
+        self._decide(uow, project, "wrong_number", AddressCheckDecision.BAD)
+        assert uow.invited_address_locks[-1] == (project["assembly"].id, True)
 
     def test_an_address_of_another_project_is_refused(self, uow, project):
         foreign = add_invited(uow, add_project(uow), "14 HIGH STREET")
