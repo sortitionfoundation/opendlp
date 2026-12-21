@@ -202,8 +202,13 @@ Three modules, each with its own callers and permissions.
 **`invited_address_service.py`** - the list.
 
 - An upload is a CSV with the postcode in the first column and the address
-  lines after it, with no heading row. The file is read in memory and never
-  stored.
+  lines after it. It needs no heading row; a first row that is plainly a heading
+  is skipped. The file is read in memory and never stored.
+- `read_invite_table` drops a postcode repeated at the end of a row and keeps
+  rows that are the same address once. It keeps a row with no postcode, which
+  can never match. It refuses the file if a row has a cell over 255 characters,
+  a postcode cell over 32, or more than 12 address lines, or if there are more
+  than 200,000 rows.
 - `replace_invited_addresses` treats the file as the whole list but applies it
   as a **difference**: an address in both keeps its row and its id. Respondents
   point at the address they matched, and wiping the table would cut every link.
@@ -225,23 +230,34 @@ Three modules, each with its own callers and permissions.
 
 **`address_review_service.py`** - a person's decisions.
 
-- `address_review_queue` lists who is waiting; `get_address_review` gives what
-  a reviewer needs for one of them, and stores nothing.
+- `address_review_queue` gives one page of who is waiting and the total;
+  `get_address_review` gives what a reviewer needs for one of them, and stores
+  nothing.
 - `decide_address_check` records `OK` or `BAD`. The note is optional.
 - `clear_address_check_decision` undoes it.
 
+**Three counts that differ on purpose.** The review queue holds those waiting
+in `POOL` or `TEST_SUBMISSION`. `address_check_counts`, for the Selection tab,
+counts `POOL` only, as only they can be selected. The recheck's report counts
+every respondent who has not been deleted, as it checks them all. A screen
+that shows two of these side by side should say what each one counts.
+
 ## Rules a change must keep
 
-**Off is inert.** While a project's check is off, nothing runs the matcher,
-nothing reads the columns, and the selection ignores them. Whatever is stored
-from an earlier "on" period is kept and may be stale; switching on rechecks
-everyone. The services ask `address_check_is_on` or get `None` for a context,
-and do nothing.
+**Off is inert.** While a project's check is off, nothing runs the matcher
+and the selection ignores the columns. Whatever is stored from an earlier "on"
+period is kept and may be stale; switching on rechecks everyone. The services
+ask `address_check_is_on` or get `None` for a context, and do nothing. The one
+thing that reads the columns while off is `get_address_check_overview`, which
+gives the stored counts to anyone who may view the project.
 
 **Every way a respondent is created or edited runs the check.** There are four
 today: `create_respondent`, `import_respondents_from_rows`, a registration
 submission, and `update_respondent`. Each calls `apply_address_check` directly
-after `apply_derivations`. A fifth must do the same. If one forgets, its
+after `apply_derivations`, except the import, which calls
+`apply_address_check_to_new` once for all its rows after its loop. A fifth
+must do the same. Cloning respondents copies the stored results and runs
+neither. If one forgets, its
 respondents stay "not checked" - which keeps them out of a selection and puts
 them in the review queue, so the mistake is visible rather than silent.
 
@@ -313,8 +329,8 @@ A test selection is gated exactly as a real one is.
 | `EXPORT_INVITED_ADDRESSES` | downloading the list | stays |
 | `DELETE_INVITED_ADDRESSES` | deleting the list | stays |
 
-Only an assembly manager holds them. See
-[Roles and Permissions](roles-and-permissions.md).
+Project managers and admins hold them today. Which roles hold a permission can
+change: [Roles and Permissions](roles-and-permissions.md) is where to look.
 
 ## Cloning a project
 
@@ -333,6 +349,8 @@ Only an assembly manager holds them. See
 The comment action `RespondentAction.ADDRESS_CHECK` is stored as text. A
 release that does not know it cannot load a respondent whose comments contain
 it. So no route that can switch the check on may be reachable until a release
-that knows the action is fully out. The routes go behind the `FF_ADDRESS_CHECK`
-feature flag for that reason; the services do not read it, because with no way
-to switch a project's check on, everything here is inert.
+that knows the action is fully out. There are no routes yet. When they are
+built they must go behind a feature flag for that reason, which the
+[UI plan](agent/1335-address-check/ui-plan.md) calls `FF_ADDRESS_CHECK`. The
+services do not read a flag, because with no way to switch a project's check
+on, everything here is inert.

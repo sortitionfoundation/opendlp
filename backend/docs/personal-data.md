@@ -204,7 +204,8 @@ with no name beside it: it identifies a household.
   from the list, replace the list with one that leaves them out.
 - **Who can read it.** Only someone holding `EXPORT_INVITED_ADDRESSES` can download the list,
   and only someone holding `REVIEW_ADDRESS_CHECK` is shown addresses from it while reviewing.
-  Both are held by assembly managers only.
+  Project managers and admins hold both today; [Roles and Permissions](roles-and-permissions.md)
+  says who holds a permission.
 - **Logs** carry counts and ids, never an address or a postcode.
 - **Cloning with respondents copies the list too**, as separate rows. Like the respondents it
   goes with, that is for training and demo data only. It is copied only for someone holding

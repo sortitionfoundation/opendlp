@@ -38,7 +38,11 @@ The journeys they must cover between them:
     `get_address_review` fills `suggestions` in both cases, so the screen only has to show them when there are any. A typed M for an N, or 2038 for 2048, is easy to miss. The mark must not rely on colour alone, and a screen reader must be told which characters differ.
 - "Skip" in the review stores nothing; the queue position is the screen's.
 - The upload is two requests — preview, then confirm — with the file held in Redis between them, never in the database or on disk. `csv_upload_stash` needs a second kind of entry for this.
-- An enum's value is never rendered: `AddressCheckState`, `AddressCheckReason` and the rest each get a labels dict.
+- An enum's value is never rendered. `AddressCheckState`, `AddressCheckReason`, `AddressCheckCalc` and `AddressCheckDecision` each have a labels dict in `domain/address_check.py`; the screens expose them to Jinja and use them.
+- **The values are written "OK", "Bad" and "Check" on every screen**, as the labels have them, never "BAD" or "CHECK". The comments stored on a respondent keep the capitals ("Address check: CHECK → BAD."), as the status comments do.
+- **`RespondentAction.ADDRESS_CHECK` needs a label on the respondent page.** `action_labels` in `templates/backoffice/assembly_view_respondent.html` falls back to the raw value, so a decision's comment would be headed `ADDRESS_CHECK`. Add `"ADDRESS_CHECK": _("Address check")` there with the first screen that can record a decision.
+- **The review queue comes a page at a time.** `address_review_queue` takes `limit` and `offset` and returns the entries with the total waiting, 50 to a page by default. The queue screen needs paging, and "next respondent" on the review screen has to work across pages.
+- **The queue, the Selection tab's counts and the recheck report count different sets of respondents** (see "Three counts that differ on purpose" in `docs/address-check.md`). Where two appear together, say what each counts.
 
 ## To be determined
 

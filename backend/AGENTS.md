@@ -207,7 +207,7 @@ the request.
   automatic Google Sheets export depends on it.
 - A new function that creates a respondent, or edits one's answers, must call
   `apply_address_check` directly after `apply_derivations`, as the four that
-  exist do. One that forgets leaves its respondents "not checked", which keeps
+  exist do (the import calls `apply_address_check_to_new` once after its loop). One that forgets leaves its respondents "not checked", which keeps
   them out of every selection while the project's address check is on. See
   [The address check](docs/address-check.md#rules-a-change-must-keep).
 - A new function that changes the registration questions, or the headings and
