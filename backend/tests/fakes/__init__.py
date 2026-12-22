@@ -14,6 +14,7 @@ from tests.fakes.google import (
 from tests.fakes.redis import FakeRedis
 from tests.fakes.rendering import FakeTemplateRenderer, FakeURLGenerator
 from tests.fakes.repositories import (
+    FakeActivityLogRepository,
     FakeAssemblyExportGSheetRepository,
     FakeAssemblyGSheetRepository,
     FakeAssemblyRepository,
@@ -52,6 +53,7 @@ __all__ = [
     "GOOGLE_SHEETS_MIMETYPE",
     "BlockingTaskRunner",
     "ClosedRepository",
+    "FakeActivityLogRepository",
     "FakeAssemblyExportGSheetRepository",
     "FakeAssemblyGSheetRepository",
     "FakeAssemblyRepository",

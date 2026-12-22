@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Self
 from sqlalchemy import text
 
 from opendlp.adapters.sql_repository import (
+    SqlAlchemyActivityLogRepository,
     SqlAlchemyAssemblyExportGSheetRepository,
     SqlAlchemyAssemblyGSheetRepository,
     SqlAlchemyAssemblyRepository,
@@ -45,6 +46,7 @@ if TYPE_CHECKING:
 
     from opendlp.domain.events import Event
     from opendlp.service_layer.repositories import (
+        ActivityLogRepository,
         AssemblyExportGSheetRepository,
         AssemblyGSheetRepository,
         AssemblyRepository,
@@ -110,6 +112,7 @@ class AbstractUnitOfWork(abc.ABC):
     registration_documents: RegistrationDocumentRepository
     email_templates: EmailTemplateRepository
     respondent_email_send_records: RespondentEmailSendRecordRepository
+    activity_log: ActivityLogRepository
 
     def __enter__(self) -> Self:
         return self
@@ -306,6 +309,7 @@ class SqlAlchemyUnitOfWork(AbstractUnitOfWork):
         self.registration_documents = SqlAlchemyRegistrationDocumentRepository(self.session)
         self.email_templates = SqlAlchemyEmailTemplateRepository(self.session)
         self.respondent_email_send_records = SqlAlchemyRespondentEmailSendRecordRepository(self.session)
+        self.activity_log = SqlAlchemyActivityLogRepository(self.session)
 
         return self
 

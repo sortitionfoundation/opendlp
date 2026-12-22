@@ -456,6 +456,7 @@ def _delete_all_test_data(session_factory):
         session.execute(orm.user_backup_codes.delete())
         session.execute(orm.email_confirmation_tokens.delete())
         session.execute(orm.password_reset_tokens.delete())
+        session.execute(orm.activity_log_entries.delete())
         session.execute(orm.selection_run_records.delete())
         session.execute(orm.respondent_email_send_records.delete())
         session.execute(orm.respondents.delete())

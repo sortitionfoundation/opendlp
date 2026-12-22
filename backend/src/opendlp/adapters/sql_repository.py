@@ -22,11 +22,12 @@ from sqlalchemy import (
     text,
     update,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, distinct_on
 from sqlalchemy.orm import Query
 from sqlalchemy.orm.util import identity_key
 
 from opendlp.adapters import orm
+from opendlp.domain.activity_log import ActivityLogEntry, ActorKind
 from opendlp.domain.address_check import AddressCheckReason, AddressCheckState, InvitedAddress
 from opendlp.domain.assembly import Assembly, AssemblyGSheet, RunSummary, SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
@@ -64,6 +65,8 @@ from opendlp.domain.value_objects import (
     SelectionTaskType,
 )
 from opendlp.service_layer.repositories import (
+    ActivityCursor,
+    ActivityLogRepository,
     AssemblyExportGSheetRepository,
     AssemblyGSheetRepository,
     AssemblyListQuery,
@@ -72,6 +75,7 @@ from opendlp.service_layer.repositories import (
     EmailConfirmationTokenRepository,
     EmailTemplateRepository,
     InvitedAddressRepository,
+    LastActivity,
     PasswordResetTokenRepository,
     RegistrationContentBlockRepository,
     RegistrationDocumentRepository,
@@ -1256,6 +1260,85 @@ class SqlAlchemyTwoFactorAuditLogRepository(SqlAlchemyRepository, TwoFactorAudit
             .limit(limit)
             .all()
         )
+
+
+class SqlAlchemyActivityLogRepository(SqlAlchemyRepository, ActivityLogRepository):
+    """SQLAlchemy implementation of ActivityLogRepository."""
+
+    def add(self, item: ActivityLogEntry) -> None:
+        self.session.add(item)
+
+    def get(self, item_id: uuid.UUID) -> ActivityLogEntry | None:
+        return self.session.query(ActivityLogEntry).filter(orm.activity_log_entries.c.id == item_id).first()
+
+    def all(self) -> Iterable[ActivityLogEntry]:
+        return self.session.query(ActivityLogEntry).order_by(orm.activity_log_entries.c.seq).all()
+
+    def list_for_assembly(
+        self,
+        assembly_id: uuid.UUID,
+        *,
+        include_personal_data: bool,
+        types: Collection[str] = (),
+        subject_id: uuid.UUID | None = None,
+        actor_user_id: uuid.UUID | None = None,
+        before: ActivityCursor | None = None,
+        limit: int = 50,
+    ) -> list[ActivityLogEntry]:
+        entries = orm.activity_log_entries.c
+        query = self.session.query(ActivityLogEntry).filter(entries.assembly_id == assembly_id)
+        if not include_personal_data:
+            query = query.filter(entries.personal_data.is_(False))
+        if types:
+            query = query.filter(entries.activity_type.in_(types))
+        if subject_id is not None:
+            query = query.filter(entries.subject_id == subject_id)
+        if actor_user_id is not None:
+            query = query.filter(entries.actor_user_id == actor_user_id)
+        if before is not None:
+            query = query.filter(
+                or_(
+                    entries.occurred_at < before.occurred_at,
+                    and_(entries.occurred_at == before.occurred_at, entries.seq < before.seq),
+                )
+            )
+        return query.order_by(entries.occurred_at.desc(), entries.seq.desc()).limit(limit).all()
+
+    def exists(
+        self,
+        assembly_id: uuid.UUID,
+        activity_type: str,
+        *,
+        include_personal_data: bool,
+        subject_id: uuid.UUID | None = None,
+    ) -> bool:
+        types = (activity_type,)
+        return bool(
+            self.list_for_assembly(
+                assembly_id,
+                include_personal_data=include_personal_data,
+                types=types,
+                subject_id=subject_id,
+                limit=1,
+            )
+        )
+
+    def last_activity(
+        self, assembly_ids: Collection[uuid.UUID], actor_kinds: Collection[ActorKind]
+    ) -> dict[uuid.UUID, LastActivity]:
+        if not assembly_ids:
+            return {}
+        entries = orm.activity_log_entries.c
+        rows = self.session.execute(
+            select(entries.assembly_id, entries.occurred_at, entries.actor_user_id)
+            .where(
+                entries.assembly_id.in_(assembly_ids),
+                entries.actor_kind.in_([kind.value for kind in actor_kinds]),
+            )
+            .ext(distinct_on(entries.assembly_id))
+            .order_by(entries.assembly_id, entries.occurred_at.desc(), entries.seq.desc())
+        )
+        return {row.assembly_id: LastActivity(row.occurred_at, row.actor_user_id) for row in rows}
 
 
 class SqlAlchemyTotpVerificationAttemptRepository(SqlAlchemyRepository, TotpVerificationAttemptRepository):

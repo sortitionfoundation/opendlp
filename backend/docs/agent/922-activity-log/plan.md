@@ -1,7 +1,7 @@
 # Activity log: data and service layers
 
-Status: **questions answered, not started** (2026-12-22). Shortcut epic sc-891,
-story sc-922. No code yet. Every question in [Questions](#questions) has a
+Status: **in progress** (started 2026-12-22). Shortcut epic sc-891,
+story sc-922. Every question in [Questions](#questions) has a
 decision; the one still to be confirmed with the team is
 [Q7](#q7-public-registrations-and-their-auto-reply-emails), and the work can
 start without it.
@@ -870,13 +870,13 @@ member who acted. The column comment and the docs should say so.
 ## Phases
 
 Branch `922-activity-log` off `main`. Each numbered step is a commit that
-leaves the suite green.
+leaves the suite green. ✅ marks a finished step.
 
 1. **Plumbing.** No visible change.
-   1. `Actor`, `ActorKind` (with a labels dict), `ActivityLogEntry` in
+   1. ✅ `Actor`, `ActorKind` (with a labels dict), `ActivityLogEntry` in
       `domain/activity_log.py`, with `value_change` and `length_change` (Q15).
       Unit tests.
-   2. Table, ORM mapping, migration (new table only: backwards compatible), and
+   2. ✅ Table, ORM mapping, migration (new table only: backwards compatible), and
       `ActivityLogRepository` with its fake. Test-data cleanup functions.
       Contract tests run against both.
    3. Base-class dispatch in `UnitOfWorkEvents._handlers_for`. Unit tests,
