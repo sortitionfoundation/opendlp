@@ -1,8 +1,10 @@
 # Activity log: data and service layers
 
-Status: **draft for review** (2026-12-01). Shortcut epic sc-891, story sc-922.
-No code yet. The questions in [Questions](#questions) need answers before
-phase 1 starts. Each one has a recommendation; an answer of "agreed" is fine.
+Status: **questions answered, not started** (2026-12-22). Shortcut epic sc-891,
+story sc-922. No code yet. Every question in [Questions](#questions) has a
+decision; the one still to be confirmed with the team is
+[Q7](#q7-public-registrations-and-their-auto-reply-emails), and the work can
+start without it.
 
 Builds on [the event bus plan](../event-message-bus/plan.md), phases 1 and 2 of
 which are built. Its [Carried forward](../event-message-bus/plan.md#carried-forward-to-the-activity-log-plan)
@@ -11,6 +13,30 @@ EB-D1 to EB-D13. Earlier notes: [922-activity_log_notes.md](../future_work/922-a
 
 The UI is out of scope. This plan covers what gets recorded, how it is stored,
 and the service functions a UI will call.
+
+## What changed in the 2026-12-22 review
+
+- **Permissions** (718, 1455) replaced `can_view_assembly` and
+  `can_manage_assembly`. Q12 and [Service functions](#10-service-functions)
+  now ask `ProjectPermission`s, and say what an archived project withholds.
+- **A role that must not see respondents exists**: Read Only (no personal
+  data). The old Q12 answer, "anyone who can view the project reads the whole
+  log", would break it. New [Q21](#q21-a-personal-data-flag-on-entries) adds the
+  flag.
+- **A third coarse event**, `RegistrationQuestionsChanged` (1446), is recorded
+  beside `RespondentSchemaChanged` in most field services. Granular events now
+  need more than one base class ([Events](#2-events)).
+- **A mistake in the first draft**: it made `RespondentsChanged` itself an
+  `ActivityEvent`, though it has no `activity_type` and is still recorded on
+  its own. The coarse events now stay outside the log.
+- **The address check** (1335) added seven writes to log, and a new
+  export of personal data. See the [second slice](#second-slice).
+- **The actor is less work than it looked**: routes get their UnitOfWork from
+  `bootstrap.get_flask_uow()`, which can set it once for all of them.
+
+Found while working through the answers: backfilled entries (Q13) are inserted
+after newer ones, so the timeline is now ordered by `occurred_at` and then
+`seq`, not by `seq` alone ([The entry](#3-the-entry)).
 
 ## Summary
 
@@ -23,8 +49,9 @@ and the service functions a UI will call.
   Services keep doing what the event bus plan set up: `uow.record(event)`.
 - Events become **granular** (`RespondentEdited`, `TargetsSaved`,
   `SelectionCompleted`…). The two coarse auto-export events become base
-  classes, and dispatch walks the class hierarchy (settling EB-D5), so
-  auto-export keeps working without each site recording two events.
+  classes (as does `RegistrationQuestionsChanged`), and dispatch walks the
+  class hierarchy (settling EB-D5), so auto-export and the generated
+  registration forms keep working without each site recording extra events.
 - The **actor** is set once by the entrypoint on the UnitOfWork, not threaded
   through every service. A loggable event recorded with no actor set raises,
   so a forgotten entrypoint fails its first test.
@@ -34,12 +61,13 @@ and the service functions a UI will call.
   entry.
 - **"Last updated"** is a query on the log, not a column, and counts team
   activity only.
-- **Reads of personal data**: I recommend logging every export and download
-  (data leaving OpenDLP) in this log now, because it helps erasure, and
-  leaving page views for a later, separate access log. See
+- **Reads of personal data**: every export and download (data leaving OpenDLP)
+  is logged here, because it helps erasure. Page views are not. See
   [Auditing reads](#auditing-reads).
-- Over 100 write functions are in scope. About two dozen call sites record an
-  event today, and 21 functions take no actor. Inventory in [Appendix A](#appendix-a-what-writes-to-a-project-today).
+- Entries about one respondent, and comments, are **flagged**, and hidden from
+  anyone without `VIEW_RESPONDENTS` (Q21).
+- Over 100 write functions are in scope. 35 functions record a coarse event
+  today, and about two dozen take no actor. Inventory in [Appendix A](#appendix-a-what-writes-to-a-project-today).
 
 ## Use cases, and what each needs from the log
 
@@ -75,19 +103,26 @@ by whom. It should point at the run record, not copy its snapshot.
 
 ### Events
 
-`domain/events.py` has `RespondentsChanged` and `RespondentSchemaChanged`, both
-carrying only `assembly_id`, and one handler (auto-export). `uow.record()` runs
+`domain/events.py` has three events, each carrying only `assembly_id`:
+
+| Event | Recorded in | Handlers |
+| --- | --- | --- |
+| `RespondentsChanged` | 14 places | auto-export |
+| `RespondentSchemaChanged` | 14 places | auto-export |
+| `RegistrationQuestionsChanged` | 18 places, 11 of them just before a `RespondentSchemaChanged` | `form_order.mark_questions_changed`, then `registration_form_sync.regenerate_generated_forms` |
+
+`uow.record()` runs
 handlers synchronously in the transaction; `uow.after_commit()` holds external
 side effects until the commit.
 
 ### Gaps that matter here
 
-- 21 write functions take no actor ([Appendix A](#c-writes-that-take-no-actor)).
+- About two dozen write functions take no actor ([Appendix A](#c-writes-that-take-no-actor)).
   Most are system work (Celery, public registration) or helpers called from a
   service that does know the user.
 - `submit_registration` records its event **after** its own `uow.commit()`.
   An activity entry written there would sit uncommitted until the route's
-  block exits. Harmless, but surprising; see the phase 2 notes.
+  block exits. None is written there (Q7), so it is left alone.
 - `check_and_update_task_health` marks runs failed from inside **GET** routes.
   That is a system action triggered by a read, and should be logged as the
   system, not as whoever loaded the page.
@@ -119,16 +154,20 @@ class ActivityEvent(Event):
 
     #: Stored in the log. Never change it once released: old rows carry it.
     activity_type: ClassVar[str]
+    #: Whether only people who may view respondents see the entry (Q21).
+    personal_data: ClassVar[bool] = False
     assembly_id: uuid.UUID
 
 
 @dataclass(frozen=True)
-class RespondentsChanged(ActivityEvent): ...      # kept as a base class for auto-export
+class RespondentsChanged(Event):                  # unchanged: not an ActivityEvent
+    assembly_id: uuid.UUID
 
 
 @dataclass(frozen=True)
-class RespondentEdited(RespondentsChanged):
+class RespondentEdited(ActivityEvent, RespondentsChanged):
     activity_type: ClassVar[str] = "respondent.edited"
+    personal_data: ClassVar[bool] = True
     respondent_id: uuid.UUID
     fields: tuple[str, ...]                        # field names, never values
 ```
@@ -138,10 +177,18 @@ class RespondentEdited(RespondentsChanged):
   (`subject_field: ClassVar[str] = "respondent_id"`). No per-event handler code.
 - `activity_type` is an explicit string so a class can be renamed without
   orphaning old rows (Q4).
-- An event that should not reach the log (a coarse base class recorded on its
-  own, or something internal) simply is not an `ActivityEvent`.
+- An event that should not reach the log (a coarse event recorded on its own,
+  or something internal) simply is not an `ActivityEvent`. This is needed:
+  `recheck_pool` and `switch_off_address_check` record a bare
+  `RespondentsChanged` as a side effect of an action that has an entry of its
+  own.
+- A change to a field records one event with three bases:
+  `RespondentFieldAdded(ActivityEvent, RegistrationQuestionsChanged,
+  RespondentSchemaChanged)`.
 - Base-class dispatch: `_handlers_for` collects the handlers for every class in
-  `type(event).__mro__`. Three lines, and the depth guard is unchanged.
+  `type(event).__mro__`, **each handler once**, as auto-export is registered for
+  two of the bases. A few lines, and the depth guard is unchanged. The order of
+  the bases is the order the handlers run in.
 
 ### 3. The entry
 
@@ -170,6 +217,7 @@ class ActivityLogEntry:
     details: Mapping[str, Any] = field(default_factory=dict)
     comment_text: str = ""
     in_reply_to: uuid.UUID | None = None
+    personal_data: bool = True
     entry_id: uuid.UUID = field(default_factory=uuid.uuid4)
 ```
 
@@ -178,7 +226,7 @@ Table `activity_log_entries`:
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | UUID PK | |
-| `seq` | `BIGINT GENERATED ALWAYS AS IDENTITY` | Total order. Several entries in one transaction share a timestamp, and UUIDs don't sort. |
+| `seq` | `BIGINT GENERATED ALWAYS AS IDENTITY` | Settles the order of entries with the same `occurred_at`. Not the order of the timeline by itself: a backfilled entry is inserted long after it happened. |
 | `assembly_id` | UUID, FK `assemblies.id` `ON DELETE CASCADE`, not null | A project's log goes with the project. |
 | `occurred_at` | timestamptz, not null | Set in Python at `record` time, not `now()`, which is fixed for the whole transaction. |
 | `actor_kind` | `String(20)`, not null | Plain string, not `EnumAsString` (Q4). |
@@ -188,8 +236,9 @@ Table `activity_log_entries`:
 | `details` | JSON, not null, default `{}` | Ids, counts, enum values, non-personal before/after values. |
 | `comment_text` | Text, not null, default `''` | Free text a person wrote. A column of its own so it can be found and redacted (Q11). |
 | `in_reply_to` | UUID, FK `activity_log_entries.id`, nullable | A comment replying to an entry. |
+| `personal_data` | Boolean, not null, default true | Shown only to people with `VIEW_RESPONDENTS` (Q21). The handler copies it from the event class. True unless something says otherwise, so a mistake hides an entry rather than showing it. |
 
-Indexes: `(assembly_id, seq DESC)` for the timeline; `(assembly_id, activity_type)`
+Indexes: `(assembly_id, occurred_at DESC, seq DESC)` for the timeline; `(assembly_id, activity_type)`
 for "has X been done"; `(assembly_id, actor_kind, occurred_at DESC)` for last
 updated; `(subject_id)` for "everything about this run / page".
 
@@ -204,22 +253,43 @@ Rules for `details`, so old rows keep rendering:
   Respondents are referred to by `Respondent.id`.
 
 Repository `uow.activity_log`: `add(entry)`, `list_for_assembly(assembly_id,
-*, types=(), subject_id=None, actor_user_id=None, before_seq=None, limit=50)`,
-`last_team_activity(assembly_ids) -> dict[uuid, (datetime, user_id)]`,
-`exists(assembly_id, activity_type, subject_id=None)`.
+*, types=(), subject_id=None, actor_user_id=None, before=None, limit=50,
+include_personal_data)`, with `include_personal_data` required so no caller
+forgets it; `last_team_activity(assembly_ids) -> dict[uuid, (datetime, user_id)]`,
+`exists(assembly_id, activity_type, subject_id=None)`. The cursor `before` is an
+`(occurred_at, seq)` pair.
+
+#### Before and after values
+
+One helper in `domain/activity_log.py`, `value_change(old, new)`, makes what is
+stored for a changed value (Q15):
+
+- normally `[old, new]`;
+- `{"old_length": 1840, "new_length": 2015}` when either side is text over 500
+  characters (`MAX_LOGGED_TEXT`).
+
+The page intro, form HTML, thank-you page and auto-reply body always use the
+lengths, through a second helper, `length_change(old, new)`. They can be very
+long, and may name a contact person. The renderer tells the two shapes apart and
+says "changed the intro (1,840 to 2,015 characters)". Fields that may hold
+personal data (reply-to, respondent fields) record their name only, as before.
 
 ### 4. The actor
 
-Recommended (Q1): the entrypoint says who is acting when it builds the
-UnitOfWork, and the handler reads it from there.
+The entrypoint says who is acting when it builds the
+UnitOfWork, and the handler reads it from there (Q1).
 
 ```python
-uow = bootstrap.get_uow(actor=Actor.user(current_user.id))     # a logged-in route
-uow = bootstrap.get_uow(actor=Actor.public())                  # the registration form
-uow = bootstrap.get_uow(actor=Actor.system())                  # a Celery job with no user
-uow.act_as(Actor.user(record.user_id))                         # a task, once it has read its run record
+uow = bootstrap.get_flask_uow()          # a route: acts as current_user when someone is signed in
+uow.act_as(Actor.public())               # the registration form, whoever is signed in
+uow.act_as(Actor.system())               # a Celery job with no user
+uow.act_as(Actor.user(record.user_id))   # a task, once it has read its run record
 ```
 
+- `get_flask_uow()` makes the UnitOfWork for almost every route (193 calls), so
+  setting the actor there covers them all. Celery, the CLI, the public
+  registration form and the few users of `get_flask_uow_factory()` call
+  `act_as` themselves.
 - `uow.actor` defaults to `None`. Recording an `ActivityEvent` with no actor
   raises `MissingActorError`. Every entrypoint that writes is exercised by some
   test, so a missing actor shows up at once.
@@ -227,6 +297,9 @@ uow.act_as(Actor.user(record.user_id))                         # a task, once it
   in the details where it helps the sentence ("…, run in the background").
 - `check_and_update_task_health` switches to `Actor.system()` for the entries
   it writes, whatever the request's actor.
+- Nothing records an entry as `PUBLIC` yet, because registrations are not logged
+  (Q7). The registration form still sets it, so that nothing done there is ever
+  put down to whoever happens to be signed in.
 - The all-zeros author UUID on registration comments gets a named constant
   (carried forward from the event bus plan) and stays as it is.
 
@@ -284,21 +357,27 @@ does, cannot be translated afterwards.
 - The log holds ids, counts and non-personal values (EB-D10). Erasing a
   respondent leaves every entry valid; the renderer shows "a deleted
   respondent".
+- That is not the same as holding **no personal data**. "Respondent 1234 was
+  moved to withdrawn on Tuesday" is about one person for as long as their
+  record exists, and the renderer puts their name to it. Those entries are
+  flagged, and hidden from anyone without `VIEW_RESPONDENTS` (Q21).
 - Team members appear as `actor_user_id`. They are users, already shown on the
   Team card to the same readers.
 - Two places personal data could get in, both named in Q11 and Q15:
   - **comment text**, which people type and may name a respondent;
   - **before/after values** of free-text project fields such as the reply-to
-    address. The plan records the field name only for those.
+    address, which record the field name only, and page and email content,
+    which records lengths only.
 - `docs/personal-data.md` gains a short section saying what the log holds and
-  that comment text is the one free-text column.
+  that comment text is the one free-text column. It also holds the reason given
+  for a redaction.
 - The table goes into `_delete_all_test_data()` and
   `delete_all_except_standard_users()`, before `assemblies` and `users`.
 
 ### 9. Keeping it complete
 
 The log is only useful if nothing writes to a project without an entry. A new
-service that forgets `uow.record(...)` would go unnoticed. Recommended (Q17):
+service that forgets `uow.record(...)` would go unnoticed. So (Q17):
 
 - A test-only SQLAlchemy `before_commit` listener, installed by a fixture for
   the integration, e2e and BDD suites. If the session has new, dirty or
@@ -306,7 +385,8 @@ service that forgets `uow.record(...)` would go unnoticed. Recommended (Q17):
   recorded on the UoW, it fails the test, naming the table.
 - An allow-list for writes that are deliberately silent: the run record's
   progress updates, `get_or_create_*`, auto-export's title/URL refresh,
-  `questions_updated_at`, rate-limit counters.
+  `questions_updated_at`, regenerated registration forms (1446 D6), public
+  registrations (Q7), rate-limit counters.
 
 This catches the omission in the first test that exercises the new code,
 which a grep-based checker in `just check` could not.
@@ -317,19 +397,21 @@ which a grep-based checker in `just check` could not.
 
 | Function | Permission | Returns |
 | --- | --- | --- |
-| `list_activity(uow, user_id, assembly_id, *, filters, before_seq, limit)` | `can_view_activity_log` | entries with rendered sentences, and the next cursor |
-| `add_comment(uow, user_id, assembly_id, text, in_reply_to=None)` | `can_comment_on_assembly` | the entry |
-| `redact_comment(uow, user_id, entry_id, reason)` | `can_manage_assembly` | – |
+| `list_activity(uow, user_id, assembly_id, *, filters, before, limit)` | `VIEW_PROJECT`; flagged entries only with `VIEW_RESPONDENTS` | entries with rendered sentences, and the next cursor |
+| `add_comment(uow, user_id, assembly_id, text, in_reply_to=None)` | `COMMENT_ON_PROJECT` (new) | the entry |
+| `redact_comment(uow, user_id, entry_id, reason)` | `REDACT_PROJECT_COMMENTS` (new) | – |
 | `last_updated(uow, user_id, assembly_ids)` | filtered to what the user can see | `{assembly_id: (when, who)}` |
-| `has_happened(uow, user_id, assembly_id, activity_type, subject_id=None)` | `can_view_assembly` | bool |
+| `has_happened(uow, user_id, assembly_id, activity_type, subject_id=None)` | as `list_activity` | bool |
 
-The two new capabilities go in `permissions.py` and
-`docs/roles-and-permissions.md` (Q12).
+The two new permissions go in `ProjectPermission` and `PROJECT_ROLE_GRANTS`
+(`domain/permissions.py`) and in `docs/roles-and-permissions.md` (Q12).
 
 ## Event catalogue
 
 The first slice is EB-D11. **Fields** leaves out `assembly_id`, which every
-event has. **Base** marks the auto-export base class it extends (RC =
+event has. Every event with a `respondent_id`, and `CommentAdded` and
+`CommentRedacted`, is flagged as personal data (Q21). Old and new values are
+subject to the [length limit](#before-and-after-values). **Base** marks the auto-export base class it extends (RC =
 `RespondentsChanged`, RSC = `RespondentSchemaChanged`). Today's call sites are
 in [Appendix A](#appendix-a-what-writes-to-a-project-today).
 
@@ -354,17 +436,19 @@ in [Appendix A](#appendix-a-what-writes-to-a-project-today).
 | | `RespondentDeleted` (`respondent.deleted`) — personal data erased | `respondent_id` | RC | user |
 | | `RespondentsReset` (`respondents.reset`) | `count`, `run_id` | RC | user |
 | | `AllRespondentsDeleted` (`respondents.all_deleted`) | `count` | RC | user |
-| | `RespondentRegistered` (`respondent.registered`) | `respondent_id`, `page_id` — see Q7 | RC | public |
-| Selection | `SelectionStarted` (`selection.started`) | `run_id`, `task_type`, `test: bool`, `has_comment` | | user (monitor: system) |
+| Selection | `SelectionStarted` (`selection.started`) | `run_id`, `task_type`, `test: bool`, `has_comment`, `address_check_left_out: bool` | | user (monitor: system) |
 | | `SelectionCompleted` (`selection.completed`) | `run_id`, `selected_count` | RC for DB selections | user via task |
 | | `SelectionFailed` (`selection.failed`) | `run_id`, `reason`: error / timed out / stuck / lost worker | | user via task, or system |
 | | `SelectionCancelled` (`selection.cancelled`) | `run_id` | | user |
 | | `OldTabsDeleted` (`gsheet.old_tabs_deleted`) | `run_id`, `count` | | user via task |
 | Export | `AutoExportTurnedOn` / `AutoExportTurnedOff` | `kind`, `spreadsheet_id` | | user |
-| | `AutoExportFailed` (`export.auto_failed`) | `kind`, `reason` — see Q8 | | system |
-| | `DataExported` (`export.done`) — see [Auditing reads](#auditing-reads) | `what` (respondents / selected / remaining / targets / dashboard), `status_filter`, `count`, `destination` (CSV download / Google Sheet), `spreadsheet_id`, `run_id` | | user |
+| | `AutoExportFailed` (`export.auto_failed`) | `kind`, `reason`. Only the first failure after a success (Q8) | | system |
+| | `AutoExportRecovered` (`export.auto_recovered`) | `kind`. The first success after a failure | | system |
+| | `DataExported` (`export.done`) — see [Auditing reads](#auditing-reads) | `what` (respondents / selected / remaining / targets / dashboard / invited addresses), `status_filter`, `round_run_id` when one selection round is exported, `count`, `destination` (CSV download / Google Sheet), `spreadsheet_id`, `run_id` | | user |
 | Registration pages | `RegistrationPageCreated` / `Duplicated` / `Deleted` / `Renamed` | `page_id`, `name` (and `source_page_id`) | | user |
-| | `RegistrationPageEdited` (`registration_page.edited`) | `page_id`, `parts`: intro / form / thank-you / style / settings | | user |
+| | `RegistrationPageEdited` (`registration_page.edited`) | `page_id`, `parts`: lengths for intro / form / thank-you, old and new for style and settings | | user |
+| | `FormGenerationTurnedOn` / `Off` | `page_id`. Regenerating the form is not logged (1446 D6) | | user |
+| | `MultiplePagesAllowed` / `Disallowed` | | | user |
 | | `RegistrationPagePublished` / `Unpublished` / `Closed` / `Reopened` | `page_id`, `bulk: bool`, `reason` code | | user |
 | | `AutoReplyTurnedOn` / `Off`, `AutoReplyTemplateChanged` | `page_id`, `template_id` | | user |
 | Team | `TeamMemberAdded` / `RoleChanged` / `Removed` | `user_id` (subject), `role`, `old_role` | | user |
@@ -374,27 +458,27 @@ in [Appendix A](#appendix-a-what-writes-to-a-project-today).
 
 | Area | Events |
 | --- | --- |
-| Respondent fields | `RespondentFieldAdded` / `Changed` / `Deleted`, `ChoiceOptionAdded` / `Changed` / `Removed`, `FormItemsReordered`, `FieldTypesGuessed`, `SchemaUpdatedFromHeaders` (all RSC); `ContentBlockAdded` / `Changed` / `Deleted` |
+| Respondent fields | `RespondentFieldAdded` / `Changed` / `Deleted`, `ChoiceOptionAdded` / `Changed` / `Removed`, `FormItemsReordered`, `SchemaUpdatedFromHeaders` (all RSC and `RegistrationQuestionsChanged`; derived fields RSC only); `FieldTypesGuessed`, `ContentBlockAdded` / `Changed` / `Deleted` (`RegistrationQuestionsChanged` only) |
 | Derived fields and target sources | `DerivedFieldCreated` / `Changed` / `Recomputed` (RC), `LargeMappingUploaded`, `TargetSourceConfigured`, `FieldAdopted`, `TargetResynced`, `TargetSourceUnlinked` |
 | Settings | `SelectionSettingsChanged` (`changes` as old/new — all non-personal), `GSheetConfigured` / `GSheetConfigChanged` (URL and tab names), `CSVConfigChanged` |
-| Registration assets | `RegistrationImageAdded` / `Deleted` / `AltTextChanged`, `RegistrationDocumentAdded` / `Deleted` / `Relabelled`, `EmailTemplateCreated` / `Changed` / `Deleted` — restoring what 830 dropped |
-| Emails | `RespondentEmailed` (when `send_templated_email` gets a caller); auto-replies: see Q7 |
+| Registration assets | `RegistrationImageAdded` / `Deleted` / `AltTextChanged`, `RegistrationDocumentAdded` / `Deleted` / `Relabelled`, `EmailTemplateCreated` / `Changed` (old and new subject, body length) / `Deleted` — restoring what 830 dropped |
+| Address check | `AddressCheckTurnedOn` / `Off`, `AddressCheckQuestionsChanged` (field keys), `InvitedAddressesReplaced` (`stored`, `added`, `removed`), `InvitedAddressesDeleted` (`count`), each with the recheck's counts where it ran one; `AddressCheckDecided` / `DecisionCleared` (`respondent_id`, `decision` — RC, flagged). Counts and ids only, never an address or the reviewer's note. Must land before `FF_ADDRESS_CHECK` is switched on anywhere. |
+| Emails | `RespondentEmailed` (when `send_templated_email` gets a caller). Auto-replies are not logged (Q7) |
 | Respondent comments | `RespondentCommentAdded` (`respondent_id`) — the event bus plan noted it records nothing today |
 
 ## Auditing reads
 
-You asked whether reads of personal data should be audited. My view: **split
-it**. Some reads are events in a project's life and belong in this log; most
+Should reads of personal data be audited? The answer is to **split it** (Q16). Some reads are events in a project's life and belong in this log; most
 are not, and need a different store if we want them.
 
-What the inventory found: 16 places reveal or send respondent data, and **none
+What the inventory found (2026-12-01): 16 places reveal or send respondent data, and **none
 records the read**. Request logs carry the path but **not the user id**, so
 today nobody can answer "who looked at this person's record?".
 
 ### Data leaving OpenDLP: log it here, in the first slice
 
 Every CSV download and Google Sheets export (respondents, selected panel,
-remaining pool; manual and auto), and writes of Selected/Remaining tabs to the
+remaining pool, invited addresses; manual and auto), and writes of Selected/Remaining tabs to the
 organiser's own sheet.
 
 - These create **copies we cannot erase**. `personal-data.md` already says the
@@ -409,7 +493,7 @@ Implementation note: the download routes have no transaction that commits
 today beyond the read. They become writes, which is fine, and the
 completeness guard does not apply to them (nothing project-scoped changes).
 
-### Viewing pages: a separate access log, later, if at all
+### Viewing pages: not in this log
 
 Viewing the respondents list, one respondent, the edit form, or the selected
 panel in the selection page.
@@ -429,23 +513,25 @@ panel in the selection page.
 If we want it, the shape is a separate `personal_data_access` table (actor,
 project, what kind of view, respondent id or page number, when), written by a
 small decorator on the routes in the inventory, with a Celery beat job that
-deletes rows past retention. **A cheap first step** worth doing regardless:
-bind `user_id` into the structlog context in `before_request`, so the request
-log can already answer the question, within the log retention period.
+deletes rows past retention. That is not planned (Q16).
 
-That is Q16.
+**What this work does instead:** bind `user_id` into the structlog context in
+`before_request`, so the request log can answer the question within the log
+retention period. Read the id from the session, so that a request which never
+needs the user doesn't load them.
 
 ## Questions
 
-Each question lists options, then my recommendation.
+Each question lists the options, the recommendation, and what was decided on
+2026-12-22.
 
 ### Q1. How does the actor reach the log entry?
 
-- **A. On the UnitOfWork**, set by the entrypoint (`get_uow(actor=...)`,
-  `uow.act_as(...)`); the handler reads `uow.actor`. Services don't change
+- **A. On the UnitOfWork**, set by the entrypoint (`get_flask_uow()` for
+  routes, `uow.act_as(...)` elsewhere); the handler reads `uow.actor`. Services don't change
   signature. Missing actor raises.
 - **B. On every event**, as an `actor: Actor` field. Explicit and easy to see
-  in a test, but 21 functions need an actor threaded through first, every
+  in a test, but about two dozen functions need an actor threaded through first, every
   event construction gets longer, and services already pass `user_id` around
   for permission checks — a second copy of the same fact.
 - **C. A `contextvars` variable** set per request/task. Least code, but
@@ -455,15 +541,20 @@ Each question lists options, then my recommendation.
 it is the one place that knows whether this is a user, the public or a job.
 Unit tests set the actor on `FakeUnitOfWork` once, in its fixture.
 
+**Decided:** A.
+
 ### Q2. Granular events: subclasses of the coarse ones, or record both?
 
 - **A. Subclass.** `RespondentEdited(RespondentsChanged)`; dispatch walks the
   MRO. Each site records one event. Settles EB-D5 as "base-class dispatch".
 - **B. Record both** at each site: the coarse event for auto-export and a
-  granular one for the log. Exact-type dispatch stays, but each of ~24 sites
-  doubles and they can drift apart.
+  granular one for the log. Exact-type dispatch stays, but every site gains
+  an event, field changes would record three, and they can drift apart.
 
-**Recommend A.**
+**Recommend A**, with the coarse events left outside `ActivityEvent` and a
+field change inheriting from both of the ones it needs ([Events](#2-events)).
+
+**Decided:** A, to be tried. If base-class dispatch turns out awkward, B is the fallback.
 
 ### Q3. One generic handler, or one per event?
 
@@ -475,6 +566,8 @@ Unit tests set the actor on `FakeUnitOfWork` once, in its fixture.
 **Recommend A**, with an escape hatch: an event may define
 `activity_details() -> dict` if it needs to reshape its fields.
 
+**Decided:** A.
+
 ### Q4. How is the activity type stored?
 
 - **A. Plain string** with an explicit `activity_type` class variable, unknown
@@ -485,12 +578,16 @@ Unit tests set the actor on `FakeUnitOfWork` once, in its fixture.
 
 **Recommend A.** Same reasoning for `actor_kind`, though new kinds will be rare.
 
+**Decided:** A.
+
 ### Q5. Store sentences or data?
 
 - **A. Data**, rendered at read time in the reader's language.
 - **B. English sentences**, as `RegistrationPage.activity` does.
 
 **Recommend A.** B can never be translated and fixes the wording forever.
+
+**Decided:** A.
 
 ### Q6. How fine-grained are respondent entries?
 
@@ -503,6 +600,8 @@ Unit tests set the actor on `FakeUnitOfWork` once, in its fixture.
 **Recommend A.** Confirmation callers changing statuses is exactly the
 "has this been done" trail. The UI can collapse runs of them ("Alex changed
 the status of 14 respondents").
+
+**Decided:** A.
 
 ### Q7. Public registrations and their auto-reply emails
 
@@ -520,6 +619,9 @@ timeline. Registrations are not something the team did, and they are excluded
 from "last updated" anyway (Q9). If you'd rather have A, it is cheap: the
 event is already being recorded.
 
+**Decided:** B for now, **to be checked with the team**. A and C are written up in
+[activity_log_registrations.md](../future_work/activity_log_registrations.md).
+
 ### Q8. Auto-export runs
 
 Auto-export can run every minute while registrations come in.
@@ -532,6 +634,8 @@ Auto-export can run every minute while registrations come in.
 **Recommend C.** "It stopped working on Tuesday and started again on Thursday"
 is what someone looking at a stale sheet needs.
 
+**Decided:** C.
+
 ### Q9. What counts as "last updated"?
 
 - **A. Team actions only** (`actor_kind = user`).
@@ -541,14 +645,18 @@ is what someone looking at a stale sheet needs.
 **Recommend A for auto-archive and the project list**, with the query taking
 the actor kinds as a parameter so C is free if it's ever wanted.
 
+**Decided:** A, with the actor kinds as a parameter of the query.
+
 ### Q10. Auto-archive: in this work?
 
-Needs a beat job, a threshold, a warning to the team before it happens,
-and probably read-only archived projects (not built; see the 1379 plan).
+Needs a beat job, a threshold, and a warning to the team before it happens.
+Archived projects are now frozen (1379, 1455), which it would have needed.
 
 **Recommend out of scope.** This plan delivers the query. A separate story
 decides the threshold (6 months? 12 after the first event date?) and whether to
 warn first.
+
+**Decided:** Out of scope.
 
 ### Q11. Comments: editing, deleting, and personal data in them
 
@@ -564,21 +672,35 @@ also a column of its own, so an erasure request can search it.
 
 Related, found while looking: `Respondent.delete_personal_data()` does not
 blank that respondent's comments. A comment like "spoke to Jo, she's moving to
-Leeds" survives erasure. That's a pre-existing gap, for its own issue.
+Leeds" survives erasure. That's a pre-existing gap, now written up in
+[address_check_notes_survive_erasure.md](../future_work/address_check_notes_survive_erasure.md).
+The two should be settled alike.
+
+**Decided:** C.
 
 ### Q12. Who can read the log, and who can comment?
 
-- Read: **A.** anyone who can view the project (managers, confirmation callers,
-  read-only, admins); **B.** managers and admins only (EB-D9 named managers as
-  the reader).
-- Comment: **A.** anyone who can view; **B.** anyone who can edit respondents
-  (managers, callers); **C.** managers only.
+Permissions are now asked by name, so this is which ones to ask, and which
+roles hold them.
 
-**Recommend read A, comment B.** The log holds no personal data and shows team
-members who are already on the Team card, so hiding it from read-only users
-protects nothing. Read-only means "changes nothing", and a comment is a
-change, hence B for comments. Both go behind new capability functions so the
-answer is easy to change.
+- Read: **A.** anyone with `VIEW_PROJECT`, with the flagged entries (Q21) left
+  out for those without `VIEW_RESPONDENTS`; **B.** a new `VIEW_ACTIVITY_LOG`,
+  held by managers and admins only (EB-D9 named managers as the reader).
+- Comment, with a new `COMMENT_ON_PROJECT`: **A.** managers and confirmation
+  callers, the same as `COMMENT_ON_RESPONDENTS`; **B.** managers only;
+  **C.** everyone, read-only roles included.
+- Redact, with a new `REDACT_PROJECT_COMMENTS`: managers (and admins).
+
+**Recommend read A, comment A.** With the flagged entries left out, what
+remains is no more than the project's own pages show the same person.
+Read-only means "changes nothing", and a comment is a change.
+
+On an **archived** project: `COMMENT_ON_PROJECT` is withheld, as
+`COMMENT_ON_RESPONDENTS` is. `REDACT_PROJECT_COMMENTS` stays, because removing
+personal data must always be possible; that is why it is a permission of its
+own.
+
+**Decided:** Read A, comment A, redact as described.
 
 ### Q13. Backfill existing projects?
 
@@ -595,6 +717,8 @@ answer is easy to change.
 anything already backfilled). It covers "who ran the selection" for projects
 running today, which is the use case people will try first.
 
+**Decided:** B.
+
 ### Q14. What happens to `RegistrationPage.activity`?
 
 - **A. Keep it**, and record page events in the log as well. Two records of
@@ -606,6 +730,9 @@ running today, which is the use case people will try first.
 **Recommend A now, B later** as its own small story, once the backfill has run
 in production and been checked.
 
+**Decided:** A now. B is written up in
+[retire_registration_page_activity.md](../future_work/retire_registration_page_activity.md).
+
 ### Q15. How much before/after detail?
 
 - **A. Old and new values for non-personal fields** (title, question, dates,
@@ -616,6 +743,17 @@ in production and been checked.
   be answered from the log alone.
 
 **Recommend A.** The target numbers are the heart of the drift question.
+
+**Decided:** A, with a limit on length:
+
+- **Content is never stored**, however short: the page intro, form HTML,
+  thank-you page and auto-reply body. The entry says which part changed and its
+  old and new length.
+- **Any other text over 500 characters** on either side is recorded by its old
+  and new length instead of its value. That is the general rule, so a new field
+  needs no decision of its own.
+
+See [Before and after values](#before-and-after-values).
 
 ### Q16. Reads of personal data
 
@@ -629,6 +767,8 @@ in production and been checked.
 **Recommend A**, with B as a separate story if a customer or a DPO asks for it.
 Reasoning in [Auditing reads](#auditing-reads).
 
+**Decided:** A, including putting `user_id` in the request logs.
+
 ### Q17. How do we stop new code forgetting to log?
 
 - **A. A test-time `before_commit` guard** ([Keeping it complete](#9-keeping-it-complete)).
@@ -641,6 +781,8 @@ Reasoning in [Auditing reads](#auditing-reads).
 **Recommend A.** It needs an allow-list, which is itself useful documentation
 of what is deliberately not logged.
 
+**Decided:** A.
+
 ### Q18. Project-scoped only?
 
 Site-level events (accounts, invites, global role changes, 2FA) have no
@@ -648,7 +790,10 @@ project. Making `assembly_id` nullable would let one table serve both.
 
 **Recommend project-scoped only**, `assembly_id NOT NULL`. A site log has a
 different reader (admins), and `two_factor_audit_log` already covers part of
-it. A team membership change *is* project-scoped and is in the first slice.
+it. (The versions of the terms a user agreed to, 1226, are on the user as well.)
+A team membership change *is* project-scoped and is in the first slice.
+
+**Decided:** Project-scoped only.
 
 ### Q19. What happens to entries when a user is deleted?
 
@@ -665,6 +810,8 @@ Nothing deletes users today; accounts are disabled. But other tables differ:
 **Recommend A**, and a line in `personal-data.md` that users should be blanked,
 not deleted, to keep the trail useful.
 
+**Decided:** A.
+
 ### Q20. Which selection tasks are logged?
 
 - Real selections and replacements: yes.
@@ -676,6 +823,50 @@ not deleted, to keep the trail useful.
 - Deleting old tabs: yes, it changes the organiser's sheet.
 - The monitor project's runs: no; they are pruned anyway.
 
+**Decided:** As recommended. Test selections are logged, and count as team activity in
+"last updated".
+
+### Q21. A personal data flag on entries
+
+Read Only (no personal data) may see the project and counts, "never a
+respondent". So some entries must be hidden from that role. Read Only (all
+data) holds `VIEW_RESPONDENTS` and sees everything.
+
+Never saving personal data in the log does not remove the need: an entry that
+points at one respondent is about that person, and is shown with their name.
+And comments are free text.
+
+**How to mark them:**
+
+- **A. A `personal_data` column**, copied from the event class when the entry is
+  written. The query filters on it, so pages stay full and the cursor works. An
+  entry whose type the running code doesn't know is still filtered correctly.
+- **B. No column**: work it out from `activity_type` when reading. Nothing to
+  store, and changing our mind about a type applies to old entries too. But the
+  query needs the list of types, and comments can only be all or nothing.
+- **C. No flag**: the role can't see the log at all (Q12 read B, or the log
+  asks `VIEW_RESPONDENTS`). Simplest, but it hides "who ran the selection" and
+  "who changed the targets", which that role may know.
+
+**Recommend A**, defaulting to true.
+
+**What is flagged:** every entry with a respondent as its subject, address
+check decisions included, and every comment. Bulk entries ("30 people
+selected", "412 respondents imported") are counts, which the role may see.
+
+**Comments** are the judgement call. Hiding them all is safe but loses "we
+dropped the 18-24 minimum because…" for that role. The alternative is a box
+the author ticks, which relies on people judging it correctly. **Recommend
+hiding them all to start with**; the column means a tick box can be added later
+without a migration.
+
+**The name.** `personal_data` is what you called it and reads well. Strictly the
+flag means "about a respondent": every entry holds personal data about the team
+member who acted. The column comment and the docs should say so.
+
+**Decided:** A, defaulting to true, with every comment hidden from people without
+`VIEW_RESPONDENTS`.
+
 ## Phases
 
 Branch `922-activity-log` off `main`. Each numbered step is a commit that
@@ -683,30 +874,34 @@ leaves the suite green.
 
 1. **Plumbing.** No visible change.
    1. `Actor`, `ActorKind` (with a labels dict), `ActivityLogEntry` in
-      `domain/activity_log.py`. Unit tests.
+      `domain/activity_log.py`, with `value_change` and `length_change` (Q15).
+      Unit tests.
    2. Table, ORM mapping, migration (new table only: backwards compatible), and
       `ActivityLogRepository` with its fake. Test-data cleanup functions.
       Contract tests run against both.
    3. Base-class dispatch in `UnitOfWorkEvents._handlers_for`. Unit tests,
-      including that auto-export still fires for `RespondentsChanged` itself.
+      including that auto-export still fires for `RespondentsChanged` itself,
+      and that a handler registered for two of an event's bases runs once.
    4. `ActivityEvent` base class; `uow.actor` and `act_as`; `MissingActorError`;
       the generic handler, registered for `ActivityEvent`.
-   5. Every entrypoint passes its actor: routes (a helper beside
-      `get_uow` usage), public registration, Celery tasks, CLI. This is the
-      wide commit; it changes no behaviour yet.
+   5. Every entrypoint sets its actor: `get_flask_uow()` for the routes, and
+      `act_as` in public registration, Celery tasks and the CLI. It changes no
+      behaviour yet.
    6. `activity_log_service`: `add_comment`, `redact_comment`, `list_activity`,
-      `last_updated`, `has_happened`; capabilities in `permissions.py`;
-      renderer skeleton.
+      `last_updated`, `has_happened`; the two new permissions; renderer skeleton.
+   7. `user_id` in the request logs (Q16).
 2. **First slice of events** (EB-D11), one commit per area: project, team,
    targets, respondents, selection, exports, registration pages. Each converts
    its call sites, adds renderers and tests, and turns the coarse
    `RespondentsChanged(assembly_id)` calls in that area into the granular
-   subclass. `submit_registration`'s record moves before its commit (or the
-   commit goes, if nothing needs it mid-block).
+   subclass, except in `submit_registration`, which is not logged (Q7).
 3. **Completeness guard** (Q17) and its allow-list. Expect it to find the gaps
    phase 2 missed; fix them in the same step.
-4. **Second slice.**
-5. **Backfill CLI** (Q13).
+4. **Second slice**, the address check first if its UI is close.
+5. **Backfill CLI** (Q13). It makes each entry from its event class, so that the
+   personal data flag is right: nothing it writes is about one respondent. The
+   old page activity is English text, so only the action, author and time are
+   carried over, not the sentence.
 6. **Docs.** `docs/architecture.md` (base-class dispatch, the actor), a new
    `docs/activity-log.md` for the event catalogue and the rules for `details`,
    `personal-data.md`, `roles-and-permissions.md`, `AGENTS.md` (one line: a new
@@ -725,10 +920,10 @@ labels), so the `translate-catalogues` skill applies to those commits.
 
 | Level | What |
 | --- | --- |
-| Unit | Domain objects; base-class dispatch; the generic handler turns each event into the expected entry; missing actor raises; each service records the expected event (asserting on `uow.events`, as now); each renderer, including unknown types and missing keys; permission checks on the service functions. |
-| Contract | `ActivityLogRepository` real and fake: ordering by `seq`, filters, cursor paging, `last_team_activity` across several projects. |
+| Unit | Domain objects; base-class dispatch; the generic handler turns each event into the expected entry; missing actor raises; each service records the expected event (asserting on `uow.events`, as now); each renderer, including unknown types and missing keys; a value at and over the 500 character limit, and page content recorded by length only; permission checks on the service functions; every event with a `respondent_id` is flagged as personal data. |
+| Contract | `ActivityLogRepository` real and fake: ordering by `occurred_at` then `seq` (an entry inserted late but dated earlier sorts by its date), filters, cursor paging, leaving out flagged entries, `last_team_activity` across several projects. |
 | Integration | Against Postgres: a change and its entry commit together; an exception rolls both back; entries from one transaction keep their order; a Celery task's entries carry the starting user; the completeness guard fails on a write with no event. |
-| E2E | A route that edits targets leaves an entry naming the logged-in user; a public registration on a project leaves none (Q7 B); a CSV download leaves `export.done`. |
+| E2E | A route that edits targets leaves an entry naming the logged-in user; a public registration on a project leaves none (Q7 B); a CSV download leaves `export.done`. (Integration, until there is a UI: Read Only (no personal data) gets no flagged entry.) |
 | BDD | One scenario per slice once a UI exists. Before that, none: nothing is visible. |
 
 ## Risks
@@ -739,8 +934,11 @@ labels), so the `translate-catalogues` skill applies to those commits.
   (`bulk_mark_as_selected` records `SelectionCompleted` once, not per person).
 - **A handler bug fails every write** (accepted in EB-D3). The generic handler
   is small and has no branches per event, which helps.
-- **The actor plumbing touches every entrypoint.** One wide but mechanical
-  commit. The missing-actor error makes gaps loud rather than silent.
+- **The actor default in `get_flask_uow()` could be wrong for a route** where a
+  signed-in user does something as the public. The registration form is the one
+  case today, and sets its own. Elsewhere a missing actor raises.
+- **A new event about a respondent could forget its flag.** The class default is
+  false, so a unit test checks every `ActivityEvent` that has a `respondent_id`.
 - **`details` shapes ossify.** Once an entry is stored, its keys are forever.
   The renderer tests pin each shape; the "add keys only" rule is in the docs.
 - **Free-text comments are the one personal-data hole.** Mitigated by
@@ -753,21 +951,27 @@ want.
 
 - `celery/tasks.py:load_gsheet` returns `loaded.people` as its Celery result,
   so a Google Sheet's personal data sits in the Redis result backend until the
-  result expires.
+  result expires. Written up in
+  [gsheet_people_in_redis.md](../future_work/gsheet_people_in_redis.md).
 - `Respondent.delete_personal_data()` leaves the respondent's comments, which
-  may name them (Q11).
-- Request logs don't carry `user_id` (Q16).
+  may name them (Q11). Since written up in
+  [address_check_notes_survive_erasure.md](../future_work/address_check_notes_survive_erasure.md).
 - `email_template_service.assign_auto_reply_template` changes a page without
   `record_edit`, unlike its neighbours.
 - `assembly_clone_service.clone_assembly` copies respondents without recording
   `RespondentsChanged`. Harmless today (a new project has no auto-export
   configured) but it would become a log gap.
-- `Assembly.update_details()` and `Assembly.set_reply_to()` have no callers.
+- `Assembly.update_details()` and `Assembly.set_reply_to()` have no callers
+  outside the tests.
 
 ## Out of scope
 
 - The UI for browsing, filtering and commenting.
 - Auto-archive (Q10).
+- Public registrations and auto-reply emails in the log
+  ([activity_log_registrations.md](../future_work/activity_log_registrations.md)).
+- Retiring `RegistrationPage.activity`
+  ([retire_registration_page_activity.md](../future_work/retire_registration_page_activity.md)).
 - A page-view access log (Q16 B).
 - A site-wide (non-project) audit log (Q18).
 - Persisting events for replay, or an outbox. The log is a record for people,
@@ -775,7 +979,8 @@ want.
 
 ## Appendix A: what writes to a project today
 
-Taken 2026-12-01. "Event" is what it records now; "Actor" whether it takes the
+Taken 2026-12-01, brought up to date 2026-12-22. RQC is
+`RegistrationQuestionsChanged`. "Event" is what it records now; "Actor" whether it takes the
 acting user. All paths under `src/opendlp/service_layer/` unless shown.
 
 ### a. By area
@@ -786,9 +991,10 @@ acting user. All paths under `src/opendlp/service_layer/` unless shown.
 | Team | `user_service`: `grant_user_assembly_role`, `change_user_assembly_role`, `revoke_user_assembly_role`, `assign_assembly_role` | none | yes, except `assign_assembly_role` | none |
 | Targets | `target_service`: `create_target_category`, `add_target_value`, `update_target_value`, `delete_targets_for_assembly`, `relink_target_value_to_percentage`, `save_all_targets`, `recalculate_minmax_for_assembly`; `target_csv_import.import_targets_from_csv`; `target_suggestions.accept_suggestion` / `accept_all_suggestions` | RSC from `save_all_targets` only when derived fields change | yes, except recalculation | suggestions append to the value comment |
 | Respondents | `respondent_service`: `create_respondent`, `import_respondents_from_csv` / `_rows`, `reset_selection_status`, `delete_respondent`, `update_respondent`, `add_respondent_comment`, `transition_respondent_status`; `assembly_service.delete_respondents_for_assembly`; `registration_submission_service.submit_registration` (+ dev variant) | RC everywhere except `add_respondent_comment` | yes, except registration (public) | respondent comments; reset writes a run record |
-| Respondent fields | `respondent_field_schema_service` (19 functions), `derivation_service` (4), `target_source_service` (4) | RSC on most, RC on recomputes; none on `guess_field_types`, content blocks, `upload_large_mapping`, `adopt_field` | yes, except 5 schema helpers | none |
+| Respondent fields | `respondent_field_schema_service` (19 functions), `derivation_service` (4), `target_source_service` (4) | RSC and RQC on most; RQC alone on `guess_field_types` and content blocks; RSC alone on derived field changes; RC on recomputes; none on `upload_large_mapping`, `adopt_field` | yes, except 5 schema helpers | none |
 | Settings | `assembly_service`: `add_assembly_gsheet`, `update_assembly_gsheet`, `update_selection_settings`, `update_csv_config`, `get_or_create_*` (2); `export_gsheet_config.save_export_gsheet_config`; three `export_*_to_gsheet`; `respondent_export_service.disable_auto_export`; `respondent_auto_export.run_auto_export` | none | yes, except the config upsert and the auto-export run | none |
-| Registration pages | `registration_page_service` (19 functions), `registration_document_service` (3), `registration_image_service` (3), `email_template_service` (4) | none | yes | page activity on most page functions; none on assets, templates, delete |
+| Address check | `address_check_service`: `set_address_check_questions`, `enable_address_check`, `disable_address_check`, `recheck_pool`; `address_review_service`: `decide_address_check`, `clear_address_check_decision`; `invited_address_service`: `replace_invited_addresses`, `delete_invited_addresses` | RC from rechecks, switching off and decisions | yes | respondent comments for decisions |
+| Registration pages | `registration_page_service` (about 20 functions, `set_allow_multiple_registration_pages` and `set_auto_generate_form` among them), `registration_document_service` (3), `registration_image_service` (3), `email_template_service` (4) | none | yes | page activity on most page functions; none on assets, templates, delete |
 | Emails | `email_send_service.send_registration_auto_reply`, `send_templated_email` (no callers) | none | no | `RespondentEmailSendRecord` |
 | Selection | `sortition.start_*` (7), `cancel_task`, `check_and_update_task_health`; `selection_run`: `start_unclaimed_run`, `claim_assembly_for_writing`, `record_db_selection`, `fail_run`, `complete_run`; tasks `_on_task_failure`, `prune_monitor_run_records` | RC from `record_db_selection` | `start_*` and cancel yes; the rest no (the run record holds the user) | run records |
 
@@ -803,7 +1009,9 @@ auto-export task), `send_registration_auto_reply`.
 `release_links_before_deleting_all`, `relink_fields`;
 `respondent_field_schema_service`: `populate_schema_from_headers`,
 `apply_reconciliation`, `update_schema_from_headers`, `delete_derived_field`,
-`rename_derived_field`; `form_order.record_questions_changed`;
+`rename_derived_field`; `form_order.mark_questions_changed` and
+`registration_form_sync.regenerate_generated_forms` (event handlers);
+`address_check_service.switch_off_address_check`;
 `export_gsheet_config.save_export_gsheet_config`;
 `respondent_auto_export.run_auto_export`;
 `registration_submission_service.submit_registration` (+ dev variant);
@@ -821,8 +1029,9 @@ work whose entrypoint sets that.
 
 | Kind | Where | Guard |
 | --- | --- | --- |
-| Pages | respondents list (25 per page), one respondent, edit form, selected panel in the selection page and progress modal | view (edit form: edit respondent) |
-| Downloads (CSV) | respondents export, selected panel, remaining pool | manage |
+| Pages | respondents list (25 per page), one respondent, edit form, selected panel in the selection page and progress modal | `VIEW_RESPONDENTS` (edit form: `EDIT_RESPONDENTS`) |
+| Downloads (CSV) | respondents export, selected panel, remaining pool | `EXPORT_RESPONDENTS` |
+| Service only, no route yet | invited addresses (`invited_addresses_table`), address review queue | `EXPORT_INVITED_ADDRESSES`, `REVIEW_ADDRESS_CHECK` |
 | Google Sheets | manual respondents export, auto-export (Celery, no user), Selected/Remaining tabs written by gsheet selection | manage, or none for auto-export |
 | Redis | `load_gsheet` task result | manage at the route |
 | Email | registration auto-reply | public |
