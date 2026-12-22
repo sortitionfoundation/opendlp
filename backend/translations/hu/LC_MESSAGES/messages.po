@@ -1094,6 +1094,7 @@ msgid "Optional — the question the event is convened to answer"
 msgstr "Nem kötelező – a téma, amelynek megvitatására az esemény összeül"
 
 #: src/opendlp/entrypoints/forms.py
+#: templates/backoffice/components/project_card.html
 #: templates/backoffice/project_details/_rows.html
 msgid "First event date"
 msgstr "Az első esemény időpontja"
@@ -7101,11 +7102,6 @@ msgstr "Előző"
 #: templates/backoffice/data_source/_dialog.html
 msgid "Next"
 msgstr "Következő"
-
-#: templates/backoffice/components/project_card.html
-#, python-format
-msgid "Starts: %(date)s"
-msgstr "Kezdés: %(date)s"
 
 #: templates/backoffice/components/registration_page_list.html
 msgid "Create registration page"

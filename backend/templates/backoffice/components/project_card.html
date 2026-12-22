@@ -37,10 +37,9 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
     #}
     {% set menu_id = "project-actions-" ~ assembly.id %}
     <div id="assembly-{{ assembly.id }}"
-         class="assembly-card project-card rounded-lg shadow-md"
+         class="assembly-card project-card rounded-lg shadow-md flex flex-col"
          {% if can_archive %}x-data="projectRow"{% endif %}>
-        <div style="border-bottom: 1px solid var(--color-borders-dividers)"
-             class="px-6 py-4">
+        <div class="px-6 pt-4">
             <div class="flex items-start justify-between gap-2">
                 <h3 style="color: var(--color-headings);"
                     class="text-heading-lg min-w-0 break-words">
@@ -95,7 +94,7 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
                 {% endif %}
             </div>
         </div>
-        <div class="px-6 py-4">
+        <div class="px-6 py-4 flex flex-col flex-1">
             {% set registration_colours = {"published": "green", "test": "yellow"} %}
             {% if show_status or registration or uses_google_sheets %}
                 <p class="flex flex-wrap items-center gap-2 mb-4">
@@ -118,10 +117,13 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
                     {{ assembly.question[:100] }}{% if assembly.question|length > 100 %}…{% endif %}
                 </p>
             {% endif %}
+            {# At the card's bottom edge, so the dates in a row of cards line up #}
             {% if assembly.first_assembly_date %}
-                <p style="color: var(--color-secondary-text);" class="text-body-sm">
-                    {{ _("Starts: %(date)s", date=assembly.first_assembly_date|dateformat('medium')) }}
-                </p>
+                <dl style="color: var(--color-body-text);"
+                    class="text-body-sm mt-auto">
+                    <dt>{{ _("First event date") }}</dt>
+                    <dd>{{ assembly.first_assembly_date|dateformat('medium') }}</dd>
+                </dl>
             {% endif %}
         </div>
         {% if can_archive %}

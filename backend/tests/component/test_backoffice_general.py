@@ -91,7 +91,8 @@ class TestBackofficeDashboard:
         assert "<h2" not in body
         assert "Welcome back, Test Admin!" in body
         assert "Created: " not in body
-        assert "Starts: " in body
+        assert "Starts: " not in body
+        assert re.search(r"<dt>\s*First event date\s*</dt>", body)
 
     def test_cards_say_where_registration_stands(
         self, logged_in_admin: FlaskClient, fake_store, existing_assembly
