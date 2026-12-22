@@ -2081,14 +2081,6 @@ msgid "An error occurred while saving the auto-reply email"
 msgstr "Hiba történt az automatikus válasz e-mail mentése közben"
 
 #: src/opendlp/entrypoints/blueprints/backoffice_registration.py
-msgid "Enter a valid email address to send the test email to"
-msgstr "Adj meg egy érvényes e-mail címet a teszt e-mail elküldéséhez"
-
-#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
-msgid "This registration page is closed, so test emails can't be sent"
-msgstr "Ez a regisztrációs oldal le van zárva, ezért nem küldhető teszt e-mail"
-
-#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
 #, python-format
 msgid "Test email sent to %(email)s"
 msgstr "Teszt e-mail elküldve ide: %(email)s"
@@ -2107,6 +2099,14 @@ msgid "Some template variables had no value and rendered blank: %(names)s"
 msgstr ""
 "Néhány sablonváltozónak nem volt értéke, ezért üresen jelent meg: "
 "%(names)s"
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid "Enter a valid email address to send the test email to"
+msgstr "Adj meg egy érvényes e-mail címet a teszt e-mail elküldéséhez"
+
+#: src/opendlp/entrypoints/blueprints/backoffice_registration.py
+msgid "This registration page is closed, so test emails can't be sent"
+msgstr "Ez a regisztrációs oldal le van zárva, ezért nem küldhető teszt e-mail"
 
 #: src/opendlp/entrypoints/blueprints/backoffice_registration.py
 msgid "There is no auto-reply email to test yet — set one up first"
