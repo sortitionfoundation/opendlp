@@ -838,8 +838,7 @@ def _render_choice_dropdown(field: RespondentFieldDefinition, is_required: bool)
     if hint_html:
         parts.append(hint_html)
     parts.append(f'<select id="{key}" name="{key}"{aria_attr}{required_attr}>')
-    if not is_required:
-        parts.append('<option value="">— Please choose —</option>')
+    parts.append('<option value="">— Please choose —</option>')
     for opt in field.options or []:
         value_attr = html_lib.escape(opt.value, quote=True)
         text = html_lib.escape(opt.value)
@@ -886,7 +885,7 @@ def _render_date_govuk(field: RespondentFieldDefinition, required_attr: str) -> 
     parts = [
         '<div class="govuk-form-group">',
         f'<fieldset class="govuk-fieldset" role="group"{aria_attr}>',
-        f'<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">{legend}</legend>',
+        f'<legend class="govuk-fieldset__legend">{legend}</legend>',
     ]
     if hint_html:
         parts.append(hint_html)
@@ -983,7 +982,7 @@ def _render_choice_radios_govuk(field: RespondentFieldDefinition) -> list[str]:
     parts = [
         '<div class="govuk-form-group">',
         f'<fieldset class="govuk-fieldset" role="group"{aria_attr}>',
-        f'<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">{legend}</legend>',
+        f'<legend class="govuk-fieldset__legend">{legend}</legend>',
     ]
     if hint_html:
         parts.append(hint_html)
@@ -1030,8 +1029,7 @@ def _render_choice_dropdown_govuk(field: RespondentFieldDefinition, is_required:
     if hint_html:
         parts.append(hint_html)
     parts.append(f'<select class="govuk-select" id="{key}" name="{key}"{aria_attr}{required_attr}>')
-    if not is_required:
-        parts.append('<option value="" disabled hidden selected>Please select...</option>')
+    parts.append('<option value="" disabled hidden selected>Please select...</option>')
     for opt in field.options or []:
         value_attr = html_lib.escape(opt.value, quote=True)
         text = html_lib.escape(opt.value)

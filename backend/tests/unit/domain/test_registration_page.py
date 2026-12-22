@@ -1662,7 +1662,7 @@ class TestGenerateStarterFormHtml:
         assert 'name="first_name"' in html
         assert 'name="internal_note"' not in html
 
-    def test_required_dropdown_omits_placeholder_and_marks_required(self):
+    def test_required_dropdown_starts_on_placeholder_and_marks_required(self):
         fields = [
             _field(
                 "geo",
@@ -1675,7 +1675,7 @@ class TestGenerateStarterFormHtml:
         html = generate_starter_form_html(fields)
 
         assert '<select id="geo" name="geo" required>' in html
-        assert '<option value="">' not in html
+        assert '<option value="">— Please choose —</option>\n<option value="North"' in html
 
     def test_render_round_trip_substitutes_tokens(self):
         fields = [_field("first_name", 0)]
@@ -2005,7 +2005,7 @@ class TestGenerateStarterFormHtmlGovuk:
         html = generate_starter_form_html_govuk(fields)
 
         assert '<fieldset class="govuk-fieldset" role="group">' in html
-        assert '<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">Gender</legend>' in html
+        assert '<legend class="govuk-fieldset__legend">Gender</legend>' in html
         assert '<div class="govuk-radios" data-module="govuk-radios">' in html
         assert (
             '<input class="govuk-radios__input" type="radio" id="gender" name="gender" value="Female" '
@@ -2038,7 +2038,7 @@ class TestGenerateStarterFormHtmlGovuk:
         assert "{{ field_errors('geo') }}" in html
         assert "govuk-select govuk-!-width-full" not in html
 
-    def test_required_dropdown_omits_placeholder_and_marks_required(self):
+    def test_required_dropdown_starts_on_placeholder_and_marks_required(self):
         fields = [
             _field(
                 "geo",
@@ -2051,7 +2051,22 @@ class TestGenerateStarterFormHtmlGovuk:
         html = generate_starter_form_html_govuk(fields)
 
         assert '<select class="govuk-select" id="geo" name="geo" required>' in html
-        assert "Please select..." not in html
+        assert '<option value="" disabled hidden selected>Please select...</option>\n<option value="North"' in html
+
+    def test_question_titles_are_all_regular_weight(self):
+        """The size modifiers on GOV.UK labels and legends make them bold, so no question title uses one."""
+        options = [ChoiceOption(value="North")]
+        fields = [
+            _field(
+                field_type.value, i, field_type=field_type, options=options if "choice" in field_type.value else None
+            )
+            for i, field_type in enumerate(FieldType)
+        ]
+        html = generate_starter_form_html_govuk(fields)
+
+        assert "govuk-fieldset__legend" in html
+        assert "govuk-fieldset__legend--" not in html
+        assert "govuk-label--" not in html
 
     def test_html_escapes_label_and_option_value(self):
         fields = [
@@ -2311,7 +2326,7 @@ class TestGenerateStarterFormHtmlGovuk:
         html = generate_starter_form_html_govuk(fields)
 
         assert '<fieldset class="govuk-fieldset" role="group">' in html
-        assert ('<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">Date of birth</legend>') in html
+        assert ('<legend class="govuk-fieldset__legend">Date of birth</legend>') in html
         assert '<div class="govuk-date-input" id="date_of_birth">' in html
         for part, width, label, placeholder in (
             ("day", "2", "Day", "DD"),
