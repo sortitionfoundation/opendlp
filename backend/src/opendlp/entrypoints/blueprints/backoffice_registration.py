@@ -63,7 +63,11 @@ from opendlp.entrypoints.registration_hub import (
 )
 from opendlp.entrypoints.scroll_utils import redirect_preserving_scroll
 from opendlp.service_layer.assembly_service import get_assembly_nav_context
-from opendlp.service_layer.email_send_service import deliver_test_auto_reply, prepare_test_auto_reply
+from opendlp.service_layer.email_send_service import (
+    TestAutoReplySend,
+    deliver_test_auto_reply,
+    prepare_test_auto_reply,
+)
 from opendlp.service_layer.email_template_service import (
     assign_auto_reply_template,
     auto_reply_readiness_problems,
@@ -76,6 +80,7 @@ from opendlp.service_layer.exceptions import (
     DocumentQuotaExceeded,
     EmailTemplateInvalid,
     EmailTemplateNotFoundError,
+    EmailTemplateRenderError,
     ImageQuotaExceeded,
     InsufficientPermissions,
     NotFoundError,
@@ -848,6 +853,22 @@ def save_assembly_registration_email(assembly_id: uuid.UUID, url_slug: str) -> R
         return redirect_preserving_scroll(_email_section_url(assembly_id, url_slug))
 
 
+def _flash_test_send_result(result: TestAutoReplySend, to_email: str) -> None:
+    """Say whether the test email went, and which template variables rendered blank."""
+    if result.sent:
+        flash(_("Test email sent to %(email)s", email=to_email), "success")
+    else:
+        flash(_("The test email could not be sent — check the email configuration and try again"), "error")
+    if result.missing_variables:
+        flash(
+            _(
+                "Some template variables had no value and rendered blank: %(names)s",
+                names=", ".join(result.missing_variables),
+            ),
+            "warning",
+        )
+
+
 @backoffice_registration_bp.route(
     "/project/<uuid:assembly_id>/registration/<url_slug>/email/send-test", methods=["POST"]
 )
@@ -881,22 +902,14 @@ def send_assembly_registration_test_email(assembly_id: uuid.UUID, url_slug: str)
                 locale=get_locale(),
                 sender_email=email_adapter.sender_email(),
             )
-        result = deliver_test_auto_reply(email_adapter, prepared)
-        if result.sent:
-            flash(_("Test email sent to %(email)s", email=to_email), "success")
-        else:
-            flash(_("The test email could not be sent — check the email configuration and try again"), "error")
-        if result.missing_variables:
-            flash(
-                _(
-                    "Some template variables had no value and rendered blank: %(names)s",
-                    names=", ".join(result.missing_variables),
-                ),
-                "warning",
-            )
+        _flash_test_send_result(deliver_test_auto_reply(email_adapter, prepared), to_email)
         return redirect_preserving_scroll(_email_section_url(assembly_id, url_slug))
     except EmailTemplateNotFoundError:
         flash(_("There is no auto-reply email to test yet — set one up first"), "warning")
+        return redirect_preserving_scroll(_email_section_url(assembly_id, url_slug))
+    except EmailTemplateRenderError as e:
+        # The organiser's template, not OpenDLP, is at fault: say what, so they can fix it.
+        flash(e.user_msg(), "error")
         return redirect_preserving_scroll(_email_section_url(assembly_id, url_slug))
     except RegistrationPageNotFoundError:
         flash(_("That registration page could not be found"), "warning")

@@ -1,7 +1,10 @@
 """ABOUTME: Unit tests for the templated-email rendering seam
 ABOUTME: Covers lenient rendering, missing-variable recording and escaping"""
 
+import pytest
+
 from opendlp.domain.email_template_render import (
+    EmailTemplateRenderError,
     RenderedEmail,
     render_template_string,
     template_syntax_problems,
@@ -114,3 +117,34 @@ def test_undeclared_variables_lists_the_names_read_but_never_set() -> None:
 
 def test_undeclared_variables_is_empty_when_the_template_does_not_parse() -> None:
     assert undeclared_variables(subject="{{ recipient }}", body_html="<p>{% if %}</p>") == []
+
+
+@pytest.mark.parametrize("body_html", ["<p>{{ recipient.x() }}</p>", "<p>{{ recipient.x + 1 }}</p>"])
+def test_calling_or_adding_to_a_missing_variable_raises_with_jinjas_message(body_html: str) -> None:
+    with pytest.raises(EmailTemplateRenderError) as excinfo:
+        render_template_string(subject="Hi", body_html=body_html, context={})
+    assert excinfo.value.user_msg() == "The email body could not be filled in: 'recipient.x' is undefined"
+
+
+def test_a_python_error_in_an_expression_raises_with_its_message() -> None:
+    with pytest.raises(EmailTemplateRenderError) as excinfo:
+        render_template_string(subject="{{ project.title + 1 }}", body_html="", context={"project": {"title": "A"}})
+    assert excinfo.value.user_msg() == (
+        'The email subject could not be filled in: can only concatenate str (not "int") to str'
+    )
+
+
+def test_a_syntax_error_in_the_body_raises_with_its_line() -> None:
+    with pytest.raises(EmailTemplateRenderError) as excinfo:
+        render_template_string(subject="Hi", body_html="<p>Hi</p>\n<p>{{ recipient.x + }}</p>", context={})
+    assert excinfo.value.user_msg() == (
+        "The email body has a template syntax error on line 2: unexpected 'end of print statement'"
+    )
+
+
+def test_a_syntax_error_in_the_subject_raises_with_its_line() -> None:
+    with pytest.raises(EmailTemplateRenderError) as excinfo:
+        render_template_string(subject="Hi {{ recipient.x + }}", body_html="<p>Hi</p>", context={})
+    assert excinfo.value.user_msg() == (
+        "The email subject has a template syntax error on line 1: unexpected 'end of print statement'"
+    )

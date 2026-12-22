@@ -633,8 +633,8 @@ class TestVisualEditor:
         assert adapter.sent[0]["text_body"] == "Bring:\n\n- A pen\n- Your letter"
 
 
-class TestTestSendWithAnUnknownVariable:
-    """A manager's typo in a variable name must not stop the test send."""
+class TestTestSendWithMistakesInTheTemplate:
+    """A typo in a variable name renders blank; a template that cannot render at all says why."""
 
     def test_test_send_with_an_unknown_variable_sends_and_says_which(
         self, logged_in_admin, fake_store, assembly_id, email_outbox
@@ -656,6 +656,40 @@ class TestTestSendWithAnUnknownVariable:
         body = response.get_data(as_text=True)
         assert "Test email sent to manager@example.com" in body
         assert "Some template variables had no value and rendered blank: recipient.first_name" in body
+        assert "An error occurred while sending the test email" not in body
+
+    @pytest.mark.parametrize(
+        ("body_html", "message"),
+        [
+            ("<p>{{ recipient.x() }}</p>", "The email body could not be filled in: &#39;recipient.x&#39; is undefined"),
+            (
+                "<p>{{ recipient.x + 1 }}</p>",
+                "The email body could not be filled in: &#39;recipient.x&#39; is undefined",
+            ),
+            (
+                "<p>{{ recipient.x + }}</p>",
+                "The email body has a template syntax error on line 1: unexpected &#39;end of print statement&#39;",
+            ),
+        ],
+    )
+    def test_test_send_that_cannot_render_says_why_and_sends_nothing(
+        self, logged_in_admin, fake_store, assembly_id, email_outbox, body_html, message
+    ):
+        # Seeded straight into the store: saving refuses a syntax error, but a template
+        # saved before that check, or broken some other way, must still report it.
+        template = _seed_template(fake_store, assembly_id, body_html=body_html)
+        _seed_page(fake_store, assembly_id, auto_reply_template_id=template.id)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/email/send-test",
+            data={"test_email_to": "manager@example.com"},
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert email_outbox.sent == []
+        body = response.get_data(as_text=True)
+        assert message in body
         assert "An error occurred while sending the test email" not in body
 
 
