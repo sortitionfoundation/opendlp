@@ -367,7 +367,12 @@ def _send_registration_auto_reply(respondent) -> None:  # type: ignore[no-untype
             # language they registered in.
             send_registration_auto_reply(uow, bootstrap.get_email_adapter(), respondent=respondent, locale=get_locale())
     except Exception:
-        logger.exception("Failed to send registration auto-reply")
+        logger.exception(
+            "Failed to send registration auto-reply",
+            respondent_id=str(respondent.id),
+            registration_page_id=str(respondent.registration_page_id),
+            assembly_id=str(respondent.assembly_id),
+        )
 
 
 @registration_bp.route("/register/<url_slug>/assets/<image_name>", methods=["GET"])

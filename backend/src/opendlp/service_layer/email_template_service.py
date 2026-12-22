@@ -1,6 +1,7 @@
 """ABOUTME: Service layer for managing assembly-scoped email templates
 ABOUTME: Handles CRUD with permission checks, validation and auto-reply assignment"""
 
+import difflib
 import uuid
 from dataclasses import dataclass
 from enum import Enum
@@ -8,6 +9,7 @@ from enum import Enum
 import structlog
 
 from opendlp.config import get_email_template_body_max_bytes
+from opendlp.domain.email_context import OFFERED_TEMPLATE_VARIABLE_NAMES
 from opendlp.domain.email_template import EmailTemplate
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_page import RegistrationPage
@@ -73,8 +75,8 @@ def _template_problems(
     uow: AbstractUnitOfWork, assembly_id: uuid.UUID, page_id: uuid.UUID
 ) -> list[AutoReplyReadinessProblem]:
     """What is missing from the page's auto-reply itself: where replies go, the
-    [placeholders] left to replace, and a first assembly date it shows but the
-    assembly doesn't have."""
+    [placeholders] left to replace, names it uses that it cannot fill in, and a
+    first assembly date it shows but the assembly doesn't have."""
     page = uow.registration_pages.get(page_id)
     if page is None or page.auto_reply_email_template_id is None:
         return []
@@ -104,6 +106,7 @@ def _template_problems(
                 ),
             )
         )
+    problems.extend(_unknown_variable_problem(name) for name in template.unknown_variables())
     if template.uses_first_assembly_date() and assembly.first_assembly_date is None:
         problems.append(
             AutoReplyReadinessProblem(
@@ -115,6 +118,26 @@ def _template_problems(
             )
         )
     return problems
+
+
+def _unknown_variable_problem(name: str) -> AutoReplyReadinessProblem:
+    """A warning that the email uses a name it cannot fill in, with the nearest name it can as a suggestion."""
+    close = difflib.get_close_matches(name, OFFERED_TEMPLATE_VARIABLE_NAMES, n=1)
+    if close:
+        message = _(
+            "The auto-reply uses '%(name)s', which the email cannot fill in, so it will be blank. "
+            "Did you mean '%(suggestion)s'?",
+            name=name,
+            suggestion=close[0],
+        )
+    else:
+        message = _(
+            "The auto-reply uses '%(name)s', which the email cannot fill in, so it will be blank. "
+            "It can use %(names)s.",
+            name=name,
+            names=", ".join(f"'{offered}'" for offered in OFFERED_TEMPLATE_VARIABLE_NAMES),
+        )
+    return AutoReplyReadinessProblem(AutoReplyReadinessSeverity.WARNING, message)
 
 
 def _auto_reply_readiness_problems(
@@ -139,7 +162,8 @@ def auto_reply_readiness_problems(
     auto-reply can never send), a WARNING when email is optional. Given a page_id,
     also warns when the page's auto-reply has nowhere for replies to go - no
     reply-to on its template or on the assembly - when it still has [placeholders]
-    to replace, and when it shows a first assembly date the assembly doesn't have.
+    to replace, when it uses a name it cannot fill in, and when it shows a first
+    assembly date the assembly doesn't have.
     Returns every problem found, or none at all for a page whose auto-reply is
     turned off: an email that will not be sent has nothing to stop it.
 

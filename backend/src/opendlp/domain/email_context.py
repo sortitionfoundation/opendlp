@@ -125,6 +125,13 @@ class RespondentContext:
         return self._first or _("Friend")
 
 
+# The names build_context gives a template, the editor's spelling first. "assembly"
+# is the older name for "project", kept so emails saved before the rename still work.
+TEMPLATE_VARIABLE_NAMES = ("project", "respondent", "reply_to_email", "assembly")
+# The names to suggest to someone writing an email: the older spelling is left out.
+OFFERED_TEMPLATE_VARIABLE_NAMES = ("project", "respondent", "reply_to_email")
+
+
 def build_context(assembly: AssemblyContext, respondent: RespondentContext, reply_to_email: str = "") -> dict[str, Any]:
     """``reply_to_email`` is where replies to the email go, for templates to show as a contact address."""
     # "project" is the name the editor offers; "assembly" keeps saved emails working.

@@ -4,6 +4,7 @@ ABOUTME: Submits the public form and checks a RespondentEmailSendRecord is writt
 from datetime import UTC, datetime, timedelta
 
 import pytest
+import structlog.testing
 from babel.dates import format_date
 from flask import Flask
 from flask.testing import FlaskClient
@@ -278,3 +279,42 @@ def test_no_email_and_no_record_when_the_page_has_its_auto_reply_off(
         respondents = uow.respondents.get_by_assembly_id(page.assembly_id, status=RespondentStatus.POOL)
         assert len(respondents) == 1
         assert uow.respondent_email_send_records.list_by_respondent(respondents[0].id) == []
+
+
+def test_an_unknown_variable_is_sent_blank_and_recorded(
+    client: FlaskClient, admin_user, postgres_session_factory, email_outbox: FakeEmailAdapter
+) -> None:
+    """A lookup on a name the email does not have still sends, and the record says what was blank."""
+    page = _build_published_page_with_auto_reply(
+        postgres_session_factory, admin_user.id, body_html="<p>Hi {{ recipient.first_name }},</p>"
+    )
+    _submit(client, page, "ada-unknown@example.com")
+
+    assert "<p>Hi ,</p>" in email_outbox.sent[0]["html_body"]
+    record = _only_record(postgres_session_factory, page.assembly_id)
+    assert record.outcome is EmailSendOutcome.SENT
+    assert record.missing_variables == ["recipient.first_name"]
+
+
+def test_a_failed_auto_reply_is_logged_with_what_it_was_for(
+    client: FlaskClient, admin_user, postgres_session_factory, email_outbox: FakeEmailAdapter
+) -> None:
+    """Arithmetic on a missing name still fails the render; the registration stands and the
+    log says which respondent, page and project the email was for."""
+    page = _build_published_page_with_auto_reply(
+        postgres_session_factory, admin_user.id, body_html="<p>{{ recipient.count + 1 }}</p>"
+    )
+
+    with structlog.testing.capture_logs() as logs:
+        _submit(client, page, "ada-failed@example.com")
+
+    assert email_outbox.sent == []
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+        respondents = uow.respondents.get_by_assembly_id(page.assembly_id, status=RespondentStatus.POOL)
+        assert len(respondents) == 1
+        respondent_id = respondents[0].id
+    failures = [log for log in logs if log["event"] == "Failed to send registration auto-reply"]
+    assert len(failures) == 1
+    assert failures[0]["respondent_id"] == str(respondent_id)
+    assert failures[0]["registration_page_id"] == str(page.id)
+    assert failures[0]["assembly_id"] == str(page.assembly_id)
