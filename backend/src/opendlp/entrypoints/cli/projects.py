@@ -128,12 +128,13 @@ def _fail(message: str) -> NoReturn:
     raise click.Abort()
 
 
-def _admin_id(uow: AbstractUnitOfWork, email: str) -> uuid.UUID:
+def _admin_id(uow: AbstractUnitOfWork, email: str, purpose: str = "to clone projects") -> uuid.UUID:
+    """The id of the active admin with this email; anyone else stops the command."""
     user = uow.users.get_by_email(email)
     if not user:
         _fail(f"User with email '{email}' not found.")
     if not user.is_active or not has_global_permission(user, GlobalPermission.SEE_ALL_PROJECTS):
-        _fail(f"User '{email}' must be an active user with the ADMIN role to clone projects.")
+        _fail(f"User '{email}' must be an active user with the ADMIN role {purpose}.")
     return user.id
 
 

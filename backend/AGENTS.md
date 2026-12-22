@@ -339,6 +339,7 @@ Before doing any of those, read [docs/personal-data.md](docs/personal-data.md) -
 - [Testing Strategy](docs/testing.md) - Unit, contract, integration, e2e, and BDD testing
 - [Configuration Guide](docs/configuration.md) - Detailed environment variables and config classes
 - [Command Line Interface](docs/cli.md) - System administration CLI commands
+- [Target Steward](docs/steward.md) - The MCP tools a model uses to propose targets: the model proposes, Open DLP validates and computes, nothing is written
 - [Background Tasks](docs/background_tasks.md) - Task system architecture and monitoring
 - [Monitoring](docs/monitoring.md) - Health endpoints and end-to-end monitor selection feature
 - [The Address Check](docs/address-check.md) - Comparing respondents' addresses with the addresses invited: the matcher, the values, the gate on selection, and the rules a change must keep

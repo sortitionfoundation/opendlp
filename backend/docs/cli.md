@@ -159,6 +159,26 @@ both are built on them.
 
 Use `opendlp projects [COMMAND] --help` for detailed options.
 
+### Steward
+
+Serve the target steward's tools to an MCP client. Behind `FF_STEWARD`, and needs the optional
+`steward` dependency group (`uv sync --group steward`).
+
+```bash
+# Serve the tools at http://127.0.0.1:8772/mcp, acting as this admin
+FF_STEWARD=true opendlp steward mcp --user-email admin@example.com
+
+# On another port
+FF_STEWARD=true opendlp steward mcp --user-email admin@example.com --port 8780
+```
+
+**Available commands:**
+- `mcp` - Streamable HTTP on 127.0.0.1 only. `--user-email` must name an active admin; every tool
+  call runs as them. The tools only read: nothing is written. With the flag off it exits with a
+  one-line reason.
+
+See [Target Steward](steward.md).
+
 ### Celery
 
 Monitor and manage background task workers.
