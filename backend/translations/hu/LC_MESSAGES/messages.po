@@ -7778,6 +7778,13 @@ msgid "Delete targets"
 msgstr "Célszámok törlése"
 
 #: templates/backoffice/data_source/_form.html
+#, fuzzy, python-format
+msgid "%(num)d target uploaded from %(filename)s"
+msgid_plural "%(num)d targets uploaded from %(filename)s"
+msgstr[0] "%(num)d célszám feltöltve innen: %(filename)s"
+msgstr[1] "%(num)d célszám feltöltve innen: %(filename)s"
+
+#: templates/backoffice/data_source/_form.html
 #, fuzzy
 msgid "Select a CSV file with targets. It is uploaded as soon as you choose it."
 msgstr ""
@@ -7798,6 +7805,13 @@ msgstr ""
 #: templates/backoffice/data_source/_form.html
 msgid "Delete respondents"
 msgstr "Jelentkezők törlése"
+
+#: templates/backoffice/data_source/_form.html
+#, fuzzy, python-format
+msgid "%(num)d respondent uploaded from %(filename)s"
+msgid_plural "%(num)d respondents uploaded from %(filename)s"
+msgstr[0] "%(num)d jelentkező feltöltve innen: %(filename)s"
+msgstr[1] "%(num)d jelentkező feltöltve innen: %(filename)s"
 
 #: templates/backoffice/data_source/_form.html
 #, python-format
@@ -8302,6 +8316,11 @@ msgid "Close page and archive"
 msgid_plural "Close pages and archive"
 msgstr[0] ""
 msgstr[1] ""
+
+#: templates/backoffice/project_details/_data_source_card.html
+#, fuzzy, python-format
+msgid "From %(filename)s"
+msgstr "Forrás: %(filename)s"
 
 #: templates/backoffice/project_details/_registration_card.html
 msgid "Registration link"

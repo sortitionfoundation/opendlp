@@ -382,6 +382,14 @@ class TestUploadingTargets:
         assert "Delete targets" in html
         assert "<html" not in html
 
+    def test_an_upload_stores_and_shows_the_file_name(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        response = _upload_targets(logged_in_admin, existing_assembly)
+
+        assert "1 target uploaded from targets.csv" in response.data.decode()
+        assert _stored(fake_store, existing_assembly).csv.last_targets_import_filename == "targets.csv"
+
     def test_deleting_targets_asks_first_in_an_attribute_not_in_script(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:
@@ -499,7 +507,7 @@ class TestUploadingRespondents:
         response = _upload_respondents(logged_in_admin, existing_assembly)
 
         assert response.status_code == 200
-        assert "3 respondents uploaded" in response.data.decode()
+        assert "3 respondents uploaded from people.csv" in response.data.decode()
         stored = _stored(fake_store, existing_assembly)
         assert stored.respondents_source == RespondentsSource.CSV
         assert stored.csv.last_import_filename == "people.csv"

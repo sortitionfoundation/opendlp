@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from sortition_algorithms.errors import SortitionBaseError
 from sortition_algorithms.features import ALL_FEATURE_FIELD_NAMES, read_in_features
 
+from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.translations import gettext as _
@@ -164,6 +165,7 @@ def import_targets_from_csv(
     assembly_id: uuid.UUID,
     csv_content: str,
     replace_existing: bool = False,
+    filename: str = "",
 ) -> TargetImportResult:
     """
     Import target categories from CSV using sortition-algorithms library.
@@ -180,6 +182,9 @@ def import_targets_from_csv(
     max mandatory, so imported numbers are always deliberate; leaving the link
     intact would let a later change to number_to_select silently narrow every
     imported range from the derived percentage.
+
+    The filename, if provided, is stored on the project's CSV settings so the
+    project can say which file its targets came from.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -268,6 +273,11 @@ def import_targets_from_csv(
             uow.flush()
             relink_fields(held_fields, category)
         categories.append(category)
+
+    if filename:
+        if assembly.csv is None:
+            assembly.csv = AssemblyCSV(assembly_id=assembly_id)
+        assembly.csv.last_targets_import_filename = filename
 
     return TargetImportResult(
         categories=[c.create_detached_copy() for c in categories],

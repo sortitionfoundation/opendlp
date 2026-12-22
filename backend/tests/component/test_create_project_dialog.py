@@ -416,7 +416,8 @@ class TestTheFirstUploadCreatesTheProject:
         assert project.title == "A fresh project"
         assert project.targets_source == TargetsSource.CSV
         assert project.respondents_source == RespondentsSource.REGISTRATION
-        assert "1 target uploaded" in response.data.decode()
+        assert project.csv.last_targets_import_filename == "targets.csv"
+        assert "1 target uploaded from targets.csv" in response.data.decode()
 
     def test_after_the_upload_the_dialog_belongs_to_the_project(
         self, logged_in_admin: FlaskClient, fake_store: FakeStore
@@ -469,7 +470,7 @@ class TestTheFirstUploadCreatesTheProject:
         assert project.respondents_source == RespondentsSource.CSV
         assert project.targets_source == TargetsSource.MANUAL
         assert project.csv.last_import_filename == "people.csv"
-        assert "3 respondents uploaded" in response.data.decode()
+        assert "3 respondents uploaded from people.csv" in response.data.decode()
 
     def test_a_refused_targets_file_creates_nothing(self, logged_in_admin: FlaskClient, fake_store: FakeStore) -> None:
         response = self._upload_targets(logged_in_admin, content="not,a,targets,file\n1,2,3,4")
