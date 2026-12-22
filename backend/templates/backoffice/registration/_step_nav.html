@@ -1,0 +1,62 @@
+{#
+ABOUTME: The registration editor's step links and its sticky footer, shared by the six steps
+ABOUTME: Import with context - the macros read the page, the edit mode and the status from the view
+#}
+{% from "backoffice/components/button.html" import button %}
+{% set step_order = ["page", "intro", "form", "thank-you", "email", "preview"] %}
+{% macro step_url(section, edit=none) -%}
+    {#- A step of this page's editor. Edit mode carries on to the step unless asked otherwise. -#}
+    {%- set editing = edit_mode if edit is none else edit -%}
+    {%- if editing -%}
+        {{ url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section=section, edit="1") }}
+    {%- else -%}
+        {{ url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section=section) }}
+    {%- endif -%}
+{%- endmacro %}
+{% macro step_footer(section, form_id="", can_edit=false, edit_label="") %}
+    {#
+    The sticky footer at the bottom of every step: Back and Next on the left, and on the
+    right the step's own controls, which stay in view however long the step is.
+
+    Read-only, the right holds Edit. In edit mode it holds Save and close and Save and Next,
+    which submit the step's editor form (form_id) from outside it. Edit mode carries on
+    through Back, Next and Save and Next; leaving a step with unsaved edits asks first (see
+    registration-edit-guard.js). Save and close saves and returns to the pages list.
+
+    section: this step's key
+    form_id: the id of the step's editor form; without one there is nothing to save here
+    can_edit: whether to offer Edit when read-only
+    edit_label: Edit's label, when it is not "Edit"
+    A caller block, if given, adds controls at the right end (the preview step's publishing).
+    #}
+    {% set index = step_order.index(section) %}
+    {% set back = step_order[index - 1] if index > 0 else "" %}
+    {% set next = step_order[index + 1] if index + 1 < step_order | length else "" %}
+    {% set saving = edit_mode and form_id %}
+    <div class="wizard-footer" x-scroll-preserve-links>
+        <div class="wizard-footer-box">
+            <span class="mr-auto flex items-center gap-3">
+                {% if back %}{{ button(_("← Back"), variant="tertiary", href=step_url(back)) }}{% endif %}
+                {% if next %}{{ button(_("Next →"), variant="tertiary", href=step_url(next)) }}{% endif %}
+            </span>
+            {% if saving %}
+                {% set live = registration_status == "PUBLISHED" %}
+                {% if live %}
+                    <span id="save-goes-live-hint"
+                          class="text-body-sm"
+                          style="color: var(--color-secondary-text)">
+                        {{ _("This page is published: saving puts your changes live at once.") }}
+                    </span>
+                {% endif %}
+                {% set described = ' aria-describedby="save-goes-live-hint"' if live else '' %}
+                {{ button(_("Save and close"), type="submit", variant="tertiary", attrs='form="' ~ form_id ~ '" name="return_to" value="list"' ~ described) }}
+                {% if next %}
+                    {{ button(_("Save and Next"), type="submit", variant="primary", attrs='form="' ~ form_id ~ '" name="action" value="save_and_next"' ~ described) }}
+                {% endif %}
+            {% elif not edit_mode and can_edit %}
+                {{ button(edit_label or _("Edit"), variant="primary", href=step_url(section, true)) }}
+            {% endif %}
+            {% if caller %}{{ caller() }}{% endif %}
+        </div>
+    </div>
+{% endmacro %}

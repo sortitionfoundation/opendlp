@@ -7,15 +7,13 @@ ABOUTME: Included by assembly_registration.html when ?section=page
 {% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/components/prefixed_url_input.html" import prefixed_url_input %}
 {% from "backoffice/components/url_display.html" import readonly_url_display %}
+{% from "backoffice/registration/_step_nav.html" import step_footer with context %}
 <div id="reg-steps-panel-page"
      role="tabpanel"
      aria-labelledby="reg-steps-tab-page"
      tabindex="0">
-    {% set edit_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="page", edit="1") %}
-    {% set view_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="page") %}
-    {% set next_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="intro") %}
-    {% set save_label = _("Save and Republish") if registration_status == "PUBLISHED" else _("Save") %}
     <form method="post"
+          id="reg-step-form"
           action="{{ url_for('backoffice_registration.save_assembly_registration', assembly_id=assembly.id, url_slug=registration_page.url_slug) }}"
           x-data
           x-preserve-scroll-on-submit
@@ -25,22 +23,7 @@ ABOUTME: Included by assembly_registration.html when ?section=page
         <section class="rounded-lg p-6"
                  style="background-color: var(--color-tables-cards);
                         border: 1px solid var(--color-borders-dividers)">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Name and URLs") }}</h2>
-                {# x-scroll-preserve-links keeps the scroll position across the Edit/Cancel reloads. #}
-                <div class="flex items-center gap-2" x-scroll-preserve-links>
-                    {% if edit_mode %}
-                        {{ button(_("Cancel"), variant="secondary", href=view_url, attrs='@click="guardLeave($event)"') }}
-                        {{ button(save_label, type="submit", variant="primary", attrs='name="action" value="save"') }}
-                    {% elif urls_only %}
-                        {% if ProjectPermission.EDIT_REGISTRATION_URLS in project_perms %}
-                            {{ button(_("Edit URLs"), variant="secondary", href=edit_url) }}
-                        {% endif %}
-                    {% elif registration_status != "CLOSED" %}
-                        {{ button(_("Edit"), variant="secondary", href=edit_url) }}
-                    {% endif %}
-                </div>
-            </div>
+            <h2 class="text-heading-lg mb-4" style="color: var(--color-headings);">{{ _("Name and URLs") }}</h2>
             {# The URLs are frozen once the page has been published so shared links keep working.
                While the project is archived they are all that can be changed here, so an
                organiser can give an address up; the name stays as it is. #}
@@ -94,19 +77,11 @@ ABOUTME: Included by assembly_registration.html when ?section=page
             </div>
         </section>
     </form>
-    {# Sticky wizard footer - navigation only. Step 1 has nowhere to go back to. #}
-    <div class="wizard-footer" x-scroll-preserve-links>
-        <div class="wizard-footer-box">
-            {% if edit_mode %}
-                <span id="editing-nav-hint"
-                      class="mr-auto text-body-sm"
-                      style="color: var(--color-secondary-text)">
-                    {{ _("Editing in progress — save or cancel to continue") }}
-                </span>
-                {{ button(_("Next →"), variant="primary", disabled=true, aria_describedby="editing-nav-hint") }}
-            {% else %}
-                {{ button(_("Next →"), variant="primary", href=next_url) }}
-            {% endif %}
-        </div>
-    </div>
+    {# Edit, and Save while editing, live in the sticky footer so they stay in view.
+       While the project is archived only the URLs can be changed, by those allowed to. #}
+    {% if urls_only %}
+        {{ step_footer("page", form_id="reg-step-form", can_edit=ProjectPermission.EDIT_REGISTRATION_URLS in project_perms, edit_label=_("Edit URLs")) }}
+    {% else %}
+        {{ step_footer("page", form_id="reg-step-form", can_edit=registration_status != "CLOSED") }}
+    {% endif %}
 </div>
