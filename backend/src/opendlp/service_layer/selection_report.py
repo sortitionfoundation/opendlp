@@ -6,9 +6,11 @@ from dataclasses import dataclass, field
 from io import StringIO
 from typing import TYPE_CHECKING, Any
 
+from opendlp.domain.activity_events import ExportedData
 from opendlp.domain.respondents import Respondent, normalise_field_name
 from opendlp.domain.targets import percentage_of, percentages_from_minmax
 from opendlp.domain.value_objects import RespondentStatus
+from opendlp.service_layer.export_activity import record_export
 from opendlp.translations import gettext as _
 
 if TYPE_CHECKING:
@@ -241,3 +243,15 @@ def selection_report_to_csv(report: SelectionReport) -> str:
         writer.writerow([])
 
     return _BOM + output.getvalue()
+
+
+def export_selection_report(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, task_id: uuid.UUID, url_generator: URLGenerator
+) -> str:
+    """The run's report as a CSV, for someone to download.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    report = build_selection_report(uow, assembly_id, task_id, url_generator)
+    record_export(uow, assembly_id, ExportedData.SELECTION_REPORT, run_id=task_id)
+    return selection_report_to_csv(report)

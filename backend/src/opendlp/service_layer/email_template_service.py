@@ -5,10 +5,13 @@ import difflib
 import uuid
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
 import structlog
 
 from opendlp.config import get_email_template_body_max_bytes
+from opendlp.domain import activity_events
+from opendlp.domain.activity_log import changed_values, length_change
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_context import (
     OFFERED_TEMPLATE_VARIABLE_NAMES,
@@ -32,7 +35,7 @@ from .exceptions import (
 from .permissions import (
     require_project_permission_for,
 )
-from .registration_page_service import page_for_assembly
+from .registration_page_service import change_auto_reply_template, page_for_assembly
 from .unit_of_work import AbstractUnitOfWork
 
 logger = structlog.get_logger(__name__)
@@ -237,7 +240,22 @@ def create_email_template(
     )
     _validate(template)
     uow.email_templates.add(template)
+    uow.record(activity_events.EmailTemplateCreated(assembly_id, template_id=template.id, template_name=template.name))
     return template.create_detached_copy()
+
+
+def _template_changes(before: EmailTemplate, after: EmailTemplate) -> dict[str, Any]:
+    """What changed: the name and subject by value, the body by length, and only that where replies go changed."""
+    changes = changed_values(
+        {"name": before.name, "subject": before.subject}, {"name": after.name, "subject": after.subject}
+    )
+    if before.body_html != after.body_html:
+        changes["email_body"] = length_change(before.body_html, after.body_html)
+    if before.reply_to_name != after.reply_to_name:
+        changes["reply_to_name"] = None
+    if before.reply_to_email != after.reply_to_email:
+        changes["reply_to_email"] = None
+    return changes
 
 
 def update_email_template(
@@ -257,6 +275,7 @@ def update_email_template(
     """
     template = _load_template(uow, template_id)
     require_project_permission_for(uow, user_id, template.assembly_id, ProjectPermission.EDIT_REGISTRATION)
+    before = template.create_detached_copy()
     template.update(
         name=name,
         subject=subject,
@@ -265,6 +284,12 @@ def update_email_template(
         reply_to_email=reply_to_email,
     )
     _validate(template)
+    if changes := _template_changes(before, template):
+        uow.record(
+            activity_events.EmailTemplateChanged(
+                template.assembly_id, template_id=template.id, template_name=template.name, changes=changes
+            )
+        )
     return template.create_detached_copy()
 
 
@@ -295,6 +320,9 @@ def delete_email_template(uow: AbstractUnitOfWork, user_id: uuid.UUID, template_
     template = _load_template(uow, template_id)
     require_project_permission_for(uow, user_id, template.assembly_id, ProjectPermission.EDIT_REGISTRATION)
     uow.email_templates.delete(template)
+    uow.record(
+        activity_events.EmailTemplateDeleted(template.assembly_id, template_id=template.id, template_name=template.name)
+    )
 
 
 def assign_auto_reply_template(
@@ -325,7 +353,7 @@ def assign_auto_reply_template(
         template = uow.email_templates.get(template_id)
         if template is None or template.assembly_id != assembly_id:
             raise EmailTemplateNotFoundError(f"Email template {template_id} not found for this assembly")
-    page.set_auto_reply_template(template_id)
+    change_auto_reply_template(uow, page, template_id)
     if template_id is not None:
         # Advisory only - never block configuring the auto-reply. The config UI
         # surfaces these via auto_reply_readiness_problems().

@@ -3,7 +3,9 @@ ABOUTME: Shared by the respondent and dashboard exports, which save the same way
 
 from typing import TYPE_CHECKING
 
+from opendlp.domain.activity_events import AutoExportTurnedOff, AutoExportTurnedOn
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
+from opendlp.service_layer.export_activity import spreadsheet_id_of
 
 if TYPE_CHECKING:
     import uuid
@@ -57,5 +59,11 @@ def save_export_gsheet_config(
             worksheet_url=target.result_url,
         )
     if auto_export is not None:
+        if auto_export and not config.auto_export:
+            uow.record(
+                AutoExportTurnedOn(assembly_id, kind=export_kind, spreadsheet_id=spreadsheet_id_of(spreadsheet_url))
+            )
+        elif config.auto_export and not auto_export:
+            uow.record(AutoExportTurnedOff(assembly_id, kind=export_kind))
         config.update_values(auto_export=auto_export, auto_export_status_filter=auto_export_status_filter)
     uow.commit()

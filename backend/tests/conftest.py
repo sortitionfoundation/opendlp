@@ -12,6 +12,7 @@ import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 import redis
@@ -25,11 +26,13 @@ from werkzeug.security import generate_password_hash
 from opendlp import bootstrap
 from opendlp.adapters import database, orm
 from opendlp.config import PostgresCfg, RedisCfg, get_api_url
+from opendlp.domain.activity_log import Actor
 from opendlp.entrypoints import context_processors
 from opendlp.feature_flags import reload_flags
 from opendlp.logging import pre_chain
 from opendlp.service_layer import security, totp_service
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
+from tests.activity_guard import ActivityGuard, watching_for_unlogged_changes
 from tests.fakes import BlockingTaskRunner, FakeEmailAdapter, FakeUnitOfWork, RecordingTaskRunner, uow_factory_over
 
 # the plugins have to be defined at the top level, even though they only apply to the BDD tests.
@@ -456,6 +459,7 @@ def _delete_all_test_data(session_factory):
         session.execute(orm.user_backup_codes.delete())
         session.execute(orm.email_confirmation_tokens.delete())
         session.execute(orm.password_reset_tokens.delete())
+        session.execute(orm.activity_log_entries.delete())
         session.execute(orm.selection_run_records.delete())
         session.execute(orm.respondent_email_send_records.delete())
         session.execute(orm.respondents.delete())
@@ -575,6 +579,40 @@ def email_outbox() -> FakeEmailAdapter:
 def install_email_outbox(app, outbox: FakeEmailAdapter) -> None:
     """Make get_email_adapter() return ``outbox`` for requests to ``app``."""
     app.extensions["email_adapter_factory"] = lambda: outbox
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _directly_built_uows_have_an_actor() -> Iterator[None]:
+    """A SqlAlchemyUnitOfWork a test builds for itself acts as the system.
+
+    Only one built without ``event_handlers``, which is how tests build theirs.
+    Every entrypoint gets its UnitOfWork from ``bootstrap``, which passes them, so
+    one that has not said who is acting still fails with MissingActorError.
+    """
+    build = SqlAlchemyUnitOfWork.__init__
+
+    def build_with_actor(self, session_factory, event_handlers=None) -> None:
+        build(self, session_factory, event_handlers=event_handlers)
+        if event_handlers is None:
+            self.act_as(Actor.system())
+
+    with patch.object(SqlAlchemyUnitOfWork, "__init__", build_with_actor):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def activity_guard(_directly_built_uows_have_an_actor) -> Iterator[ActivityGuard]:
+    """Fail the test if a request or a task in it changed a project without logging the change.
+
+    See tests/activity_guard.py, which also lists what is deliberately not logged.
+    """
+    with watching_for_unlogged_changes() as guard:
+        yield guard
+    if guard.unlogged:
+        pytest.fail(
+            "A project was changed with nothing in its activity log. Record an ActivityEvent "
+            "(docs/activity-log.md), or list the change in tests/activity_guard.py:\n" + "\n".join(guard.unlogged)
+        )
 
 
 @pytest.fixture

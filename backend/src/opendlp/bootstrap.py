@@ -1,9 +1,10 @@
 import tempfile
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flask import Flask, current_app, has_app_context
+from flask import Flask, current_app, has_app_context, has_request_context, session
 from sqlalchemy.orm import sessionmaker
 
 from opendlp import config
@@ -17,6 +18,8 @@ from opendlp.adapters.sortition_algorithms import (
 from opendlp.adapters.template_renderer import FlaskTemplateRenderer, TemplateRenderer
 from opendlp.adapters.url_generator import FlaskURLGenerator, URLGenerator
 from opendlp.config import SMTPEmailCfg, get_config, get_db_uri
+from opendlp.domain.activity_log import Actor
+from opendlp.domain.users import split_session_id
 from opendlp.service_layer import handlers, unit_of_work
 from opendlp.service_layer.task_runner import TaskRunner
 
@@ -114,13 +117,34 @@ def default_uow_factory() -> unit_of_work.AbstractUnitOfWork:
 def get_flask_uow() -> unit_of_work.AbstractUnitOfWork:
     """Return a UnitOfWork for the current request, using the app-configured factory.
 
+    The work is put down to whoever is signed in, if anyone is; a public form
+    calls ``uow.act_as()`` itself.
+
     Must be called within a Flask application context. The factory is registered
     on the app by ``create_app`` (``app.extensions["uow_factory"]``); tests can
     inject a fake factory there. CLI and Celery code run outside an app context
     and must keep using ``bootstrap()`` with an explicit ``session_factory``.
     """
     factory: UowFactory = current_app.extensions.get("uow_factory", default_uow_factory)
-    return factory()
+    uow = factory()
+    user_id = signed_in_user_id()
+    if user_id is not None:
+        uow.act_as(Actor.user(user_id))
+    return uow
+
+
+def signed_in_user_id() -> uuid.UUID | None:
+    """The id of whoever's session this request belongs to, without loading them.
+
+    flask-login's ``current_user`` cannot be asked instead: it loads the user
+    through ``get_flask_uow()``. This says whose session it is, not that the
+    session is still good, so it is for recording who did something and never
+    for deciding what they may do.
+    """
+    if not has_request_context():
+        return None
+    session_id = split_session_id(session.get("_user_id") or "")
+    return session_id[0] if session_id else None
 
 
 def get_flask_uow_factory() -> UowFactory:

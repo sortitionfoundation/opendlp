@@ -8,7 +8,6 @@ from sortition_algorithms import RunReport
 from sortition_algorithms.settings import Settings
 
 from opendlp import config
-from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory, TargetValue
@@ -23,6 +22,7 @@ from opendlp.entrypoints.celery.tasks import (
     run_gsheet_select,
 )
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
+from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from tests.fakes import uow_factory_over
 
 BLOCKED_MESSAGE = "Another task was already writing to this project when this one started"
@@ -40,7 +40,7 @@ def test_settings():
 
 def _add_assembly(session_factory, number_to_select=0) -> uuid.UUID:
     assembly_id = uuid.uuid4()
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Claim Test", number_to_select=number_to_select))
         uow.commit()
     return assembly_id
@@ -49,7 +49,7 @@ def _add_assembly(session_factory, number_to_select=0) -> uuid.UUID:
 def _add_record(session_factory, assembly_id, task_type, status, with_user=False) -> uuid.UUID:
     """A run record; ``with_user`` gives it the user id the database write stage insists on."""
     task_id = uuid.uuid4()
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         user_id = None
         if with_user:
             user = User(
@@ -71,7 +71,7 @@ def _add_record(session_factory, assembly_id, task_type, status, with_user=False
 
 def _record(session_factory, task_id) -> dict:
     """The fields of the record the tests look at, read in a session of their own."""
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         record = uow.selection_run_records.get_by_task_id(task_id)
         assert record is not None
         return {
@@ -84,7 +84,7 @@ def _record(session_factory, task_id) -> dict:
 
 def _add_pool(session_factory, assembly_id) -> None:
     """A Gender category and four pool respondents, enough for a two-person selection."""
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         cat = TargetCategory(assembly_id=assembly_id, name="Gender")
         cat.add_value(TargetValue(value="Male", min=1, max=1))
         cat.add_value(TargetValue(value="Female", min=1, max=1))
@@ -220,7 +220,7 @@ class TestRunDbSelectRefusesAHeldAssembly:
         assert panels == []
         assert BLOCKED_MESSAGE in report.as_text()
         assert _record(postgres_session_factory, task_id)["status"] == SelectionRunStatus.FAILED
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             statuses = {r.selection_status for r in uow.respondents.get_by_assembly_id(assembly_id)}
         assert statuses == {RespondentStatus.POOL}
 

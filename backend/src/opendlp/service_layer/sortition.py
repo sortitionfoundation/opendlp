@@ -17,6 +17,8 @@ from sortition_algorithms.people import People
 from opendlp import config
 from opendlp.adapters.sortition_algorithms import GSheetSourceFactory
 from opendlp.adapters.sortition_data_adapter import DB_ID_COLUMN, OpenDLPDataAdapter
+from opendlp.domain.activity_events import ExportedData, RunFailureReason
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import Respondent
@@ -37,11 +39,13 @@ from opendlp.service_layer.exceptions import (
     InvalidSelection,
     SelectionRunRecordNotFoundError,
 )
+from opendlp.service_layer.export_activity import record_export
 from opendlp.service_layer.permissions import (
     require_project_permission,
 )
 from opendlp.service_layer.report_translation import translate_run_report_to_html
 from opendlp.service_layer.respondent_export_service import respondent_export_table
+from opendlp.service_layer.run_activity import record_run_cancelled, record_run_failed, record_run_started
 from opendlp.service_layer.task_runner import Dispatch, TaskDispatchError, TaskRunner, TaskStatus
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.service_layer.writing_guard import refuse_if_writing_run_unfinished
@@ -117,6 +121,7 @@ def _commit_and_dispatch(uow: AbstractUnitOfWork, record: SelectionRunRecord, di
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     uow.selection_run_records.add(record)
+    record_run_started(uow, record)
     uow.commit()
     try:
         dispatch()
@@ -127,6 +132,7 @@ def _commit_and_dispatch(uow: AbstractUnitOfWork, record: SelectionRunRecord, di
             error_msg=_("The task could not be started. Please try again."),
             technical_msg=f"Dispatch failed: {exc!r}",
             celery_state="DISPATCH_FAILED",
+            reason=RunFailureReason.NOT_STARTED,
         )
         raise TaskDispatchError() from exc
 
@@ -745,6 +751,24 @@ def generate_selection_csvs(
     return csv_of(list(record.selected_ids[0])), csv_of(list(record.remaining_ids))
 
 
+def export_selection_csv(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, task_id: uuid.UUID, what: ExportedData
+) -> str:
+    """One of the CSVs of `generate_selection_csvs`, for someone to download: the SELECTED or the REMAINING.
+
+    No permission check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    selected_csv, remaining_csv = generate_selection_csvs(uow, assembly_id, task_id)
+    record = uow.selection_run_records.get_by_task_id(task_id)
+    assert record is not None
+    is_selected = what is ExportedData.SELECTED
+    people = (record.selected_ids or [[]])[0] if is_selected else record.remaining_ids or []
+    record_export(uow, assembly_id, what, count=len(people), run_id=task_id)
+    return selected_csv if is_selected else remaining_csv
+
+
 @dataclass
 class RunResult:
     run_record: SelectionRunRecord | None
@@ -918,6 +942,7 @@ def cancel_task(
     uow.selection_run_records.append_log(task_id, f"Task cancelled by {user_name} at {datetime.now(UTC).isoformat()}")
 
     uow.selection_run_records.add(run_record)
+    record_run_cancelled(uow, run_record)
     uow.commit()
 
     logger.info(f"Task {task_id} successfully cancelled by user {user_id}")
@@ -1021,6 +1046,7 @@ def _mark_task_as_failed(
     error_msg: str,
     technical_msg: str,
     celery_state: str,
+    reason: RunFailureReason,
 ) -> None:
     """
     Update a SelectionRunRecord to FAILED status with error details.
@@ -1031,6 +1057,7 @@ def _mark_task_as_failed(
         error_msg: User-friendly error message
         technical_msg: Technical details for logs
         celery_state: The Celery state that triggered this failure
+        reason: What the activity log gives as the reason
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -1055,6 +1082,9 @@ def _mark_task_as_failed(
     uow.selection_run_records.append_log(locked.task_id, f"ERROR: {error_msg}")
 
     uow.selection_run_records.add(locked)
+    # Noticed while serving whoever happened to look, so not put down to them.
+    with uow.acting_as(Actor.system()):
+        record_run_failed(uow, locked, reason)
     uow.commit()
 
 
@@ -1098,6 +1128,7 @@ def _fail_if_timed_out(uow: AbstractUnitOfWork, run_record: SelectionRunRecord, 
         error_msg=_("Task exceeded timeout"),
         technical_msg=f"Task timed out after {timeout_hrs} hours",
         celery_state="TIMEOUT",
+        reason=RunFailureReason.TIMED_OUT,
     )
     return True
 
@@ -1124,6 +1155,7 @@ def _fail_if_stuck_pending(
         error_msg=_("Task did not start"),
         technical_msg=f"Still PENDING after {pending_mins} minutes. Celery state: {celery_state}",
         celery_state=celery_state,
+        reason=RunFailureReason.NOT_STARTED,
     )
     return True
 
@@ -1192,6 +1224,7 @@ def check_and_update_task_health(
                 error_msg=_("Task failed to start"),
                 technical_msg=f"Celery state: {celery_state}, Exception: {exc_info}",
                 celery_state=celery_state,
+                reason=RunFailureReason.NOT_STARTED,
             )
 
     elif run_record.is_running:
@@ -1204,6 +1237,7 @@ def check_and_update_task_health(
                 error_msg=_("Task stopped unexpectedly"),
                 technical_msg=f"Celery state: {celery_state}, Exception: {exc_info}",
                 celery_state=celery_state,
+                reason=RunFailureReason.STOPPED,
             )
 
         elif celery_state == "PENDING" and run_record.celery_task_id:
@@ -1217,6 +1251,7 @@ def check_and_update_task_health(
                     "Task shows RUNNING in database but Celery has no record. Worker likely crashed or was killed."
                 ),
                 celery_state="UNKNOWN",
+                reason=RunFailureReason.STOPPED,
             )
 
         # SUCCESS and STARTED states are fine, let normal polling handle them

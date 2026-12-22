@@ -201,8 +201,12 @@ carrying ids and never personal data. Handlers are listed in
 `handler(event, uow)`, inside the caller's transaction; one that fails fails
 the request.
 
+- A new function that changes a project must record an `ActivityEvent`
+  (`src/opendlp/domain/activity_events.py`), which writes the project's activity
+  log. A test in which a project changes with nothing logged fails. See
+  [The activity log](docs/activity-log.md).
 - A new function that creates, changes or deletes respondents must record
-  `events.RespondentsChanged(assembly_id)`; one that changes the respondent
+  `events.RespondentsChanged(assembly_id)`, or an `ActivityEvent` that extends it; one that changes the respondent
   fields must record `events.RespondentSchemaChanged(assembly_id)`. The
   automatic Google Sheets export depends on it.
 - A new function that creates a respondent, or edits one's answers, must call
@@ -339,6 +343,7 @@ Before doing any of those, read [docs/personal-data.md](docs/personal-data.md) -
 - [Testing Strategy](docs/testing.md) - Unit, contract, integration, e2e, and BDD testing
 - [Configuration Guide](docs/configuration.md) - Detailed environment variables and config classes
 - [Command Line Interface](docs/cli.md) - System administration CLI commands
+- [Activity Log](docs/activity-log.md) - What each project's log holds, how to add an event to it, and the check that nothing is missed
 - [Background Tasks](docs/background_tasks.md) - Task system architecture and monitoring
 - [Monitoring](docs/monitoring.md) - Health endpoints and end-to-end monitor selection feature
 - [The Address Check](docs/address-check.md) - Comparing respondents' addresses with the addresses invited: the matcher, the values, the gate on selection, and the rules a change must keep

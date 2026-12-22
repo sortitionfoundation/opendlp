@@ -23,6 +23,7 @@ from opendlp.service_layer.invited_address_service import (
     replace_invited_addresses,
 )
 from opendlp.service_layer.tabular_data import PROBLEM_EMPTY, PROBLEM_UNREADABLE, TabularDataError
+from tests.fakes.activity import was_recorded
 from tests.unit.address_check_helpers import (
     INVITE_CSV,
     add_admin,
@@ -122,7 +123,7 @@ class TestReplace:
         assert (result.report.stored, result.report.added, result.report.removed) == (3, 3, 0)
         assert result.recheck is None
         assert uow.invited_addresses.count_for_assembly(assembly.id) == 3
-        assert uow.events == []
+        assert not was_recorded(uow, events.RespondentsChanged, assembly.id)
         assert uow.invited_address_locks == [(assembly.id, False)]
 
     def test_an_address_stored_twice_is_kept_once(self, uow):
@@ -194,7 +195,7 @@ class TestReplace:
         assert waiting.address_check is AddressCheckState.OK
         assert refused.address_check is AddressCheckState.OK
         assert refused.comments[0].author_id == user.id
-        assert uow.events == [events.RespondentsChanged(assembly.id)]
+        assert was_recorded(uow, events.RespondentsChanged, assembly.id)
 
     def test_with_the_check_off_nobody_is_rechecked(self, uow):
         user, assembly = add_admin(uow), add_project(uow)
@@ -273,13 +274,13 @@ class TestDelete:
         assert assembly.address_check.is_configured()
         assert respondent.address_check_calc is AddressCheckCalc.OK
         assert respondent.address_check_matched_id is None
-        assert uow.events == [events.RespondentsChanged(assembly.id)]
+        assert was_recorded(uow, events.RespondentsChanged, assembly.id)
 
-    def test_with_the_check_already_off_no_event_is_recorded(self, uow):
+    def test_with_the_check_already_off_no_respondent_has_changed(self, uow):
         user, assembly = add_admin(uow), add_project(uow)
         add_invited(uow, assembly, "12 HIGH STREET")
         assert delete_invited_addresses(uow, user.id, assembly.id) == 1
-        assert uow.events == []
+        assert not was_recorded(uow, events.RespondentsChanged, assembly.id)
 
     def test_still_allowed_on_an_archived_project(self, uow):
         user, assembly = add_admin(uow), add_project(uow)

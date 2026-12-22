@@ -12,6 +12,7 @@ import structlog
 from sqlalchemy.orm import Session, sessionmaker
 
 from opendlp import bootstrap
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.events import Event, RespondentsChanged, RespondentSchemaChanged
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork, UnitOfWorkError
 from opendlp.service_layer.unit_of_work_events import MAX_EVENT_CHAIN_DEPTH, EventChainError, UnitOfWorkEvents
@@ -23,6 +24,16 @@ class Ping(Event):
     """An event of the tests' own, so no real handler is ever registered for it."""
 
     number: int = 0
+
+
+@dataclass(frozen=True)
+class Pong(Event):
+    """An event LoudPing has nothing to do with."""
+
+
+@dataclass(frozen=True)
+class LoudPing(Ping):
+    """A Ping, and something more."""
 
 
 def _sql_uow(event_handlers=None, pending=False):
@@ -72,9 +83,33 @@ class TestUnitOfWorkEvents:
 
         assert calls == ["first", "second"]
 
-    def test_dispatch_is_by_exact_type(self):
+    def test_handlers_of_the_types_an_event_extends_are_called_too(self):
         calls = []
-        events = UnitOfWorkEvents({Event: [lambda event, uow: calls.append(event)]})
+        events = UnitOfWorkEvents({
+            Ping: [lambda event, uow: calls.append("ping")],
+            Pong: [lambda event, uow: calls.append("pong")],
+            LoudPing: [lambda event, uow: calls.append("loud")],
+        })
+
+        events.record(LoudPing(), object())
+
+        assert calls == ["loud", "ping"]
+
+    def test_a_handler_listed_for_two_of_the_types_runs_once(self):
+        calls = []
+
+        def handler(event, uow):
+            calls.append(event)
+
+        events = UnitOfWorkEvents({Ping: [handler], LoudPing: [handler], Event: [handler]})
+
+        events.record(LoudPing(), object())
+
+        assert calls == [LoudPing()]
+
+    def test_a_base_event_does_not_reach_the_handlers_of_the_types_that_extend_it(self):
+        calls = []
+        events = UnitOfWorkEvents({LoudPing: [lambda event, uow: calls.append(event)]})
 
         events.record(Ping(), object())
 
@@ -450,3 +485,26 @@ class TestImportOrder:
         )
 
         assert result.returncode == 0, result.stderr
+
+
+class TestActor:
+    @pytest.mark.parametrize("uow", _both_kinds({}), ids=["sql", "fake"])
+    def test_nobody_is_acting_until_the_entrypoint_says_so(self, uow):
+        assert uow.actor is None
+
+    @pytest.mark.parametrize("uow", _both_kinds({}), ids=["sql", "fake"])
+    def test_the_actor_lasts_from_one_block_to_the_next(self, uow):
+        uow.act_as(Actor.system())
+        with uow:
+            pass
+        with uow:
+            assert uow.actor == Actor.system()
+
+    @pytest.mark.parametrize("uow", _both_kinds({}), ids=["sql", "fake"])
+    def test_acting_as_goes_back_to_the_actor_before_it_even_after_an_error(self, uow):
+        user = Actor.user(uuid.uuid4())
+        uow.act_as(user)
+        with pytest.raises(ValueError, match="boom"), uow.acting_as(Actor.system()):  # noqa: PT012
+            assert uow.actor == Actor.system()
+            raise ValueError("boom")
+        assert uow.actor == user

@@ -7,6 +7,7 @@ import click
 
 from opendlp import bootstrap
 from opendlp.adapters.orm import metadata
+from opendlp.domain.activity_log import Actor
 from opendlp.service_layer.db_utils import seed_database
 from opendlp.service_layer.exceptions import UserAlreadyExists
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
@@ -68,6 +69,7 @@ def reset_db(ctx: click.Context) -> None:
         session_factory = ctx.obj.get("session_factory") if ctx.obj else None
         uow = bootstrap.bootstrap(session_factory=session_factory)
         assert isinstance(uow, SqlAlchemyUnitOfWork)
+        uow.act_as(Actor.system())
         with uow:
             # Drop all tables
             if uow.session.bind is not None:

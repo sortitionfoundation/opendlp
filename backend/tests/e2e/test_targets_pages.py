@@ -231,8 +231,9 @@ class TestSaveAll:
             assert get_targets_for_assembly(uow, admin_user.id, existing_assembly.id) == []
 
     def test_re_linking_a_value_from_the_bulk_form(
-        self, logged_in_admin, existing_assembly, admin_user, postgres_session_factory
+        self, logged_in_admin, existing_assembly, admin_user, postgres_session_factory, activity_guard
     ):
+        activity_guard.expect_unchanged("target_categories")
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assemblies.get(existing_assembly.id).number_to_select = 20
             category = create_target_category(uow, admin_user.id, existing_assembly.id, "Gender")
@@ -430,9 +431,10 @@ class TestSaveAll:
         assert f"Source must be {MAX_SOURCE_URL_LENGTH} characters or fewer" in html
 
     def test_saving_runs_the_detailed_check(
-        self, logged_in_admin, existing_assembly, admin_user, postgres_session_factory
+        self, logged_in_admin, existing_assembly, admin_user, postgres_session_factory, activity_guard
     ):
         """No separate "check targets" button: the save lands on the check itself."""
+        activity_guard.expect_unchanged("target_categories")
         with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             category = create_target_category(uow, admin_user.id, existing_assembly.id, "Gender")
             add_target_value(uow, admin_user.id, existing_assembly.id, category.id, "Male", percentage=30.0)

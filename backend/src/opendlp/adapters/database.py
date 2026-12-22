@@ -8,6 +8,7 @@ from sqlalchemy.orm import relationship, sessionmaker
 from opendlp.adapters import orm
 from opendlp.config import bool_environ_get, get_db_uri
 from opendlp.domain import (
+    activity_log,
     address_check,
     assembly,
     assembly_csv,
@@ -230,6 +231,8 @@ def start_mappers() -> None:
         # Map InvitedAddress independently - read in bulk through its repository,
         # never through an Assembly relationship.
         orm.mapper_registry.map_imperatively(address_check.InvitedAddress, orm.invited_addresses)
+
+        orm.mapper_registry.map_imperatively(activity_log.ActivityLogEntry, orm.activity_log_entries)
 
         # Map SelectionRunRecord domain object to selection_run_records table
         orm.mapper_registry.map_imperatively(assembly.SelectionRunRecord, orm.selection_run_records)

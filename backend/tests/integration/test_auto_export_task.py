@@ -245,3 +245,6 @@ class TestAutoExportRespondentsTask:
         assert result is False
         assert "Automatic export failed and will not be retried" in caplog.text
         assert "still not shared" in caplog.text
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            entries = uow.activity_log.list_for_assembly(auto_export_assembly, include_personal_data=True)
+            assert [entry.activity_type for entry in entries] == ["export.auto_failed"]

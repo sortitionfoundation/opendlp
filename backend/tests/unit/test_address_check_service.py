@@ -45,6 +45,7 @@ from opendlp.service_layer.exceptions import (
     ProjectArchived,
 )
 from opendlp.service_layer.respondent_field_schema_service import add_field, delete_field
+from tests.fakes.activity import was_recorded
 from tests.unit.address_check_helpers import (
     add_admin,
     add_invited,
@@ -66,7 +67,7 @@ class TestSetQuestions:
         assert assembly.address_check.postcode_field_key == "postcode"
         assert assembly.address_check.address_line_field_keys == ["line1", "line2"]
         assert assembly.address_check.enabled is False
-        assert uow.events == []
+        assert not was_recorded(uow, events.RespondentsChanged, assembly.id)
 
     @pytest.mark.parametrize(
         ("postcode_key", "line_keys", "message"),
@@ -183,7 +184,7 @@ class TestTheSwitch:
         assert match.address_check is AddressCheckState.OK
         assert stranger.address_check is AddressCheckState.CHECK
         assert stranger.address_check_reason is AddressCheckReason.POSTCODE_NOT_ON_LIST
-        assert uow.events == [events.RespondentsChanged(assembly.id)]
+        assert was_recorded(uow, events.RespondentsChanged, assembly.id)
 
     def test_switching_off_keeps_everything(self, uow):
         user, assembly = add_admin(uow), add_project(uow)
@@ -199,7 +200,7 @@ class TestTheSwitch:
         assert respondent.address_check_calc is AddressCheckCalc.OK
         assert assembly.address_check.is_configured()
         assert uow.invited_addresses.count_for_assembly(assembly.id) == 1
-        assert uow.events == [events.RespondentsChanged(assembly.id)]
+        assert was_recorded(uow, events.RespondentsChanged, assembly.id)
 
     def test_switching_off_when_already_off_records_nothing(self, uow):
         user, assembly = add_admin(uow), add_project(uow)
@@ -555,7 +556,7 @@ class TestRecheckPool:
         configure(assembly, enabled=True)
         add_invited(uow, assembly, "12 HIGH STREET")
         recheck_pool(uow, assembly.id, caused_by=uuid.uuid4())
-        assert uow.events == [events.RespondentsChanged(assembly.id)]
+        assert was_recorded(uow, events.RespondentsChanged, assembly.id)
 
     def test_a_project_that_does_not_exist_is_reported_as_nothing(self, uow):
         assert recheck_pool(uow, uuid.uuid4(), caused_by=uuid.uuid4()).total == 0

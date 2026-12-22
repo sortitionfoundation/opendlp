@@ -12,10 +12,12 @@ import structlog
 from sortition_algorithms.utils import RunReport
 from sqlalchemy import (
     TIMESTAMP,
+    BigInteger,
     Boolean,
     Column,
     Date,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     LargeBinary,
@@ -591,6 +593,39 @@ target_categories = Table(
     Index("ix_target_categories_assembly_sort", "assembly_id", "sort_order"),
     # Ensure target category names are unique per assembly
     Index("ix_target_categories_assembly_name", "assembly_id", "name", unique=True),
+)
+
+# What happened to each project, who did it, and the comments people leave.
+# See docs/activity-log.md.
+activity_log_entries = Table(
+    "activity_log_entries",
+    metadata,
+    Column("id", PostgresUUID(as_uuid=True), primary_key=True, default=uuid.uuid4),
+    # Settles the order of entries with the same occurred_at.
+    Column("seq", BigInteger, Identity(always=True), nullable=False),
+    Column("assembly_id", PostgresUUID(as_uuid=True), ForeignKey("assemblies.id", ondelete="CASCADE"), nullable=False),
+    Column("occurred_at", TZAwareDatetime(), nullable=False),
+    # Plain strings rather than EnumAsString, which raises on a value it does
+    # not know: during a deploy the old code reads what the new code wrote.
+    Column("actor_kind", String(20), nullable=False),
+    Column("actor_user_id", PostgresUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+    Column("activity_type", String(100), nullable=False),
+    # No foreign key: subjects live in several tables, and an entry outlives its subject.
+    Column("subject_id", PostgresUUID(as_uuid=True), nullable=True),
+    Column("details", JSON, nullable=False, default=dict, server_default=text("'{}'")),
+    Column("comment_text", Text, nullable=False, default="", server_default=""),
+    Column(
+        "in_reply_to",
+        PostgresUUID(as_uuid=True),
+        ForeignKey("activity_log_entries.id", ondelete="SET NULL"),
+        nullable=True,
+    ),
+    # About one respondent, or typed by someone, so shown only to people who may view respondents.
+    Column("personal_data", Boolean, nullable=False, default=True, server_default=text("true")),
+    Index("ix_activity_log_timeline", "assembly_id", text("occurred_at DESC"), text("seq DESC")),
+    Index("ix_activity_log_type", "assembly_id", "activity_type"),
+    Index("ix_activity_log_actor_kind", "assembly_id", "actor_kind", text("occurred_at DESC")),
+    Index("ix_activity_log_subject", "subject_id"),
 )
 
 # The addresses a project's invitations were sent to. Personal data, tens of
