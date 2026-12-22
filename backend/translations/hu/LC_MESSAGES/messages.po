@@ -5141,7 +5141,7 @@ msgid "Every project on this site, including the ones you are not a member of."
 msgstr ""
 
 #: templates/admin/projects.html
-msgid "Filter and sort projects"
+msgid "Filter projects"
 msgstr ""
 
 #: templates/admin/projects.html
@@ -5160,6 +5160,19 @@ msgid "Not published"
 msgstr ""
 
 #: templates/admin/projects.html
+msgid "Search"
+msgstr ""
+
+#: templates/admin/projects.html
+msgid "Search by title or registration URL"
+msgstr ""
+
+#: templates/admin/projects.html templates/admin/users.html
+#, fuzzy
+msgid "Clear search"
+msgstr "Keresés törlése"
+
+#: templates/admin/projects.html
 msgid "Team member's email"
 msgstr ""
 
@@ -5171,38 +5184,14 @@ msgstr ""
 msgid "Clear email"
 msgstr ""
 
-#: templates/admin/projects.html
-msgid "Sort by"
-msgstr ""
-
-#: templates/admin/projects.html
-msgid "Last updated"
-msgstr ""
-
-#: templates/admin/projects.html
-msgid "Title"
-msgstr ""
-
-#: templates/admin/projects.html
-msgid "Order"
-msgstr ""
-
-#: templates/admin/projects.html
-msgid "Descending"
-msgstr ""
-
-#: templates/admin/projects.html
-msgid "Ascending"
-msgstr ""
-
-#: templates/admin/projects.html templates/admin/users.html
-msgid "Apply filters"
-msgstr "Szűrők alkalmazása"
-
 #: templates/admin/projects.html templates/admin/users.html
 #, fuzzy
 msgid "Clear all"
 msgstr "Összes törlése"
+
+#: templates/admin/projects.html templates/admin/users.html
+msgid "Apply filters"
+msgstr "Szűrők alkalmazása"
 
 #: templates/admin/projects.html
 #, python-format
@@ -5212,9 +5201,17 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: templates/admin/projects.html
+msgid "Title"
+msgstr ""
+
+#: templates/admin/projects.html
 #: templates/backoffice/project_details/_data_source_card.html
 msgid "Data source"
 msgstr "Adatforrás"
+
+#: templates/admin/projects.html
+msgid "Updated"
+msgstr ""
 
 #: templates/admin/projects.html
 msgid "Member"
@@ -5556,11 +5553,6 @@ msgstr "Keresés név vagy e-mail alapján"
 #: templates/admin/users.html
 msgid "Enter name or email…"
 msgstr "Add meg a nevet vagy e-mail címet…"
-
-#: templates/admin/users.html
-#, fuzzy
-msgid "Clear search"
-msgstr "Keresés törlése"
 
 #: templates/admin/users.html
 #, fuzzy, python-format
@@ -6377,10 +6369,6 @@ msgstr "Archivált projektek"
 msgid "Show projects"
 msgstr ""
 
-#: templates/backoffice/dashboard.html
-msgid "All projects"
-msgstr ""
-
 #: templates/backoffice/dashboard.html templates/public/_hero_demo.html
 msgid "Create project"
 msgstr "Projekt létrehozása"
@@ -6413,7 +6401,7 @@ msgstr "Még nincsenek projektek"
 #, python-format
 msgid ""
 "You are not a member of any project. Every project on this site is under "
-"%(link_start)sAll projects%(link_end)s."
+"the Projects tab of %(link_start)sSite Admin%(link_end)s."
 msgstr ""
 
 #: templates/backoffice/dashboard.html
@@ -7646,6 +7634,14 @@ msgstr "Javaslat"
 #: templates/backoffice/components/suggestion_row.html
 msgid "Accepted. Save to keep the change."
 msgstr "Elfogadva. A módosítás megtartásához mentsd el."
+
+#: templates/backoffice/components/table.html
+msgid "Ascending"
+msgstr ""
+
+#: templates/backoffice/components/table.html
+msgid "Descending"
+msgstr ""
 
 #: templates/backoffice/components/url_display.html
 msgid "Copied to clipboard"
