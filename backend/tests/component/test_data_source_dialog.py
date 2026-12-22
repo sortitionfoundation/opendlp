@@ -390,6 +390,30 @@ class TestUploadingTargets:
         assert "1 target uploaded from targets.csv" in response.data.decode()
         assert _stored(fake_store, existing_assembly).csv.last_targets_import_filename == "targets.csv"
 
+    def test_the_file_name_joins_what_the_respondents_upload_stored(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        _upload_respondents(logged_in_admin, existing_assembly)
+        _upload_targets(logged_in_admin, existing_assembly)
+
+        stored = _stored(fake_store, existing_assembly).csv
+        assert stored.last_targets_import_filename == "targets.csv"
+        assert stored.last_import_filename == "people.csv"
+        assert stored.csv_id_column == "ref"
+
+    def test_a_file_that_is_not_utf8_is_refused(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient, existing_assembly: Assembly
+    ) -> None:
+        response = logged_in_admin.post(
+            f"{_base(existing_assembly)}/upload-targets",
+            data={"csv_file": (BytesIO("feature,value,min,max\nRégió,Észak,1,2".encode("latin-1")), "targets.csv")},
+            content_type="multipart/form-data",
+            headers=HTMX,
+        )
+
+        assert response.status_code == 422
+        assert "UTF-8 encoded" in response.data.decode()
+
     def test_deleting_targets_asks_first_in_an_attribute_not_in_script(
         self, logged_in_admin: FlaskClient, existing_assembly: Assembly
     ) -> None:
