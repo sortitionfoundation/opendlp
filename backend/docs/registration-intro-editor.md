@@ -300,7 +300,9 @@ same as the `project` spellings below.
 An email copied from the team's previous platform uses that platform's
 names, such as `{{ recipient.first_name_or_friend }}` and
 `{{ site.full_url }}`. Rename them: a variable OpenDLP doesn't know renders
-as an empty string, and nothing warns while editing.
+as an empty string, and so does anything looked up on it, so
+`{{ recipient.first_name_or_friend }}` sends a blank rather than failing the
+send. The step warns about each one; see below.
 
 `project.first_event_date` is the date as `2026-11-14`.
 `project.first_event_date_text` is the same date written out in the
@@ -390,9 +392,15 @@ language. With no reply-to name, the From name is `SMTP_FROM_NAME` alone.
 The step warns about two more things in the email itself. Text in square
 brackets with a letter in it, such as `[Your name]`, is a placeholder left for
 the organiser to replace, as in a template pasted in from elsewhere; the
-warning lists the ones still there. And an email that shows the first assembly date, in either
-form, warns while the assembly has no date, as it would send a blank. Like
-the reply-to warning, neither stops the page being published.
+warning lists the ones still there. A variable the email doesn't fill in,
+such as `recipient` or `site`, gets a warning of its own, which suggests the
+nearest name it does fill in (`respondent` for `recipient`) or else lists
+them. Only the name before the first dot is checked, so
+`{{ respondent.nickname }}` gets no warning. A test send that left anything
+blank says what, in a flash message. And an email that shows the first
+assembly date, in either form, warns while the assembly has no date, as it
+would send a blank. Like the reply-to warning, none of these stops the page
+being published.
 
 The name may not contain line breaks or other control characters: a line
 break in an email header makes the send fail.
