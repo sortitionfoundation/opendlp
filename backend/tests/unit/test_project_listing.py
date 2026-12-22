@@ -262,6 +262,42 @@ class TestListYourProjects:
 
         assert card.published_pages_count == 2
 
+    def test_each_card_says_where_its_registration_stands(self, uow):
+        user = _user(uow, GlobalRole.USER)
+        live = _assembly(uow, "Live", day=3)
+        closed = _assembly(uow, "Closed", day=2)
+        none = _assembly(uow, "None", day=1)
+        for assembly in (live, closed, none):
+            self._member(user, assembly, AssemblyRole.READ_ONLY)
+        for status in (RegistrationPageStatus.TEST, RegistrationPageStatus.PUBLISHED):
+            uow.registration_pages.add(RegistrationPage(assembly_id=live.id, status=status))
+        uow.registration_pages.add(RegistrationPage(assembly_id=closed.id, status=RegistrationPageStatus.CLOSED))
+
+        cards = {card.assembly.title: card for card in list_your_projects(uow, user.id)}
+
+        assert cards["Live"].registration == RegistrationSummary.PUBLISHED
+        assert cards["Closed"].registration == RegistrationSummary.CLOSED
+        assert cards["None"].registration == RegistrationSummary.NONE
+
+    def test_each_card_knows_whether_its_project_uses_google_sheets(self, uow):
+        """The same rule as the All projects table: a sheet or data in OpenDLP decides, else what was chosen."""
+        user = _user(uow, GlobalRole.USER)
+        with_sheet = _assembly(uow, "With a sheet", day=4)
+        chosen = _assembly(uow, "Sheets chosen, none set up", day=3, data_source=DataSource.GSHEET)
+        held = _assembly(uow, "Data held in OpenDLP", day=2, data_source=DataSource.GSHEET)
+        undecided = _assembly(uow, "Undecided", day=1)
+        for assembly in (with_sheet, chosen, held, undecided):
+            self._member(user, assembly, AssemblyRole.READ_ONLY)
+        uow.assembly_gsheets.add(AssemblyGSheet(assembly_id=with_sheet.id, url=GSHEET_URL))
+        uow.respondents.add(Respondent(assembly_id=held.id, external_id="R1"))
+
+        cards = {card.assembly.title: card for card in list_your_projects(uow, user.id)}
+
+        assert cards["With a sheet"].uses_google_sheets is True
+        assert cards["Sheets chosen, none set up"].uses_google_sheets is True
+        assert cards["Data held in OpenDLP"].uses_google_sheets is False
+        assert cards["Undecided"].uses_google_sheets is False
+
     def test_user_not_found(self, uow):
         with pytest.raises(UserNotFoundError):
             list_your_projects(uow, uuid.uuid4())
