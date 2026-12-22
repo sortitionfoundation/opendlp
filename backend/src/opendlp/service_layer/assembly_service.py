@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, cast
 
-from opendlp.domain import activity_events, events
+from opendlp.domain import activity_events
 from opendlp.domain.activity_events import CreatedFrom
 from opendlp.domain.activity_log import changed_values
 from opendlp.domain.assembly import Assembly, AssemblyGSheet
@@ -915,5 +915,6 @@ def delete_respondents_for_assembly(
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.DELETE_RESPONDENTS)
 
     count = uow.respondents.delete_all_for_assembly(assembly_id)
-    uow.record(events.RespondentsChanged(assembly_id))
+    if count:
+        uow.record(activity_events.AllRespondentsDeleted(assembly_id, count=count))
     return count

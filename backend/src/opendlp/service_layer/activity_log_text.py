@@ -9,8 +9,11 @@ from opendlp.domain import activity_events
 from opendlp.domain.activity_log import ActivityLogEntry, ActorKind, actor_kind_labels
 from opendlp.domain.value_objects import (
     DataSource,
+    RespondentStatus,
+    SelectionTaskType,
     assembly_role_labels,
     data_source_labels,
+    respondent_status_labels,
     respondents_source_labels,
     targets_source_labels,
 )
@@ -44,6 +47,14 @@ class Names:
     def user(self, user_id: str | uuid.UUID | None) -> str:
         user = self._uow.users.get(_as_uuid(user_id)) if user_id else None
         return user.display_name if user else _("a deleted user")
+
+    def respondent(self, entry: ActivityLogEntry) -> str:
+        """The respondent an entry is about. Only an entry flagged as personal data is about one."""
+        respondent = self._uow.respondents.get(entry.subject_id) if entry.subject_id else None
+        if respondent is None or respondent.selection_status is RespondentStatus.DELETED:
+            return _("a deleted respondent")
+        assembly = self._uow.assemblies.get(entry.assembly_id)
+        return str(respondent.display_name(assembly.name_fields if assembly else []))
 
     def actor(self, activity: ActivityLogEntry | LastActivity) -> str:
         if activity.actor_kind == ActorKind.USER.value:
@@ -116,12 +127,23 @@ _VALUE_LABELS: dict[str, Mapping[Any, Any]] = {
 
 def describe_changes(entry: ActivityLogEntry) -> list[str]:
     """What the entry says changed, one line for each, such as "Title: Old -> New"."""
+    if entry.details.get("address_check_left_out"):
+        return [_("The address check was not used")]
+    if entry.activity_type == activity_events.DataExported.activity_type:
+        return list(_export_lines(entry))
     changes = entry.details.get("changes")
     if not isinstance(changes, dict):
         return []
     if entry.activity_type.startswith("targets."):
         return list(_target_lines(changes))
     return list(_field_lines(changes))
+
+
+def _export_lines(entry: ActivityLogEntry) -> Iterator[str]:
+    statuses = entry.details.get("statuses")
+    if statuses:
+        labels = {_as_stored(status): label for status, label in respondent_status_labels.items()}
+        yield _("Statuses: %(statuses)s", statuses=", ".join(str(labels.get(status, status)) for status in statuses))
 
 
 def _field_lines(changes: Mapping[str, Any], prefix: str = "") -> Iterator[str]:
@@ -295,3 +317,179 @@ def _target_suggestions_accepted(entry: ActivityLogEntry, who: str, names: Names
     if entry.details.get("all_at_once"):
         return _("%(who)s accepted all the suggested changes to the targets", who=who)
     return _("%(who)s accepted a suggested change to the targets", who=who)
+
+
+@_sentence_for(activity_events.RespondentsImported)
+def _respondents_imported(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    count = _count(entry, "added")
+    if entry.details.get("replaced_existing"):
+        return ngettext(
+            "%(who)s replaced the respondents with %(num)s person from a CSV",
+            "%(who)s replaced the respondents with %(num)s people from a CSV",
+            count,
+            who=who,
+        )
+    return ngettext(
+        "%(who)s imported %(num)s respondent from a CSV",
+        "%(who)s imported %(num)s respondents from a CSV",
+        count,
+        who=who,
+    )
+
+
+@_sentence_for(activity_events.RespondentCreated)
+def _respondent_created(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s added the respondent %(name)s", who=who, name=names.respondent(entry))
+
+
+@_sentence_for(activity_events.RespondentEdited)
+def _respondent_edited(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s edited the details of %(name)s", who=who, name=names.respondent(entry))
+
+
+@_sentence_for(activity_events.RespondentStatusChanged)
+def _respondent_status_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s changed the status of %(name)s from %(old_status)s to %(status)s",
+        who=who,
+        name=names.respondent(entry),
+        old_status=_label(entry, "old_status", respondent_status_labels),
+        status=_label(entry, "status", respondent_status_labels),
+    )
+
+
+@_sentence_for(activity_events.RespondentDeleted)
+def _respondent_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted the personal data of a respondent", who=who)
+
+
+@_sentence_for(activity_events.RespondentCommentAdded)
+def _respondent_comment_added(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s left a comment on %(name)s", who=who, name=names.respondent(entry))
+
+
+@_sentence_for(activity_events.RespondentsReset)
+def _respondents_reset(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return ngettext(
+        "%(who)s reset %(num)s respondent to the pool",
+        "%(who)s reset %(num)s respondents to the pool",
+        _count(entry),
+        who=who,
+    )
+
+
+@_sentence_for(activity_events.AllRespondentsDeleted)
+def _all_respondents_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted all the respondents (%(count)s)", who=who, count=_count(entry))
+
+
+_TEST_SELECTIONS = {SelectionTaskType.TEST_SELECT_GSHEET.value, SelectionTaskType.TEST_SELECT_FROM_DB.value}
+_REPLACEMENT_SELECTIONS = {
+    SelectionTaskType.SELECT_REPLACEMENT_GSHEET.value,
+    SelectionTaskType.SELECT_REPLACEMENT_FROM_DB.value,
+}
+
+
+@_sentence_for(activity_events.SelectionStarted)
+def _selection_started(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    task_type = _text(entry, "task_type")
+    if task_type in _TEST_SELECTIONS:
+        return _("%(who)s started a test selection", who=who)
+    if task_type in _REPLACEMENT_SELECTIONS:
+        return _("%(who)s started a replacement selection", who=who)
+    return _("%(who)s started a selection", who=who)
+
+
+@_sentence_for(activity_events.SelectionCompleted)
+def _selection_completed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    task_type, count = _text(entry, "task_type"), _count(entry, "selected_count")
+    if task_type in _TEST_SELECTIONS:
+        return _("%(who)s's test selection finished. People selected: %(count)s", who=who, count=count)
+    if task_type in _REPLACEMENT_SELECTIONS:
+        return _("%(who)s's replacement selection finished. People selected: %(count)s", who=who, count=count)
+    return _("%(who)s's selection finished. People selected: %(count)s", who=who, count=count)
+
+
+_FAILURE_REASONS = {
+    activity_events.RunFailureReason.ERROR: _l("something went wrong"),
+    activity_events.RunFailureReason.BLOCKED: _l("another task was already writing to the project"),
+    activity_events.RunFailureReason.TIMED_OUT: _l("it took too long"),
+    activity_events.RunFailureReason.NOT_STARTED: _l("it could not be started"),
+    activity_events.RunFailureReason.STOPPED: _l("it stopped unexpectedly"),
+}
+
+
+@_sentence_for(activity_events.SelectionFailed)
+def _selection_failed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    task_type = _text(entry, "task_type")
+    reason = _label(entry, "reason", _FAILURE_REASONS) or _("something went wrong")
+    if task_type == SelectionTaskType.DELETE_OLD_TABS.value:
+        return _("Deleting old tabs from the Google Sheet failed: %(reason)s", reason=reason)
+    if task_type in _TEST_SELECTIONS:
+        return _("A test selection failed: %(reason)s", reason=reason)
+    if task_type in _REPLACEMENT_SELECTIONS:
+        return _("A replacement selection failed: %(reason)s", reason=reason)
+    return _("A selection failed: %(reason)s", reason=reason)
+
+
+@_sentence_for(activity_events.SelectionCancelled)
+def _selection_cancelled(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    task_type = _text(entry, "task_type")
+    if task_type == SelectionTaskType.DELETE_OLD_TABS.value:
+        return _("%(who)s cancelled deleting old tabs from the Google Sheet", who=who)
+    if task_type in _TEST_SELECTIONS:
+        return _("%(who)s cancelled a test selection", who=who)
+    if task_type in _REPLACEMENT_SELECTIONS:
+        return _("%(who)s cancelled a replacement selection", who=who)
+    return _("%(who)s cancelled a selection", who=who)
+
+
+@_sentence_for(activity_events.OldTabsDeleted)
+def _old_tabs_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return ngettext(
+        "%(who)s deleted %(num)s old tab from the Google Sheet",
+        "%(who)s deleted %(num)s old tabs from the Google Sheet",
+        _count(entry),
+        who=who,
+    )
+
+
+_EXPORTED_DATA = {
+    activity_events.ExportedData.RESPONDENTS: _l("the respondents"),
+    activity_events.ExportedData.SELECTED: _l("the people selected"),
+    activity_events.ExportedData.REMAINING: _l("the remaining respondents"),
+    activity_events.ExportedData.TARGETS: _l("the targets"),
+    activity_events.ExportedData.DASHBOARD: _l("the dashboard"),
+    activity_events.ExportedData.SELECTION_REPORT: _l("the report on a selection"),
+    activity_events.ExportedData.INVITED_ADDRESSES: _l("the invited addresses"),
+}
+
+
+@_sentence_for(activity_events.DataExported)
+def _data_exported(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    what = _label(entry, "what", _EXPORTED_DATA) or _("some data")
+    if entry.details.get("count") is not None:
+        what = _("%(what)s (%(count)s)", what=what, count=_count(entry))
+    if _text(entry, "destination") == activity_events.ExportDestination.GSHEET.value:
+        return _("%(who)s exported %(what)s to Google Sheets", who=who, what=what)
+    return _("%(who)s downloaded %(what)s as a CSV", who=who, what=what)
+
+
+@_sentence_for(activity_events.AutoExportTurnedOn)
+def _auto_export_turned_on(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s turned on the automatic export to Google Sheets", who=who)
+
+
+@_sentence_for(activity_events.AutoExportTurnedOff)
+def _auto_export_turned_off(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s turned off the automatic export to Google Sheets", who=who)
+
+
+@_sentence_for(activity_events.AutoExportFailed)
+def _auto_export_failed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("The automatic export to Google Sheets stopped working")
+
+
+@_sentence_for(activity_events.AutoExportRecovered)
+def _auto_export_recovered(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("The automatic export to Google Sheets is working again")

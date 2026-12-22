@@ -9,6 +9,7 @@ from opendlp.adapters.tabular_export import (
     AbstractTabularExportTarget,
     TabularData,
 )
+from opendlp.domain.activity_events import AutoExportTurnedOff, ExportedData
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet, default_worksheet_name
 from opendlp.domain.permissions import ProjectPermission
@@ -17,6 +18,7 @@ from opendlp.domain.respondents import Respondent
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator
 from opendlp.domain.value_objects import GSheetExportKind, RespondentStatus
 from opendlp.service_layer.exceptions import AssemblyNotFoundError, InvalidSelection
+from opendlp.service_layer.export_activity import record_export
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
 from opendlp.service_layer.permissions import require_project_permission
 from opendlp.service_layer.selection_history import name_history, unknown_round_name
@@ -210,14 +212,15 @@ def _write_export(
     target: AbstractTabularExportTarget,
     sheet_title: str,
     selection_run_id: uuid.UUID | None = None,
-) -> None:
+) -> int:
     """Build the respondent table and hand it to the target. Assumes an
-    already-authorised caller.
+    already-authorised caller. Returns how many respondents it holds.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     respondents = _fetch_respondents(uow, assembly_id, status_filter, selection_run_id)
     target.write_sheet(sheet_title, respondent_export_table(uow, assembly, respondents))
+    return len(respondents)
 
 
 def respondent_export_table(uow: AbstractUnitOfWork, assembly: Assembly, respondents: list[Respondent]) -> TabularData:
@@ -249,8 +252,10 @@ def write_respondent_export(
     target: AbstractTabularExportTarget,
     sheet_title: str = "",
     selection_run_id: uuid.UUID | None = None,
-) -> None:
+) -> int:
     """Export an assembly's respondents to the given target, with no permission check.
+
+    Returns how many were exported.
 
     ``status_filter`` of ``None`` exports every non-DELETED respondent; a list
     of statuses exports just those (fetched in a single query). A
@@ -266,7 +271,7 @@ def write_respondent_export(
     """
     sheet_title = sheet_title or default_worksheet_name(EXPORT_KIND)
     assembly = _load_assembly(uow, assembly_id)
-    _write_export(uow, assembly_id, assembly, status_filter, target, sheet_title, selection_run_id)
+    return _write_export(uow, assembly_id, assembly, status_filter, target, sheet_title, selection_run_id)
 
 
 @require_project_permission(ProjectPermission.EXPORT_RESPONDENTS)
@@ -288,13 +293,22 @@ def export_respondents(
     permission on the assembly. The caller is expected to manage the ``uow``
     context (``with uow: ...``).
     """
-    write_respondent_export(
+    count = write_respondent_export(
         uow,
         assembly_id,
         status_filter=status_filter,
         target=target,
         sheet_title=sheet_title,
         selection_run_id=selection_run_id,
+    )
+    record_export(
+        uow,
+        assembly_id,
+        ExportedData.RESPONDENTS,
+        target,
+        count=count,
+        statuses=status_filter or (),
+        run_id=selection_run_id,
     )
 
 
@@ -357,7 +371,16 @@ def export_respondents_to_gsheet(
     # Write first so the target's result_title/result_url are populated; only
     # then persist the config, so a failed write saves nothing (the caller's
     # uow rolls back on the raised ExportTargetError before this commit).
-    _write_export(uow, assembly_id, assembly, status_filter, target, worksheet_name, selection_run_id)
+    count = _write_export(uow, assembly_id, assembly, status_filter, target, worksheet_name, selection_run_id)
+    record_export(
+        uow,
+        assembly_id,
+        ExportedData.RESPONDENTS,
+        target,
+        count=count,
+        statuses=status_filter or (),
+        run_id=selection_run_id,
+    )
 
     save_export_gsheet_config(
         uow,
@@ -390,4 +413,5 @@ def disable_auto_export(
     if config is None or not config.auto_export:
         return
     config.update_values(auto_export=False)
+    uow.record(AutoExportTurnedOff(assembly_id, kind=EXPORT_KIND))
     uow.commit()

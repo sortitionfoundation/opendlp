@@ -1,26 +1,66 @@
 """ABOUTME: Checks that each service records the activity it should, and nothing when nothing changed
 ABOUTME: Drives the real services over a FakeUnitOfWork and reads the events it collected"""
 
+import uuid
+
 import pytest
+from sortition_algorithms.utils import RunReport
 
 from opendlp.adapters.database import start_mappers
+from opendlp.adapters.tabular_export import CsvExportTarget
 from opendlp.domain import activity_events as activity
-from opendlp.domain.activity_events import CreatedFrom
-from opendlp.domain.assembly import Assembly
+from opendlp.domain.activity_events import CreatedFrom, ExportDestination, ExportedData, RunFailureReason
+from opendlp.domain.activity_log import Actor
+from opendlp.domain.assembly import Assembly, SelectionRunRecord
+from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
 from opendlp.domain.registration_page import RegistrationPage, RegistrationPageStatus
+from opendlp.domain.respondents import Respondent
 from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import AssemblyRole, DataSource, GlobalRole, TargetsSource
+from opendlp.domain.value_objects import (
+    AssemblyRole,
+    DataSource,
+    GlobalRole,
+    GSheetExportKind,
+    RespondentSourceType,
+    RespondentStatus,
+    SelectionRunStatus,
+    SelectionTaskType,
+    TargetsSource,
+)
+from opendlp.service_layer.activity_log_service import record_entry
 from opendlp.service_layer.assembly_clone_service import CloneOptions, clone_assembly
 from opendlp.service_layer.assembly_service import (
     archive_assembly,
     create_assembly,
+    delete_respondents_for_assembly,
     set_data_sources,
     unarchive_assembly,
     update_assembly,
 )
+from opendlp.service_layer.dashboard_stats import export_dashboard_report
+from opendlp.service_layer.invited_address_service import invited_addresses_table
 from opendlp.service_layer.project_creation_service import ProjectDetails, create_project_with_targets_csv
+from opendlp.service_layer.respondent_auto_export import record_auto_export_failure, run_auto_export
+from opendlp.service_layer.respondent_export_service import (
+    disable_auto_export,
+    export_respondents,
+    export_respondents_to_gsheet,
+)
+from opendlp.service_layer.respondent_service import (
+    add_respondent_comment,
+    create_respondent,
+    delete_respondent,
+    import_respondents_from_csv,
+    reset_selection_status,
+    transition_respondent_status,
+    update_respondent,
+)
+from opendlp.service_layer.run_activity import record_run_started
+from opendlp.service_layer.selection_run import RunFailure, claim_assembly_for_writing, complete_run, fail_run
+from opendlp.service_layer.sortition import cancel_task, check_and_update_task_health, export_selection_csv
 from opendlp.service_layer.target_csv_import import import_targets_from_csv
+from opendlp.service_layer.target_export_service import export_targets
 from opendlp.service_layer.target_service import (
     TargetCategoryEdit,
     TargetValueEdit,
@@ -31,6 +71,7 @@ from opendlp.service_layer.target_service import (
     save_all_targets,
 )
 from opendlp.service_layer.user_service import grant_user_assembly_role, revoke_user_assembly_role
+from tests.fakes import FakeGSheetExportTarget, FakeUnitOfWork
 from tests.fakes.activity import recorded
 
 TARGETS_CSV = "feature,value,min,max\nGender,Woman,1,2\nGender,Man,1,2\nAge,Young,0,3\nAge,Old,0,3\n"
@@ -192,3 +233,281 @@ class TestTargets:
         delete_targets_for_assembly(uow, admin.id, assembly.id)
         delete_targets_for_assembly(uow, admin.id, assembly.id)
         assert recorded(uow) == [activity.TargetsDeleted(assembly.id, category_count=1)]
+
+
+@pytest.fixture
+def respondent(uow, assembly):
+    respondent = Respondent(
+        assembly_id=assembly.id, external_id="R1", selection_status=RespondentStatus.SELECTED, attributes={"Age": "Old"}
+    )
+    uow.respondents.add(respondent)
+    return respondent
+
+
+class TestRespondents:
+    def test_one_created(self, uow, admin, assembly):
+        created = create_respondent(uow, admin.id, assembly.id, "R9", {})
+        assert recorded(uow) == [activity.RespondentCreated(assembly.id, created.id)]
+
+    def test_edited_says_which_answers_and_not_what_they_are(self, uow, admin, assembly, respondent):
+        update_respondent(
+            uow,
+            admin.id,
+            assembly.id,
+            respondent.id,
+            "rang",
+            email="jo@example.com",
+            consent=respondent.consent,
+            attributes={"Age": "Young"},
+        )
+        assert recorded(uow) == [activity.RespondentEdited(assembly.id, respondent.id, fields=("Age", "email"))]
+
+    def test_status_changed(self, uow, admin, assembly, respondent):
+        transition_respondent_status(
+            uow, admin.id, assembly.id, respondent.id, RespondentStatus.CONFIRMED, "Jo said yes"
+        )
+        assert recorded(uow) == [
+            activity.RespondentStatusChanged(
+                assembly.id, respondent.id, old_status=RespondentStatus.SELECTED, status=RespondentStatus.CONFIRMED
+            )
+        ]
+
+    def test_commented_on(self, uow, admin, assembly, respondent):
+        add_respondent_comment(uow, admin.id, assembly.id, respondent.id, "Jo rang")
+        assert recorded(uow) == [activity.RespondentCommentAdded(assembly.id, respondent.id)]
+
+    def test_one_erased(self, uow, admin, assembly, respondent):
+        delete_respondent(uow, admin.id, assembly.id, respondent.id, "Jo asked")
+        assert recorded(uow) == [activity.RespondentDeleted(assembly.id, respondent.id)]
+
+    def test_imported(self, uow, admin, assembly, respondent):
+        import_respondents_from_csv(uow, admin.id, assembly.id, "id,Age\nR1,Old\nR2,Old\nR3,Old\n")
+        assert recorded(uow, activity.RespondentsImported) == [
+            activity.RespondentsImported(
+                assembly.id, added=2, skipped=1, replaced_existing=False, source=RespondentSourceType.CSV_IMPORT
+            )
+        ]
+
+    def test_reset(self, uow, admin, assembly, respondent):
+        reset_selection_status(uow, admin.id, assembly.id)
+        (run,) = uow.selection_run_records.all()
+        assert recorded(uow) == [activity.RespondentsReset(assembly.id, run_id=run.task_id, count=1)]
+
+    def test_all_deleted(self, uow, admin, assembly, respondent):
+        delete_respondents_for_assembly(uow, admin.id, assembly.id)
+        delete_respondents_for_assembly(uow, admin.id, assembly.id)
+        assert recorded(uow) == [activity.AllRespondentsDeleted(assembly.id, count=1)]
+
+
+class TestSelectionRuns:
+    @pytest.fixture
+    def run(self, uow, admin, assembly):
+        def make(task_type=SelectionTaskType.SELECT_GSHEET, status=SelectionRunStatus.RUNNING, **kwargs):
+            record = SelectionRunRecord(
+                assembly_id=assembly.id,
+                task_id=uuid.uuid4(),
+                celery_task_id="celery-id",
+                status=status,
+                task_type=task_type,
+                user_id=admin.id,
+                **kwargs,
+            )
+            uow.selection_run_records.add(record)
+            return record
+
+        return make
+
+    def test_started(self, uow, run):
+        record = run(comment="Second try", settings_used={"address_check": {"applied": False}})
+        record_run_started(uow, record)
+        assert recorded(uow) == [
+            activity.SelectionStarted(
+                record.assembly_id, record.task_id, record.task_type, has_comment=True, address_check_left_out=True
+            )
+        ]
+
+    def test_completed_is_put_down_to_whoever_started_it(self, uow, admin, run):
+        record = run()
+        complete_run(uow, record.task_id, RunReport(), selected_ids=[["a", "b"], ["c", "d"]])
+        assert recorded(uow) == [
+            activity.SelectionCompleted(record.assembly_id, record.task_id, record.task_type, selected_count=2)
+        ]
+        assert uow.actor == Actor.user(admin.id)
+
+    def test_failed(self, uow, run):
+        record = run()
+        fail_run(uow, record.task_id, RunFailure("Bad", "Bad"), RunReport())
+        fail_run(uow, record.task_id, RunFailure("Bad", "Bad"), RunReport())
+        assert recorded(uow) == [
+            activity.SelectionFailed(
+                record.assembly_id, record.task_id, record.task_type, reason=RunFailureReason.ERROR
+            )
+        ]
+
+    def test_blocked_by_another(self, uow, run):
+        run()
+        record = run(status=SelectionRunStatus.PENDING)
+        claim_assembly_for_writing(uow, record.task_id, RunReport())
+        (event,) = recorded(uow)
+        assert (event.run_id, event.reason) == (record.task_id, RunFailureReason.BLOCKED)
+
+    def test_cancelled(self, uow, admin, run, task_runner):
+        record = run()
+        cancel_task(uow, admin.id, record.assembly_id, record.task_id, task_runner=task_runner)
+        assert recorded(uow) == [activity.SelectionCancelled(record.assembly_id, record.task_id, record.task_type)]
+
+    def test_found_dead_is_not_put_down_to_whoever_was_looking(self, admin, assembly, task_runner):
+        actors = []
+        uow = FakeUnitOfWork(event_handlers={activity.SelectionFailed: [lambda event, uow: actors.append(uow.actor)]})
+        uow.act_as(Actor.user(admin.id))
+        with uow:
+            record = SelectionRunRecord(
+                assembly_id=assembly.id,
+                task_id=uuid.uuid4(),
+                celery_task_id="celery-id",
+                status=SelectionRunStatus.RUNNING,
+                task_type=SelectionTaskType.SELECT_FROM_DB,
+                user_id=admin.id,
+            )
+            uow.selection_run_records.add(record)
+            task_runner.fail("celery-id")
+            check_and_update_task_health(uow, record.task_id, task_runner=task_runner)
+            assert [event.reason for event in recorded(uow)] == [RunFailureReason.STOPPED]
+        assert actors == [Actor.system()]
+        assert uow.actor == Actor.user(admin.id)
+
+    def test_old_tabs_deleted(self, uow, run):
+        record = run(SelectionTaskType.DELETE_OLD_TABS)
+        record_run_started(uow, record)
+        complete_run(uow, record.task_id, RunReport(), deleted_tab_count=3)
+        assert recorded(uow) == [activity.OldTabsDeleted(record.assembly_id, record.task_id, count=3)]
+
+    @pytest.mark.parametrize("task_type", [SelectionTaskType.LOAD_GSHEET, SelectionTaskType.LIST_OLD_TABS])
+    def test_a_run_that_only_reads_is_not_logged(self, uow, run, task_type):
+        record = run(task_type)
+        record_run_started(uow, record)
+        complete_run(uow, record.task_id, RunReport())
+        assert recorded(uow) == []
+
+    def test_the_monitors_runs_are_not_logged(self, uow, run, monkeypatch):
+        record = run()
+        monkeypatch.setenv("MONITOR_ASSEMBLY_ID", str(record.assembly_id))
+        record_run_started(uow, record)
+        complete_run(uow, record.task_id, RunReport(), selected_ids=[["a"]])
+        assert recorded(uow) == []
+
+
+SHEET_ID = "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms"
+SHEET_URL = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/edit"
+
+
+class TestExports:
+    @pytest.fixture
+    def sheet(self):
+        target = FakeGSheetExportTarget()
+        target.result_url = SHEET_URL
+        return target
+
+    def test_respondents_downloaded(self, uow, admin, assembly, respondent):
+        export_respondents(
+            uow, admin.id, assembly.id, status_filter=[RespondentStatus.SELECTED], target=CsvExportTarget()
+        )
+        assert recorded(uow) == [
+            activity.DataExported(
+                assembly.id,
+                what=ExportedData.RESPONDENTS,
+                destination=ExportDestination.CSV,
+                count=1,
+                statuses=(RespondentStatus.SELECTED,),
+            )
+        ]
+
+    def test_respondents_sent_to_a_sheet_with_auto_export_on_and_then_off(
+        self, uow, admin, assembly, respondent, sheet
+    ):
+        for _ in range(2):
+            export_respondents_to_gsheet(
+                uow,
+                admin.id,
+                assembly.id,
+                status_filter=None,
+                spreadsheet_url=SHEET_URL,
+                worksheet_name="",
+                target=sheet,
+                auto_export=True,
+            )
+        disable_auto_export(uow, admin.id, assembly.id)
+        disable_auto_export(uow, admin.id, assembly.id)
+
+        exported = activity.DataExported(
+            assembly.id,
+            what=ExportedData.RESPONDENTS,
+            destination=ExportDestination.GSHEET,
+            count=1,
+            spreadsheet_id=SHEET_ID,
+        )
+        assert recorded(uow) == [
+            exported,
+            activity.AutoExportTurnedOn(assembly.id, kind=GSheetExportKind.RESPONDENTS, spreadsheet_id=SHEET_ID),
+            exported,
+            activity.AutoExportTurnedOff(assembly.id, kind=GSheetExportKind.RESPONDENTS),
+        ]
+
+    def test_targets_and_dashboard(self, uow, admin, assembly, sheet):
+        export_targets(uow, admin.id, assembly.id, target=CsvExportTarget())
+        export_dashboard_report(uow, admin.id, assembly.id, target=sheet)
+        assert [(event.what, event.destination) for event in recorded(uow)] == [
+            (ExportedData.TARGETS, ExportDestination.CSV),
+            (ExportedData.DASHBOARD, ExportDestination.GSHEET),
+        ]
+
+    def test_invited_addresses(self, uow, admin, assembly):
+        invited_addresses_table(uow, admin.id, assembly.id)
+        assert recorded(uow) == [
+            activity.DataExported(
+                assembly.id, what=ExportedData.INVITED_ADDRESSES, destination=ExportDestination.CSV, count=0
+            )
+        ]
+
+    @pytest.mark.parametrize(("what", "count"), [(ExportedData.SELECTED, 1), (ExportedData.REMAINING, 2)])
+    def test_the_people_a_selection_picked_and_left(self, uow, assembly, respondent, what, count):
+        record = SelectionRunRecord(
+            assembly_id=assembly.id,
+            task_id=uuid.uuid4(),
+            status=SelectionRunStatus.COMPLETED,
+            task_type=SelectionTaskType.SELECT_FROM_DB,
+            selected_ids=[["R1"]],
+            remaining_ids=["R2", "R3"],
+        )
+        uow.selection_run_records.add(record)
+        export_selection_csv(uow, assembly.id, record.task_id, what)
+        assert recorded(uow) == [
+            activity.DataExported(
+                assembly.id, what=what, destination=ExportDestination.CSV, count=count, run_id=record.task_id
+            )
+        ]
+
+    def test_the_automatic_export_failing_and_working_again(self, admin, assembly, sheet):
+        uow = FakeUnitOfWork(event_handlers={activity.ActivityEvent: [record_entry]})
+        uow.act_as(Actor.system())
+        with uow:
+            uow.assemblies.add(assembly)
+            uow.assembly_export_gsheets.add(
+                AssemblyExportGSheet(
+                    assembly_id=assembly.id,
+                    export_kind=GSheetExportKind.RESPONDENTS,
+                    url=SHEET_URL,
+                    auto_export=True,
+                )
+            )
+            run_auto_export(uow, assembly.id, lambda url: sheet)
+            for _ in range(2):
+                record_auto_export_failure(uow, assembly.id)
+            for _ in range(2):
+                run_auto_export(uow, assembly.id, lambda url: sheet)
+            record_auto_export_failure(uow, assembly.id)
+            assert [type(event) for event in recorded(uow)] == [
+                activity.AutoExportFailed,
+                activity.AutoExportRecovered,
+                activity.AutoExportFailed,
+            ]

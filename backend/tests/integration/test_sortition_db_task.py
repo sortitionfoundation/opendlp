@@ -15,6 +15,7 @@ from opendlp import config
 from opendlp.adapters.sql_repository import SqlAlchemySelectionRunRecordRepository
 from opendlp.adapters.tabular_export import CsvExportTarget
 from opendlp.bootstrap import bootstrap
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.address_check import AddressCheckCalc
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
@@ -680,6 +681,7 @@ class TestStartedSelectionRunsThroughTheTaskRunner:
             admin_id = admin.id
 
         with bootstrap(session_factory=postgres_session_factory) as uow:
+            uow.act_as(Actor.user(admin_id))
             task_id = start_db_select_task(uow, admin_id, assembly_with_data, task_runner=blocking_task_runner)
 
         assert [task.name for task in blocking_task_runner.submitted] == ["run_db_select"]
@@ -696,7 +698,13 @@ class TestStartedSelectionRunsThroughTheTaskRunner:
                 for r in uow.respondents.get_by_assembly_id(assembly_with_data)
                 if r.selection_status == RespondentStatus.SELECTED
             ]
+            activity = [
+                (entry.activity_type, entry.subject_id, entry.actor_user_id)
+                for entry in uow.activity_log.list_for_assembly(assembly_with_data, include_personal_data=False)
+            ]
         assert sorted(selected) == sorted(panel)
+        # The worker's part is put down to whoever started the run
+        assert activity == [("selection.completed", task_id, admin_id), ("selection.started", task_id, admin_id)]
 
 
 class TestTheAddressCheckGate:

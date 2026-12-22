@@ -21,6 +21,7 @@ from sortition_algorithms.features import FeatureValueMinMax
 from opendlp import config
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.bootstrap import bootstrap
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery.tasks import (
@@ -76,6 +77,7 @@ class TestFinishingARun:
         report.add_line("Panel found")
 
         with bootstrap(session_factory=postgres_session_factory) as uow:
+            uow.act_as(Actor.system())
             completed = selection_run.complete_run(
                 uow, task_id, report, log_message="Written to the spreadsheet", selected_ids=[["a", "b"]]
             )
@@ -94,6 +96,7 @@ class TestFinishingARun:
         task_id = _running_record(postgres_session_factory, status=SelectionRunStatus.CANCELLED)
 
         with bootstrap(session_factory=postgres_session_factory) as uow:
+            uow.act_as(Actor.system())
             completed = selection_run.complete_run(
                 uow, task_id, RunReport(), log_message="Written to the spreadsheet", selected_ids=[["a"]]
             )
@@ -109,6 +112,7 @@ class TestFinishingARun:
         task_id = _running_record(postgres_session_factory)
 
         with bootstrap(session_factory=postgres_session_factory) as uow:
+            uow.act_as(Actor.system())
             selection_run.fail_run(
                 uow,
                 task_id,
@@ -138,6 +142,7 @@ class TestFinishingARun:
         run_report.add_error(SelectionMultilineError(["problemo 1", "problemo 2"]))
 
         with bootstrap(session_factory=postgres_session_factory) as uow:
+            uow.act_as(Actor.system())
             selection_run.fail_run(uow, task_id, selection_run.RunFailure("Infeasible", "Infeasible"), run_report)
 
         with bootstrap(session_factory=postgres_session_factory) as uow:

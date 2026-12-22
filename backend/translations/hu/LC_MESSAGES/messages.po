@@ -3297,6 +3297,10 @@ msgid "a deleted user"
 msgstr ""
 
 #: src/opendlp/service_layer/activity_log_text.py
+msgid "a deleted respondent"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
 #, python-format
 msgid "%(who)s made a change"
 msgstr ""
@@ -3354,6 +3358,15 @@ msgstr "Népességi adatok forrása"
 
 #: src/opendlp/service_layer/activity_log_text.py
 msgid "Population share"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "The address check was not used"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Statuses: %(statuses)s"
 msgstr ""
 
 #: src/opendlp/service_layer/activity_log_text.py
@@ -3505,6 +3518,219 @@ msgstr ""
 #: src/opendlp/service_layer/activity_log_text.py
 #, python-format
 msgid "%(who)s accepted a suggested change to the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s replaced the respondents with %(num)s person from a CSV"
+msgid_plural "%(who)s replaced the respondents with %(num)s people from a CSV"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s imported %(num)s respondent from a CSV"
+msgid_plural "%(who)s imported %(num)s respondents from a CSV"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added the respondent %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s edited the details of %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the status of %(name)s from %(old_status)s to %(status)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted the personal data of a respondent"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s left a comment on %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s reset %(num)s respondent to the pool"
+msgid_plural "%(who)s reset %(num)s respondents to the pool"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted all the respondents (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s started a test selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s started a replacement selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s started a selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s's test selection finished. People selected: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s's replacement selection finished. People selected: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s's selection finished. People selected: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "something went wrong"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "another task was already writing to the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "it took too long"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "it could not be started"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "it stopped unexpectedly"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Deleting old tabs from the Google Sheet failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "A test selection failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "A replacement selection failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "A selection failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled deleting old tabs from the Google Sheet"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled a test selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled a replacement selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled a selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted %(num)s old tab from the Google Sheet"
+msgid_plural "%(who)s deleted %(num)s old tabs from the Google Sheet"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the respondents"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the people selected"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the remaining respondents"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the dashboard"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the report on a selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the invited addresses"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "some data"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(what)s (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s exported %(what)s to Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s downloaded %(what)s as a CSV"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned on the automatic export to Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned off the automatic export to Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "The automatic export to Google Sheets stopped working"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "The automatic export to Google Sheets is working again"
 msgstr ""
 
 #: src/opendlp/service_layer/address_check_service.py

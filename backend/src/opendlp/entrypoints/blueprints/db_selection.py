@@ -10,6 +10,7 @@ from flask_login import current_user, login_required
 
 from opendlp import bootstrap
 from opendlp.bootstrap import get_url_generator
+from opendlp.domain.activity_events import ExportedData
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.entrypoints.blueprints.selection import (
     redirect_to_running_task,
@@ -38,13 +39,12 @@ from opendlp.service_layer.respondent_service import get_respondent_attribute_co
 from opendlp.service_layer.selection_history import name_history
 from opendlp.service_layer.selection_report import (
     SelectionReportError,
-    build_selection_report,
-    selection_report_to_csv,
+    export_selection_report,
 )
 from opendlp.service_layer.sortition import (
     cancel_task,
     check_and_update_task_health,
-    generate_selection_csvs,
+    export_selection_csv,
     get_selected_respondents,
     get_selection_run_status,
     start_db_replace_task,
@@ -267,7 +267,7 @@ def download_db_selected(assembly_id: uuid.UUID, run_id: uuid.UUID) -> ResponseR
         uow = bootstrap.get_flask_uow()
         with uow:
             get_assembly_with_permissions(uow, assembly_id, current_user.id)
-            selected_csv, _remaining_csv = generate_selection_csvs(uow, assembly_id, run_id)
+            selected_csv = export_selection_csv(uow, assembly_id, run_id, ExportedData.SELECTED)
 
         return Response(
             selected_csv,
@@ -298,7 +298,7 @@ def download_db_remaining(assembly_id: uuid.UUID, run_id: uuid.UUID) -> Response
         uow = bootstrap.get_flask_uow()
         with uow:
             get_assembly_with_permissions(uow, assembly_id, current_user.id)
-            _selected_csv, remaining_csv = generate_selection_csvs(uow, assembly_id, run_id)
+            remaining_csv = export_selection_csv(uow, assembly_id, run_id, ExportedData.REMAINING)
 
         return Response(
             remaining_csv,
@@ -333,8 +333,7 @@ def download_db_selection_report(assembly_id: uuid.UUID, run_id: uuid.UUID) -> R
         url_generator = get_url_generator(current_app)
         with uow:
             get_assembly_with_permissions(uow, assembly_id, current_user.id)
-            report = build_selection_report(uow, assembly_id, run_id, url_generator)
-            csv_text = selection_report_to_csv(report)
+            csv_text = export_selection_report(uow, assembly_id, run_id, url_generator)
 
         return Response(
             csv_text,

@@ -8,8 +8,14 @@ from enum import Enum
 from typing import Any, ClassVar
 
 from opendlp.domain.activity_log import as_json_value
-from opendlp.domain.events import Event
-from opendlp.domain.value_objects import AssemblyRole
+from opendlp.domain.events import Event, RespondentsChanged
+from opendlp.domain.value_objects import (
+    AssemblyRole,
+    GSheetExportKind,
+    RespondentSourceType,
+    RespondentStatus,
+    SelectionTaskType,
+)
 
 
 @dataclass(frozen=True)
@@ -177,3 +183,223 @@ class TargetSuggestionsAccepted(ActivityEvent):
     changes: Mapping[str, Any]
     #: Whether every outstanding suggestion was accepted at once.
     all_at_once: bool
+
+
+# Respondents
+
+
+@dataclass(frozen=True)
+class RespondentsImported(ActivityEvent, RespondentsChanged):
+    activity_type: ClassVar[str] = "respondents.imported"
+
+    added: int
+    skipped: int
+    replaced_existing: bool
+    source: RespondentSourceType
+
+
+@dataclass(frozen=True)
+class RespondentCreated(ActivityEvent, RespondentsChanged):
+    """Someone on the team added one respondent. A registration is not activity of the team's."""
+
+    activity_type: ClassVar[str] = "respondent.created"
+    subject_field: ClassVar[str] = "respondent_id"
+    personal_data: ClassVar[bool] = True
+
+    respondent_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class RespondentEdited(ActivityEvent, RespondentsChanged):
+    activity_type: ClassVar[str] = "respondent.edited"
+    subject_field: ClassVar[str] = "respondent_id"
+    personal_data: ClassVar[bool] = True
+
+    respondent_id: uuid.UUID
+    #: The names of what was edited, never the answers.
+    fields: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RespondentStatusChanged(ActivityEvent, RespondentsChanged):
+    activity_type: ClassVar[str] = "respondent.status_changed"
+    subject_field: ClassVar[str] = "respondent_id"
+    personal_data: ClassVar[bool] = True
+
+    respondent_id: uuid.UUID
+    old_status: RespondentStatus
+    status: RespondentStatus
+
+
+@dataclass(frozen=True)
+class RespondentDeleted(ActivityEvent, RespondentsChanged):
+    """One respondent's details were erased."""
+
+    activity_type: ClassVar[str] = "respondent.deleted"
+    subject_field: ClassVar[str] = "respondent_id"
+    personal_data: ClassVar[bool] = True
+
+    respondent_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class RespondentCommentAdded(ActivityEvent):
+    """Someone commented on a respondent. The comment itself is kept with the respondent only."""
+
+    activity_type: ClassVar[str] = "respondent.comment_added"
+    subject_field: ClassVar[str] = "respondent_id"
+    personal_data: ClassVar[bool] = True
+
+    respondent_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class RespondentsReset(ActivityEvent, RespondentsChanged):
+    """Every respondent went back to the pool."""
+
+    activity_type: ClassVar[str] = "respondents.reset"
+    subject_field: ClassVar[str] = "run_id"
+
+    run_id: uuid.UUID
+    count: int
+
+
+@dataclass(frozen=True)
+class AllRespondentsDeleted(ActivityEvent, RespondentsChanged):
+    activity_type: ClassVar[str] = "respondents.all_deleted"
+
+    count: int
+
+
+# Selection
+
+
+class RunFailureReason(Enum):
+    ERROR = "error"
+    BLOCKED = "blocked"
+    TIMED_OUT = "timed_out"
+    NOT_STARTED = "not_started"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True)
+class SelectionStarted(ActivityEvent):
+    activity_type: ClassVar[str] = "selection.started"
+    subject_field: ClassVar[str] = "run_id"
+
+    run_id: uuid.UUID
+    task_type: SelectionTaskType
+    #: Whether whoever started it left a comment, which is on the run record.
+    has_comment: bool
+    #: Whether it ignored the project's address check, which was on.
+    address_check_left_out: bool
+
+
+@dataclass(frozen=True)
+class SelectionCompleted(ActivityEvent):
+    activity_type: ClassVar[str] = "selection.completed"
+    subject_field: ClassVar[str] = "run_id"
+
+    run_id: uuid.UUID
+    task_type: SelectionTaskType
+    selected_count: int
+
+
+@dataclass(frozen=True)
+class SelectionFailed(ActivityEvent):
+    """A selection, or a deletion of old tabs, stopped without finishing."""
+
+    activity_type: ClassVar[str] = "selection.failed"
+    subject_field: ClassVar[str] = "run_id"
+
+    run_id: uuid.UUID
+    task_type: SelectionTaskType
+    reason: RunFailureReason
+
+
+@dataclass(frozen=True)
+class SelectionCancelled(ActivityEvent):
+    activity_type: ClassVar[str] = "selection.cancelled"
+    subject_field: ClassVar[str] = "run_id"
+
+    run_id: uuid.UUID
+    task_type: SelectionTaskType
+
+
+@dataclass(frozen=True)
+class OldTabsDeleted(ActivityEvent):
+    """The output tabs of earlier selections were deleted from the project's Google Sheet."""
+
+    activity_type: ClassVar[str] = "gsheet.old_tabs_deleted"
+    subject_field: ClassVar[str] = "run_id"
+
+    run_id: uuid.UUID
+    count: int
+
+
+# Data leaving OpenDLP
+
+
+class ExportedData(Enum):
+    RESPONDENTS = "respondents"
+    SELECTED = "selected"
+    REMAINING = "remaining"
+    TARGETS = "targets"
+    DASHBOARD = "dashboard"
+    SELECTION_REPORT = "selection_report"
+    INVITED_ADDRESSES = "invited_addresses"
+
+
+class ExportDestination(Enum):
+    CSV = "csv"
+    GSHEET = "gsheet"
+
+
+@dataclass(frozen=True)
+class DataExported(ActivityEvent):
+    """Someone took a copy of some of the project's data, which nothing done in OpenDLP can erase."""
+
+    activity_type: ClassVar[str] = "export.done"
+
+    what: ExportedData
+    destination: ExportDestination
+    #: How many people or addresses were in it. None for a table that lists neither.
+    count: int | None = None
+    #: The statuses of the respondents exported. Empty means all but the deleted.
+    statuses: tuple[RespondentStatus, ...] = ()
+    #: The selection run whose people these are.
+    run_id: uuid.UUID | None = None
+    spreadsheet_id: str = ""
+
+
+@dataclass(frozen=True)
+class AutoExportTurnedOn(ActivityEvent):
+    activity_type: ClassVar[str] = "export.auto_on"
+
+    kind: GSheetExportKind
+    spreadsheet_id: str
+
+
+@dataclass(frozen=True)
+class AutoExportTurnedOff(ActivityEvent):
+    activity_type: ClassVar[str] = "export.auto_off"
+
+    kind: GSheetExportKind
+
+
+@dataclass(frozen=True)
+class AutoExportFailed(ActivityEvent):
+    """The automatic export stopped working. Recorded once, not for each run that fails."""
+
+    activity_type: ClassVar[str] = "export.auto_failed"
+
+    kind: GSheetExportKind
+
+
+@dataclass(frozen=True)
+class AutoExportRecovered(ActivityEvent):
+    """The automatic export worked again after failing."""
+
+    activity_type: ClassVar[str] = "export.auto_recovered"
+
+    kind: GSheetExportKind

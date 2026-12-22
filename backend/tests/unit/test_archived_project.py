@@ -24,6 +24,7 @@ from opendlp.service_layer import (
 )
 from opendlp.service_layer.exceptions import InvalidSelection, ProjectArchived
 from opendlp.service_layer.user_service import grant_user_assembly_role
+from tests.fakes.activity import was_recorded
 
 
 class _Project:
@@ -140,7 +141,7 @@ class TestWhatStaysAllowed:
         )
 
         assert project.uow.respondents.get(project.respondent.id).email == "new@example.com"
-        assert events.RespondentsChanged(project.assembly.id) in project.uow.events
+        assert was_recorded(project.uow, events.RespondentsChanged, project.assembly.id)
 
     def test_a_confirmation_caller_may_correct_them_too(self, project):
         caller = User(email="caller@example.com", global_role=GlobalRole.USER, password_hash="hash")

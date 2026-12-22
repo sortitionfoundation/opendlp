@@ -52,6 +52,11 @@ def entry_for(event: ActivityEvent, actor: Actor) -> ActivityLogEntry:
     )
 
 
+def was_recorded(uow: Any, event_class: type[Event], assembly_id: uuid.UUID) -> bool:
+    """Whether an event of this class, or of one that extends it, was recorded for the assembly."""
+    return any(event.assembly_id == assembly_id for event in recorded(uow, event_class))
+
+
 def recorded(uow: Any, event_class: type[Event] = ActivityEvent) -> list[Any]:
     """The events of this class, or of one that extends it, recorded on the UnitOfWork since it was opened."""
     return [event for event in uow.events if isinstance(event, event_class)]

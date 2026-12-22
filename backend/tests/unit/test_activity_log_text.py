@@ -6,20 +6,34 @@ import uuid
 import pytest
 
 from opendlp.domain.activity_events import (
+    AutoExportFailed,
+    AutoExportRecovered,
     CreatedFrom,
+    DataExported,
     DataSourcesChanged,
+    ExportDestination,
+    ExportedData,
     ProjectCreated,
     ProjectDetailsChanged,
+    RespondentStatusChanged,
+    RunFailureReason,
+    SelectionFailed,
+    SelectionStarted,
     TargetsSaved,
     TeamMemberRoleChanged,
 )
 from opendlp.domain.activity_log import ActivityLogEntry, Actor
+from opendlp.domain.assembly import Assembly
+from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User
-from opendlp.domain.value_objects import AssemblyRole, GlobalRole
+from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus, SelectionTaskType
 from opendlp.service_layer.activity_log_text import Names, describe, describe_changes, has_sentence
 from tests.fakes.activity import EVENT_CLASSES, entry_for, sample_event
 
 ASSEMBLY_ID = uuid.uuid4()
+
+# What happened by itself.
+NAMES_NOBODY = {SelectionFailed, AutoExportFailed, AutoExportRecovered}
 
 
 def _user(uow, name):
@@ -38,7 +52,8 @@ class TestEveryActivityType:
     def test_has_a_sentence_naming_who_did_it(self, uow, event_class):
         sam = _user(uow, "Sam")
         assert has_sentence(event_class.activity_type)
-        assert "Sam" in describe(entry_for(sample_event(event_class), Actor.user(sam.id)), Names(uow))
+        sentence = describe(entry_for(sample_event(event_class), Actor.user(sam.id)), Names(uow))
+        assert event_class in NAMES_NOBODY or "Sam" in sentence
 
     def test_an_entry_without_the_details_still_reads(self, uow, event_class):
         entry = ActivityLogEntry(ASSEMBLY_ID, event_class.activity_type, Actor.system())
@@ -119,3 +134,55 @@ def test_the_lines_of_a_change_to_the_targets():
         "Added Gender / Other",
         "Gender / Woman, Min: 1 → 3",
     ]
+
+
+class TestARespondent:
+    def _sentence(self, uow, status=RespondentStatus.CONFIRMED):
+        assembly = Assembly(title="Climate")
+        respondent = Respondent(
+            assembly_id=assembly.id, external_id="R1", email="jo.bloggs@example.com", selection_status=status
+        )
+        uow.assemblies.add(assembly)
+        uow.respondents.add(respondent)
+        event = RespondentStatusChanged(
+            assembly.id, respondent.id, old_status=RespondentStatus.SELECTED, status=RespondentStatus.CONFIRMED
+        )
+        return _describe(uow, event)
+
+    def test_is_named_as_they_are_now(self, uow):
+        assert self._sentence(uow) == "Sam changed the status of jo.bloggs from Selected to Confirmed"
+
+    def test_is_not_named_once_erased(self, uow):
+        sentence = self._sentence(uow, RespondentStatus.DELETED)
+        assert sentence == "Sam changed the status of a deleted respondent from Selected to Confirmed"
+
+
+def test_says_which_kind_of_selection_and_why_it_failed(uow):
+    event = SelectionFailed(
+        ASSEMBLY_ID, uuid.uuid4(), SelectionTaskType.TEST_SELECT_GSHEET, reason=RunFailureReason.TIMED_OUT
+    )
+    assert _describe(uow, event) == "A test selection failed: it took too long"
+
+
+def test_says_when_the_address_check_was_left_out(uow):
+    event = SelectionStarted(
+        ASSEMBLY_ID,
+        uuid.uuid4(),
+        SelectionTaskType.SELECT_REPLACEMENT_FROM_DB,
+        has_comment=False,
+        address_check_left_out=True,
+    )
+    assert _describe(uow, event) == "Sam started a replacement selection"
+    assert _changes(event) == ["The address check was not used"]
+
+
+def test_says_what_was_exported_and_how_much_of_it(uow):
+    event = DataExported(
+        ASSEMBLY_ID,
+        what=ExportedData.RESPONDENTS,
+        destination=ExportDestination.CSV,
+        count=30,
+        statuses=(RespondentStatus.SELECTED, RespondentStatus.CONFIRMED),
+    )
+    assert _describe(uow, event) == "Sam downloaded the respondents (30) as a CSV"
+    assert _changes(event) == ["Statuses: Selected, Confirmed"]

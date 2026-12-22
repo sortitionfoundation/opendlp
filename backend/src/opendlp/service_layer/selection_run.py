@@ -18,6 +18,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.adapters.sortition_data_adapter import OpenDLPDataAdapter
+from opendlp.domain.activity_events import RunFailureReason
 from opendlp.domain.activity_log import Actor
 from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.events import RespondentsChanged
@@ -28,6 +29,7 @@ from opendlp.service_layer.error_translation import (
     translate_sortition_error_to_html,
 )
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
+from opendlp.service_layer.run_activity import record_old_tabs_deleted, record_run_failed, record_selection_completed
 from opendlp.service_layer.run_log import RunLog
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.service_layer.writing_guard import unfinished_writing_runs
@@ -144,6 +146,7 @@ def claim_assembly_for_writing(uow: AbstractUnitOfWork, task_id: uuid.UUID, repo
         uow.selection_run_records.append_log(task_id, error_msg)
         record.error_message = error_msg
         record.completed_at = datetime.now(UTC)
+        record_run_failed(uow, record, RunFailureReason.BLOCKED)
         uow.commit()
         return False
 
@@ -351,6 +354,7 @@ def record_db_selection(
     remaining_ext_ids = [key for key in pool if key not in selected_panels[0]]
     uow.respondents.bulk_mark_as_selected(assembly_id, selected_ext_ids, task_id, record.user_id)
     uow.record(RespondentsChanged(assembly_id))
+    record_selection_completed(uow, record, selected_count=len(selected_ext_ids))
 
     record.status = SelectionRunStatus.COMPLETED
     record.completed_at = datetime.now(UTC)
@@ -383,6 +387,7 @@ def fail_run(uow: AbstractUnitOfWork, task_id: uuid.UUID, failure: RunFailure, r
         record.completed_at = datetime.now(UTC)
         _add_report(record, report)
         record.progress = None
+        record_run_failed(uow, record, RunFailureReason.ERROR)
     uow.commit()
 
 
@@ -393,8 +398,12 @@ def complete_run(
     *,
     log_message: str = "",
     selected_ids: list[list[str]] | None = None,
+    deleted_tab_count: int | None = None,
 ) -> bool:
     """Mark the run COMPLETED, unless it has already finished.
+
+    The activity log gets how many people were selected or tabs deleted, for a
+    run that did either.
 
     Returns False, adding only ``log_message`` to the log, when the run was
     cancelled or failed while the task worked. For a task whose work is
@@ -413,6 +422,9 @@ def complete_run(
     record.completed_at = datetime.now(UTC)
     if selected_ids is not None:
         record.selected_ids = selected_ids
+        record_selection_completed(uow, record, selected_count=len(selected_ids[0]) if selected_ids else 0)
+    if deleted_tab_count is not None:
+        record_old_tabs_deleted(uow, record, count=deleted_tab_count)
     _add_report(record, report)
     record.progress = None
     uow.commit()

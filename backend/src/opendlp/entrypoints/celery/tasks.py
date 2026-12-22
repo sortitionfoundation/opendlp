@@ -26,12 +26,14 @@ from opendlp.adapters.sortition_progress import DatabaseProgressReporter, Databa
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, ExportTargetError
 from opendlp.bootstrap import UowFactory, bootstrap, default_uow_factory, get_gsheet_source_factory, get_task_runner
 from opendlp.config import RedisCfg
+from opendlp.domain.activity_events import RunFailureReason
 from opendlp.domain.activity_log import Actor
 from opendlp.domain.value_objects import SelectionRunStatus
 from opendlp.entrypoints.celery.app import app
 from opendlp.entrypoints.context_processors import get_service_account_email
 from opendlp.service_layer import password_reset_service, respondent_auto_export, selection_run
 from opendlp.service_layer.monitoring import run_monitoring_selection
+from opendlp.service_layer.run_activity import record_run_failed
 from opendlp.service_layer.run_log import RunLog
 from opendlp.service_layer.sortition import check_and_update_task_health
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
@@ -125,6 +127,7 @@ def _on_task_failure(self: Task | None, exc: Exception, task_id: str, args: tupl
                 )
                 record.completed_at = datetime.now(UTC)
                 uow.selection_run_records.append_log(our_task_id, f"ERROR: {error_msg}")
+                record_run_failed(uow, record, RunFailureReason.ERROR)
                 uow.commit()
     except Exception as update_exc:
         logger.error(f"Failed to update task record in failure callback: {update_exc}")
@@ -362,6 +365,8 @@ def auto_export_respondents(
                 attempt=attempt,
                 error=str(exc),
             )
+            with _uow(uow_factory) as uow:
+                respondent_auto_export.record_auto_export_failure(uow, assembly_id)
             return False
         struct_logger.warning(
             "Automatic export failed; will retry", assembly_id=str(assembly_id), attempt=attempt, error=str(exc)
@@ -443,7 +448,13 @@ def manage_old_tabs(
         return False, [], report
     tab_names, log_message = outcome
     with _uow(uow_factory) as uow:
-        completed = selection_run.complete_run(uow, task_id, report, log_message=log_message)
+        completed = selection_run.complete_run(
+            uow,
+            task_id,
+            report,
+            log_message=log_message,
+            deleted_tab_count=None if dry_run else len(tab_names),
+        )
     return (True, tab_names, report) if completed else (False, [], report)
 
 

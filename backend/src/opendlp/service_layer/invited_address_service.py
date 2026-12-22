@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import structlog
 
+from opendlp.domain.activity_events import ExportedData
 from opendlp.domain.address_check import (
     MAX_INVITE_CELL_LENGTH,
     MAX_INVITE_LINES,
@@ -18,6 +19,7 @@ from opendlp.domain.address_check import (
 )
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.service_layer.address_check_service import RecheckReport, recheck_pool, switch_off_address_check
+from opendlp.service_layer.export_activity import record_export
 from opendlp.service_layer.permissions import require_project_permission_for
 from opendlp.service_layer.tabular_data import PROBLEM_EMPTY, TableProblem, TabularDataError, rows_from_csv
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
@@ -209,6 +211,7 @@ def invited_addresses_table(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembl
         uow.invited_addresses.list_for_assembly(assembly_id), key=lambda a: (a.postcode_key, a.match_key[1])
     )
     logger.info("invited addresses exported", assembly_id=str(assembly_id), user_id=str(user_id), count=len(addresses))
+    record_export(uow, assembly_id, ExportedData.INVITED_ADDRESSES, count=len(addresses))
     return [address.as_row() for address in addresses]
 
 
