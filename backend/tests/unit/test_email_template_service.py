@@ -408,6 +408,50 @@ class TestTemplateContentReadiness:
         assert len(problems) == 1
         assert "does not have one yet" in problems[0].message
 
+    def test_warns_about_a_name_the_email_cannot_fill_in_and_suggests_the_nearest(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(uow, assembly, "<p>Hi {{ recipient.first_name }}</p>")
+
+        problems = service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id)
+
+        assert len(problems) == 1
+        assert problems[0].severity is AutoReplyReadinessSeverity.WARNING
+        assert problems[0].message == (
+            "The auto-reply uses 'recipient', which the email cannot fill in, so it will be blank. "
+            "Did you mean 'respondent'?"
+        )
+
+    def test_lists_the_names_it_can_use_when_none_is_near(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(uow, assembly, "<p>Hi</p>", subject="Thanks {{ participant }}")
+
+        problems = service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id)
+
+        assert len(problems) == 1
+        assert problems[0].message == (
+            "The auto-reply uses 'participant', which the email cannot fill in, so it will be blank. "
+            "It can use 'project', 'respondent', 'reply_to_email'."
+        )
+
+    def test_warns_once_for_each_unknown_name(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(uow, assembly, "<p>{{ recipient.first_name }} {{ participant }}</p>")
+
+        problems = service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id)
+
+        assert ["'participant'" in p.message for p in problems] == [True, False]
+        assert ["'recipient'" in p.message for p in problems] == [False, True]
+
+    def test_no_warning_for_the_names_the_email_fills_in(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(
+            uow,
+            assembly,
+            "<p>{{ respondent.first_name }}, {{ project.title }}, {{ assembly.title }}, {{ reply_to_email }}</p>",
+        )
+
+        assert service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id) == []
+
     def test_no_date_warning_once_the_assembly_has_a_date(self, uow):
         assembly = _assembly(uow)
         assembly.first_assembly_date = date(2026, 11, 14)

@@ -5,6 +5,7 @@ from opendlp.domain.email_template_render import (
     RenderedEmail,
     render_template_string,
     template_syntax_problems,
+    undeclared_variables,
 )
 
 
@@ -64,3 +65,52 @@ def test_template_syntax_problems_flags_bad_syntax() -> None:
 
 def test_template_syntax_problems_allows_unknown_variables() -> None:
     assert template_syntax_problems(subject="{{ anything }}", body_html="<p>{{ unknown }}</p>") == []
+
+
+def test_a_lookup_on_a_missing_variable_renders_blank_and_records_the_path() -> None:
+    result = render_template_string(
+        subject="Hi {{ recipient.first_name }}",
+        body_html='<p>Hi {{ recipient["first_name"] }}</p>',
+        context={},
+    )
+    assert result.subject == "Hi "
+    assert "<p>Hi </p>" in result.html_body
+    assert result.missing_variables == ["recipient.first_name"]
+
+
+def test_a_chain_of_lookups_on_a_missing_variable_renders_blank() -> None:
+    result = render_template_string(subject="", body_html="<p>{{ recipient.name.first|upper }}</p>", context={})
+    assert "<p></p>" in result.html_body
+    assert result.missing_variables == ["recipient.name.first"]
+
+
+def test_a_lookup_on_a_missing_attribute_renders_blank() -> None:
+    result = render_template_string(subject="", body_html="<p>{{ respondent.nope.deeper }}</p>", context=_context())
+    assert "<p></p>" in result.html_body
+    assert result.missing_variables == ["nope.deeper"]
+
+
+def test_a_condition_on_a_missing_lookup_is_false_and_not_recorded() -> None:
+    result = render_template_string(
+        subject="",
+        body_html="<p>{% if recipient.first_name %}yes{% else %}no{% endif %}</p>",
+        context={},
+    )
+    assert "<p>no</p>" in result.html_body
+    assert result.missing_variables == []
+
+
+def test_undeclared_variables_lists_the_names_read_but_never_set() -> None:
+    names = undeclared_variables(
+        subject="Hi {{ recipient.first_name }}",
+        body_html=(
+            "<p>{{ project.title }}</p>"
+            "{% for key in respondent.attributes %}{{ key }}{% endfor %}"
+            "{% set greeting = 'Hello' %}{{ greeting }}"
+        ),
+    )
+    assert names == ["project", "recipient", "respondent"]
+
+
+def test_undeclared_variables_is_empty_when_the_template_does_not_parse() -> None:
+    assert undeclared_variables(subject="{{ recipient }}", body_html="<p>{% if %}</p>") == []

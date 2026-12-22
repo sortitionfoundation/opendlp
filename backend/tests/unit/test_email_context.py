@@ -9,6 +9,8 @@ import pytest
 from opendlp.domain import email_context as email_context_module
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_context import (
+    OFFERED_TEMPLATE_VARIABLE_NAMES,
+    TEMPLATE_VARIABLE_NAMES,
     AssemblyContext,
     RespondentContext,
     build_context,
@@ -123,6 +125,14 @@ def test_build_context_shape() -> None:
     context = build_context(assembly, respondent)
     assert context["assembly"] is assembly
     assert context["respondent"] is respondent
+
+
+def test_template_variable_names_are_the_names_build_context_gives() -> None:
+    assert set(build_context(AssemblyContext(), RespondentContext())) == set(TEMPLATE_VARIABLE_NAMES)
+
+
+def test_offered_template_variable_names_leave_out_the_older_spelling() -> None:
+    assert set(OFFERED_TEMPLATE_VARIABLE_NAMES) == set(TEMPLATE_VARIABLE_NAMES) - {"assembly"}
 
 
 def test_build_context_offers_the_reply_to_email() -> None:

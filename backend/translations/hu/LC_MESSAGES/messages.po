@@ -3499,6 +3499,20 @@ msgstr ""
 
 #: src/opendlp/service_layer/email_template_service.py
 #, python-format
+msgid ""
+"The auto-reply uses '%(name)s', which the email cannot fill in, so it "
+"will be blank. Did you mean '%(suggestion)s'?"
+msgstr ""
+
+#: src/opendlp/service_layer/email_template_service.py
+#, python-format
+msgid ""
+"The auto-reply uses '%(name)s', which the email cannot fill in, so it "
+"will be blank. It can use %(names)s."
+msgstr ""
+
+#: src/opendlp/service_layer/email_template_service.py
+#, python-format
 msgid "The email body must be at most %(max_bytes)s bytes"
 msgstr "Az e-mail törzse legfeljebb %(max_bytes)s bájt lehet"
 

@@ -633,6 +633,32 @@ class TestVisualEditor:
         assert adapter.sent[0]["text_body"] == "Bring:\n\n- A pen\n- Your letter"
 
 
+class TestTestSendWithAnUnknownVariable:
+    """A manager's typo in a variable name must not stop the test send."""
+
+    def test_test_send_with_an_unknown_variable_sends_and_says_which(
+        self, logged_in_admin, fake_store, assembly_id, email_outbox
+    ):
+        """A lookup on a name the email does not have renders blank rather than failing the send."""
+        template = _seed_template(fake_store, assembly_id, body_html="<p>Hi {{ recipient.first_name }},</p>")
+        _seed_page(fake_store, assembly_id, auto_reply_template_id=template.id)
+        adapter = email_outbox
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/email/send-test",
+            data={"test_email_to": "manager@example.com"},
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert len(adapter.sent) == 1
+        assert "<p>Hi ,</p>" in adapter.sent[0]["html_body"]
+        body = response.get_data(as_text=True)
+        assert "Test email sent to manager@example.com" in body
+        assert "Some template variables had no value and rendered blank: recipient.first_name" in body
+        assert "An error occurred while sending the test email" not in body
+
+
 class TestReplyTo:
     """The manager sets where replies to the auto-reply go; the From address is fixed and shown."""
 
@@ -802,6 +828,17 @@ class TestReplyTo:
         body = _email_step(logged_in_admin, assembly_id, edit=False)
 
         assert "still has text in square brackets for you to replace: [Your name]." in body
+
+    def test_readiness_warning_names_a_variable_the_email_cannot_fill_in(
+        self, logged_in_admin, fake_store, assembly_id
+    ):
+        template = _seed_template(fake_store, assembly_id, body_html="<p>Hi {{ recipient.first_name }}</p>")
+        _seed_page(fake_store, assembly_id, auto_reply_template_id=template.id)
+
+        body = _email_step(logged_in_admin, assembly_id, edit=False)
+
+        assert "The auto-reply uses &#39;recipient&#39;, which the email cannot fill in" in body
+        assert "Did you mean &#39;respondent&#39;?" in body
 
     def test_no_readiness_warning_when_reply_to_set(self, logged_in_admin, fake_store, assembly_id):
         template = _seed_template(fake_store, assembly_id)

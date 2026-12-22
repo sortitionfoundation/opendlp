@@ -8,10 +8,12 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from opendlp.domain.email_context import TEMPLATE_VARIABLE_NAMES
 from opendlp.domain.email_template_render import (
     RenderedEmail,
     render_template_string,
     template_syntax_problems,
+    undeclared_variables,
 )
 from opendlp.domain.validators import validate_email
 from opendlp.translations import gettext as _
@@ -102,6 +104,15 @@ class EmailTemplate:
         body_text = _TAG.sub(" ", self.body_html)
         found = _PLACEHOLDER.findall(self.subject) + _PLACEHOLDER.findall(body_text)
         return list(dict.fromkeys(found))
+
+    def unknown_variables(self) -> list[str]:
+        """The names the subject or body use that the email does not fill in, sorted.
+
+        Each renders blank. Such as ``recipient`` written for ``respondent``.
+        """
+        return [
+            name for name in undeclared_variables(self.subject, self.body_html) if name not in TEMPLATE_VARIABLE_NAMES
+        ]
 
     def uses_first_assembly_date(self) -> bool:
         """True when the subject or body shows the assembly's first date, in either form."""

@@ -233,3 +233,22 @@ def test_the_default_auto_reply_has_placeholders_to_fill() -> None:
 )
 def test_uses_first_assembly_date(subject: str, body: str, uses: bool) -> None:
     assert _template(subject=subject, body_html=body).uses_first_assembly_date() is uses
+
+
+def test_unknown_variables_finds_names_the_email_does_not_fill_in() -> None:
+    template = _template(
+        subject="Thanks {{ recipient.first_name }}",
+        body_html="<p>{{ project.title }} {{ assembly.title }} {{ reply_to_email }} {{ participant }}</p>",
+    )
+    assert template.unknown_variables() == ["participant", "recipient"]
+
+
+def test_unknown_variables_is_empty_for_the_names_the_email_fills_in() -> None:
+    template = _template(
+        body_html=(
+            "<p>{{ respondent.first_name }}</p>"
+            "{% for key in respondent.attributes %}{{ key }}{% endfor %}"
+            "{% set team = 'The Team' %}{{ team }}"
+        )
+    )
+    assert template.unknown_variables() == []
