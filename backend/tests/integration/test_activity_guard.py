@@ -28,9 +28,10 @@ def entrypoint_uow(postgres_session_factory):
 def test_a_change_with_no_event_is_caught(activity_guard, assembly_id, entrypoint_uow):
     with entrypoint_uow as uow:
         uow.assemblies.get(assembly_id).title = "Changed"
-    (found,) = activity_guard.unlogged
+    message = activity_guard.failure_message()
     activity_guard.unlogged.clear()
-    assert found.startswith("assemblies changed")
+    assert "assemblies changed" in message
+    assert "SqlAlchemyUnitOfWork(session_factory), not bootstrap()" in message
 
 
 def test_a_logged_change_is_not(activity_guard, assembly_id, entrypoint_uow):

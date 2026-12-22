@@ -82,6 +82,15 @@ class ActivityGuard:
         self._rewritten: set[str] = set()
         self._open: list[tuple[AbstractUnitOfWork, set[str]]] = []
 
+    def failure_message(self) -> str:
+        return "\n".join([
+            "A project was changed with nothing in its activity log:",
+            *(f"  {change}" for change in self.unlogged),
+            "If the app made the change, record an ActivityEvent.",
+            "If the test made it while setting up data, use SqlAlchemyUnitOfWork(session_factory), not bootstrap().",
+            'See "If the check fails" in docs/activity-log.md.',
+        ])
+
     def expect_unchanged(self, table: str) -> None:
         """For a test that saves what is already there: the SQL cannot tell that from a change."""
         self._rewritten.add(table)

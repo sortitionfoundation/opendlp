@@ -609,10 +609,7 @@ def activity_guard(_directly_built_uows_have_an_actor) -> Iterator[ActivityGuard
     with watching_for_unlogged_changes() as guard:
         yield guard
     if guard.unlogged:
-        pytest.fail(
-            "A project was changed with nothing in its activity log. Record an ActivityEvent "
-            "(docs/activity-log.md), or list the change in tests/activity_guard.py:\n" + "\n".join(guard.unlogged)
-        )
+        pytest.fail(guard.failure_message())
 
 
 @pytest.fixture

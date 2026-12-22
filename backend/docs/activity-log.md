@@ -104,8 +104,21 @@ that does not know one shows "... made a change".
 every test, and fails the test if a project's data changed and no
 `ActivityEvent` was recorded. The failure names the tables.
 
-If it fails, record an event. If the change really should not be logged, list it
-in that file with the reason:
+### If the check fails
+
+Find what made the change:
+
+- **The app's code.** Record an event: see [Adding an event](#adding-an-event).
+- **The test setting up its data.** Use a UnitOfWork of the test's own,
+  `SqlAlchemyUnitOfWork(postgres_session_factory)`, not
+  `bootstrap(session_factory=postgres_session_factory)`. The check watches what
+  `bootstrap` builds, because routes, tasks and CLI commands get theirs from it.
+- **The app saving what was already there.** The check reads the SQL, so it
+  cannot tell that nothing changed. Call
+  `activity_guard.expect_unchanged("table_name")` in the test.
+
+If the change really should not be logged, list it in `tests/activity_guard.py`
+with the reason:
 
 - a table's columns in `QUIET_COLUMNS`, for bookkeeping such as `updated_at`;
 - a table in `MADE_ON_FIRST_USE`, if its row is only created with defaults when
@@ -113,10 +126,11 @@ in that file with the reason:
 - a new table in `PROJECT_TABLES`, or in `NOT_WATCHED` in
   `tests/unit/test_activity_guard.py`. A test fails until it is in one of them.
 
-It cannot see everything:
+### What it cannot see
 
 - It asks whether *an* event was recorded, not whether it was the right one.
-- It sees only what a test exercises.
+- It sees only what a test exercises, and not a service that a test calls with a
+  UnitOfWork of its own. So test each service's events with `uow.events` too.
 - Work done as `Actor.public()` is let through, since registrations are not
   logged.
 - The browser (BDD) tests run the server in another process, out of its reach.
