@@ -738,6 +738,7 @@ msgid "In Google Sheets"
 msgstr "A Google Táblázatban"
 
 #: src/opendlp/domain/value_objects.py
+#: src/opendlp/service_layer/activity_log_text.py
 msgid "Decide later"
 msgstr "Később döntöm el"
 
@@ -1092,6 +1093,7 @@ msgid "Enter the title for this project"
 msgstr "Add meg a projekt címét"
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: templates/backoffice/project_details/_rows.html
 #: templates/backoffice/registration/_step_email.html
 msgid "Framing question"
@@ -1102,6 +1104,7 @@ msgid "Optional — the question the event is convened to answer"
 msgstr "Nem kötelező – a téma, amelynek megvitatására az esemény összeül"
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: templates/backoffice/project_details/_rows.html
 msgid "First event date"
 msgstr "Az első esemény időpontja"
@@ -1110,7 +1113,9 @@ msgstr "Az első esemény időpontja"
 msgid "Optional — when the event first meets"
 msgstr "Nem kötelező – az esemény első ülésének időpontja"
 
-#: src/opendlp/entrypoints/forms.py templates/backoffice/assembly_targets.html
+#: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_targets.html
 #: templates/backoffice/project_details/_rows.html
 #: templates/public/_hero_demo.html
 msgid "Panel size"
@@ -1407,6 +1412,7 @@ msgid "Optional — min and max are calculated from this"
 msgstr "Nem kötelező – a minimum és a maximum ebből adódik"
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: src/opendlp/service_layer/selection_report.py
 #: templates/backoffice/components/db_selection_progress_modal.html
 #: templates/backoffice/targets/bulk_edit_form.html
@@ -1416,6 +1422,7 @@ msgid "Min"
 msgstr "Min."
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: src/opendlp/service_layer/selection_report.py
 #: templates/backoffice/components/db_selection_progress_modal.html
 #: templates/backoffice/targets/bulk_edit_form.html
@@ -3294,6 +3301,98 @@ msgstr ""
 msgid "%(who)s made a change"
 msgstr ""
 
+#: src/opendlp/service_layer/activity_log_text.py templates/admin/projects.html
+msgid "Title"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_step_email.html
+msgid "Reply-to name"
+msgstr "Név a válaszokhoz"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Reply-to email"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py templates/admin/projects.html
+#: templates/backoffice/project_details/_data_source_card.html
+msgid "Data source"
+msgstr "Adatforrás"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_form.html
+#: templates/backoffice/project_details/_data_source_card.html
+msgid "Target data source"
+msgstr "Célszámok adatforrása"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_form.html
+#: templates/backoffice/project_details/_data_source_card.html
+msgid "Respondents data source"
+msgstr "Jelentkezők adatforrása"
+
+#: src/opendlp/service_layer/activity_log_text.py templates/admin/users.html
+#: templates/backoffice/assembly_respondents.html
+#: templates/backoffice/components/db_selection_progress_modal.html
+#: templates/backoffice/components/registration_page_list.html
+msgid "Name"
+msgstr "Név"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_selection.html
+#: templates/backoffice/assembly_view_respondent.html
+#: templates/backoffice/targets/bulk_edit_form.html
+#: templates/backoffice/targets/category_block.html
+msgid "Comment"
+msgstr "Megjegyzés"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/targets/bulk_edit_form.html
+#: templates/backoffice/targets/category_block.html
+msgid "Source of population figures"
+msgstr "Népességi adatok forrása"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Population share"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(field)s: from %(old)s to %(new)s characters"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(field)s: %(old)s → %(new)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(field)s changed"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "nothing"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "on"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "off"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Added %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Removed %(name)s"
+msgstr ""
+
 #: src/opendlp/service_layer/activity_log_text.py
 #, python-format
 msgid "%(who)s replied"
@@ -3307,6 +3406,105 @@ msgstr ""
 #: src/opendlp/service_layer/activity_log_text.py
 #, python-format
 msgid "%(who)s removed the text of a comment"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project, with its data in Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project from a CSV of targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project from a CSV of respondents"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project as a copy of %(title)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the project details"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed where the project's data comes from"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s archived the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s unarchived the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added %(member)s to the team as %(role)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the role of %(member)s from %(old_role)s to %(role)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s removed %(member)s from the team"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"The min and max of targets were worked out again for the panel size "
+"%(who)s set"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s replaced the targets with %(count)s from a CSV"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s imported %(num)s target from a CSV"
+msgid_plural "%(who)s imported %(num)s targets from a CSV"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted all the targets (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s accepted all the suggested changes to the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s accepted a suggested change to the targets"
 msgstr ""
 
 #: src/opendlp/service_layer/address_check_service.py
@@ -5249,10 +5447,6 @@ msgid "Last updated"
 msgstr ""
 
 #: templates/admin/projects.html
-msgid "Title"
-msgstr ""
-
-#: templates/admin/projects.html
 msgid "Order"
 msgstr ""
 
@@ -5279,11 +5473,6 @@ msgid "%(num)d project"
 msgid_plural "%(num)d projects"
 msgstr[0] ""
 msgstr[1] ""
-
-#: templates/admin/projects.html
-#: templates/backoffice/project_details/_data_source_card.html
-msgid "Data source"
-msgstr "Adatforrás"
 
 #: templates/admin/projects.html
 msgid "Member"
@@ -5652,12 +5841,6 @@ msgstr "Exportálás"
 #, fuzzy, python-format
 msgid "Users found: %(count)s"
 msgstr "Talált felhasználók: %(count)s"
-
-#: templates/admin/users.html templates/backoffice/assembly_respondents.html
-#: templates/backoffice/components/db_selection_progress_modal.html
-#: templates/backoffice/components/registration_page_list.html
-msgid "Name"
-msgstr "Név"
 
 #: templates/admin/users.html
 msgid "2FA"
@@ -6122,13 +6305,6 @@ msgstr "Elkezdve"
 #: templates/public/_hero_demo.html
 msgid "Completed At"
 msgstr "Befejezve"
-
-#: templates/backoffice/assembly_selection.html
-#: templates/backoffice/assembly_view_respondent.html
-#: templates/backoffice/targets/bulk_edit_form.html
-#: templates/backoffice/targets/category_block.html
-msgid "Comment"
-msgstr "Megjegyzés"
 
 #: templates/backoffice/assembly_selection.html
 msgid "Download selected CSV"
@@ -7808,11 +7984,6 @@ msgstr ""
 "Az újbóli választáshoz töröld őket."
 
 #: templates/backoffice/data_source/_form.html
-#: templates/backoffice/project_details/_data_source_card.html
-msgid "Target data source"
-msgstr "Célszámok adatforrása"
-
-#: templates/backoffice/data_source/_form.html
 msgid ""
 "If you're not sure, select \"Decide later\" — you can return here when "
 "you know. \"Create inside OpenDLP\" can mean entering targets by hand or "
@@ -7823,11 +7994,6 @@ msgstr ""
 "később visszatérhetsz, ha már tudod. A „Létrehozás az OpenDLP-ben” "
 "jelentheti a célszámok kézi megadását vagy létrehozásukat importált "
 "jelentkezőadatokból – ehhez menj a Célszámok fülre."
-
-#: templates/backoffice/data_source/_form.html
-#: templates/backoffice/project_details/_data_source_card.html
-msgid "Respondents data source"
-msgstr "Jelentkezők adatforrása"
 
 #: templates/backoffice/data_source/_form.html
 msgid ""
@@ -9064,10 +9230,6 @@ msgstr "Automatikus válasz e-mail sablonja"
 #: templates/backoffice/registration/_step_email.html
 msgid "Send auto-reply email"
 msgstr "Automatikus válasz e-mail küldése"
-
-#: templates/backoffice/registration/_step_email.html
-msgid "Reply-to name"
-msgstr "Név a válaszokhoz"
 
 #: templates/backoffice/registration/_step_email.html
 msgid "Also shown as who the email is from."
@@ -10401,11 +10563,6 @@ msgstr "\"%(name)s\" és az összes értéke törlődik, amikor mentesz."
 #: templates/backoffice/targets/bulk_edit_form.html
 msgid "Target Name"
 msgstr "Kiválasztási szempont neve"
-
-#: templates/backoffice/targets/bulk_edit_form.html
-#: templates/backoffice/targets/category_block.html
-msgid "Source of population figures"
-msgstr "Népességi adatok forrása"
 
 #: templates/backoffice/targets/bulk_edit_form.html
 #: templates/backoffice/targets/category_block.html

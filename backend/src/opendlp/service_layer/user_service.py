@@ -10,6 +10,7 @@ from opendlp.adapters.email import EmailAdapter
 from opendlp.adapters.template_renderer import TemplateRenderer
 from opendlp.adapters.url_generator import URLGenerator
 from opendlp.config import get_data_agreement_version, get_terms_version
+from opendlp.domain.activity_events import TeamMemberAdded, TeamMemberRemoved, TeamMemberRoleChanged
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_confirmation import EmailConfirmationToken
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
@@ -238,7 +239,10 @@ def assign_assembly_role(
     role: AssemblyRole,
 ) -> UserAssemblyRole:
     """
-    Assign an assembly role to a user.
+    Assign an assembly role to a user, as part of creating or cloning a project.
+
+    Records nothing of its own: the project's own creation is what the activity
+    log shows. Use grant_user_assembly_role() for a change to a team.
 
     Args:
         uow: Unit of Work for database operations
@@ -905,8 +909,11 @@ def grant_user_assembly_role(
     if existing_role:
         # Update existing role
         assert isinstance(existing_role, UserAssemblyRole)
+        old_role = existing_role.role
         existing_role.role = role
         assembly_role = existing_role
+        if old_role != role:
+            uow.record(TeamMemberRoleChanged(assembly_id, user_id=user_id, old_role=old_role, role=role))
     else:
         # Create new role
         assembly_role = UserAssemblyRole(
@@ -916,6 +923,7 @@ def grant_user_assembly_role(
         )
         uow.user_assembly_roles.add(assembly_role)
         target_user.assembly_roles.append(assembly_role)
+        uow.record(TeamMemberAdded(assembly_id, user_id=user_id, role=role))
 
     return assembly_role, target_user.create_detached_copy()
 
@@ -1046,6 +1054,7 @@ def revoke_user_assembly_role(
     # Remove the role
     target_user.assembly_roles.remove(existing_role)
     uow.user_assembly_roles.remove_role(user_id, assembly_id)
+    uow.record(TeamMemberRemoved(assembly_id, user_id=user_id, role=existing_role.role))
 
     detached_user = target_user.create_detached_copy()
     return existing_role, detached_user

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from opendlp.domain.activity_log import MAX_COMMENT_LENGTH, ActivityLogEntry, Actor, ActorKind
 from opendlp.domain.permissions import ProjectPermission
-from opendlp.service_layer.activity_log_text import COMMENT_ADDED, COMMENT_REDACTED, Names, describe
+from opendlp.service_layer.activity_log_text import COMMENT_ADDED, COMMENT_REDACTED, Names, describe, describe_changes
 from opendlp.service_layer.exceptions import ActivityCommentError, ActivityLogEntryNotFoundError
 from opendlp.service_layer.permissions import (
     has_project_permission,
@@ -33,6 +33,7 @@ class ActivityItem:
     activity_type: str
     occurred_at: datetime
     sentence: str
+    changes: list[str]
     subject_id: uuid.UUID | None
     comment_text: str
     in_reply_to: uuid.UUID | None
@@ -116,6 +117,7 @@ def list_activity(
                 activity_type=entry.activity_type,
                 occurred_at=entry.occurred_at,
                 sentence=describe(entry, names),
+                changes=describe_changes(entry),
                 subject_id=entry.subject_id,
                 comment_text=entry.comment_text,
                 in_reply_to=entry.in_reply_to,

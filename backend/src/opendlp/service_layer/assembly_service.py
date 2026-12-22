@@ -7,7 +7,9 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, cast
 
-from opendlp.domain import events
+from opendlp.domain import activity_events, events
+from opendlp.domain.activity_events import CreatedFrom
+from opendlp.domain.activity_log import changed_values
 from opendlp.domain.assembly import Assembly, AssemblyGSheet
 from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
@@ -60,6 +62,7 @@ def create_assembly(
     data_source: DataSource = DataSource.UNDECIDED,
     targets_source: TargetsSource = TargetsSource.UNDECIDED,
     respondents_source: RespondentsSource = RespondentsSource.UNDECIDED,
+    how: CreatedFrom = CreatedFrom.BLANK,
 ) -> Assembly:
     """
     Create a new assembly.
@@ -71,6 +74,8 @@ def create_assembly(
         question: Assembly question (optional, defaults to empty string)
         first_assembly_date: Date of first assembly meeting (optional)
         number_to_select: Number of participants to select (optional)
+        how: What the project is being created with, for the activity log. A
+            clone's entry is left to clone_assembly, which knows what it copied
 
     Returns:
         Created Assembly instance
@@ -106,6 +111,8 @@ def create_assembly(
     # same role as an organiser, so the assembly appears on their dashboard and
     # there is no branch here to get wrong.
     assign_assembly_role(uow, created_by_user_id, assembly.id, AssemblyRole.ASSEMBLY_MANAGER)
+    if how is not CreatedFrom.CLONE:
+        uow.record(activity_events.ProjectCreated(assembly.id, how=how))
     return assembly.create_detached_copy()
 
 
@@ -174,10 +181,14 @@ def update_assembly_reporting_changes(
 
     # Apply updates
     previous_number_to_select = assembly.number_to_select
-    for field, value in updates.items():
-        if hasattr(assembly, field):
-            setattr(assembly, field, value)
+    known = [field for field in updates if hasattr(assembly, field)]
+    before = {field: getattr(assembly, field) for field in known}
+    for field in known:
+        setattr(assembly, field, updates[field])
     assembly.updated_at = datetime.now(UTC)
+    details_changes = _details_changes(before, {field: getattr(assembly, field) for field in known})
+    if details_changes:
+        uow.record(activity_events.ProjectDetailsChanged(assembly_id, changes=details_changes))
 
     # Targets whose min/max are derived from a percentage depend on the seat
     # count, so they have to move with it. This is the single funnel for the
@@ -185,10 +196,21 @@ def update_assembly_reporting_changes(
     changes: list[target_service.TargetValueChange] = []
     if assembly.number_to_select != previous_number_to_select:
         changes = target_service.recalculate_minmax_for_assembly(uow, assembly_id)
+        moved = {c.category_id for c in changes if (c.old_min, c.old_max) != (c.new_min, c.new_max)}
+        if moved:
+            uow.record(activity_events.TargetsRecalculated(assembly_id, category_count=len(moved)))
 
     # Explicit typing to satisfy mypy
     updated_assembly: Assembly = assembly
     return updated_assembly, changes
+
+
+def _details_changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """What changed, for the activity log. The reply-to name and address may identify someone, so only that they did."""
+    return {
+        field: None if field in ("reply_to_name", "reply_to_email") else change
+        for field, change in changed_values(before, after).items()
+    }
 
 
 def update_assembly(
@@ -236,13 +258,25 @@ def set_data_sources(
     """
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_PROJECT_DETAILS)
 
+    before = _data_sources(assembly)
     assembly.set_data_sources(
         data_source=data_source,
         targets_source=targets_source,
         respondents_source=respondents_source,
     )
+    changes = changed_values(before, _data_sources(assembly))
+    if changes:
+        uow.record(activity_events.DataSourcesChanged(assembly_id, changes=changes))
     detached: Assembly = assembly.create_detached_copy()
     return detached
+
+
+def _data_sources(assembly: Assembly) -> dict[str, Any]:
+    return {
+        "data_source": assembly.data_source,
+        "targets_source": assembly.targets_source,
+        "respondents_source": assembly.respondents_source,
+    }
 
 
 def get_assembly_with_permissions(
@@ -349,12 +383,15 @@ def archive_assembly(
         published = published_registration_pages(pages)
         if published and not force:
             raise CannotArchiveWithPublishedPages([page.name for page in published])
+        in_test = [page for page in pages if page.status is RegistrationPageStatus.TEST]
         for page in published:
             close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING)
-        for page in pages:
-            if page.status is RegistrationPageStatus.TEST:
-                close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING, from_test=True)
+        for page in in_test:
+            close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING, from_test=True)
         assembly.archive()
+        uow.record(
+            activity_events.ProjectArchived(assembly_id, pages_closed=tuple(page.id for page in published + in_test))
+        )
 
     detached: Assembly = assembly.create_detached_copy()
     return detached
@@ -384,6 +421,7 @@ def unarchive_assembly(
 
     if not assembly.is_active():
         assembly.reactivate()
+        uow.record(activity_events.ProjectUnarchived(assembly_id))
 
     detached: Assembly = assembly.create_detached_copy()
     return detached
