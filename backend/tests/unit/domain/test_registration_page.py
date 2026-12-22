@@ -1,6 +1,7 @@
 """ABOUTME: Unit tests for the RegistrationPage domain model
 ABOUTME: Covers the page aggregate, its HTML source, rendering and readiness"""
 
+import re
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -2005,7 +2006,7 @@ class TestGenerateStarterFormHtmlGovuk:
         html = generate_starter_form_html_govuk(fields)
 
         assert '<fieldset class="govuk-fieldset" role="group">' in html
-        assert '<legend class="govuk-fieldset__legend">Gender</legend>' in html
+        assert '<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">Gender</legend>' in html
         assert '<div class="govuk-radios" data-module="govuk-radios">' in html
         assert (
             '<input class="govuk-radios__input" type="radio" id="gender" name="gender" value="Female" '
@@ -2053,19 +2054,35 @@ class TestGenerateStarterFormHtmlGovuk:
         assert '<select class="govuk-select" id="geo" name="geo" required>' in html
         assert '<option value="" disabled hidden selected>Please select...</option>\n<option value="North"' in html
 
-    def test_question_titles_are_all_regular_weight(self):
-        """The size modifiers on GOV.UK labels and legends make them bold, so no question title uses one."""
-        options = [ChoiceOption(value="North")]
-        fields = [
-            _field(
-                field_type.value, i, field_type=field_type, options=options if "choice" in field_type.value else None
-            )
-            for i, field_type in enumerate(FieldType)
-        ]
-        html = generate_starter_form_html_govuk(fields)
+    @pytest.mark.parametrize(
+        ("field_type", "title"),
+        [
+            (FieldType.DATE, '<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">Your area</legend>'),
+            (
+                FieldType.CHOICE_RADIO,
+                '<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">Your area</legend>',
+            ),
+            (FieldType.CHOICE_DROPDOWN, '<label class="govuk-label govuk-label--s" for="geo">Your area</label>'),
+        ],
+    )
+    def test_date_and_choice_titles_are_bold(self, field_type, title):
+        options = [ChoiceOption(value="North")] if field_type != FieldType.DATE else None
+        html = generate_starter_form_html_govuk([
+            _field("geo", 0, label="Your area", field_type=field_type, options=options)
+        ])
 
-        assert "govuk-fieldset__legend" in html
-        assert "govuk-fieldset__legend--" not in html
+        assert title in html
+        # Only the title: the radio options and the date parts stay regular weight.
+        assert len(re.findall(r"govuk-(?:label|fieldset__legend)--", html)) == 1
+
+    @pytest.mark.parametrize(
+        "field_type",
+        [t for t in FieldType if t not in (FieldType.DATE, FieldType.CHOICE_RADIO, FieldType.CHOICE_DROPDOWN)],
+    )
+    def test_text_and_checkbox_labels_are_not_bold(self, field_type):
+        html = generate_starter_form_html_govuk([_field("geo", 0, label="Your area", field_type=field_type)])
+
+        assert ">Your area</label>" in html
         assert "govuk-label--" not in html
 
     def test_html_escapes_label_and_option_value(self):
@@ -2326,7 +2343,7 @@ class TestGenerateStarterFormHtmlGovuk:
         html = generate_starter_form_html_govuk(fields)
 
         assert '<fieldset class="govuk-fieldset" role="group">' in html
-        assert ('<legend class="govuk-fieldset__legend">Date of birth</legend>') in html
+        assert ('<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">Date of birth</legend>') in html
         assert '<div class="govuk-date-input" id="date_of_birth">' in html
         for part, width, label, placeholder in (
             ("day", "2", "Day", "DD"),

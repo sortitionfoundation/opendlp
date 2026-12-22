@@ -885,7 +885,7 @@ def _render_date_govuk(field: RespondentFieldDefinition, required_attr: str) -> 
     parts = [
         '<div class="govuk-form-group">',
         f'<fieldset class="govuk-fieldset" role="group"{aria_attr}>',
-        f'<legend class="govuk-fieldset__legend">{legend}</legend>',
+        f'<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">{legend}</legend>',
     ]
     if hint_html:
         parts.append(hint_html)
@@ -982,7 +982,7 @@ def _render_choice_radios_govuk(field: RespondentFieldDefinition) -> list[str]:
     parts = [
         '<div class="govuk-form-group">',
         f'<fieldset class="govuk-fieldset" role="group"{aria_attr}>',
-        f'<legend class="govuk-fieldset__legend">{legend}</legend>',
+        f'<legend class="govuk-fieldset__legend govuk-fieldset__legend--s">{legend}</legend>',
     ]
     if hint_html:
         parts.append(hint_html)
@@ -1024,7 +1024,7 @@ def _render_choice_dropdown_govuk(field: RespondentFieldDefinition, is_required:
     hint_html, aria_attr = _hint_parts(field, hint_class="govuk-hint", tag="div")
     parts = [
         '<div class="govuk-form-group">',
-        f'<label class="govuk-label" for="{key}">{label}</label>',
+        f'<label class="govuk-label govuk-label--s" for="{key}">{label}</label>',
     ]
     if hint_html:
         parts.append(hint_html)
@@ -1164,6 +1164,10 @@ def generate_starter_form_html_govuk(
     side. The CSS needed to make the fixed ``field_errors()``/``form_errors()``
     markup look right in this styling lives in the main SCSS build, not inline
     here.
+
+    The titles of dates, radios and dropdowns are bold, through the ``--s``
+    label and legend classes. Every other label is regular weight, and all are
+    the same size.
     """
     parts: list[str] = [
         '<div class="govuk-grid-row">',
