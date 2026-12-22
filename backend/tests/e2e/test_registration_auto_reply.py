@@ -296,14 +296,30 @@ def test_an_unknown_variable_is_sent_blank_and_recorded(
     assert record.missing_variables == ["recipient.first_name"]
 
 
-def test_a_failed_auto_reply_is_logged_with_what_it_was_for(
+def test_an_auto_reply_that_cannot_render_is_recorded_as_failed(
     client: FlaskClient, admin_user, postgres_session_factory, email_outbox: FakeEmailAdapter
 ) -> None:
-    """Arithmetic on a missing name still fails the render; the registration stands and the
-    log says which respondent, page and project the email was for."""
+    """Arithmetic on a missing name cannot render: nothing is sent, the registration
+    stands, and a FAILED record says an email was missed."""
     page = _build_published_page_with_auto_reply(
         postgres_session_factory, admin_user.id, body_html="<p>{{ recipient.count + 1 }}</p>"
     )
+    _submit(client, page, "ada-unrenderable@example.com")
+
+    assert email_outbox.sent == []
+    record = _only_record(postgres_session_factory, page.assembly_id)
+    assert record.outcome is EmailSendOutcome.FAILED
+    assert record.to_email == "ada-unrenderable@example.com"
+    assert record.subject == ""
+
+
+def test_a_failed_auto_reply_is_logged_with_what_it_was_for(
+    client: FlaskClient, admin_user, postgres_session_factory, email_outbox: FakeEmailAdapter
+) -> None:
+    """An unexpected failure is caught; the registration stands and the log says which
+    respondent, page and project the email was for."""
+    page = _build_published_page_with_auto_reply(postgres_session_factory, admin_user.id)
+    email_outbox.sender_error = RuntimeError("email configuration unreadable")
 
     with structlog.testing.capture_logs() as logs:
         _submit(client, page, "ada-failed@example.com")

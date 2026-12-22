@@ -399,7 +399,9 @@ them. Only the name before the first dot is checked, so
 `{{ respondent.nickname }}` gets no warning. A test send that left anything
 blank says what, in a flash message, and one that cannot render at all, such
 as `{{ recipient.x() }}`, `{{ recipient.x + 1 }}` or a syntax error, is not
-sent and shows Jinja's own message for why. And an email that shows the first
+sent and shows Jinja's own message for why. The real auto-reply in that case
+is not sent either: the registration is kept, and the send is recorded as
+`FAILED` with an empty subject, the error going to the log. And an email that shows the first
 assembly date, in either form, warns while the assembly has no date, as it
 would send a blank. Like the reply-to warning, none of these stops the page
 being published.

@@ -4,6 +4,7 @@ ABOUTME: Submits a registration then sends the templated auto-reply and checks t
 import uuid
 
 import pytest
+import structlog.testing
 
 from opendlp.adapters.email import ConsoleEmailAdapter
 from opendlp.domain.assembly import Assembly
@@ -130,6 +131,35 @@ def test_console_adapter_send_succeeds_end_to_end(uow) -> None:
 
     assert record is not None
     assert record.outcome is EmailSendOutcome.SENT
+
+
+def test_a_template_that_cannot_render_is_recorded_as_failed_and_not_sent(uow) -> None:
+    _, slug = _build(uow, RegistrationPageStatus.PUBLISHED)
+    assembly = next(iter(uow.assemblies.all()))
+    (template,) = uow.email_templates.list_by_assembly(assembly.id)
+    template.update(body_html="<p>{{ recipient.first_name() }}</p>")
+    adapter = FakeEmailAdapter()
+    result = submit_registration(
+        uow,
+        url_slug=slug,
+        form_data={"email": "ada@example.com", "consent": "yes", "first_name": "Ada"},
+    )
+
+    with structlog.testing.capture_logs() as logs:
+        record = send_registration_auto_reply(uow, adapter, respondent=result.respondent)
+
+    assert adapter.sent == []
+    assert record is not None
+    assert record.outcome is EmailSendOutcome.FAILED
+    assert record.to_email == "ada@example.com"
+    assert record.reply_to_email == "team@example.com"
+    assert record.subject == ""
+    assert uow.respondent_email_send_records.list_by_respondent(result.respondent.id) == [record]
+    warnings = [log for log in logs if log["event"] == "Email template could not be rendered; not sent"]
+    assert len(warnings) == 1
+    assert warnings[0]["respondent_id"] == str(result.respondent.id)
+    assert warnings[0]["template_id"] == str(template.id)
+    assert "'recipient.first_name' is undefined" in warnings[0]["error"]
 
 
 def _page(uow) -> RegistrationPage:
