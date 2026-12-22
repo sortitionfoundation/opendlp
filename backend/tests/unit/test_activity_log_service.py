@@ -149,10 +149,10 @@ class TestListActivity:
         uow.record(PersonMoved(assembly.id))
         assert list_activity(uow, sam.id, assembly.id).items[0].sentence == "The system made a change"
 
-    def test_a_deleted_user_is_called_that(self, uow, assembly):
+    def test_someone_whose_id_is_gone_is_an_unknown_user(self, uow, assembly):
         sam = _member(uow, assembly)
         uow.activity_log.add(ActivityLogEntry(assembly.id, "comment.added", Actor.user(None)))
-        assert list_activity(uow, sam.id, assembly.id).items[0].sentence == "a deleted user left a comment"
+        assert list_activity(uow, sam.id, assembly.id).items[0].sentence == "an unknown user left a comment"
 
 
 class TestHasHappened:

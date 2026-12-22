@@ -3307,6 +3307,10 @@ msgid "a deleted respondent"
 msgstr ""
 
 #: src/opendlp/service_layer/activity_log_text.py
+msgid "an unknown user"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
 #, python-format
 msgid "%(who)s made a change"
 msgstr ""

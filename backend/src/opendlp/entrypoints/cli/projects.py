@@ -9,6 +9,7 @@ import click
 from opendlp import bootstrap
 from opendlp.domain.activity_log import Actor
 from opendlp.domain.permissions import GlobalPermission
+from opendlp.service_layer.activity_log_backfill import backfill_activity_log
 from opendlp.service_layer.assembly_clone_service import (
     CloneOptions,
     CloneResult,
@@ -123,6 +124,27 @@ def clone_project(
         _fail(e.user_msg())
 
     _print_result(result)
+
+
+@projects.command("backfill-activity-log")
+@click.pass_context
+def backfill_activity_logs(ctx: click.Context) -> None:
+    """Fill in every project's activity log with what happened before it was kept. Safe to run again."""
+    session_factory = ctx.obj.get("session_factory") if ctx.obj else None
+    uow = bootstrap.bootstrap(session_factory=session_factory)
+    uow.act_as(Actor.system())
+    with uow:
+        assembly_ids = [assembly.id for assembly in uow.assemblies.list_filtered(include_archived=True)]
+
+    total = 0
+    for assembly_id in assembly_ids:
+        with uow:
+            count = backfill_activity_log(uow, assembly_id)
+            uow.commit()
+        if count:
+            click.echo(f"{assembly_id}\t{count}")
+        total += count
+    click.echo(click.style(f"✓ Entries written: {total}. Projects read: {len(assembly_ids)}", "green"))
 
 
 def _fail(message: str) -> NoReturn:

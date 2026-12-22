@@ -65,15 +65,19 @@ def record_entry(event: ActivityEvent, uow: AbstractUnitOfWork) -> None:
     # The entry refers to the project by id alone, which tells the session
     # nothing about which row to insert first when the project is new too.
     uow.flush()
-    uow.activity_log.add(
-        ActivityLogEntry(
-            assembly_id=event.assembly_id,
-            activity_type=event.activity_type,
-            actor=uow.actor,
-            subject_id=event.subject_id,
-            details=event.activity_details(),
-            personal_data=event.personal_data,
-        )
+    uow.activity_log.add(entry_for(event, uow.actor))
+
+
+def entry_for(event: ActivityEvent, actor: Actor, occurred_at: datetime | None = None) -> ActivityLogEntry:
+    """The log entry that describes an event, as having happened now unless told otherwise."""
+    return ActivityLogEntry(
+        assembly_id=event.assembly_id,
+        activity_type=event.activity_type,
+        actor=actor,
+        occurred_at=occurred_at,
+        subject_id=event.subject_id,
+        details=event.activity_details(),
+        personal_data=event.personal_data,
     )
 
 

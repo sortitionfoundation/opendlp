@@ -40,7 +40,7 @@ class Actor:
 
     @classmethod
     def user(cls, user_id: uuid.UUID | None) -> Actor:
-        """A person with an account. The id is None only for a user who has since been deleted."""
+        """A person with an account. The id is None if nothing says who, or they have since been deleted."""
         return cls(ActorKind.USER, user_id)
 
     @classmethod

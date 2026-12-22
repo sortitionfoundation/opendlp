@@ -900,7 +900,7 @@ leaves the suite green. ✅ marks a finished step.
    phase 2 missed; fix them in the same step.
 4. ✅ **Second slice**, the address check first if its UI is close. Done before
    the guard, so that the guard has everything to check.
-5. **Backfill CLI** (Q13). It makes each entry from its event class, so that the
+5. ✅ **Backfill CLI** (Q13). It makes each entry from its event class, so that the
    personal data flag is right: nothing it writes is about one respondent. The
    old page activity is English text, so only the action, author and time are
    carried over, not the sentence.
@@ -959,6 +959,11 @@ Found while building it. `domain/activity_events.py` is what is true; the
   `bootstrap` does, and not one a test builds to set up its data. The BDD
   suite's server is a separate process, so the guard does not reach it.
   It found one gap: putting the targets in another order was not logged.
+- The backfill is `opendlp projects backfill-activity-log`. A project created
+  since the log began is skipped. The records do not say who created an older
+  project, or which user cancelled a run someone else started, so those entries
+  read "an unknown user"; so does any entry whose user has since been deleted.
+  Every failed run is put down to "something went wrong".
 - Comments and their redaction are written straight to the log by
   `activity_log_service`: nothing else reacts to them.
 

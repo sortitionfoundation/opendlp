@@ -106,7 +106,7 @@ Use `opendlp database [COMMAND] --help` for detailed options.
 
 ### Projects
 
-List and clone projects. The interface says "project"; the code underneath still says "assembly".
+List and clone projects, and fill in their activity logs. The interface says "project"; the code underneath still says "assembly".
 
 ```bash
 # List active projects, newest first: id, status, data source, title - tab separated
@@ -121,6 +121,9 @@ opendlp projects clone PROJECT_ID --user-email admin@example.com
 # Clone with respondents and team members, choosing the title
 opendlp projects clone PROJECT_ID --user-email admin@example.com --title "Training day" \
     --respondents --for-training-or-demo --team
+
+# Fill in the activity logs with what happened before they were kept
+opendlp projects backfill-activity-log
 ```
 
 **Available commands:**
@@ -129,6 +132,10 @@ opendlp projects clone PROJECT_ID --user-email admin@example.com --title "Traini
   reads as); a project with a Google Sheet attached cannot be cloned.
 - `clone` - Copy a project whose data is held in OpenDLP. `--user-email` must name an active
   admin, who becomes the copy's manager.
+- `backfill-activity-log` - Write the [activity log](activity-log.md#backfilled-entries) entries
+  that projects would have, had the log existed: who created each one, its selection runs and
+  resets, and what was done to its registration pages. Run it once, after deploying the release
+  that brings in the log. Running it again writes nothing more.
 
 **What `clone` copies.** Always: the title, question, first date, number to select,
 selection settings, and the choices of where the data, targets and respondents come from.

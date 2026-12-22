@@ -65,7 +65,8 @@ class Names:
 
     def actor(self, activity: ActivityLogEntry | LastActivity) -> str:
         if activity.actor_kind == ActorKind.USER.value:
-            return self.user(activity.actor_user_id)
+            # Deleting a user clears their id from the log, and a backfilled entry may never have had one.
+            return self.user(activity.actor_user_id) if activity.actor_user_id else _("an unknown user")
         labels = {kind.value: label for kind, label in actor_kind_labels.items()}
         return str(labels.get(activity.actor_kind, actor_kind_labels[ActorKind.SYSTEM]))
 
