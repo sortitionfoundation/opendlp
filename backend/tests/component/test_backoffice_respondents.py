@@ -163,7 +163,7 @@ class TestBackofficeUploadRespondents:
         assert "Row 3: skipped duplicate id: ID001" in message
         assert "Row 4: skipped, empty id" in message
         # Each skipped row sits on its own line of a pre-line block.
-        notice = re.search(r'<div[^>]*role="status"[^>]*>(.*?)</div>', response.data.decode(), re.DOTALL)
+        notice = re.search(r'<div[^>]*role="status"[^>]*pre-line[^>]*>(.*?)</div>', response.data.decode(), re.DOTALL)
         assert notice is not None
         assert "pre-line" in notice.group(0)
         assert notice.group(1).count("\n") == 2
@@ -176,7 +176,7 @@ class TestBackofficeUploadRespondents:
         rows = "\n".join(["id,name", "ID001,Alice"] + [f"ID001,Dup{i}" for i in range(25)])
         response = _upload(logged_in_admin, existing_assembly.id, rows)
 
-        notice = re.search(r'<div[^>]*role="status"[^>]*>(.*?)</div>', response.data.decode(), re.DOTALL)
+        notice = re.search(r'<div[^>]*role="status"[^>]*pre-line[^>]*>(.*?)</div>', response.data.decode(), re.DOTALL)
         assert notice is not None
         # The heading + 20 capped lines + the "and N more" line = 21 line breaks.
         assert notice.group(1).count("\n") == 21

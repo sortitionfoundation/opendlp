@@ -7,6 +7,7 @@ from flask.testing import FlaskClient
 
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.value_objects import DataSource, RespondentsSource, TargetsSource
+from tests.component.helpers import element_tag
 from tests.data import VALID_GSHEET_URL
 from tests.fakes import FakeStore, FakeUnitOfWork
 
@@ -265,6 +266,41 @@ class TestMovingBetweenSteps:
 
     def test_a_plain_user_cannot_move_between_steps(self, logged_in_user: FlaskClient) -> None:
         assert _step(logged_in_user, 1).status_code == 403
+
+
+class TestChoosingAFileUploadsIt:
+    """A file chosen on the last step is uploaded at once, so Save never leaves one behind."""
+
+    def test_before_the_project_exists_each_file_posts_to_its_upload(self, logged_in_admin: FlaskClient) -> None:
+        html = _step(logged_in_admin, 2, location="csv", targets_source="csv", respondents_source="csv").data.decode()
+
+        targets = element_tag(html, "project-targets-file")
+        respondents = element_tag(html, "project-respondents-file")
+        assert f'hx-post="{NEW}/upload-targets"' in targets
+        assert f'hx-post="{NEW}/upload-respondents"' in respondents
+        assert 'hx-trigger="change"' in targets
+        assert 'hx-trigger="change"' in respondents
+
+    def test_there_are_no_upload_buttons_to_forget(self, logged_in_admin: FlaskClient) -> None:
+        html = _step(logged_in_admin, 2, location="csv", targets_source="csv", respondents_source="csv").data.decode()
+
+        assert "Upload targets" not in html
+        assert "Upload respondents" not in html
+
+    def test_after_the_first_upload_the_other_file_posts_to_the_project(
+        self, logged_in_admin: FlaskClient, fake_store: FakeStore
+    ) -> None:
+        html = logged_in_admin.post(
+            f"{NEW}/upload-targets",
+            data={**DETAILS, "respondents_source": "csv", "csv_file": (BytesIO(TARGETS_CSV.encode()), "t.csv")},
+            content_type="multipart/form-data",
+            headers=HTMX,
+        ).data.decode()
+
+        (project,) = _projects(fake_store)
+        respondents = element_tag(html, "project-respondents-file")
+        assert f'hx-post="/backoffice/project/{project.id}/data-source/upload-respondents"' in respondents
+        assert 'hx-trigger="change"' in respondents
 
 
 class TestSavingWithoutAnUpload:

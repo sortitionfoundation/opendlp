@@ -62,9 +62,8 @@ def _open_selection_tab(page: Page, assembly: Assembly) -> None:
 def _upload(page: Page, kind: str, path: Path) -> None:
     dialog = _data_source_dialog(page)
     dialog.locator(f"#project-{kind}-source").select_option("csv")
-    dialog.locator(f"#project-{kind}-file").set_input_files(path)
     with page.expect_response(lambda response: response.url.endswith(f"/upload-{kind}")):
-        dialog.get_by_role("button", name=f"Upload {kind}", exact=True).click()
+        dialog.locator(f"#project-{kind}-file").set_input_files(path)
 
 
 def _run_initial_selection(page: Page, assembly: Assembly) -> None:

@@ -7744,6 +7744,11 @@ msgid ""
 msgstr "Biztosan törlöd az összes jelentkezőt? Ez a művelet nem vonható vissza."
 
 #: templates/backoffice/data_source/_form.html
+#, fuzzy
+msgid "The file could not be uploaded. Choose it again to try again."
+msgstr "A fájl feltöltése nem sikerült. Az újrapróbáláshoz válaszd ki újra."
+
+#: templates/backoffice/data_source/_form.html
 msgid "This cannot change now the project has Google Sheets settings."
 msgstr ""
 "Ez már nem módosítható, mert a projektnek vannak Google Táblázat-"
@@ -7797,12 +7802,16 @@ msgid "Delete targets"
 msgstr "Célszámok törlése"
 
 #: templates/backoffice/data_source/_form.html
-msgid "Select a CSV file with targets."
-msgstr "Válassz ki egy kiválasztási szempontokat tartalmazó CSV fájlt."
+#, fuzzy
+msgid "Select a CSV file with targets. It is uploaded as soon as you choose it."
+msgstr ""
+"Válassz ki egy kiválasztási szempontokat tartalmazó CSV fájlt. Amint "
+"kiválasztod, feltöltjük."
 
 #: templates/backoffice/data_source/_form.html
-msgid "Upload targets"
-msgstr "Célszámok feltöltése"
+#, fuzzy
+msgid "Uploading targets…"
+msgstr "Célszámok feltöltése…"
 
 #: templates/backoffice/data_source/_form.html
 msgid "To run a selection with the example targets, set the panel size to 30."
@@ -7813,10 +7822,6 @@ msgstr ""
 #: templates/backoffice/data_source/_form.html
 msgid "Delete respondents"
 msgstr "Jelentkezők törlése"
-
-#: templates/backoffice/data_source/_form.html
-msgid "Select a CSV file with respondent data."
-msgstr "Válassz ki egy jelentkezői adatokat tartalmazó CSV fájlt."
 
 #: templates/backoffice/data_source/_form.html
 #, python-format
@@ -7842,8 +7847,18 @@ msgid "e.g., ID"
 msgstr "például: ID"
 
 #: templates/backoffice/data_source/_form.html
-msgid "Upload respondents"
-msgstr "Jelentkezők feltöltése"
+#, fuzzy
+msgid ""
+"Select a CSV file with respondent data. It is uploaded as soon as you "
+"choose it, with the ID column above."
+msgstr ""
+"Válassz ki egy jelentkezői adatokat tartalmazó CSV fájlt. Amint "
+"kiválasztod, feltöltjük, a fenti ID oszloppal."
+
+#: templates/backoffice/data_source/_form.html
+#, fuzzy
+msgid "Uploading respondents…"
+msgstr "Jelentkezők feltöltése…"
 
 #: templates/backoffice/data_source/_parts.html
 msgid "Where will you manage your data?"

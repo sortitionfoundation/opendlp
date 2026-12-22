@@ -185,25 +185,49 @@ def cannot_see_respondents_upload(page: Page) -> None:
     expect(_dialog(page).locator("#project-respondents-file")).to_be_hidden()
 
 
-def _upload(page: Page, file_input: str, button: str, filename: str) -> None:
-    _dialog(page).locator(file_input).set_input_files(EXAMPLES / filename)
+def _upload(page: Page, file_input: str, filename: str) -> None:
+    """Choosing the file is the upload: there is no button to press."""
     with page.expect_response(lambda response: "/upload-" in response.url):
-        _dialog(page).get_by_role("button", name=button, exact=True).click()
+        _dialog(page).locator(file_input).set_input_files(EXAMPLES / filename)
 
 
 @when("I upload the example targets")
 def upload_example_targets(page: Page) -> None:
-    _upload(page, "#project-targets-file", "Upload targets", "example-targets.csv")
+    _upload(page, "#project-targets-file", "example-targets.csv")
 
 
 @when("I upload the example respondents as targets")
 def upload_respondents_as_targets(page: Page) -> None:
-    _upload(page, "#project-targets-file", "Upload targets", "example-respondents.csv")
+    _upload(page, "#project-targets-file", "example-respondents.csv")
 
 
 @when("I upload the example respondents")
 def upload_example_respondents(page: Page) -> None:
-    _upload(page, "#project-respondents-file", "Upload respondents", "example-respondents.csv")
+    _upload(page, "#project-respondents-file", "example-respondents.csv")
+
+
+def _choose_file(page: Page, file_input: str, filename: str) -> None:
+    """Choose a file the way a person does, and wait for whatever choosing it sets off to finish."""
+    _dialog(page).locator(file_input).set_input_files(EXAMPLES / filename)
+    expect(_dialog(page).locator(".htmx-request")).to_have_count(0)
+
+
+@when("I choose the example targets file")
+def choose_example_targets(page: Page) -> None:
+    _choose_file(page, "#project-targets-file", "example-targets.csv")
+
+
+@when("I choose the example respondents file")
+def choose_example_respondents(page: Page) -> None:
+    _choose_file(page, "#project-respondents-file", "example-respondents.csv")
+
+
+@then(parsers.parse('the project "{title}" has {targets:d} target categories and {respondents:d} respondents'))
+def project_has_data(test_database, title: str, targets: int, respondents: int) -> None:
+    with SqlAlchemyUnitOfWork(test_database) as uow:
+        project = next(assembly for assembly in uow.assemblies.all() if assembly.title == title)
+        assert uow.target_categories.count_by_assembly_id(project.id) == targets
+        assert uow.respondents.count_by_assembly_id(project.id) == respondents
 
 
 @then(parsers.parse('the dialog says "{text}"'))
