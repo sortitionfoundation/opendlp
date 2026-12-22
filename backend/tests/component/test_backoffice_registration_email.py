@@ -14,6 +14,7 @@ from opendlp.domain.registration_page import (
     RegistrationPageHtml,
     RegistrationPageStatus,
 )
+from opendlp.domain.respondent_field_schema import RespondentFieldDefinition
 from opendlp.entrypoints.blueprints import backoffice_registration as be_reg
 from opendlp.service_layer.exceptions import EmailTemplateNotFoundError
 from opendlp.service_layer.registration_page_service import page_for_assembly
@@ -631,6 +632,33 @@ class TestVisualEditor:
         assert response.status_code == 302
         assert len(adapter.sent) == 1
         assert adapter.sent[0]["text_body"] == "Bring:\n\n- A pen\n- Your letter"
+
+
+class TestTheTestSendSaysWhoTheEmailIsWrittenTo:
+    """The made-up respondent is described, so an email to "Alex Example" is no surprise."""
+
+    @pytest.mark.parametrize(
+        ("field_keys", "description"),
+        [
+            ([], "a made-up respondent called Alex Example, then"),
+            (["first_name", "last_name"], "a made-up respondent called Alex Example, then"),
+            (["first_name"], "a made-up respondent called Alex, then"),
+            (["postcode"], "a made-up respondent with no name, because the registration form does not ask for one."),
+        ],
+    )
+    def test_names_the_made_up_respondent(self, logged_in_admin, fake_store, assembly_id, field_keys, description):
+        template = _seed_template(fake_store, assembly_id)
+        _seed_page(fake_store, assembly_id, auto_reply_template_id=template.id)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            for sort_order, key in enumerate(field_keys):
+                uow.respondent_field_definitions.add(
+                    RespondentFieldDefinition(assembly_id=assembly_id, field_key=key, label=key, sort_order=sort_order)
+                )
+            uow.commit()
+
+        body = _email_step(logged_in_admin, assembly_id, edit=False)
+
+        assert description in " ".join(body.split())
 
 
 class TestTestSendWithMistakesInTheTemplate:

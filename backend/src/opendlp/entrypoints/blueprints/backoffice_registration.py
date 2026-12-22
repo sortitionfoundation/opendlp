@@ -23,6 +23,7 @@ from werkzeug.exceptions import HTTPException
 
 from opendlp import bootstrap
 from opendlp.config import get_max_image_upload_mb, get_max_pdf_upload_mb
+from opendlp.domain.email_context import sample_respondent_context
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_document import (
     PDF_FILE_EXTENSION,
@@ -315,6 +316,10 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
 
             # Auto-reply email data — the template (if assigned) plus readiness problems.
             email_template, email_readiness_problems = _load_auto_reply_context(uow, registration_page, assembly_id)
+            # The made-up respondent a test send is filled in with. Blank when the form asks for no name.
+            sample_respondent = sample_respondent_context(
+                uow.respondent_field_definitions.list_by_assembly(assembly_id)
+            )
 
             # The test-send card is a manage-only action; the page itself renders for
             # anyone who can view, so gate the card on EDIT_REGISTRATION.
@@ -380,6 +385,7 @@ def view_registration_page(assembly_id: uuid.UUID, url_slug: str) -> ResponseRet
             active_section=active_section,
             email_template=email_template,
             email_readiness_problems=email_readiness_problems,
+            sample_respondent_name=sample_respondent.full_name,
             project_perms=project_perms,
             registration_url_prefix=registration_url_prefix(),
             short_url_prefix=short_url_prefix(),

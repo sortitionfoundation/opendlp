@@ -239,7 +239,11 @@ auto-reply". When multi-template support ships this becomes a visible input. #}
                             border: 1px solid var(--color-borders-dividers)">
                 <h2 class="text-heading-lg mb-2" style="color: var(--color-headings);">{{ _("Send a test email") }}</h2>
                 <p class="text-body-md mb-4" style="color: var(--color-body-text);">
-                    {{ _("Check how the auto-reply looks in a real inbox. The email is filled in with sample respondent data and this project's real details, then sent to the address below.") }}
+                    {% if sample_respondent_name %}
+                        {{ _("Check how the auto-reply looks in a real inbox. The email is filled in with this project's real details and a made-up respondent called %(name)s, then sent to the address below.", name=sample_respondent_name) }}
+                    {% else %}
+                        {{ _("Check how the auto-reply looks in a real inbox. The email is filled in with this project's real details and a made-up respondent with no name, because the registration form does not ask for one. It is then sent to the address below.") }}
+                    {% endif %}
                 </p>
                 {% if has_readiness_error %}
                                         {# The page collects no email, so registrants can't receive the auto-reply —
