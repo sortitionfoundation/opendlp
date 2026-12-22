@@ -214,6 +214,27 @@ with no name beside it: it identifies a household.
   goes with, that is for training and demo data only. It is copied only for someone holding
   `EXPORT_INVITED_ADDRESSES` on the project being cloned.
 
+### The activity log
+
+Each project has a [log of what was done to it](activity-log.md), in the
+`activity_log_entries` table. It is kept for as long as the project is, so it is
+built to hold no one's details:
+
+- **Entries hold ids, counts and settings**, never a respondent's name, email, answers or
+  external ID. A sentence such as "Sam edited Ali Khan" is put together when the log is read,
+  from what those ids refer to at the time. Once a respondent is erased it reads "a deleted
+  respondent", and nothing in the log needs blanking.
+- **An entry about one respondent is still about a person** while their record exists. It is
+  flagged (`personal_data`) and shown only to someone holding `VIEW_RESPONDENTS`.
+- **`comment_text` is the exception.** It is the one column holding what people typed - comments
+  on the project, and reasons for removing one - and they may name someone. So every comment is
+  flagged too, and `redact_comment` blanks its text and keeps the entry. When erasing a
+  respondent, search this column for them.
+- **Text that could name someone is logged by its length**: page introductions, forms, thank-you
+  pages and email bodies. For a reply-to address, and a respondent's answers, the log says that
+  they changed and not what to.
+- Public registrations are not logged.
+
 When adding a table that holds personal data, add a corresponding `DELETE` to
 `_delete_all_test_data()` in `tests/conftest.py` and to `delete_all_except_standard_users()` in
 `tests/bdd/conftest.py`, respecting foreign-key ordering.
@@ -372,4 +393,5 @@ need a decision, not a commit.
 - [docs/configuration.md](configuration.md) — `SESSION_COOKIE_*`, `REMEMBER_COOKIE_*`, `HELP_SITE_COOKIES`,
   and the documents sign-up agrees to: `HELP_SITE_TERMS`, `TERMS_VERSION`, `DATA_AGREEMENT_VERSION`
 - [docs/account-lockout.md](account-lockout.md) — what disabling a user account does to their sessions, password and 2FA
+- [docs/activity-log.md](activity-log.md) — what each project's activity log may and may not hold
 - [docs/roles-and-permissions.md](roles-and-permissions.md) — who can see which assemblies, and who can look up a user

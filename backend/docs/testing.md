@@ -616,6 +616,14 @@ def test_user_can_delete_assembly():
     delete_assembly("some-id", "some-user-id")  # Where did this come from?
 ```
 
+### Every change to a project is logged
+
+An automatic fixture, `activity_guard`, fails a test in which a request or task
+changed a project and recorded nothing for its [activity log](activity-log.md#the-check-that-nothing-is-missed).
+Set up test data with a UnitOfWork of the test's own,
+`SqlAlchemyUnitOfWork(postgres_session_factory)`, not with `bootstrap()`: the
+guard takes the second for an entrypoint's.
+
 ### Mocking Policy
 
 **Some boundaries have fakes: use them.** Don't mock these by hand:

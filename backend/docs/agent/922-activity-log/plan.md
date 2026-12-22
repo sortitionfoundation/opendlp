@@ -904,7 +904,7 @@ leaves the suite green. ✅ marks a finished step.
    personal data flag is right: nothing it writes is about one respondent. The
    old page activity is English text, so only the action, author and time are
    carried over, not the sentence.
-6. **Docs.** `docs/architecture.md` (base-class dispatch, the actor), a new
+6. ✅ **Docs.** `docs/architecture.md` (base-class dispatch, the actor), a new
    `docs/activity-log.md` for the event catalogue and the rules for `details`,
    `personal-data.md`, `roles-and-permissions.md`, `AGENTS.md` (one line: a new
    write records an `ActivityEvent`; the guard enforces it).
