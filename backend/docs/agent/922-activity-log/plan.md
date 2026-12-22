@@ -872,24 +872,24 @@ member who acted. The column comment and the docs should say so.
 Branch `922-activity-log` off `main`. Each numbered step is a commit that
 leaves the suite green. ✅ marks a finished step.
 
-1. **Plumbing.** No visible change.
+1. ✅ **Plumbing.** No visible change.
    1. ✅ `Actor`, `ActorKind` (with a labels dict), `ActivityLogEntry` in
       `domain/activity_log.py`, with `value_change` and `length_change` (Q15).
       Unit tests.
    2. ✅ Table, ORM mapping, migration (new table only: backwards compatible), and
       `ActivityLogRepository` with its fake. Test-data cleanup functions.
       Contract tests run against both.
-   3. Base-class dispatch in `UnitOfWorkEvents._handlers_for`. Unit tests,
+   3. ✅ Base-class dispatch in `UnitOfWorkEvents._handlers_for`. Unit tests,
       including that auto-export still fires for `RespondentsChanged` itself,
       and that a handler registered for two of an event's bases runs once.
-   4. `ActivityEvent` base class; `uow.actor` and `act_as`; `MissingActorError`;
+   4. ✅ `ActivityEvent` base class; `uow.actor` and `act_as`; `MissingActorError`;
       the generic handler, registered for `ActivityEvent`.
-   5. Every entrypoint sets its actor: `get_flask_uow()` for the routes, and
+   5. ✅ Every entrypoint sets its actor: `get_flask_uow()` for the routes, and
       `act_as` in public registration, Celery tasks and the CLI. It changes no
       behaviour yet.
-   6. `activity_log_service`: `add_comment`, `redact_comment`, `list_activity`,
+   6. ✅ `activity_log_service`: `add_comment`, `redact_comment`, `list_activity`,
       `last_updated`, `has_happened`; the two new permissions; renderer skeleton.
-   7. `user_id` in the request logs (Q16).
+   7. ✅ `user_id` in the request logs (Q16).
 2. **First slice of events** (EB-D11), one commit per area: project, team,
    targets, respondents, selection, exports, registration pages. Each converts
    its call sites, adds renderers and tests, and turns the coarse

@@ -156,7 +156,7 @@ class TestLastActivity:
         _add(backend, quiet.id, actor=Actor.system())
 
         found = backend.repo.last_activity([busy.id, quiet.id, empty.id], [ActorKind.USER])
-        assert found == {busy.id: LastActivity(NOON - timedelta(days=1), user.id)}
+        assert found == {busy.id: LastActivity(NOON - timedelta(days=1), "user", user.id)}
 
         found = backend.repo.last_activity([busy.id, quiet.id], [ActorKind.USER, ActorKind.SYSTEM])
         assert {assembly_id: last.occurred_at for assembly_id, last in found.items()} == {

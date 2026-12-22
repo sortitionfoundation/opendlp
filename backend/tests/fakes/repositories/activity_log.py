@@ -64,5 +64,7 @@ class FakeActivityLogRepository(FakeRepository, ActivityLogRepository):
         latest: dict[uuid.UUID, LastActivity] = {}
         for entry in self._latest_first():
             if entry.assembly_id in assembly_ids and entry.actor_kind in kinds:
-                latest.setdefault(entry.assembly_id, LastActivity(entry.occurred_at, entry.actor_user_id))
+                latest.setdefault(
+                    entry.assembly_id, LastActivity(entry.occurred_at, entry.actor_kind, entry.actor_user_id)
+                )
         return latest

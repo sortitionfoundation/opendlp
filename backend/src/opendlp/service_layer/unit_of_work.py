@@ -40,10 +40,12 @@ from opendlp.service_layer.unit_of_work_events import UnitOfWorkEvents
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
     from types import TracebackType
 
     from sqlalchemy.orm import Session, sessionmaker
 
+    from opendlp.domain.activity_log import Actor
     from opendlp.domain.events import Event
     from opendlp.service_layer.repositories import (
         ActivityLogRepository,
@@ -132,6 +134,28 @@ class AbstractUnitOfWork(abc.ABC):
     @abc.abstractmethod
     def events(self) -> list[Event]:
         """Everything recorded since the context was opened, whether or not it went on to commit."""
+        raise NotImplementedError
+
+    @property
+    @abc.abstractmethod
+    def actor(self) -> Actor | None:
+        """Who is behind this work, or None until the entrypoint has said."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def act_as(self, actor: Actor) -> None:
+        """Say who is behind this work, for the activity log.
+
+        The entrypoint's job, as opening the context is.
+        ``bootstrap.get_flask_uow()`` does it for whoever is signed in; a public
+        form, a Celery task or a CLI command calls this. It lasts until it is
+        called again.
+        """
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def acting_as(self, actor: Actor) -> AbstractContextManager[None]:
+        """Put the work inside a block down to a different actor, then go back to this one."""
         raise NotImplementedError
 
     @abc.abstractmethod
@@ -337,6 +361,16 @@ class SqlAlchemyUnitOfWork(AbstractUnitOfWork):
     @property
     def events(self) -> list[Event]:
         return self._events.events
+
+    @property
+    def actor(self) -> Actor | None:
+        return self._events.actor
+
+    def act_as(self, actor: Actor) -> None:
+        self._events.actor = actor
+
+    def acting_as(self, actor: Actor) -> AbstractContextManager[None]:
+        return self._events.acting_as(actor)
 
     def record(self, event: Event) -> None:
         self._events.record(event, self)

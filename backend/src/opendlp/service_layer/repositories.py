@@ -541,9 +541,10 @@ class ActivityCursor:
 
 @dataclass(frozen=True)
 class LastActivity:
-    """When a project last had some activity, and the user behind it."""
+    """When a project last had some activity, and the actor behind it."""
 
     occurred_at: datetime
+    actor_kind: str
     actor_user_id: uuid.UUID | None
 
 

@@ -18,6 +18,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
 from opendlp.adapters.sortition_data_adapter import OpenDLPDataAdapter
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.assembly import SelectionRunRecord
 from opendlp.domain.events import RespondentsChanged
 from opendlp.domain.value_objects import SelectionRunStatus
@@ -62,9 +63,12 @@ def _add_report(record: SelectionRunRecord, report: RunReport) -> None:
 
 
 def _locked_record(uow: AbstractUnitOfWork, task_id: uuid.UUID) -> SelectionRunRecord:
+    """The run's record, locked. From here on the work is put down to whoever started the run."""
     record = uow.selection_run_records.get_for_update(task_id)
     if record is None:
         raise SelectionRunRecordNotFoundError(f"SelectionRunRecord with task_id {task_id} not found")
+    if record.user_id is not None:
+        uow.act_as(Actor.user(record.user_id))
     return record
 
 

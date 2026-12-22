@@ -262,6 +262,14 @@ class AssemblyNotFoundError(NotFoundError):
     """An assembly could not be found in the database"""
 
 
+class ActivityLogEntryNotFoundError(NotFoundError):
+    """An activity log entry could not be found in the database, or belongs to another project"""
+
+
+class ActivityCommentError(CuratedMessage, ServiceLayerError):
+    """A comment on a project's activity log could not be saved or redacted"""
+
+
 class InviteNotFoundError(NotFoundError):
     """A user invite could not be found in the database"""
 

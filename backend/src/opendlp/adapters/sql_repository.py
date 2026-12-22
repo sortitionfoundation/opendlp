@@ -1330,7 +1330,7 @@ class SqlAlchemyActivityLogRepository(SqlAlchemyRepository, ActivityLogRepositor
             return {}
         entries = orm.activity_log_entries.c
         rows = self.session.execute(
-            select(entries.assembly_id, entries.occurred_at, entries.actor_user_id)
+            select(entries.assembly_id, entries.occurred_at, entries.actor_kind, entries.actor_user_id)
             .where(
                 entries.assembly_id.in_(assembly_ids),
                 entries.actor_kind.in_([kind.value for kind in actor_kinds]),
@@ -1338,7 +1338,7 @@ class SqlAlchemyActivityLogRepository(SqlAlchemyRepository, ActivityLogRepositor
             .ext(distinct_on(entries.assembly_id))
             .order_by(entries.assembly_id, entries.occurred_at.desc(), entries.seq.desc())
         )
-        return {row.assembly_id: LastActivity(row.occurred_at, row.actor_user_id) for row in rows}
+        return {row.assembly_id: LastActivity(row.occurred_at, row.actor_kind, row.actor_user_id) for row in rows}
 
 
 class SqlAlchemyTotpVerificationAttemptRepository(SqlAlchemyRepository, TotpVerificationAttemptRepository):

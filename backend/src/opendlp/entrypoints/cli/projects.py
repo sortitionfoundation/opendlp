@@ -7,6 +7,7 @@ from typing import NoReturn
 import click
 
 from opendlp import bootstrap
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.permissions import GlobalPermission
 from opendlp.service_layer.assembly_clone_service import (
     CloneOptions,
@@ -100,6 +101,7 @@ def clone_project(
         # waiting for the operator to answer.
         with uow:
             admin_id = _admin_id(uow, user_email)
+            uow.act_as(Actor.user(admin_id))
             respondent_count = count_respondents_to_clone(uow, admin_id, source_id) if respondents else 0
 
         if (

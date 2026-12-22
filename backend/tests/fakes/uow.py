@@ -43,7 +43,9 @@ from tests.fakes.repositories.users import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
 
+    from opendlp.domain.activity_log import Actor
     from opendlp.domain.events import Event
     from opendlp.service_layer.unit_of_work_events import EventHandlers
 
@@ -201,6 +203,16 @@ class FakeUnitOfWork(AbstractUnitOfWork):
     @property
     def events(self) -> list[Event]:
         return self._events.events
+
+    @property
+    def actor(self) -> Actor | None:
+        return self._events.actor
+
+    def act_as(self, actor: Actor) -> None:
+        self._events.actor = actor
+
+    def acting_as(self, actor: Actor) -> AbstractContextManager[None]:
+        return self._events.acting_as(actor)
 
     def record(self, event: Event) -> None:
         self._events.record(event, self)

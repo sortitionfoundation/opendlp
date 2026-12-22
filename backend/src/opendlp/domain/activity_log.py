@@ -26,7 +26,6 @@ class ActorKind(Enum):
 
 # What stands in for a name when the actor is not a user.
 actor_kind_labels = {
-    ActorKind.USER: _l("A team member"),
     ActorKind.PUBLIC: _l("A member of the public"),
     ActorKind.SYSTEM: _l("The system"),
 }

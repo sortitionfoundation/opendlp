@@ -30,8 +30,8 @@ class TestActor:
         assert Actor.public().user_id is None
         assert Actor.system().user_id is None
 
-    def test_every_kind_has_a_label(self):
-        assert set(actor_kind_labels) == set(ActorKind)
+    def test_every_kind_but_a_user_has_a_label(self):
+        assert set(actor_kind_labels) == set(ActorKind) - {ActorKind.USER}
 
 
 class TestActivityLogEntry:

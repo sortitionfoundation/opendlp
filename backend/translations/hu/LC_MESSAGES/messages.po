@@ -31,6 +31,14 @@ msgid ""
 "are eligible."
 msgstr ""
 
+#: src/opendlp/domain/activity_log.py
+msgid "A member of the public"
+msgstr ""
+
+#: src/opendlp/domain/activity_log.py
+msgid "The system"
+msgstr ""
+
 #: src/opendlp/domain/address_check.py
 msgid "Not checked"
 msgstr ""
@@ -3263,6 +3271,43 @@ msgstr "A kiválasztás eredményeinek írása az adatbázisba"
 #, python-format
 msgid "Writing results to database failed: %(error)s"
 msgstr "Az eredmények adatbázisba írása sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/activity_log_service.py
+msgid "Write something first"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_service.py
+#, python-format
+msgid "A comment can have at most %(limit)s characters"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_service.py
+msgid "There is no text to remove"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "a deleted user"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s made a change"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s replied"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s left a comment"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s removed the text of a comment"
+msgstr ""
 
 #: src/opendlp/service_layer/address_check_service.py
 msgid "Choose the question that holds the postcode"

@@ -101,8 +101,8 @@ def _archived_assembly() -> Assembly:
 
 class TestAnArchivedProject:
     """An archived project withholds what would change it, from everyone; looking, exporting, editing and
-    deleting respondents, closing pages, cancelling a task, page URLs, the team, unarchiving, and downloading
-    and deleting the invited addresses stay."""
+    deleting respondents, closing pages, cancelling a task, page URLs, the team, unarchiving, downloading
+    and deleting the invited addresses, and redacting comments stay."""
 
     # What stays on an archived project. Listed rather than derived, so a new
     # permission has to be placed on one side or the other on purpose.
@@ -122,6 +122,7 @@ class TestAnArchivedProject:
         ProjectPermission.EDIT_RESPONDENTS,
         ProjectPermission.EXPORT_INVITED_ADDRESSES,
         ProjectPermission.DELETE_INVITED_ADDRESSES,
+        ProjectPermission.REDACT_PROJECT_COMMENTS,
     })
 
     def test_every_permission_is_either_withheld_or_still_held(self):

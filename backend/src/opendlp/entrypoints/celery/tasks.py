@@ -26,6 +26,7 @@ from opendlp.adapters.sortition_progress import DatabaseProgressReporter, Databa
 from opendlp.adapters.tabular_export import AbstractGSheetExportTarget, ExportTargetError
 from opendlp.bootstrap import UowFactory, bootstrap, default_uow_factory, get_gsheet_source_factory, get_task_runner
 from opendlp.config import RedisCfg
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.value_objects import SelectionRunStatus
 from opendlp.entrypoints.celery.app import app
 from opendlp.entrypoints.context_processors import get_service_account_email
@@ -44,9 +45,12 @@ def _uow(uow_factory: UowFactory | None) -> AbstractUnitOfWork:
     """A UnitOfWork from the factory a test passed in, or production's.
 
     Every task takes ``uow_factory``, never a session, so a test can run one
-    on a FakeUnitOfWork as well as on the database.
+    on a FakeUnitOfWork as well as on the database. The system is the actor
+    until a selection step has read whose run it is working on.
     """
-    return (uow_factory or default_uow_factory)()
+    uow = (uow_factory or default_uow_factory)()
+    uow.act_as(Actor.system())
+    return uow
 
 
 @setup_logging.connect
