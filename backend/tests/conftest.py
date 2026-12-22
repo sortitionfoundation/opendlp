@@ -32,6 +32,7 @@ from opendlp.feature_flags import reload_flags
 from opendlp.logging import pre_chain
 from opendlp.service_layer import security, totp_service
 from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
+from tests.activity_guard import ActivityGuard, watching_for_unlogged_changes
 from tests.fakes import BlockingTaskRunner, FakeEmailAdapter, FakeUnitOfWork, RecordingTaskRunner, uow_factory_over
 
 # the plugins have to be defined at the top level, even though they only apply to the BDD tests.
@@ -597,6 +598,21 @@ def _directly_built_uows_have_an_actor() -> Iterator[None]:
 
     with patch.object(SqlAlchemyUnitOfWork, "__init__", build_with_actor):
         yield
+
+
+@pytest.fixture(autouse=True)
+def activity_guard(_directly_built_uows_have_an_actor) -> Iterator[ActivityGuard]:
+    """Fail the test if a request or a task in it changed a project without logging the change.
+
+    See tests/activity_guard.py, which also lists what is deliberately not logged.
+    """
+    with watching_for_unlogged_changes() as guard:
+        yield guard
+    if guard.unlogged:
+        pytest.fail(
+            "A project was changed with nothing in its activity log. Record an ActivityEvent "
+            "(docs/activity-log.md), or list the change in tests/activity_guard.py:\n" + "\n".join(guard.unlogged)
+        )
 
 
 @pytest.fixture

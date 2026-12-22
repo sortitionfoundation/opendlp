@@ -121,6 +121,8 @@ def _on_task_failure(self: Task | None, exc: Exception, task_id: str, args: tupl
         with _uow(uow_factory) as uow:
             record = uow.selection_run_records.get_for_update(our_task_id)
             if record and not record.has_finished:
+                if record.user_id is not None:
+                    uow.act_as(Actor.user(record.user_id))
                 record.status = SelectionRunStatus.FAILED
                 record.error_message = f"{error_msg}. " + _(
                     "Please contact the administrators if this problem persists."

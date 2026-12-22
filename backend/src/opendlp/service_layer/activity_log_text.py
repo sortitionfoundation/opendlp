@@ -245,6 +245,8 @@ def _target_lines(changes: Mapping[str, Any], target: str = "") -> Iterator[str]
         yield _("Added %(name)s", name=prefix + name)
     for name in changes.get("removed", []):
         yield _("Removed %(name)s", name=prefix + name)
+    if changes.get("reordered"):
+        yield _("Changed the order")
     for name, change in changes.get("changed", {}).items():
         yield from _field_lines({k: v for k, v in change.items() if k != "values"}, prefix=f"{prefix}{name}, ")
         yield from _target_lines(change.get("values", {}), target=name)

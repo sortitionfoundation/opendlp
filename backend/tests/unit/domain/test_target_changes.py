@@ -25,6 +25,14 @@ def test_targets_added_and_removed():
     assert target_changes(read_targets([gender]), read_targets([])) == {"removed": ["Gender"]}
 
 
+def test_targets_put_in_another_order():
+    gender = _gender()
+    age = TargetCategory(assembly_id=gender.assembly_id, name="Age", sort_order=gender.sort_order + 10)
+    before = read_targets([gender, age])
+    gender.sort_order = age.sort_order + 10
+    assert target_changes(before, read_targets([gender, age])) == {"reordered": True}
+
+
 def test_a_later_edit_does_not_reach_an_earlier_reading():
     gender = _gender()
     before = read_targets([gender])

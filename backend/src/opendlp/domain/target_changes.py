@@ -21,7 +21,7 @@ TargetsReading = Mapping[uuid.UUID, _TargetReading]
 
 
 def read_targets(categories: Iterable[TargetCategory]) -> TargetsReading:
-    """The targets as they stand, copied so that a later edit does not reach them."""
+    """The targets as they stand and in their order, copied so that a later edit does not reach them."""
     return {
         category.id: _TargetReading(
             name=category.name,
@@ -37,14 +37,14 @@ def read_targets(categories: Iterable[TargetCategory]) -> TargetsReading:
                 for value in category.values
             },
         )
-        for category in categories
+        for category in sorted(categories, key=lambda category: category.sort_order)
     }
 
 
 def target_changes(before: TargetsReading, after: TargetsReading) -> dict[str, Any]:
     """The names of targets added and removed, and what changed in each of the others. Empty if nothing did.
 
-    ``{"added": [...], "removed": [...], "changed": {target: {field: change, "values": {...}}}}``,
+    ``{"added": [...], "removed": [...], "reordered": True, "changed": {target: {field: change, "values": {...}}}}``,
     where ``values`` has the same shape again for the values of that target. A
     changed target or value is listed under the name it has now.
     """
@@ -57,6 +57,9 @@ def target_changes(before: TargetsReading, after: TargetsReading) -> dict[str, A
             if key in before and (change := _target_change(before[key], target))
         },
     }
+    order_before = [key for key in before if key in after]
+    if order_before != [key for key in after if key in before]:
+        changes["reordered"] = True
     return {key: value for key, value in changes.items() if value}
 
 

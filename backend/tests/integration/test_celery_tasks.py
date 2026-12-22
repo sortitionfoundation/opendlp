@@ -20,10 +20,10 @@ from sortition_algorithms.features import FeatureValueMinMax
 
 from opendlp import config
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
-from opendlp.bootstrap import bootstrap
 from opendlp.domain.activity_log import Actor
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
-from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
+from opendlp.domain.users import User
+from opendlp.domain.value_objects import GlobalRole, SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery.tasks import (
     _on_task_failure,
     cleanup_orphaned_tasks,
@@ -36,6 +36,7 @@ from opendlp.entrypoints.celery.tasks import (
 from opendlp.service_layer import selection_run
 from opendlp.service_layer.exceptions import SelectionRunRecordNotFoundError
 from opendlp.service_layer.monitoring import MonitorResult
+from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from tests.fakes import uow_factory_over
 
 
@@ -52,7 +53,7 @@ def test_settings():
 
 def _running_record(session_factory, status: SelectionRunStatus = SelectionRunStatus.RUNNING) -> uuid.UUID:
     task_id, assembly_id = uuid.uuid4(), uuid.uuid4()
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
         uow.selection_run_records.add(
             SelectionRunRecord(
@@ -76,14 +77,14 @@ class TestFinishingARun:
         report = RunReport()
         report.add_line("Panel found")
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.act_as(Actor.system())
             completed = selection_run.complete_run(
                 uow, task_id, report, log_message="Written to the spreadsheet", selected_ids=[["a", "b"]]
             )
 
         assert completed is True
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record.status == SelectionRunStatus.COMPLETED
             assert record.completed_at is not None
@@ -95,14 +96,14 @@ class TestFinishingARun:
     def test_completing_a_cancelled_run_only_adds_to_its_log(self, postgres_session_factory):
         task_id = _running_record(postgres_session_factory, status=SelectionRunStatus.CANCELLED)
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.act_as(Actor.system())
             completed = selection_run.complete_run(
                 uow, task_id, RunReport(), log_message="Written to the spreadsheet", selected_ids=[["a"]]
             )
 
         assert completed is False
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record.status == SelectionRunStatus.CANCELLED
             assert record.selected_ids is None
@@ -111,7 +112,7 @@ class TestFinishingARun:
     def test_fail_run_stores_the_error_and_clears_the_progress(self, postgres_session_factory):
         task_id = _running_record(postgres_session_factory)
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.act_as(Actor.system())
             selection_run.fail_run(
                 uow,
@@ -120,7 +121,7 @@ class TestFinishingARun:
                 RunReport(),
             )
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record.status == SelectionRunStatus.FAILED
             assert record.error_message == "<p>Something went wrong</p>"
@@ -141,11 +142,11 @@ class TestFinishingARun:
         run_report.add_error(iq_error)
         run_report.add_error(SelectionMultilineError(["problemo 1", "problemo 2"]))
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.act_as(Actor.system())
             selection_run.fail_run(uow, task_id, selection_run.RunFailure("Infeasible", "Infeasible"), run_report)
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record.status == SelectionRunStatus.FAILED
             assert "quota 1 problem" in record.run_report.as_text()
@@ -153,7 +154,7 @@ class TestFinishingARun:
 
     def test_an_unknown_run_raises(self, postgres_session_factory):
         with (
-            bootstrap(session_factory=postgres_session_factory) as uow,
+            SqlAlchemyUnitOfWork(postgres_session_factory) as uow,
             pytest.raises(SelectionRunRecordNotFoundError),
         ):
             selection_run.complete_run(uow, uuid.uuid4(), RunReport())
@@ -168,7 +169,7 @@ class TestLoadGSheetTask:
         assembly_id = uuid.uuid4()
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -200,7 +201,7 @@ class TestLoadGSheetTask:
         assert already_selected.count == 0
 
         # Verify record was updated
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.COMPLETED
@@ -216,7 +217,7 @@ class TestLoadGSheetTask:
         assembly_id = uuid.uuid4()
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -274,7 +275,7 @@ class TestLoadGSheetTask:
         assert "Traceback" in caplog.text
 
         # Verify record shows failure
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.FAILED
@@ -317,7 +318,7 @@ class TestLoadGsheetOpenFailures:
     """
 
     def _create_record(self, session_factory, task_id):
-        with bootstrap(session_factory=session_factory) as uow:
+        with SqlAlchemyUnitOfWork(session_factory) as uow:
             assembly_id = uuid.uuid4()
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             uow.selection_run_records.add(
@@ -345,7 +346,7 @@ class TestLoadGsheetOpenFailures:
             )
         assert success is False
         assert features is None and people is None and already_selected is None
-        with bootstrap(session_factory=session_factory) as uow:
+        with SqlAlchemyUnitOfWork(session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.FAILED
@@ -390,7 +391,7 @@ class TestLoadGsheetOpenFailures:
         )
         assert success is False
         assert features is None
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.FAILED
@@ -466,7 +467,7 @@ class TestRunGsheetSelectTask:
         assembly_id = uuid.uuid4()
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -501,7 +502,7 @@ class TestRunGsheetSelectTask:
         assert csv_files["remaining"].exists()
 
         # Verify record was updated through all stages
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.COMPLETED
@@ -518,7 +519,7 @@ class TestRunGsheetSelectTask:
         """Targets that conflict with each other are reported against the number to select."""
         task_id = uuid.uuid4()
         assembly_id = uuid.uuid4()
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             uow.selection_run_records.add(
                 SelectionRunRecord(
@@ -560,7 +561,7 @@ class TestRunGsheetSelectTask:
         )
 
         assert success is False
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.FAILED
@@ -576,7 +577,7 @@ class TestRunGsheetSelectTask:
         assembly_id = uuid.uuid4()
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -606,7 +607,7 @@ class TestRunGsheetSelectTask:
         assert len(selected_panels) > 0
 
         # Verify test mode indicator in logs
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert any("TEST only" in msg for msg in updated_record.log_messages)
@@ -619,7 +620,7 @@ class TestRunGsheetSelectTask:
         assembly_id = uuid.uuid4()
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -650,7 +651,7 @@ class TestRunGsheetSelectTask:
         assert len(selected_panels[0]) == 22
 
         # Verify selected_ids were saved to the record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.selected_ids is not None
@@ -676,7 +677,7 @@ class TestManageOldTabsTask:
         csv_gsheet_data_source.add_simulated_old_tab("Original Selected - output - 2024-01-02")
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -709,7 +710,7 @@ class TestManageOldTabsTask:
         assert len(csv_gsheet_data_source._simulated_old_tabs) == 3
 
         # Verify record was updated
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.COMPLETED
@@ -725,7 +726,7 @@ class TestManageOldTabsTask:
         csv_gsheet_data_source.add_simulated_old_tab("Remaining - output - 2024-01-01")
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -757,7 +758,7 @@ class TestManageOldTabsTask:
         assert len(csv_gsheet_data_source._simulated_old_tabs) == 0
 
         # Verify record was updated
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.COMPLETED
@@ -767,7 +768,7 @@ class TestManageOldTabsTask:
         """A Drive 404 while opening the spreadsheet is written to the record, not left to Celery."""
         task_id = uuid.uuid4()
         assembly_id = uuid.uuid4()
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             uow.selection_run_records.add(
                 SelectionRunRecord(
@@ -794,7 +795,7 @@ class TestManageOldTabsTask:
 
         assert success is False
         assert tab_names == []
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.FAILED
@@ -803,7 +804,7 @@ class TestManageOldTabsTask:
             assert "Task failed with exception" not in record.error_message
 
     def _create_delete_tabs_record(self, session_factory, task_id):
-        with bootstrap(session_factory=session_factory) as uow:
+        with SqlAlchemyUnitOfWork(session_factory) as uow:
             assembly_id = uuid.uuid4()
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             uow.selection_run_records.add(
@@ -833,7 +834,7 @@ class TestManageOldTabsTask:
         assert success is False
         assert tab_names == []
         assert csv_gsheet_data_source._simulated_old_tabs == ["Remaining - output - 2024-01-01"]
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.FAILED
@@ -864,7 +865,7 @@ class TestManageOldTabsTask:
         # Don't add any simulated tabs
 
         # Create initial record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -891,7 +892,7 @@ class TestManageOldTabsTask:
         assert len(tab_names) == 0
 
         # Verify record was updated
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.COMPLETED
@@ -908,9 +909,17 @@ class TestOnTaskFailure:
         celery_task_id = "celery-task-123"
 
         # Create initial RUNNING record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
+            starter = User(
+                email="starter@example.com",
+                global_role=GlobalRole.ADMIN,
+                password_hash="hash",  # pragma: allowlist secret
+            )
+            uow.users.add(starter)
+            uow.flush()
+            starter_id = starter.id
 
             record = SelectionRunRecord(
                 assembly_id=assembly_id,
@@ -919,6 +928,7 @@ class TestOnTaskFailure:
                 status=SelectionRunStatus.RUNNING,
                 celery_task_id=celery_task_id,
                 log_messages=["Task started"],
+                user_id=starter_id,
             )
             uow.selection_run_records.add(record)
             uow.commit()
@@ -935,7 +945,7 @@ class TestOnTaskFailure:
         )
 
         # Verify record was marked as FAILED
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.FAILED
@@ -943,6 +953,8 @@ class TestOnTaskFailure:
             assert "contact the administrators" in updated_record.error_message
             assert updated_record.completed_at is not None
             assert any("ERROR" in msg for msg in updated_record.log_messages)
+            (entry,) = uow.activity_log.list_for_assembly(assembly_id, include_personal_data=False)
+            assert (entry.activity_type, entry.actor_user_id) == ("selection.failed", starter_id)
 
     def test_on_task_failure_handles_completed_task(self, postgres_session_factory):
         """Test that failure callback doesn't modify already completed tasks."""
@@ -951,7 +963,7 @@ class TestOnTaskFailure:
         celery_task_id = "celery-task-456"
 
         # Create initial COMPLETED record (task finished before callback ran)
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -978,7 +990,7 @@ class TestOnTaskFailure:
         )
 
         # Verify record is still COMPLETED
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated_record = uow.selection_run_records.get_by_task_id(task_id)
             assert updated_record is not None
             assert updated_record.status == SelectionRunStatus.COMPLETED
@@ -1016,7 +1028,7 @@ class TestCleanupOrphanedTasks:
         # 1. RUNNING task with "dead" Celery task (will be marked FAILED)
         # 2. COMPLETED task (should be ignored)
         # 3. RUNNING task with active Celery task (should be left alone)
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Test Assembly")
             uow.assemblies.add(assembly)
 
@@ -1067,7 +1079,7 @@ class TestCleanupOrphanedTasks:
         assert result["errors"] == 0
 
         # Verify task 1 was marked as FAILED
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             updated1 = uow.selection_run_records.get_by_task_id(task1_id)
             assert updated1.status == SelectionRunStatus.FAILED
             assert "stopped unexpectedly" in updated1.error_message
@@ -1085,7 +1097,7 @@ class TestCleanupOrphanedTasks:
         stuck_id = uuid.uuid4()
         fresh_id = uuid.uuid4()
         assembly_id = uuid.uuid4()
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             uow.selection_run_records.add(
                 SelectionRunRecord(
@@ -1113,7 +1125,7 @@ class TestCleanupOrphanedTasks:
         result = cleanup_orphaned_tasks(uow_factory=uow_factory_over(postgres_session_factory))
 
         assert result == {"checked": 2, "marked_failed": 1, "errors": 0}
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             stuck = uow.selection_run_records.get_by_task_id(stuck_id)
             assert stuck.status == SelectionRunStatus.FAILED
             assert "did not start" in stuck.error_message
@@ -1167,12 +1179,12 @@ class TestMonitorBeatTasks:
         assembly_id = uuid.uuid4()
         temp_env_vars(MONITOR_ASSEMBLY_ID=str(assembly_id), MONITOR_USER_ID=str(uuid.uuid4()))
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assembly = Assembly(assembly_id=assembly_id, title="Monitor Assembly")
             uow.assemblies.add(assembly)
             uow.commit()
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             for i in range(5):
                 uow.selection_run_records.add(
                     SelectionRunRecord(
@@ -1201,7 +1213,7 @@ class TestMonitorBeatTasks:
 
         # 3 completed + 1 failed pruned, newest 2 of each kept
         assert deleted == 4
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             remaining = list(uow.selection_run_records.get_by_assembly_id(assembly_id))
             completed = [r for r in remaining if r.status == SelectionRunStatus.COMPLETED]
             failed = [r for r in remaining if r.status == SelectionRunStatus.FAILED]

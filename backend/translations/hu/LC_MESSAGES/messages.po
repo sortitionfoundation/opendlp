@@ -3550,6 +3550,10 @@ msgid "Removed %(name)s"
 msgstr ""
 
 #: src/opendlp/service_layer/activity_log_text.py
+msgid "Changed the order"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
 #, python-format
 msgid "%(who)s replied"
 msgstr ""

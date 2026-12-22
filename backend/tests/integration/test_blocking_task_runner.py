@@ -9,9 +9,9 @@ from sortition_algorithms.settings import Settings
 
 from opendlp import config
 from opendlp.adapters.sortition_algorithms import CSVGSheetDataSource
-from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
+from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from tests.fakes import BlockingTaskRunner, uow_factory_over
 
 
@@ -26,7 +26,7 @@ def _settings() -> Settings:
 
 def _pending_record(session_factory, task_type=SelectionTaskType.SELECT_FROM_DB) -> tuple[uuid.UUID, uuid.UUID]:
     assembly_id, task_id = uuid.uuid4(), uuid.uuid4()
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Blocking runner", number_to_select=2))
         uow.selection_run_records.add(
             SelectionRunRecord(
@@ -78,7 +78,7 @@ class TestBlockingTaskRunner:
         assert status.successful
         success, panels, _report = status.value
         assert (success, panels) == (False, [])
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assert uow.selection_run_records.get_by_task_id(task_id).status == SelectionRunStatus.FAILED
 
     def test_an_exception_in_the_task_becomes_a_failure_status(self, postgres_session_factory):
@@ -136,5 +136,5 @@ class TestBlockingTaskRunner:
         assert success
         assert len(features) > 0
         assert people.count > 0
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assert uow.selection_run_records.get_by_task_id(task_id).status == SelectionRunStatus.COMPLETED

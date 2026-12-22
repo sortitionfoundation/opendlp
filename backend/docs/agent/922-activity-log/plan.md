@@ -896,7 +896,7 @@ leaves the suite green. ✅ marks a finished step.
    `RespondentsChanged(assembly_id)` calls in that area into the granular
    subclass, except in `submit_registration`, which is not logged (Q7).
    See [where the code departs from this plan](#where-the-code-departs-from-this-plan).
-3. **Completeness guard** (Q17) and its allow-list. Expect it to find the gaps
+3. ✅ **Completeness guard** (Q17) and its allow-list. Expect it to find the gaps
    phase 2 missed; fix them in the same step.
 4. ✅ **Second slice**, the address check first if its UI is close. Done before
    the guard, so that the guard has everything to check.
@@ -952,6 +952,13 @@ Found while building it. `domain/activity_events.py` is what is true; the
 - Images are logged by id only, and a document by its label: a file name could
   name someone. A template's reply-to is named and not shown, as elsewhere.
 - `RespondentEmailed` is not there: nothing calls `send_templated_email`.
+- The guard (`tests/activity_guard.py`) reads the SQL a UnitOfWork runs rather
+  than listening for `before_commit`, so it also sees bulk updates. It covers
+  component tests too, where it compares what the fake repositories hold before
+  and after. It watches a UnitOfWork built with its event handlers, as
+  `bootstrap` does, and not one a test builds to set up its data. The BDD
+  suite's server is a separate process, so the guard does not reach it.
+  It found one gap: putting the targets in another order was not logged.
 - Comments and their redaction are written straight to the log by
   `activity_log_service`: nothing else reacts to them.
 

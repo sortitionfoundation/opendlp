@@ -8,11 +8,11 @@ import pytest
 from sortition_algorithms import settings
 from sortition_algorithms.utils import RunReport
 
-from opendlp.bootstrap import bootstrap as bootstrap_uow
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.entrypoints.celery import tasks
 from opendlp.service_layer import selection_run
+from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from tests.fakes import RecordingRunLog, uow_factory_over
 
 pytestmark = pytest.mark.requires_db
@@ -114,7 +114,7 @@ class TestCeleryTasksInstantiateReporter:
     def _seed(self, session_factory, task_type):
         task_id = uuid.uuid4()
         assembly_id = uuid.uuid4()
-        with bootstrap_uow(session_factory=session_factory) as uow:
+        with SqlAlchemyUnitOfWork(session_factory) as uow:
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             uow.selection_run_records.add(
                 SelectionRunRecord(
