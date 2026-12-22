@@ -397,7 +397,9 @@ such as `recipient` or `site`, gets a warning of its own, which suggests the
 nearest name it does fill in (`respondent` for `recipient`) or else lists
 them. Only the name before the first dot is checked, so
 `{{ respondent.nickname }}` gets no warning. A test send that left anything
-blank says what, in a flash message. And an email that shows the first
+blank says what, in a flash message, and one that cannot render at all, such
+as `{{ recipient.x() }}`, `{{ recipient.x + 1 }}` or a syntax error, is not
+sent and shows Jinja's own message for why. And an email that shows the first
 assembly date, in either form, warns while the assembly has no date, as it
 would send a blank. Like the reply-to warning, none of these stops the page
 being published.
