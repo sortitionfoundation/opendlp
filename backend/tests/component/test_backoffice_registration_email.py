@@ -874,6 +874,15 @@ class TestReplyTo:
         assert "The auto-reply uses &#39;recipient&#39;, which the email cannot fill in" in body
         assert "Did you mean &#39;respondent&#39;?" in body
 
+    def test_readiness_error_says_why_the_email_cannot_render(self, logged_in_admin, fake_store, assembly_id):
+        template = _seed_template(fake_store, assembly_id, body_html="<p>{{ recipient.x + 1 }}</p>")
+        _seed_page(fake_store, assembly_id, auto_reply_template_id=template.id)
+
+        body = _email_step(logged_in_admin, assembly_id, edit=False)
+
+        assert "Auto-reply cannot be sent" in body
+        assert "The email body could not be filled in: &#39;recipient.x&#39; is undefined" in body
+
     def test_no_readiness_warning_when_reply_to_set(self, logged_in_admin, fake_store, assembly_id):
         template = _seed_template(fake_store, assembly_id)
         with FakeUnitOfWork(store=fake_store) as uow:

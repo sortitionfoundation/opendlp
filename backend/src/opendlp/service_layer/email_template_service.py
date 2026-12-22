@@ -9,7 +9,13 @@ from enum import Enum
 import structlog
 
 from opendlp.config import get_email_template_body_max_bytes
-from opendlp.domain.email_context import OFFERED_TEMPLATE_VARIABLE_NAMES
+from opendlp.domain.assembly import Assembly
+from opendlp.domain.email_context import (
+    OFFERED_TEMPLATE_VARIABLE_NAMES,
+    AssemblyContext,
+    build_context,
+    sample_respondent_context,
+)
 from opendlp.domain.email_template import EmailTemplate
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_page import RegistrationPage
@@ -20,6 +26,7 @@ from .email_send_service import resolve_reply_to
 from .exceptions import (
     EmailTemplateInvalid,
     EmailTemplateNotFoundError,
+    EmailTemplateRenderError,
     RegistrationPageNotFoundError,
 )
 from .permissions import (
@@ -74,9 +81,10 @@ def _email_field_problems(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> li
 def _template_problems(
     uow: AbstractUnitOfWork, assembly_id: uuid.UUID, page_id: uuid.UUID
 ) -> list[AutoReplyReadinessProblem]:
-    """What is missing from the page's auto-reply itself: where replies go, the
-    [placeholders] left to replace, names it uses that it cannot fill in, and a
-    first assembly date it shows but the assembly doesn't have."""
+    """What is wrong with or missing from the page's auto-reply itself: whether it
+    can be rendered at all, where replies go, the [placeholders] left to replace,
+    names it uses that it cannot fill in, and a first assembly date it shows but
+    the assembly doesn't have."""
     page = uow.registration_pages.get(page_id)
     if page is None or page.auto_reply_email_template_id is None:
         return []
@@ -85,6 +93,8 @@ def _template_problems(
     if template is None or assembly is None:
         return []
     problems: list[AutoReplyReadinessProblem] = []
+    if render_problem := _render_problem(uow, template, assembly):
+        problems.append(render_problem)
     if resolve_reply_to(template, assembly) is None:
         problems.append(
             AutoReplyReadinessProblem(
@@ -118,6 +128,19 @@ def _template_problems(
             )
         )
     return problems
+
+
+def _render_problem(
+    uow: AbstractUnitOfWork, template: EmailTemplate, assembly: Assembly
+) -> AutoReplyReadinessProblem | None:
+    """An error when the auto-reply cannot be rendered, tried with the same made-up
+    respondent a test send uses. Such an email is never sent to anyone."""
+    respondent = sample_respondent_context(uow.respondent_field_definitions.list_by_assembly(assembly.id))
+    try:
+        template.render(build_context(AssemblyContext.from_assembly(assembly), respondent))
+    except EmailTemplateRenderError as exc:
+        return AutoReplyReadinessProblem(AutoReplyReadinessSeverity.ERROR, exc.user_msg())
+    return None
 
 
 def _unknown_variable_problem(name: str) -> AutoReplyReadinessProblem:
