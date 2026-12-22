@@ -21,6 +21,7 @@ from opendlp.domain.respondents import Respondent
 
 from .exceptions import (
     EmailTemplateNotFoundError,
+    EmailTemplateRenderError,
     RegistrationPageNotFoundError,
 )
 from .permissions import require_project_permission_for
@@ -82,7 +83,26 @@ def _build_and_send(
 ) -> RespondentEmailSendRecord:
     reply_to = resolve_reply_to(template, assembly)
     contact = _contact_email(reply_to, email_adapter.sender_email())
-    rendered = template.render(build_email_context(assembly, respondent, locale, reply_to_email=contact))
+    try:
+        rendered = template.render(build_email_context(assembly, respondent, locale, reply_to_email=contact))
+    except EmailTemplateRenderError as exc:
+        # The organiser's template cannot be filled in, so there is nothing to send.
+        # Recorded as FAILED so the missed email shows up beside the ones that went.
+        logger.warning(
+            "Email template could not be rendered; not sent",
+            template_id=str(template.id),
+            respondent_id=str(respondent.id),
+            error=str(exc),
+        )
+        record = RespondentEmailSendRecord(
+            respondent_id=respondent.id,
+            email_template_id=template.id,
+            to_email=respondent.email,
+            reply_to_email=_reply_to_email(reply_to),
+            outcome=EmailSendOutcome.FAILED,
+        )
+        uow.respondent_email_send_records.add(record)
+        return record
     if rendered.missing_variables:
         logger.warning("Email template %s rendered with missing variables: %s", template.id, rendered.missing_variables)
     try:
@@ -119,7 +139,10 @@ def send_templated_email(
     respondent: Respondent,
     locale: str = "en",
 ) -> RespondentEmailSendRecord:
-    """Render and send a template to a respondent, recording the outcome. Never raises on send failure.
+    """Render and send a template to a respondent, recording the outcome.
+
+    Never raises on a send failure, or on a template that cannot be rendered:
+    either is recorded as FAILED.
 
     ``locale`` is the language the email is read in, which sets how dates are written.
 
@@ -289,7 +312,8 @@ def send_registration_auto_reply(
     a respondent that came from anywhere but a registration page has no
     auto-reply to send, and neither has one whose page has it turned off. When an auto-reply *is* configured but the respondent
     has no email address, logs a warning (a likely page misconfiguration) and
-    writes no record. ``locale`` is the language the respondent registered in,
+    writes no record. A template that cannot be rendered is recorded as FAILED,
+    as a failed send is. ``locale`` is the language the respondent registered in,
     which sets how dates in the email are written.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
