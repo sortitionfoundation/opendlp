@@ -14,7 +14,7 @@ words of its own around the organiser's questions:
 | --- | --- | --- |
 | "Day", "Month", "Year", "DD", "MM", "YYYY" | date questions | `_()` - the locale of the request that generated the form |
 | "Register" | the submit button, both flavours | English, hard-coded |
-| "— Please choose —" | an optional dropdown, plain flavour | English, hard-coded |
+| "— Please choose —" | a dropdown, plain flavour | English, hard-coded |
 | "Please select..." | a dropdown, accessible flavour | English, hard-coded |
 
 When the generated HTML was a starting point to edit, the organiser fixed
