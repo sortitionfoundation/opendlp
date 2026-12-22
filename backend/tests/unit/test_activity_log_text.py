@@ -6,6 +6,7 @@ import uuid
 import pytest
 
 from opendlp.domain.activity_events import (
+    AddressCheckTurnedOn,
     AutoExportFailed,
     AutoExportRecovered,
     CreatedFrom,
@@ -13,17 +14,20 @@ from opendlp.domain.activity_events import (
     DataSourcesChanged,
     ExportDestination,
     ExportedData,
+    FieldTypesGuessed,
     ProjectCreated,
     ProjectDetailsChanged,
     RespondentStatusChanged,
     RunFailureReason,
     SelectionFailed,
     SelectionStarted,
+    TargetSourceConfigured,
     TargetsSaved,
     TeamMemberRoleChanged,
 )
 from opendlp.domain.activity_log import ActivityLogEntry, Actor
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.respondent_field_schema import FieldType
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import AssemblyRole, GlobalRole, RespondentStatus, SelectionTaskType
@@ -186,3 +190,25 @@ def test_says_what_was_exported_and_how_much_of_it(uow):
     )
     assert _describe(uow, event) == "Sam downloaded the respondents (30) as a CSV"
     assert _changes(event) == ["Statuses: Selected, Confirmed"]
+
+
+def test_says_what_checking_the_addresses_again_found(uow):
+    event = AddressCheckTurnedOn(ASSEMBLY_ID, recheck={"ok": 5, "check": 2, "changed": 7, "bad_decisions_cleared": 0})
+    assert _changes(event) == [
+        "Addresses that are OK: 5",
+        "Addresses to check: 2",
+        "Respondents whose result changed: 7",
+        "Decisions of Bad that were cleared: 0",
+    ]
+
+
+def test_names_the_types_worked_out_for_questions(uow):
+    event = FieldTypesGuessed(ASSEMBLY_ID, types={"age": FieldType.INTEGER})
+    assert _changes(event) == ["age: Whole number"]
+
+
+def test_a_target_linked_directly_names_the_question(uow):
+    event = TargetSourceConfigured(
+        ASSEMBLY_ID, category_id=uuid.uuid4(), target_name="Gender", field_key="gender", derivation=None
+    )
+    assert _describe(uow, event) == "Sam linked the target Gender to the question gender"

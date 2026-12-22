@@ -898,7 +898,8 @@ leaves the suite green. ✅ marks a finished step.
    See [where the code departs from this plan](#where-the-code-departs-from-this-plan).
 3. **Completeness guard** (Q17) and its allow-list. Expect it to find the gaps
    phase 2 missed; fix them in the same step.
-4. **Second slice**, the address check first if its UI is close.
+4. ✅ **Second slice**, the address check first if its UI is close. Done before
+   the guard, so that the guard has everything to check.
 5. **Backfill CLI** (Q13). It makes each entry from its event class, so that the
    personal data flag is right: nothing it writes is about one respondent. The
    old page activity is English text, so only the action, author and time are
@@ -942,6 +943,15 @@ Found while building it. `domain/activity_events.py` is what is true; the
   its own. A page's events carry its name, so an entry about a deleted page
   still says which. Archiving a project records a `RegistrationPageClosed` for
   each page it closes, with `cause` saying so.
+- The second slice has fewer event types than planned. A change to a choice
+  option is a `RespondentFieldChanged` whose `changes` holds the options before
+  and after. `RespondentFieldsAdded` covers both a CSV's columns and the
+  standard fields. A target and its derived field changing together is one
+  `TargetSourceConfigured`, beside the bare events the auto-export and the
+  generated forms react to.
+- Images are logged by id only, and a document by its label: a file name could
+  name someone. A template's reply-to is named and not shown, as elsewhere.
+- `RespondentEmailed` is not there: nothing calls `send_templated_email`.
 - Comments and their redaction are written straight to the log by
   `activity_log_service`: nothing else reacts to them.
 

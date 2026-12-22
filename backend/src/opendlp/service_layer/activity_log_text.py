@@ -7,6 +7,12 @@ from typing import TYPE_CHECKING, Any
 
 from opendlp.domain import activity_events
 from opendlp.domain.activity_log import ActivityLogEntry, ActorKind, actor_kind_labels
+from opendlp.domain.address_check import address_check_decision_labels
+from opendlp.domain.respondent_field_schema import (
+    DERIVATION_TYPE_LABELS,
+    FIELD_TYPE_LABELS,
+    ON_REGISTRATION_PAGE_LABELS,
+)
 from opendlp.domain.value_objects import (
     DataSource,
     RespondentStatus,
@@ -124,6 +130,30 @@ _FIELD_LABELS = {
     "form_html": _l("Form HTML"),
     "thank_you_html": _l("Thank-you page"),
     "thank_you_use_default": _l("Standard thank-you page"),
+    "label": _l("Label"),
+    "field_type": _l("Type"),
+    "options": _l("Options"),
+    "option_help_text": _l("Hints for the options"),
+    "on_registration_page": _l("On the registration page"),
+    "help_text": _l("Hint"),
+    "heading": _l("Heading"),
+    "body_html": _l("Text"),
+    "subject": _l("Subject"),
+    "email_body": _l("Email body"),
+    "id_column": _l("ID column"),
+    "csv_id_column": _l("ID column"),
+    "settings_confirmed": _l("Settings reviewed"),
+    "check_same_address": _l("Check for the same address"),
+    "check_same_address_cols": _l("Address columns"),
+    "columns_to_keep": _l("Columns to keep"),
+    "selection_algorithm": _l("Selection algorithm"),
+    "url": _l("URL"),
+    "select_registrants_tab": _l("Respondents tab"),
+    "select_targets_tab": _l("Targets tab"),
+    "replace_registrants_tab": _l("Respondents tab for replacements"),
+    "replace_targets_tab": _l("Targets tab for replacements"),
+    "already_selected_tab": _l("Already selected tab"),
+    "generate_remaining_tab": _l("Create a tab of the remaining respondents"),
 }
 
 # What the stored values of some of those fields are called.
@@ -132,6 +162,8 @@ _VALUE_LABELS: dict[str, Mapping[Any, Any]] = {
     "targets_source": targets_source_labels,
     "respondents_source": respondents_source_labels,
     "content_style": content_style_labels,
+    "field_type": FIELD_TYPE_LABELS,
+    "on_registration_page": ON_REGISTRATION_PAGE_LABELS,
 }
 
 
@@ -141,6 +173,10 @@ def describe_changes(entry: ActivityLogEntry) -> list[str]:
         return [_("The address check was not used")]
     if entry.activity_type == activity_events.DataExported.activity_type:
         return list(_export_lines(entry))
+    if entry.activity_type == activity_events.FieldTypesGuessed.activity_type:
+        return list(_guessed_type_lines(entry))
+    if entry.details.get("recheck"):
+        return list(_recheck_lines(entry.details["recheck"]))
     changes = entry.details.get("changes")
     if not isinstance(changes, dict):
         return []
@@ -154,6 +190,18 @@ def _export_lines(entry: ActivityLogEntry) -> Iterator[str]:
     if statuses:
         labels = {_as_stored(status): label for status, label in respondent_status_labels.items()}
         yield _("Statuses: %(statuses)s", statuses=", ".join(str(labels.get(status, status)) for status in statuses))
+
+
+def _guessed_type_lines(entry: ActivityLogEntry) -> Iterator[str]:
+    for field_key, field_type in entry.details.get("types", {}).items():
+        yield f"{field_key}: {_value_text('field_type', field_type)}"
+
+
+def _recheck_lines(recheck: Mapping[str, int]) -> Iterator[str]:
+    yield _("Addresses that are OK: %(count)s", count=recheck.get("ok", 0))
+    yield _("Addresses to check: %(count)s", count=recheck.get("check", 0))
+    yield _("Respondents whose result changed: %(count)s", count=recheck.get("changed", 0))
+    yield _("Decisions of Bad that were cleared: %(count)s", count=recheck.get("bad_decisions_cleared", 0))
 
 
 def _field_lines(changes: Mapping[str, Any], prefix: str = "") -> Iterator[str]:
@@ -603,3 +651,236 @@ def _auto_reply_template_changed(entry: ActivityLogEntry, who: str, names: Names
         who=who,
         page=_page_name(entry),
     )
+
+
+@_sentence_for(activity_events.RespondentFieldAdded)
+def _respondent_field_added(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s added the question %(field)s", who=who, field=_text(entry, "field_key"))
+
+
+@_sentence_for(activity_events.RespondentFieldChanged)
+def _respondent_field_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s changed the question %(field)s", who=who, field=_text(entry, "field_key"))
+
+
+@_sentence_for(activity_events.RespondentFieldDeleted)
+def _respondent_field_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted the question %(field)s", who=who, field=_text(entry, "field_key"))
+
+
+@_sentence_for(activity_events.RespondentFieldsAdded)
+def _respondent_fields_added(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    keys = entry.details.get("field_keys") or []
+    return ngettext(
+        "%(who)s added %(num)s question: %(fields)s",
+        "%(who)s added %(num)s questions: %(fields)s",
+        len(keys),
+        who=who,
+        fields=", ".join(keys),
+    )
+
+
+@_sentence_for(activity_events.FieldTypesGuessed)
+def _field_types_guessed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s set the types of questions from the answers given", who=who)
+
+
+@_sentence_for(activity_events.FormItemsReordered)
+def _form_items_reordered(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s changed the order of the questions", who=who)
+
+
+def _heading(entry: ActivityLogEntry) -> str:
+    return _text(entry, "heading") or _("with no heading")
+
+
+@_sentence_for(activity_events.ContentBlockAdded)
+def _content_block_added(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s added text to the registration questions: %(heading)s", who=who, heading=_heading(entry))
+
+
+@_sentence_for(activity_events.ContentBlockChanged)
+def _content_block_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s changed text among the registration questions: %(heading)s", who=who, heading=_heading(entry))
+
+
+@_sentence_for(activity_events.ContentBlockDeleted)
+def _content_block_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted text from the registration questions: %(heading)s", who=who, heading=_heading(entry))
+
+
+@_sentence_for(activity_events.TargetSourceConfigured)
+def _target_source_configured(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    method = _label(entry, "derivation", DERIVATION_TYPE_LABELS)
+    if method:
+        return _(
+            "%(who)s linked the target %(target)s to the questions (%(method)s)",
+            who=who,
+            target=_text(entry, "target_name"),
+            method=method,
+        )
+    return _(
+        "%(who)s linked the target %(target)s to the question %(field)s",
+        who=who,
+        target=_text(entry, "target_name"),
+        field=_text(entry, "field_key"),
+    )
+
+
+@_sentence_for(activity_events.FieldAdopted)
+def _field_adopted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s linked the target %(target)s to the question %(field)s",
+        who=who,
+        target=_text(entry, "target_name"),
+        field=_text(entry, "field_key"),
+    )
+
+
+@_sentence_for(activity_events.TargetResynced)
+def _target_resynced(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s updated the options of %(field)s from the target %(target)s",
+        who=who,
+        field=_text(entry, "field_key"),
+        target=_text(entry, "target_name"),
+    )
+
+
+@_sentence_for(activity_events.TargetSourceUnlinked)
+def _target_source_unlinked(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s unlinked the target %(target)s from its question", who=who, target=_text(entry, "target_name"))
+
+
+@_sentence_for(activity_events.LargeMappingUploaded)
+def _large_mapping_uploaded(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s uploaded a mapping file for %(field)s with %(count)s rows",
+        who=who,
+        field=_text(entry, "field_key"),
+        count=_count(entry),
+    )
+
+
+@_sentence_for(activity_events.DerivedFieldRecomputed)
+def _derived_field_recomputed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s worked out %(field)s again for every respondent. Values changed: %(count)s",
+        who=who,
+        field=_text(entry, "field_key"),
+        count=_count(entry),
+    )
+
+
+@_sentence_for(activity_events.SelectionSettingsChanged)
+def _selection_settings_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s changed the selection settings", who=who)
+
+
+@_sentence_for(activity_events.CSVConfigChanged)
+def _csv_config_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s changed the settings for CSV files", who=who)
+
+
+@_sentence_for(activity_events.GSheetConfigured)
+def _g_sheet_configured(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s set up the project's Google Sheet", who=who)
+
+
+@_sentence_for(activity_events.GSheetConfigChanged)
+def _g_sheet_config_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s changed the settings of the project's Google Sheet", who=who)
+
+
+@_sentence_for(activity_events.RegistrationImageAdded)
+def _registration_image_added(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s added an image for the registration pages", who=who)
+
+
+@_sentence_for(activity_events.RegistrationImageAltTextChanged)
+def _registration_image_alt_text_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s changed the alt text of a registration page image", who=who)
+
+
+@_sentence_for(activity_events.RegistrationImageDeleted)
+def _registration_image_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted a registration page image", who=who)
+
+
+@_sentence_for(activity_events.RegistrationDocumentAdded)
+def _registration_document_added(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s added the document %(label)s for the registration pages", who=who, label=_text(entry, "label"))
+
+
+@_sentence_for(activity_events.RegistrationDocumentRelabelled)
+def _registration_document_relabelled(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s renamed the registration page document %(old_label)s to %(label)s",
+        who=who,
+        old_label=_text(entry, "old_label"),
+        label=_text(entry, "label"),
+    )
+
+
+@_sentence_for(activity_events.RegistrationDocumentDeleted)
+def _registration_document_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted the registration page document %(label)s", who=who, label=_text(entry, "label"))
+
+
+@_sentence_for(activity_events.EmailTemplateCreated)
+def _email_template_created(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s created the email %(name)s", who=who, name=_text(entry, "template_name"))
+
+
+@_sentence_for(activity_events.EmailTemplateChanged)
+def _email_template_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s edited the email %(name)s", who=who, name=_text(entry, "template_name"))
+
+
+@_sentence_for(activity_events.EmailTemplateDeleted)
+def _email_template_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted the email %(name)s", who=who, name=_text(entry, "template_name"))
+
+
+@_sentence_for(activity_events.AddressCheckTurnedOn)
+def _address_check_turned_on(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s turned on the address check", who=who)
+
+
+@_sentence_for(activity_events.AddressCheckTurnedOff)
+def _address_check_turned_off(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s turned off the address check", who=who)
+
+
+@_sentence_for(activity_events.AddressCheckQuestionsChanged)
+def _address_check_questions_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s changed the questions the address check uses to %(fields)s",
+        who=who,
+        fields=", ".join([_text(entry, "postcode_field_key"), *entry.details.get("address_line_field_keys", [])]),
+    )
+
+
+@_sentence_for(activity_events.InvitedAddressesReplaced)
+def _invited_addresses_replaced(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s uploaded the invited addresses (%(count)s)", who=who, count=_count(entry))
+
+
+@_sentence_for(activity_events.InvitedAddressesDeleted)
+def _invited_addresses_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted all the invited addresses (%(count)s)", who=who, count=_count(entry))
+
+
+@_sentence_for(activity_events.AddressCheckDecided)
+def _address_check_decided(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s decided the address check of %(name)s: %(decision)s",
+        who=who,
+        name=names.respondent(entry),
+        decision=_label(entry, "decision", address_check_decision_labels),
+    )
+
+
+@_sentence_for(activity_events.AddressCheckDecisionCleared)
+def _address_check_decision_cleared(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s cleared the address check decision for %(name)s", who=who, name=names.respondent(entry))

@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable
 
 from opendlp.config import get_max_documents_per_assembly, get_max_pdf_upload_bytes
+from opendlp.domain import activity_events
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_document import RegistrationDocument, generate_document_html
 from opendlp.domain.registration_page import RegistrationPage
@@ -47,6 +48,11 @@ def add_registration_document(
     existing = uow.registration_documents.get_by_assembly_and_sha(assembly_id, validated.sha256)
     if existing is not None:
         if existing.label != effective_label:
+            uow.record(
+                activity_events.RegistrationDocumentRelabelled(
+                    assembly_id, document_id=existing.id, label=effective_label, old_label=existing.label
+                )
+            )
             existing.label = effective_label
             uow.commit()
         return existing.create_detached_copy()
@@ -63,6 +69,7 @@ def add_registration_document(
         original_filename=clean_filename,
     )
     uow.registration_documents.add(document)
+    uow.record(activity_events.RegistrationDocumentAdded(assembly_id, document_id=document.id, label=document.label))
     return document.create_detached_copy()
 
 
@@ -81,6 +88,7 @@ def delete_registration_document(
     if document is None or document.assembly_id != assembly_id:
         raise RegistrationDocumentNotFoundError(f"Document {document_id} not found for this registration page")
     uow.registration_documents.delete(document)
+    uow.record(activity_events.RegistrationDocumentDeleted(assembly_id, document_id=document.id, label=document.label))
 
 
 def set_registration_document_label(
@@ -90,7 +98,13 @@ def set_registration_document_label(
     document: RegistrationDocument | None = uow.registration_documents.get(document_id)
     if document is None or document.assembly_id != assembly_id:
         raise RegistrationDocumentNotFoundError(f"Document {document_id} not found for this registration page")
-    document.label = label
+    if document.label != label:
+        uow.record(
+            activity_events.RegistrationDocumentRelabelled(
+                assembly_id, document_id=document.id, label=label, old_label=document.label
+            )
+        )
+        document.label = label
     return document.create_detached_copy()
 
 

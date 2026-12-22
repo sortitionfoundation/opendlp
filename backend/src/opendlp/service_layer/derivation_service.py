@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import Any
 
-from opendlp.domain import events
+from opendlp.domain import activity_events, events
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondent_derivation import (
     DEFAULT_FALLBACK,
@@ -431,7 +431,13 @@ def recompute_derived_field(
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
     field = _get_derived_field(uow, assembly_id, field_id)
     schema = uow.respondent_field_definitions.list_by_assembly(assembly_id)
-    return _recompute(uow, assembly_id, field, schema)
+    report = _recompute(uow, assembly_id, field, schema)
+    uow.record(
+        activity_events.DerivedFieldRecomputed(
+            assembly_id, field_id=field.id, field_key=field.field_key, count=report.changed
+        )
+    )
+    return report
 
 
 def _recompute(
@@ -558,6 +564,11 @@ def upload_large_mapping(
         RespondentFieldMappingEntry(field_id=field.id, lookup_key=key, output_value=value)
         for key, value in table.items()
     ])
+    uow.record(
+        activity_events.LargeMappingUploaded(
+            assembly_id, field_id=field.id, field_key=field.field_key, count=len(table)
+        )
+    )
     return MappingUploadReport(
         row_count=len(table),
         duplicate_keys=sorted(duplicates)[:UNMATCHED_SAMPLE_SIZE],

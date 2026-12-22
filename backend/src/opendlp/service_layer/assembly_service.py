@@ -3,7 +3,7 @@ ABOUTME: Provides functions for assembly creation, updates, permissions, and lif
 
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from typing import Any, cast
 
@@ -38,6 +38,7 @@ from .exceptions import (
     GoogleSheetConfigNotFoundError,
     UserNotFoundError,
 )
+from .export_activity import spreadsheet_id_of
 from .permissions import (
     check_global_permission,
     require_project_permission_for,
@@ -514,6 +515,7 @@ def add_assembly_gsheet(
     if team in VALID_TEAMS:
         _apply_team_defaults(sel_settings, cast("Teams", team))
     assembly.selection_settings = sel_settings
+    uow.record(activity_events.GSheetConfigured(assembly_id, spreadsheet_id=spreadsheet_id_of(assembly_gsheet.url)))
 
     return assembly_gsheet.create_detached_copy()
 
@@ -555,6 +557,9 @@ def update_assembly_gsheet(
     # Split updates into gsheet-specific and selection settings
     sel_kwargs, gsheet_kwargs = _split_select_gsheet_kwargs(**updates)
 
+    gsheet_before = _gsheet_reading(assembly_gsheet)
+    settings_before = _settings_reading(assembly.selection_settings or SelectionSettings(assembly_id=assembly_id))
+
     # Apply gsheet-specific updates
     team = gsheet_kwargs.pop("team", OTHER_TEAM)
     assembly_gsheet.update_values(**gsheet_kwargs)
@@ -565,6 +570,10 @@ def update_assembly_gsheet(
     if team in VALID_TEAMS:
         _apply_team_defaults(sel_settings, cast("Teams", team))
     assembly.selection_settings = sel_settings
+
+    if gsheet_changes := changed_values(gsheet_before, _gsheet_reading(assembly_gsheet)):
+        uow.record(activity_events.GSheetConfigChanged(assembly_id, changes=gsheet_changes))
+    _record_settings_changed(uow, assembly_id, settings_before, sel_settings)
 
     return assembly_gsheet.create_detached_copy()
 
@@ -627,6 +636,25 @@ def _split_select_gsheet_kwargs(**kwargs: Any) -> tuple[dict[str, Any], dict[str
     return sel_kwargs, gsheet_kwargs
 
 
+def _gsheet_reading(gsheet: AssemblyGSheet) -> dict[str, Any]:
+    reading = asdict(gsheet)
+    del reading["assembly_id"], reading["assembly_gsheet_id"]
+    return reading
+
+
+def _settings_reading(settings: SelectionSettings) -> dict[str, Any]:
+    reading = asdict(settings)
+    del reading["assembly_id"], reading["selection_settings_id"]
+    return {key: ", ".join(value) if isinstance(value, list) else value for key, value in reading.items()}
+
+
+def _record_settings_changed(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, before: dict[str, Any], settings: SelectionSettings
+) -> None:
+    if changes := changed_values(before, _settings_reading(settings)):
+        uow.record(activity_events.SelectionSettingsChanged(assembly_id, changes=changes))
+
+
 def get_or_create_selection_settings(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -661,9 +689,11 @@ def update_selection_settings(
         assembly.selection_settings = SelectionSettings.for_assembly(assembly)
 
     sel_settings = cast("SelectionSettings", assembly.selection_settings)
+    before = _settings_reading(sel_settings)
     for key, value in settings.items():
         if hasattr(sel_settings, key):
             setattr(sel_settings, key, value)
+    _record_settings_changed(uow, assembly_id, before, sel_settings)
 
     return sel_settings.create_detached_copy()
 
@@ -688,6 +718,11 @@ def get_or_create_csv_config(
     return csv_config.create_detached_copy()
 
 
+def _csv_reading(config: AssemblyCSV) -> dict[str, Any]:
+    """The settings someone chooses. The last import is left out: it has a log entry of its own."""
+    return {"csv_id_column": config.csv_id_column, "settings_confirmed": config.settings_confirmed}
+
+
 def update_csv_config(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -706,11 +741,14 @@ def update_csv_config(
 
     # Update settings
     csv_config = cast("AssemblyCSV", assembly.csv)
+    before = _csv_reading(csv_config)
     for key, value in settings.items():
         if hasattr(csv_config, key):
             setattr(csv_config, key, value)
 
     csv_config.updated_at = datetime.now(UTC)
+    if changes := changed_values(before, _csv_reading(csv_config)):
+        uow.record(activity_events.CSVConfigChanged(assembly_id, changes=changes))
 
     return csv_config.create_detached_copy()
 
