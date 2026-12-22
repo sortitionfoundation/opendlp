@@ -452,6 +452,45 @@ class TestTemplateContentReadiness:
 
         assert service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id) == []
 
+    def test_an_email_that_cannot_render_is_an_error_saying_why(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(uow, assembly, "<p>{{ respondent.first_name + 1 }}</p>")
+
+        problems = service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id)
+
+        assert len(problems) == 1
+        assert problems[0].severity is AutoReplyReadinessSeverity.ERROR
+        assert problems[0].message == (
+            'The email body could not be filled in: can only concatenate str (not "int") to str'
+        )
+
+    def test_an_email_with_a_syntax_error_is_an_error_with_its_line(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(uow, assembly, "<p>Hi</p>", subject="Thanks {{ respondent.first_name + }}")
+
+        problems = service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id)
+
+        assert [p.severity for p in problems] == [AutoReplyReadinessSeverity.ERROR]
+        assert problems[0].message == (
+            "The email subject has a template syntax error on line 1: unexpected 'end of print statement'"
+        )
+
+    def test_a_missing_name_that_is_called_is_an_error_and_a_warning(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(uow, assembly, "<p>{{ recipient.first_name() }}</p>")
+
+        problems = service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id)
+
+        assert [p.severity for p in problems] == [AutoReplyReadinessSeverity.ERROR, AutoReplyReadinessSeverity.WARNING]
+        assert "'recipient.first_name' is undefined" in problems[0].message
+        assert "Did you mean 'respondent'?" in problems[1].message
+
+    def test_an_email_that_renders_is_not_an_error(self, uow):
+        assembly = _assembly(uow)
+        page = self._page_with_body(uow, assembly, "<p>Hi {{ respondent.first_name_or_friend }}</p>")
+
+        assert service.auto_reply_readiness_problems(uow, assembly.id, page_id=page.id) == []
+
     def test_no_date_warning_once_the_assembly_has_a_date(self, uow):
         assembly = _assembly(uow)
         assembly.first_assembly_date = date(2026, 11, 14)
