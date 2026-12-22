@@ -1,10 +1,10 @@
 # Activity log: data and service layers
 
-Status: **in progress** (started 2026-12-22). Shortcut epic sc-891,
+Status: **built** (2026-12-22, all six phases). Shortcut epic sc-891,
 story sc-922. Every question in [Questions](#questions) has a
 decision; the one still to be confirmed with the team is
-[Q7](#q7-public-registrations-and-their-auto-reply-emails), and the work can
-start without it.
+[Q7](#q7-public-registrations-and-their-auto-reply-emails), and the work did
+not wait for it.
 
 Builds on [the event bus plan](../event-message-bus/plan.md), phases 1 and 2 of
 which are built. Its [Carried forward](../event-message-bus/plan.md#carried-forward-to-the-activity-log-plan)
