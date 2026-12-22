@@ -12,6 +12,7 @@ from opendlp.domain.value_objects import (
     RespondentStatus,
     SelectionTaskType,
     assembly_role_labels,
+    content_style_labels,
     data_source_labels,
     respondent_status_labels,
     respondents_source_labels,
@@ -115,6 +116,14 @@ _FIELD_LABELS = {
     "min": _l("Min"),
     "max": _l("Max"),
     "percentage": _l("Population share"),
+    "language": _l("Language"),
+    "url_slug": _l("URL"),
+    "short_url_slug": _l("Short URL"),
+    "intro_html": _l("Intro"),
+    "content_style": _l("Intro style"),
+    "form_html": _l("Form HTML"),
+    "thank_you_html": _l("Thank-you page"),
+    "thank_you_use_default": _l("Standard thank-you page"),
 }
 
 # What the stored values of some of those fields are called.
@@ -122,6 +131,7 @@ _VALUE_LABELS: dict[str, Mapping[Any, Any]] = {
     "data_source": data_source_labels | {DataSource.UNDECIDED: _l("Decide later")},
     "targets_source": targets_source_labels,
     "respondents_source": respondents_source_labels,
+    "content_style": content_style_labels,
 }
 
 
@@ -493,3 +503,103 @@ def _auto_export_failed(entry: ActivityLogEntry, who: str, names: Names) -> str:
 @_sentence_for(activity_events.AutoExportRecovered)
 def _auto_export_recovered(entry: ActivityLogEntry, who: str, names: Names) -> str:
     return _("The automatic export to Google Sheets is working again")
+
+
+def _page_name(entry: ActivityLogEntry) -> str:
+    return _text(entry, "page_name") or _("a registration page")
+
+
+@_sentence_for(activity_events.RegistrationPageCreated)
+def _page_created(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s created the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.RegistrationPageDuplicated)
+def _page_duplicated(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s created the registration page %(page)s as a copy of %(source)s",
+        who=who,
+        page=_page_name(entry),
+        source=_text(entry, "source_page_name"),
+    )
+
+
+@_sentence_for(activity_events.RegistrationPageDeleted)
+def _page_deleted(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s deleted the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.RegistrationPageEdited)
+def _page_edited(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s edited the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.FormGenerationTurnedOn)
+def _form_generation_on(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s set the form of the registration page %(page)s to be generated from the questions",
+        who=who,
+        page=_page_name(entry),
+    )
+
+
+@_sentence_for(activity_events.FormGenerationTurnedOff)
+def _form_generation_off(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s set the form of the registration page %(page)s to be edited by hand", who=who, page=_page_name(entry)
+    )
+
+
+@_sentence_for(activity_events.MultiplePagesAllowed)
+def _multiple_pages_allowed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s allowed more than one registration page", who=who)
+
+
+@_sentence_for(activity_events.MultiplePagesDisallowed)
+def _multiple_pages_disallowed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s limited the project to one registration page", who=who)
+
+
+@_sentence_for(activity_events.RegistrationPagePublished)
+def _page_published(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s published the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.RegistrationPageUnpublished)
+def _page_unpublished(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s unpublished the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.RegistrationPageClosed)
+def _page_closed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    if _text(entry, "cause") == activity_events.PageStatusCause.ARCHIVING.value:
+        return _(
+            "%(who)s closed the registration page %(page)s by archiving the project", who=who, page=_page_name(entry)
+        )
+    return _("%(who)s closed the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.RegistrationPageReopened)
+def _page_reopened(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    if entry.details.get("to_test"):
+        return _("%(who)s reopened the registration page %(page)s in test mode", who=who, page=_page_name(entry))
+    return _("%(who)s reopened the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.AutoReplyTurnedOn)
+def _auto_reply_on(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s turned on the auto-reply of the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.AutoReplyTurnedOff)
+def _auto_reply_off(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _("%(who)s turned off the auto-reply of the registration page %(page)s", who=who, page=_page_name(entry))
+
+
+@_sentence_for(activity_events.AutoReplyTemplateChanged)
+def _auto_reply_template_changed(entry: ActivityLogEntry, who: str, names: Names) -> str:
+    return _(
+        "%(who)s changed which email the registration page %(page)s sends as its auto-reply",
+        who=who,
+        page=_page_name(entry),
+    )

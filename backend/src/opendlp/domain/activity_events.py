@@ -403,3 +403,160 @@ class AutoExportRecovered(ActivityEvent):
     activity_type: ClassVar[str] = "export.auto_recovered"
 
     kind: GSheetExportKind
+
+
+# Registration pages. Each says the page's name, which is all that is left of it once it is deleted.
+
+
+class PageStatusCause(Enum):
+    """What the person was doing when a registration page's status changed."""
+
+    THIS_PAGE = "this_page"
+    ALL_PAGES = "all_pages"
+    ARCHIVING = "archiving"
+
+
+@dataclass(frozen=True)
+class RegistrationPageCreated(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.created"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+
+
+@dataclass(frozen=True)
+class RegistrationPageDuplicated(ActivityEvent):
+    """A registration page was made by copying another. The subject is the copy."""
+
+    activity_type: ClassVar[str] = "registration_page.duplicated"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+    source_page_id: uuid.UUID
+    source_page_name: str
+
+
+@dataclass(frozen=True)
+class RegistrationPageDeleted(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.deleted"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+
+
+@dataclass(frozen=True)
+class RegistrationPageEdited(ActivityEvent):
+    """A registration page's content, name, language or addresses changed."""
+
+    activity_type: ClassVar[str] = "registration_page.edited"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+    #: By field name: ``length_change`` for the HTML, ``value_change`` for the rest.
+    changes: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class FormGenerationTurnedOn(ActivityEvent):
+    """A page's form is generated from the questions. Generating it again is not logged."""
+
+    activity_type: ClassVar[str] = "registration_page.form_generation_on"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+
+
+@dataclass(frozen=True)
+class FormGenerationTurnedOff(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.form_generation_off"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+
+
+@dataclass(frozen=True)
+class MultiplePagesAllowed(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.multiple_allowed"
+
+
+@dataclass(frozen=True)
+class MultiplePagesDisallowed(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.multiple_disallowed"
+
+
+@dataclass(frozen=True)
+class RegistrationPagePublished(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.published"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+    cause: PageStatusCause = PageStatusCause.THIS_PAGE
+
+
+@dataclass(frozen=True)
+class RegistrationPageUnpublished(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.unpublished"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+    cause: PageStatusCause = PageStatusCause.THIS_PAGE
+
+
+@dataclass(frozen=True)
+class RegistrationPageClosed(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.closed"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+    cause: PageStatusCause = PageStatusCause.THIS_PAGE
+
+
+@dataclass(frozen=True)
+class RegistrationPageReopened(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.reopened"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+    #: It was in test when it was closed, so it went back to test and not live.
+    to_test: bool = False
+    cause: PageStatusCause = PageStatusCause.THIS_PAGE
+
+
+@dataclass(frozen=True)
+class AutoReplyTurnedOn(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.auto_reply_on"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+
+
+@dataclass(frozen=True)
+class AutoReplyTurnedOff(ActivityEvent):
+    activity_type: ClassVar[str] = "registration_page.auto_reply_off"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+
+
+@dataclass(frozen=True)
+class AutoReplyTemplateChanged(ActivityEvent):
+    """A page was given another email to send as its auto-reply, or none."""
+
+    activity_type: ClassVar[str] = "registration_page.auto_reply_template_changed"
+    subject_field: ClassVar[str] = "page_id"
+
+    page_id: uuid.UUID
+    page_name: str
+    template_id: uuid.UUID | None

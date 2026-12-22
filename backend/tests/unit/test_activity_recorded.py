@@ -19,6 +19,7 @@ from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.domain.users import User
 from opendlp.domain.value_objects import (
     AssemblyRole,
+    ContentStyle,
     DataSource,
     GlobalRole,
     GSheetExportKind,
@@ -28,6 +29,7 @@ from opendlp.domain.value_objects import (
     SelectionTaskType,
     TargetsSource,
 )
+from opendlp.service_layer import registration_page_service as pages
 from opendlp.service_layer.activity_log_service import record_entry
 from opendlp.service_layer.assembly_clone_service import CloneOptions, clone_assembly
 from opendlp.service_layer.assembly_service import (
@@ -39,6 +41,7 @@ from opendlp.service_layer.assembly_service import (
     update_assembly,
 )
 from opendlp.service_layer.dashboard_stats import export_dashboard_report
+from opendlp.service_layer.email_template_service import assign_auto_reply_template, create_email_template
 from opendlp.service_layer.invited_address_service import invited_addresses_table
 from opendlp.service_layer.project_creation_service import ProjectDetails, create_project_with_targets_csv
 from opendlp.service_layer.respondent_auto_export import record_auto_export_failure, run_auto_export
@@ -511,3 +514,147 @@ class TestExports:
                 activity.AutoExportRecovered,
                 activity.AutoExportFailed,
             ]
+
+
+class TestRegistrationPages:
+    @pytest.fixture
+    def page(self, uow, admin, assembly):
+        page = pages.create_registration_page_with_slugs(uow, admin.id, assembly.id, name="English")
+        uow.events.clear()
+        return page
+
+    def _changes(self, uow):
+        (event,) = recorded(uow)
+        assert isinstance(event, activity.RegistrationPageEdited)
+        return event.changes
+
+    def test_created_copied_and_deleted(self, uow, admin, assembly):
+        page = pages.create_registration_page_with_slugs(uow, admin.id, assembly.id, name="English")
+        pages.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, True)
+        copy = pages.duplicate_registration_page(uow, admin.id, page.id, name="Welsh")
+        pages.delete_registration_page(uow, admin.id, copy.id)
+        for _ in range(2):
+            pages.set_allow_multiple_registration_pages(uow, admin.id, assembly.id, False)
+        assert recorded(uow) == [
+            activity.RegistrationPageCreated(assembly.id, page_id=page.id, page_name="English"),
+            activity.MultiplePagesAllowed(assembly.id),
+            activity.RegistrationPageDuplicated(
+                assembly.id,
+                page_id=copy.id,
+                page_name="Welsh",
+                source_page_id=page.id,
+                source_page_name="English",
+            ),
+            activity.RegistrationPageDeleted(assembly.id, page_id=copy.id, page_name="Welsh"),
+            activity.MultiplePagesDisallowed(assembly.id),
+        ]
+
+    def test_renamed(self, uow, admin, page):
+        for _ in range(2):
+            pages.rename_registration_page(uow, admin.id, page.id, name="Cymraeg", language="cy")
+        assert self._changes(uow) == {"name": ["English", "Cymraeg"], "language": ["", "cy"]}
+
+    def test_addresses_changed(self, uow, admin, page):
+        for _ in range(2):
+            pages.update_registration_page(uow, admin.id, page.id, url_slug="cymru")
+        assert self._changes(uow) == {"url_slug": [page.url_slug, "cymru"]}
+
+    def test_the_intro_is_logged_as_lengths_however_short(self, uow, admin, page):
+        pages.update_registration_page_intro_html(uow, admin.id, page.id, "<p>Hi</p>")
+        uow.events.clear()
+        for _ in range(2):
+            pages.update_registration_page_intro_html(uow, admin.id, page.id, "<p>Hello</p>")
+        assert self._changes(uow) == {"intro_html": {"old_length": 9, "new_length": 12}}
+
+    def test_the_intro_style_is_logged_by_value(self, uow, admin, page):
+        _page, source = pages.get_registration_page_with_source(uow, admin.id, page.id)
+        pages.update_registration_page_intro_html(uow, admin.id, page.id, source.intro_html, ContentStyle.PLAIN)
+        assert self._changes(uow) == {"content_style": [ContentStyle.GOVUK.value, ContentStyle.PLAIN.value]}
+
+    def test_the_form(self, uow, admin, assembly, page):
+        for _ in range(2):
+            pages.set_auto_generate_form(uow, admin.id, page.id, False)
+        assert recorded(uow) == [activity.FormGenerationTurnedOff(assembly.id, page_id=page.id, page_name="English")]
+        pages.update_registration_page_html(uow, admin.id, page.id, "<form>1</form>")
+        uow.events.clear()
+        for _ in range(2):
+            pages.update_registration_page_html(uow, admin.id, page.id, "<form>12</form>")
+        assert self._changes(uow) == {"form_html": {"old_length": 14, "new_length": 15}}
+        uow.events.clear()
+        pages.set_auto_generate_form(uow, admin.id, page.id, True)
+        assert recorded(uow) == [activity.FormGenerationTurnedOn(assembly.id, page_id=page.id, page_name="English")]
+
+    def test_the_thank_you_page(self, uow, admin, page):
+        for _ in range(2):
+            pages.update_thank_you_html(uow, admin.id, page.id, "<p>Ta</p>", use_default=not page.thank_you_use_default)
+        assert self._changes(uow) == {
+            "thank_you_html": {"old_length": len(page.thank_you_html), "new_length": 9},
+            "thank_you_use_default": [page.thank_you_use_default, not page.thank_you_use_default],
+        }
+
+    def test_the_auto_reply(self, uow, admin, assembly, page):
+        template = create_email_template(
+            uow, admin.id, assembly.id, name="Thanks", subject="Thank you", body_html="<p>Ta</p>"
+        )
+        uow.events.clear()
+        for _ in range(2):
+            assign_auto_reply_template(uow, admin.id, assembly.id, template.id, page_id=page.id)
+        for enabled in (page.auto_reply_enabled, not page.auto_reply_enabled, page.auto_reply_enabled):
+            pages.set_auto_reply_enabled(uow, admin.id, page.id, enabled)
+        turned = [activity.AutoReplyTurnedOff, activity.AutoReplyTurnedOn]
+        if not page.auto_reply_enabled:
+            turned.reverse()
+        assert recorded(uow) == [
+            activity.AutoReplyTemplateChanged(
+                assembly.id, page_id=page.id, page_name="English", template_id=template.id
+            ),
+            *(event(assembly.id, page_id=page.id, page_name="English") for event in turned),
+        ]
+
+    @pytest.fixture
+    def ready_page(self, uow, admin, page):
+        pages.set_auto_generate_form(uow, admin.id, page.id, False)
+        pages.update_registration_page_html(
+            uow, admin.id, page.id, '<form action="{{ form_action }}">{{ csrf_form_element }}</form>'
+        )
+        uow.events.clear()
+        return page
+
+    def test_one_page_through_its_life(self, uow, admin, assembly, ready_page):
+        pages.publish_registration_page(uow, admin.id, ready_page.id)
+        pages.close_registration_page(uow, admin.id, ready_page.id)
+        pages.reopen_registration_page(uow, admin.id, ready_page.id)
+        pages.unpublish_registration_page(uow, admin.id, ready_page.id)
+        named = {"page_id": ready_page.id, "page_name": "English"}
+        assert recorded(uow) == [
+            activity.RegistrationPagePublished(assembly.id, **named),
+            activity.RegistrationPageClosed(assembly.id, **named),
+            activity.RegistrationPageReopened(assembly.id, **named),
+            activity.RegistrationPageUnpublished(assembly.id, **named),
+        ]
+
+    def test_every_page_at_once(self, uow, admin, assembly, ready_page):
+        pages.publish_all_registration_pages(uow, admin.id, assembly.id)
+        pages.publish_all_registration_pages(uow, admin.id, assembly.id)
+        pages.close_all_registration_pages(uow, admin.id, assembly.id)
+        pages.publish_all_registration_pages(uow, admin.id, assembly.id)
+        pages.unpublish_all_registration_pages(uow, admin.id, assembly.id)
+        assert [type(event) for event in recorded(uow)] == [
+            activity.RegistrationPagePublished,
+            activity.RegistrationPageClosed,
+            activity.RegistrationPageReopened,
+            activity.RegistrationPageUnpublished,
+        ]
+        assert {event.cause for event in recorded(uow)} == {activity.PageStatusCause.ALL_PAGES}
+
+    def test_closed_by_archiving_and_reopened_in_test(self, uow, admin, assembly, page):
+        archive_assembly(uow, assembly.id, admin.id)
+        unarchive_assembly(uow, assembly.id, admin.id)
+        pages.reopen_registration_page(uow, admin.id, page.id)
+        named = {"page_id": page.id, "page_name": "English"}
+        assert recorded(uow) == [
+            activity.RegistrationPageClosed(assembly.id, **named, cause=activity.PageStatusCause.ARCHIVING),
+            activity.ProjectArchived(assembly.id, pages_closed=(page.id,)),
+            activity.ProjectUnarchived(assembly.id),
+            activity.RegistrationPageReopened(assembly.id, **named, to_test=True),
+        ]

@@ -32,7 +32,7 @@ from .exceptions import (
 from .permissions import (
     require_project_permission_for,
 )
-from .registration_page_service import page_for_assembly
+from .registration_page_service import change_auto_reply_template, page_for_assembly
 from .unit_of_work import AbstractUnitOfWork
 
 logger = structlog.get_logger(__name__)
@@ -325,7 +325,7 @@ def assign_auto_reply_template(
         template = uow.email_templates.get(template_id)
         if template is None or template.assembly_id != assembly_id:
             raise EmailTemplateNotFoundError(f"Email template {template_id} not found for this assembly")
-    page.set_auto_reply_template(template_id)
+    change_auto_reply_template(uow, page, template_id)
     if template_id is not None:
         # Advisory only - never block configuring the auto-reply. The config UI
         # surfaces these via auto_reply_readiness_problems().

@@ -890,11 +890,12 @@ leaves the suite green. ✅ marks a finished step.
    6. ✅ `activity_log_service`: `add_comment`, `redact_comment`, `list_activity`,
       `last_updated`, `has_happened`; the two new permissions; renderer skeleton.
    7. ✅ `user_id` in the request logs (Q16).
-2. **First slice of events** (EB-D11), one commit per area: project, team,
+2. ✅ **First slice of events** (EB-D11), one commit per area: project, team,
    targets, respondents, selection, exports, registration pages. Each converts
    its call sites, adds renderers and tests, and turns the coarse
    `RespondentsChanged(assembly_id)` calls in that area into the granular
    subclass, except in `submit_registration`, which is not logged (Q7).
+   See [where the code departs from this plan](#where-the-code-departs-from-this-plan).
 3. **Completeness guard** (Q17) and its allow-list. Expect it to find the gaps
    phase 2 missed; fix them in the same step.
 4. **Second slice**, the address check first if its UI is close.
@@ -915,6 +916,34 @@ types without the two-release split.
 
 Translatable strings arrive in phase 1.6 and phase 2 (the renderers and actor
 labels), so the `translate-catalogues` skill applies to those commits.
+
+## Where the code departs from this plan
+
+Found while building it. `domain/activity_events.py` is what is true; the
+[event catalogue](#event-catalogue) above is what was planned.
+
+- The actor is checked by the handler that writes the entry, not by
+  `uow.record`. So a `FakeUnitOfWork` without handlers needs no actor.
+- A clone records `ProjectCloned` and no `ProjectCreated`. It is not a
+  `RespondentsChanged`: a clone has no export set up, so there is nothing to
+  react.
+- Creating or cloning a project makes someone its manager without a
+  `TeamMemberAdded`; the first entry already says who.
+- Values that are not logged (reply-to, for one) appear in `changes` as `null`,
+  so the entry says that they changed.
+- Selection events carry `task_type` in place of `test: bool`, and there is an
+  extra failure reason, `blocked`. A selection from the database records
+  `SelectionCompleted` beside a bare `RespondentsChanged`. Deleting old tabs
+  logs its end, not its start.
+- The automatic export failing is read from the log itself (the latest of
+  failed, recovered and turned on), so no column was needed. It is recorded
+  when the last retry fails, and carries no reason.
+- Renaming a registration page is a `RegistrationPageEdited`, not an event of
+  its own. A page's events carry its name, so an entry about a deleted page
+  still says which. Archiving a project records a `RegistrationPageClosed` for
+  each page it closes, with `cause` saying so.
+- Comments and their redaction are written straight to the log by
+  `activity_log_service`: nothing else reacts to them.
 
 ## Testing
 

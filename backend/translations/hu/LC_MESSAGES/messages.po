@@ -3361,6 +3361,47 @@ msgid "Population share"
 msgstr ""
 
 #: src/opendlp/service_layer/activity_log_text.py
+msgid "Language"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "URL"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/components/registration_page_list.html
+#: templates/backoffice/registration/_step_page.html
+#: templates/backoffice/registration/_step_preview.html
+msgid "Short URL"
+msgstr "Rövid URL"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_registration.html
+#: templates/backoffice/registration/_step_intro.html
+msgid "Intro"
+msgstr "Bevezető"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_step_intro.html
+msgid "Intro style"
+msgstr "Bevezető stílusa"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Form HTML"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_registration.html
+#: templates/backoffice/registration/_step_thank_you.html
+msgid "Thank-you page"
+msgstr "Köszönőoldal"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_step_thank_you.html
+msgid "Standard thank-you page"
+msgstr "Alapértelmezett köszönőoldal"
+
+#: src/opendlp/service_layer/activity_log_text.py
 msgid "The address check was not used"
 msgstr ""
 
@@ -3731,6 +3772,101 @@ msgstr ""
 
 #: src/opendlp/service_layer/activity_log_text.py
 msgid "The automatic export to Google Sheets is working again"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "a registration page"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the registration page %(page)s as a copy of %(source)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s edited the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"%(who)s set the form of the registration page %(page)s to be generated "
+"from the questions"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"%(who)s set the form of the registration page %(page)s to be edited by "
+"hand"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s allowed more than one registration page"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s limited the project to one registration page"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s published the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s unpublished the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s closed the registration page %(page)s by archiving the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s closed the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s reopened the registration page %(page)s in test mode"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s reopened the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned on the auto-reply of the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned off the auto-reply of the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"%(who)s changed which email the registration page %(page)s sends as its "
+"auto-reply"
 msgstr ""
 
 #: src/opendlp/service_layer/address_check_service.py
@@ -6247,18 +6383,8 @@ msgid "Name and URLs"
 msgstr "Név és URL-ek"
 
 #: templates/backoffice/assembly_registration.html
-#: templates/backoffice/registration/_step_intro.html
-msgid "Intro"
-msgstr "Bevezető"
-
-#: templates/backoffice/assembly_registration.html
 msgid "Form"
 msgstr "Űrlap"
-
-#: templates/backoffice/assembly_registration.html
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "Thank-you page"
-msgstr "Köszönőoldal"
 
 #: templates/backoffice/assembly_registration.html
 #: templates/backoffice/registration/_step_email.html
@@ -7592,12 +7718,6 @@ msgstr "Teljes URL"
 #, python-format
 msgid "Copy the full URL for %(name)s"
 msgstr "%(name)s teljes URL címének másolása"
-
-#: templates/backoffice/components/registration_page_list.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_preview.html
-msgid "Short URL"
-msgstr "Rövid URL"
 
 #: templates/backoffice/components/registration_page_list.html
 #, python-format
@@ -9726,10 +9846,6 @@ msgstr ""
 msgid "You can use classes and inline style."
 msgstr "Használhatsz osztályokat és inline stílust."
 
-#: templates/backoffice/registration/_step_intro.html
-msgid "Intro style"
-msgstr "Bevezető stílusa"
-
 #: templates/backoffice/registration/_step_page.html
 msgid "Edit URLs"
 msgstr ""
@@ -9835,10 +9951,6 @@ msgstr "Válaszd ki, mit lássanak a jelentkezők az űrlap elküldése után."
 #: templates/backoffice/registration/_step_thank_you.html
 msgid "Which thank-you page to show"
 msgstr "Melyik köszönőoldal jelenjen meg"
-
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "Standard thank-you page"
-msgstr "Alapértelmezett köszönőoldal"
 
 #: templates/backoffice/registration/_step_thank_you.html
 msgid "Your own thank-you page"

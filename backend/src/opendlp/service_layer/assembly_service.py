@@ -385,9 +385,18 @@ def archive_assembly(
             raise CannotArchiveWithPublishedPages([page.name for page in published])
         in_test = [page for page in pages if page.status is RegistrationPageStatus.TEST]
         for page in published:
-            close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING)
+            close_registration_page(
+                uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING, cause=activity_events.PageStatusCause.ARCHIVING
+            )
         for page in in_test:
-            close_registration_page(uow, user_id, page.id, text=_CLOSED_BY_ARCHIVING, from_test=True)
+            close_registration_page(
+                uow,
+                user_id,
+                page.id,
+                text=_CLOSED_BY_ARCHIVING,
+                from_test=True,
+                cause=activity_events.PageStatusCause.ARCHIVING,
+            )
         assembly.archive()
         uow.record(
             activity_events.ProjectArchived(assembly_id, pages_closed=tuple(page.id for page in published + in_test))
