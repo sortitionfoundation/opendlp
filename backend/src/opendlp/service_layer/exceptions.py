@@ -3,9 +3,9 @@ ABOUTME: Defines business logic exceptions with proper error messages and codes"
 
 from typing import Protocol, runtime_checkable
 
+# Re-exported so service-layer callers import them from the usual exceptions module.
+from opendlp.domain.email_template_render import EmailTemplateRenderError
 from opendlp.domain.permissions import GlobalPermission, ProjectPermission
-
-# Re-exported so service-layer callers import it from the usual exceptions module.
 from opendlp.domain.registration_page import RegistrationPageNotReady
 from opendlp.domain.validators import SlugError
 from opendlp.translations import gettext as _
@@ -22,6 +22,7 @@ __all__ = [
     "EmailNotConfirmed",
     "EmailTemplateInvalid",
     "EmailTemplateNotFoundError",
+    "EmailTemplateRenderError",
     "FieldDefinitionConflictError",
     "FieldDefinitionNotFoundError",
     "GoogleSheetConfigNotFoundError",

@@ -201,6 +201,16 @@ msgstr "Az e-mail tárgyában sablonszintaxis-hiba van, %(line)s. sor: %(error)s
 msgid "The email body has a template syntax error on line %(line)s: %(error)s"
 msgstr "Az e-mail törzsében sablonszintaxis-hiba van, %(line)s. sor: %(error)s"
 
+#: src/opendlp/domain/email_template_render.py
+#, python-format
+msgid "The email subject could not be filled in: %(error)s"
+msgstr ""
+
+#: src/opendlp/domain/email_template_render.py
+#, python-format
+msgid "The email body could not be filled in: %(error)s"
+msgstr ""
+
 #: src/opendlp/domain/registration_content_block.py
 #: src/opendlp/service_layer/respondent_field_schema_service.py
 msgid "Add a heading, some text, or both"

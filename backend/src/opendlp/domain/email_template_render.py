@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from jinja2 import TemplateSyntaxError, Undefined, meta
+from jinja2 import TemplateError, TemplateSyntaxError, Undefined, meta
 from jinja2.sandbox import SandboxedEnvironment
 
 from opendlp.domain.html_to_text import html_to_text
@@ -68,10 +68,66 @@ def _recording_environment(autoescape: bool, missing: list[str]) -> SandboxedEnv
     return SandboxedEnvironment(autoescape=autoescape, undefined=_RecordingUndefined)
 
 
+# The errors a template's own content can cause, rather than a fault in OpenDLP:
+# Jinja's (syntax, an undefined name called or added to, the sandbox refusing),
+# and Python's from an expression such as {{ project.title + 1 }}.
+_TEMPLATE_CONTENT_ERRORS = (TemplateError, TypeError, ValueError, ArithmeticError)
+
+
+class EmailTemplateRenderError(Exception):
+    """Raised when an email's subject or body cannot be rendered, with what went wrong.
+
+    The message says which part failed and gives Jinja's or Python's own words for
+    why, written for the organiser who wrote the template.
+    """
+
+    def user_msg(self) -> str:
+        """The message, which is written to be read by an organiser.
+
+        Defined here rather than through the service layer's CuratedMessage, which
+        the domain does not import; see RegistrationPageNotReady.
+        """
+        return str(self)
+
+
+def _syntax_message(in_subject: bool, error: TemplateSyntaxError) -> str:
+    if in_subject:
+        return _(
+            "The email subject has a template syntax error on line %(line)s: %(error)s",
+            line=error.lineno,
+            error=error.message or "",
+        )
+    return _(
+        "The email body has a template syntax error on line %(line)s: %(error)s",
+        line=error.lineno,
+        error=error.message or "",
+    )
+
+
+def _render_message(in_subject: bool, error: Exception) -> str:
+    if in_subject:
+        return _("The email subject could not be filled in: %(error)s", error=str(error))
+    return _("The email body could not be filled in: %(error)s", error=str(error))
+
+
+def _render_part(source: str, *, in_subject: bool, missing: list[str], context: Mapping[str, Any]) -> str:
+    environment = _recording_environment(autoescape=not in_subject, missing=missing)
+    try:
+        return environment.from_string(source).render(**context)
+    except TemplateSyntaxError as exc:
+        raise EmailTemplateRenderError(_syntax_message(in_subject, exc)) from exc
+    except _TEMPLATE_CONTENT_ERRORS as exc:
+        raise EmailTemplateRenderError(_render_message(in_subject, exc)) from exc
+
+
 def render_template_string(subject: str, body_html: str, context: Mapping[str, Any]) -> RenderedEmail:
+    """Render the subject and body, leaving a name the context lacks blank and recording it.
+
+    Raises EmailTemplateRenderError when the subject or body cannot be rendered at all.
+    """
     missing: list[str] = []
-    rendered_subject = _recording_environment(autoescape=False, missing=missing).from_string(subject).render(**context)
-    rendered_html = _recording_environment(autoescape=True, missing=missing).from_string(body_html).render(**context)
+    rendered_subject = _render_part(subject, in_subject=True, missing=missing, context=context)
+    rendered_html = _render_part(body_html, in_subject=False, missing=missing, context=context)
     return RenderedEmail(
         subject=rendered_subject,
         html_body=rendered_html,
@@ -105,19 +161,7 @@ def undeclared_variables(subject: str, body_html: str) -> list[str]:
 def template_syntax_problems(subject: str, body_html: str) -> list[str]:
     problems: list[str] = []
     if subject_error := _syntax_error(subject):
-        problems.append(
-            _(
-                "The email subject has a template syntax error on line %(line)s: %(error)s",
-                line=subject_error.lineno,
-                error=subject_error.message or "",
-            )
-        )
+        problems.append(_syntax_message(True, subject_error))
     if body_error := _syntax_error(body_html):
-        problems.append(
-            _(
-                "The email body has a template syntax error on line %(line)s: %(error)s",
-                line=body_error.lineno,
-                error=body_error.message or "",
-            )
-        )
+        problems.append(_syntax_message(False, body_error))
     return problems
