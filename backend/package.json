@@ -34,7 +34,7 @@
     "@tiptap/extension-text-align": "^3.31.4",
     "@tiptap/extension-text-style": "^3.31.4",
     "@tiptap/pm": "^3.31.4",
-    "@tiptap/starter-kit": "^3.31.4",
+    "@tiptap/starter-kit": "^3.35.2",
     "chart.js": "^4.5.1",
     "codemirror": "^6.0.2",
     "govuk-frontend": "^5.14.0",
