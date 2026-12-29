@@ -40,10 +40,12 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
          class="assembly-card project-card rounded-lg shadow-md flex flex-col"
          {% if can_archive %}x-data="projectRow"{% endif %}>
         <div class="px-6 pt-4">
-            <div class="flex items-start justify-between gap-2">
-                <h3 style="color: var(--color-headings);"
-                    class="text-heading-lg min-w-0 break-words">
+            <div class="flex items-center justify-between gap-2">
+                {# One line, cut with "…" when too long; the full title shows on hover #}
+                <h3 style="color: var(--color-secondary-text);"
+                    class="text-heading-md min-w-0 flex-1 truncate">
                     <a href="{{ url_for('backoffice.view_assembly', assembly_id=assembly.id) }}"
+                       title="{{ assembly.title }}"
                        class="project-card__link">{{ assembly.title }}</a>
                 </h3>
                 {% if can_archive %}
