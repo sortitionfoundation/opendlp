@@ -2,7 +2,7 @@
 ABOUTME: Tabs component macro for backoffice design system
 ABOUTME: Horizontal tab navigation for switching between page sections
 #}
-{% macro tabs(items=[], aria_label="", id="", preserve_scroll=false) %}
+{% macro tabs(items=[], aria_label="", id="", preserve_scroll=false, space_below="mb-8") %}
     {#
     Accessible tabs component following WAI-ARIA Authoring Practices.
     Includes focus preservation for keyboard navigation across page reloads.
@@ -19,6 +19,8 @@ ABOUTME: Horizontal tab navigation for switching between page sections
     id: Base ID for generating tab/panel IDs and focus preservation (REQUIRED)
     preserve_scroll: Whether to preserve scroll position when switching tabs (default: false)
         Set to true to add x-scroll-preserve-links directive to tab container.
+    space_below: The margin under the tab bar (default "mb-8"). Site Admin
+        passes "mb-0": the page's own top padding is the whole gap there.
 
     Keyboard navigation:
         - Arrow Left/Right: Move to previous/next tab
@@ -49,7 +51,7 @@ ABOUTME: Horizontal tab navigation for switching between page sections
             Panel content here
         </div>
     #}
-    <nav class="mb-8" aria-label="{{ aria_label }}" {% if preserve_scroll %}x-data x-scroll-preserve-links{% endif %}>
+    <nav class="{{ space_below }}" aria-label="{{ aria_label }}" {% if preserve_scroll %}x-data x-scroll-preserve-links{% endif %}>
         <ul class="tab-bar" role="tablist" x-data="tabsKeyboard()" @keydown="handleKeydown($event)">
             {% for item in items %}
                 {# Generate key from index if not provided #}

@@ -70,7 +70,8 @@ ABOUTME: The Projects tab of Site Admin; filters, search and sort are query para
                     clear_label=_("Clear email"),
                     clear_submits=true) }}
                 </div>
-                <div class="flex items-center gap-4">
+                {# On the right, Apply last, as on the other screens; ml-auto keeps them there when the row wraps #}
+                <div class="flex items-center gap-4 ml-auto">
                     {{ button(_("Clear all"), variant="tertiary", href=url_for('admin.list_projects')) }}
                     {{ button(_("Apply filters"), type="submit") }}
                 </div>
