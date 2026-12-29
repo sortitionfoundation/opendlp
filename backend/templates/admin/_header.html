@@ -16,6 +16,7 @@ ABOUTME: Used by the three list pages; the pages under them have a back arrow in
             {{ tabs(
             id="admin-tabs",
             aria_label=_("Site Admin sections"),
+            space_below="mb-0",
             items=[
             {"key": "projects", "label": _("Projects"), "href": url_for('admin.list_projects'), "active": active_tab == "projects"},
             {"key": "users", "label": _("Users"), "href": url_for('admin.list_users'), "active": active_tab == "users"},

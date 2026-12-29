@@ -58,9 +58,10 @@ ABOUTME: The Users tab of Site Admin; each row opens the user's page
                     ],
                     value=active_filter or "") }}
                 </div>
-                <div class="flex items-center gap-4">
-                    {{ button(_("Apply filters"), type="submit") }}
+                {# On the right, Apply last, as on the Projects tab #}
+                <div class="flex items-center gap-4 ml-auto">
                     {{ button(_("Clear all"), variant="tertiary", href=url_for('admin.list_users')) }}
+                    {{ button(_("Apply filters"), type="submit") }}
                 </div>
             </form>
         {% endcall %}

@@ -1,5 +1,5 @@
 # ABOUTME: Component tests for the admins' All projects page and its row actions, over a FakeUnitOfWork
-# ABOUTME: Covers who may open it, the table, filters and sort in the URL, the empty state, and Your projects' link
+# ABOUTME: Covers who may open it, the table, filters, search and sort in the URL, the empty state, and the home page
 
 import re
 from datetime import UTC, datetime
@@ -23,7 +23,12 @@ def _project(
 ) -> Assembly:
     with FakeUnitOfWork(store=fake_store) as uow:
         assembly = Assembly(
-            title=title, question="?", status=status, created_at=datetime(2026, 4, day, 9, 0, tzinfo=UTC)
+            title=title,
+            question="?",
+            status=status,
+            created_at=datetime(2026, 4, day, 9, 0, tzinfo=UTC),
+            # Updated in the opposite order from created, so the two sorts differ.
+            updated_at=datetime(2026, 5, 28 - day, 9, 0, tzinfo=UTC),
         )
         uow.assemblies.add(assembly)
         return assembly.create_detached_copy()
@@ -48,6 +53,22 @@ def _row(html: str, assembly: Assembly) -> str:
     """The table row holding the project's link."""
     link = html.index(f'href="/backoffice/project/{assembly.id}"')
     return html[html.rindex("<tr", 0, link) : html.index("</tr>", link)]
+
+
+def _headers(html: str) -> dict[str, str]:
+    """Each column header's text, and its opening tag."""
+    head = html[html.index("<thead") : html.index("</thead>")]
+    return {
+        re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", cell)).strip(): opening
+        for opening, cell in re.findall(r"(<th(?:\s[^>]*)?>)(.*?)</th>", head, flags=re.DOTALL)
+    }
+
+
+def _header_link(html: str, label: str) -> str:
+    head = html[html.index("<thead") : html.index("</thead>")]
+    match = re.search(r'<a href="([^"]*)"[^>]*>\s*' + re.escape(label) + r"\s*[<]", head)
+    assert match, f"no sort link on {label}"
+    return match.group(1).replace("&amp;", "&")
 
 
 def _titles(html: str) -> list[str]:
@@ -97,7 +118,7 @@ class TestWhoMayOpenIt:
 
 
 class TestTable:
-    def test_shows_the_six_columns_and_a_menu_per_row(
+    def test_shows_the_seven_columns_and_a_menu_per_row(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
     ) -> None:
         mine = _project(fake_store, "Climate Jury", day=2)
@@ -111,9 +132,16 @@ class TestTable:
 
         html = logged_in_admin.get(PAGE).data.decode()
 
-        head = html[html.index("<thead") : html.index("</thead>")]
-        headers = re.findall(r"<th[^>]*>\s*([^<]+?)\s*</th>", head)
-        assert headers == ["Title", "Status", "Registration", "Data source", "Respondents", "Created", "Actions"]
+        assert list(_headers(html)) == [
+            "Title",
+            "Status",
+            "Registration",
+            "Data source",
+            "Respondents",
+            "Created",
+            "Updated",
+            "Actions",
+        ]
         mine_row = _row(html, mine)
         assert ">Member</strong>" in mine_row
         assert ">Active</strong>" in mine_row
@@ -121,6 +149,7 @@ class TestTable:
         assert "OpenDLP" in mine_row
         assert re.search(r">\s*3\s*</td>", mine_row)
         assert "Apr 2, 2026" in mine_row
+        assert "May 26, 2026" in mine_row
         theirs_row = _row(html, theirs)
         assert ">Member</strong>" not in theirs_row
         assert "Google Sheets" in theirs_row
@@ -185,9 +214,9 @@ class TestFiltersAndSort:
         html = logged_in_admin.get(f"{PAGE}?status=all&sort=title&dir=asc").data.decode()
 
         assert _titles(html) == ["alpha", "Bravo", "Charlie"]
-        # The form shows the view it is showing.
+        # The form shows the view it is showing, and the Title header says it sorts.
         assert re.search(r'<option value="all"\s+selected', html)
-        assert re.search(r'<option value="title"\s+selected', html)
+        assert 'aria-sort="ascending"' in _headers(html)["Title"]
 
     def test_filters_by_published_registration(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
         live = _project(fake_store, "Live", day=1)
@@ -263,6 +292,136 @@ class TestFiltersAndSort:
         assert "Showing 3-4 of 5 projects" in html
         assert "per_page=2" in html
         assert re.search(r'href="/admin/projects\?[^"]*sort=title[^"]*page=3"', html)
+
+
+class TestSearch:
+    def test_the_search_box_is_labelled_and_says_what_it_searches(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        assert re.search(r'<label for="filter-search"[^>]*>\s*Search\s*</label>', html)
+        assert re.search(r'<input\s+type="text"\s+name="q"\s+id="filter-search"', html)
+        assert 'placeholder="Search by title or registration URL"' in html
+        assert 'aria-label="Clear search"' in html
+
+    def test_a_search_narrows_the_table_and_stays_in_the_box(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        _project(fake_store, "Lisbon Climate Panel", day=1)
+        _project(fake_store, "Porto Housing Jury", day=2)
+
+        html = logged_in_admin.get(f"{PAGE}?q=climate").data.decode()
+
+        assert _titles(html) == ["Lisbon Climate Panel"]
+        assert re.search(r'name="q"\s+id="filter-search"\s+value="climate"', html)
+
+    def test_finds_a_project_by_its_registration_page_address(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        """Whose page holds this slug? Paste the address and find out."""
+        lisbon = _project(fake_store, "Lisbon", day=1)
+        _project(fake_store, "Porto", day=2)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            uow.registration_pages.add(
+                RegistrationPage(assembly_id=lisbon.id, url_slug="climate-2026", short_url_slug="cl26")
+            )
+
+        by_url = logged_in_admin.get(f"{PAGE}?q=https://opendlp.example/register/climate-2026").data.decode()
+        by_short_url = logged_in_admin.get(f"{PAGE}?q=https://opendlp.example/r/cl26").data.decode()
+        by_slug = logged_in_admin.get(f"{PAGE}?q=climate-20").data.decode()
+
+        assert _titles(by_url) == ["Lisbon"]
+        assert _titles(by_short_url) == ["Lisbon"]
+        assert _titles(by_slug) == ["Lisbon"]
+
+    def test_no_match_says_so(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        _project(fake_store, "Something")
+
+        html = logged_in_admin.get(f"{PAGE}?q=nothing+like+it").data.decode()
+
+        assert "No projects match these filters." in html
+
+    def test_an_overlong_search_is_ignored(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        _project(fake_store, "Something")
+
+        response = logged_in_admin.get(f"{PAGE}?q={'x' * 500}")
+
+        assert response.status_code == 200
+        assert _titles(response.data.decode()) == ["Something"]
+
+    def test_clear_all_clears_the_search(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get(f"{PAGE}?q=climate&sort=title").data.decode()
+
+        assert re.search(
+            r'<a href="/admin/projects"\s+role="button"[^>]*>(?:(?!</a>).)*Clear all', html, flags=re.DOTALL
+        )
+
+    def test_pages_keep_the_search(self, fake_store: FakeStore, logged_in_admin: FlaskClient) -> None:
+        for day in range(1, 4):
+            _project(fake_store, f"Panel {day}", day=day)
+
+        html = logged_in_admin.get(f"{PAGE}?q=panel&per_page=2").data.decode()
+
+        assert re.search(r'href="/admin/projects\?[^"]*q=panel[^"]*page=2"', html)
+
+
+class TestSortByHeaders:
+    def test_the_sort_is_on_the_headers_not_in_the_form(self, logged_in_admin: FlaskClient) -> None:
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        assert 'name="sort"' not in html.split("<thead")[0]
+        assert "Sort by" not in html
+        assert 'id="sort-dir"' not in html
+
+    def test_the_sorted_header_carries_aria_sort_and_a_tooltip(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        _project(fake_store, "Something")
+
+        headers = _headers(logged_in_admin.get(PAGE).data.decode())
+
+        assert 'aria-sort="descending"' in headers["Created"]
+        assert "aria-sort" not in headers["Title"]
+        assert "aria-sort" not in headers["Updated"]
+        # Columns that do not sort have no link.
+        assert "aria-sort" not in headers["Status"]
+        html = logged_in_admin.get(PAGE).data.decode()
+        assert re.search(r'<a href="[^"]*"[^>]*title="Descending"', html)
+
+    def test_a_header_link_sorts_by_its_column_and_turns_the_current_one_round(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        _project(fake_store, "Bravo", day=1)
+        _project(fake_store, "alpha", day=2)
+        _project(fake_store, "Charlie", day=3)
+        html = logged_in_admin.get(PAGE).data.decode()
+
+        title_link = _header_link(html, "Title")
+        by_title = logged_in_admin.get(title_link).data.decode()
+        assert _titles(by_title) == ["alpha", "Bravo", "Charlie"]
+        assert 'aria-sort="ascending"' in _headers(by_title)["Title"]
+
+        by_title_desc = logged_in_admin.get(_header_link(by_title, "Title")).data.decode()
+        assert _titles(by_title_desc) == ["Charlie", "Bravo", "alpha"]
+
+        # Updated runs the other way from Created in these projects.
+        by_updated = logged_in_admin.get(_header_link(html, "Updated")).data.decode()
+        assert _titles(by_updated) == ["Bravo", "alpha", "Charlie"]
+        assert 'aria-sort="descending"' in _headers(by_updated)["Updated"]
+
+        oldest_first = logged_in_admin.get(_header_link(html, "Created")).data.decode()
+        assert _titles(oldest_first) == ["Bravo", "alpha", "Charlie"]
+
+    def test_header_links_keep_the_filters_and_the_form_keeps_the_sort(
+        self, fake_store: FakeStore, logged_in_admin: FlaskClient
+    ) -> None:
+        _project(fake_store, "Something")
+
+        html = logged_in_admin.get(f"{PAGE}?status=all&q=some&sort=title&dir=asc&page=1").data.decode()
+
+        assert _header_link(html, "Updated") == "/admin/projects?status=all&q=some&sort=updated&dir=desc"
+        form = html[html.index('aria-label="Filter projects"') : html.index("</form>")]
+        assert '<input type="hidden" name="sort" value="title" />' in form
+        assert '<input type="hidden" name="dir" value="asc" />' in form
 
 
 class TestUserSearch:
@@ -381,9 +540,10 @@ class TestRowActions:
 
 
 class TestYourProjects:
-    def test_an_admin_sees_only_their_own_projects_and_a_link_to_all(
+    def test_an_admin_sees_only_their_own_projects_and_no_all_projects_button(
         self, fake_store: FakeStore, logged_in_admin: FlaskClient, admin_user
     ) -> None:
+        """Every project is in Site Admin, which the account menu leads to."""
         mine = _project(fake_store, "Mine")
         _give_role(fake_store, admin_user, mine)
         someone_elses = _project(fake_store, "Someone else's")
@@ -392,13 +552,18 @@ class TestYourProjects:
 
         assert f'id="assembly-{mine.id}"' in html
         assert f'id="assembly-{someone_elses.id}"' not in html
-        assert f'href="{PAGE}"' in html
+        assert "All projects" not in html
+        assert f'href="{PAGE}"' not in html
+        assert re.search(r'<a href="/admin/"[^>]*>(?:(?!</a>).)*Site Admin', html, flags=re.DOTALL)
 
-    def test_an_admin_with_no_projects_is_pointed_to_all_projects(self, logged_in_admin: FlaskClient) -> None:
+    def test_an_admin_with_no_projects_is_pointed_to_site_admin(self, logged_in_admin: FlaskClient) -> None:
         html = logged_in_admin.get("/backoffice/dashboard").data.decode()
 
         assert 'id="no-assemblies-card"' in html
-        assert "You are not a member of any project." in html
+        card = html[html.index('id="no-assemblies-card"') :]
+        assert "You are not a member of any project." in card
+        assert re.search(r"under\s+the Projects tab of\s+<a href=\"/admin/projects\"[^>]*>Site Admin</a>", card)
+        assert "All projects" not in card
 
     @pytest.mark.parametrize("who", ["logged_in_organiser", "logged_in_user"])
     def test_no_one_else_gets_the_link(self, request, who: str) -> None:
