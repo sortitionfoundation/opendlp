@@ -121,7 +121,7 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
                         <span data-registration="{{ registration.value }}">{{ chip(label, colour=colour) }}</span>
                     {% endif %}
                     {% if uses_google_sheets %}
-                        {{ tag(_("Google Sheets"), colour="blue") }}
+                        {{ tag(_("Google Sheets"), colour="blue", chip_size=true) }}
                     {% endif %}
                 </p>
             {% endif %}
