@@ -2,7 +2,7 @@
 ABOUTME: Tag component - a short coloured label for a status or a warning
 ABOUTME: Colours map onto the semantic background/text token pairs, as status_badge in modal.html does
 #}
-{% macro tag(text, colour="grey", dot=false) %}
+{% macro tag(text, colour="grey", dot=false, chip_size=false) %}
     {#
     A short label drawing the eye to a status or a warning. Inline, so it can sit
     in a sentence or a definition list.
@@ -13,10 +13,14 @@ ABOUTME: Colours map onto the semantic background/text token pairs, as status_ba
             Anything else is grey.
         dot: A pill with a border in the colour and a dot before the text, for
             a status such as a project's on its details page (Figma 7247-10446).
+        chip_size: The same colours at the size and rounding of chip below, to
+            sit beside one (the Google Sheets tag next to a project card's
+            registration chip).
 
     Usage:
         {{ tag(_("Destructive action"), colour="red") }}
         {{ tag(_("Active"), colour="green", dot=true) }}
+        {{ tag(_("Google Sheets"), colour="blue", chip_size=true) }}
     #}
     {% set tag_styles = {
     "grey": {"bg": "var(--color-subtle-background-panels)", "text": "var(--color-body-text)", "border": "var(--color-disabled-borders)"},
@@ -33,9 +37,36 @@ ABOUTME: Colours map onto the semantic background/text token pairs, as status_ba
                        border: 1px solid {{ style.border }}"><span class="w-2 h-2 rounded-full shrink-0"
                                                     style="background-color: currentColor"
                                                     aria-hidden="true"></span>{{ text }}</strong>
+    {% elif chip_size %}
+        <strong class="inline-block text-body-sm font-normal px-2 py-0.5 rounded-lg whitespace-nowrap"
+                style="background-color: {{ style.bg }};
+                       color: {{ style.text }}">{{ text }}</strong>
     {% else %}
         <strong class="inline-block text-label-md px-2 py-1 rounded"
                 style="background-color: {{ style.bg }};
                        color: {{ style.text }}">{{ text }}</strong>
     {% endif %}
+{% endmacro %}
+{% macro chip(text, colour="grey") %}
+    {#
+    A filled chip: white text on the 700 shade of a data colour, as the project
+    cards' registration chip (Figma 7166-9029).
+
+    Args:
+        text: The label.
+        colour: "green" | "blood-orange" | "grey" | "blue" (default "grey").
+            Anything else is grey.
+
+    Usage:
+        {{ chip(_("Registration: open"), colour="green") }}
+    #}
+    {% set chip_fills = {
+    "green": "var(--color-data-green-700)",
+    "blood-orange": "var(--color-data-blood-orange-700)",
+    "grey": "var(--color-data-grey-700)",
+    "blue": "var(--color-data-blue-700)"
+    } %}
+    <span class="inline-block text-body-sm px-2 py-0.5 rounded-lg whitespace-nowrap"
+          style="background-color: {{ chip_fills.get(colour, chip_fills['grey']) }};
+                 color: var(--color-neutral-0)">{{ text }}</span>
 {% endmacro %}
