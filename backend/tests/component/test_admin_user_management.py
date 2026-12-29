@@ -282,10 +282,13 @@ class TestAdminUserAgreements:
 
         assert body.find(">Terms and conditions</dt>") < body.find(">Data agreement</dt>")
 
-    def test_an_agreement_from_before_versions_shows_its_time_alone(
+    def test_a_data_agreement_from_before_versions_shows_version_1(
         self, app: Flask, logged_in_admin: FlaskClient, fake_store: FakeStore
     ) -> None:
-        """Accounts made before versions were recorded have the data agreement's time and nothing else."""
+        """Accounts made before versions were recorded have the data agreement's time and no version.
+
+        There was only the first data agreement then, so the page shows version 1.
+        """
         agreed_at = datetime(2025, 9, 1, 12, 0, tzinfo=UTC)
         with FakeUnitOfWork(store=fake_store) as uow:
             older = User(
@@ -300,8 +303,30 @@ class TestAdminUserAgreements:
 
         body = logged_in_admin.get(f"/admin/users/{user_id}").get_data(as_text=True)
 
-        assert _agreement_value(body, "Data agreement") == f"Agreed on {expected_timestamp(app, agreed_at)}"
+        assert _agreement_value(body, "Data agreement") == (
+            f"Agreed on {expected_timestamp(app, agreed_at)}, version 1"
+        )
         assert _agreement_value(body, "Terms and conditions") == "Not agreed"
+
+    def test_terms_with_a_time_and_no_version_show_the_time_alone(
+        self, app: Flask, logged_in_admin: FlaskClient, fake_store: FakeStore
+    ) -> None:
+        """Only the data agreement has a version to fall back on; the terms say nothing they cannot know."""
+        agreed_at = datetime(2025, 9, 1, 12, 0, tzinfo=UTC)
+        with FakeUnitOfWork(store=fake_store) as uow:
+            unversioned = User(
+                email="unversioned-terms@example.com",
+                global_role=GlobalRole.ORGANISER,
+                password_hash="hash",  # pragma: allowlist secret
+                terms_agreed_at=agreed_at,
+            )
+            uow.users.add(unversioned)
+            uow.commit()
+            user_id = unversioned.id
+
+        body = logged_in_admin.get(f"/admin/users/{user_id}").get_data(as_text=True)
+
+        assert _agreement_value(body, "Terms and conditions") == f"Agreed on {expected_timestamp(app, agreed_at)}"
 
     def test_a_user_who_agreed_to_nothing_says_so_for_both(
         self, logged_in_admin: FlaskClient, fake_store: FakeStore

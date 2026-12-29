@@ -135,7 +135,8 @@ def _write_users(uow: AbstractUnitOfWork, target: AbstractTabularExportTarget, s
             user.created_at.isoformat(),
             user.email_confirmed_at.isoformat() if user.email_confirmed_at else "",
             user.user_data_agreement_agreed_at.isoformat() if user.user_data_agreement_agreed_at else "",
-            user.user_data_agreement_version or "",
+            # Before versions were recorded there was only the first data agreement.
+            user.user_data_agreement_version or ("1" if user.user_data_agreement_agreed_at else ""),
             user.terms_agreed_at.isoformat() if user.terms_agreed_at else "",
             user.terms_version or "",
             *(answers.get(key, "") for key in question_keys),

@@ -49,8 +49,10 @@ ABOUTME: Names are edited in place and the role in a dialog; disabling, enabling
 {% endmacro %}
 
 {# When the user agreed to one document, and which version. Someone who agreed
-   before versions were recorded has a time and no version. #}
-{% macro agreement_row(term, agreed_at, version) %}
+   before versions were recorded has a time and no version: default_version is
+   the version they agreed to then, and without one the time shows alone. #}
+{% macro agreement_row(term, agreed_at, version, default_version="") %}
+    {% set version = version or default_version %}
     {% call detail_row(term) %}
         {% if agreed_at and version %}
             {{ detail_value(_("Agreed on %(date)s, version %(version)s", date=agreed_at|datetimeformat('long'), version=version)) }}
@@ -121,7 +123,8 @@ ABOUTME: Names are edited in place and the role in a dialog; disabling, enabling
                 {% if terms_in_force or user.terms_agreed_at %}
                     {{ agreement_row(_("Terms and conditions"), user.terms_agreed_at, user.terms_version) }}
                 {% endif %}
-                {{ agreement_row(_("Data agreement"), user.user_data_agreement_agreed_at, user.user_data_agreement_version) }}
+                {# Before versions were recorded there was only the first data agreement. #}
+                {{ agreement_row(_("Data agreement"), user.user_data_agreement_agreed_at, user.user_data_agreement_version, default_version="1") }}
                 {% call detail_row(_("Account created")) %}{{ detail_value(user.created_at|datetimeformat('long')) }}{% endcall %}
             </dl>
         {% endcall %}

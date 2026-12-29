@@ -72,7 +72,7 @@ class TestGetSignupSurvey:
         assert rows["both@example.com"]["terms_agreed_at"] == both.terms_agreed_at.isoformat()
         assert rows["both@example.com"]["terms_version"] == "2"
         assert rows["older@example.com"]["data_agreement_agreed_at"] == older.user_data_agreement_agreed_at.isoformat()
-        assert rows["older@example.com"]["data_agreement_version"] == ""
+        assert rows["older@example.com"]["data_agreement_version"] == "1"
         assert rows["older@example.com"]["terms_agreed_at"] == ""
         assert [rows["admin@example.com"][column] for column in agreement_columns] == ["", "", "", ""]
 
