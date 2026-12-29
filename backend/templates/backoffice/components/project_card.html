@@ -3,7 +3,7 @@ ABOUTME: The card for one project on Your projects, in its Active and Archived v
 ABOUTME: Shows where registration stands and whether the project uses Google Sheets; the title links to the project
 ABOUTME: and covers the card, and its managers get a menu to archive or unarchive it
 #}
-{% from "backoffice/components/tag.html" import tag %}
+{% from "backoffice/components/tag.html" import tag, chip %}
 {% from "backoffice/components/icons.html" import icon_more_vert %}
 {% from "backoffice/project_details/_archive_dialog.html" import archive_dialog %}
 {% from "backoffice/project_details/_unarchive_dialog.html" import unarchive_dialog %}
@@ -20,7 +20,8 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
         return_query: The Your projects view the menu's actions come back to,
             "show=archived" or ""
         registration: A RegistrationSummary, where the project's registration
-            stands over all its pages, shown as one tag; None shows nothing
+            stands over all its pages, shown as one filled chip in the design's
+            words; None shows nothing
         uses_google_sheets: The project's data is in Google Sheets, which the
             card says with a tag; a project held in OpenDLP shows nothing
 
@@ -39,7 +40,7 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
     <div id="assembly-{{ assembly.id }}"
          class="assembly-card project-card rounded-lg shadow-md flex flex-col"
          {% if can_archive %}x-data="projectRow"{% endif %}>
-        <div class="px-6 pt-4">
+        <div class="px-6 pt-6">
             <div class="flex items-center justify-between gap-2">
                 {# One line, cut with "…" when too long; the full title shows on hover #}
                 <h3 style="color: var(--color-secondary-text);"
@@ -96,27 +97,32 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
                 {% endif %}
             </div>
         </div>
-        <div class="px-6 py-4 flex flex-col flex-1">
-            {% set registration_colours = {"published": "green", "test": "yellow"} %}
+        {# The design's spacing: 24px round the card, 16px between title, question, chips and date #}
+        <div class="px-6 pt-4 pb-6 flex flex-col gap-4 flex-1">
+            {% if assembly.question %}
+                <p style="color: var(--color-body-text);" class="text-body-md">
+                    {{ assembly.question[:100] }}{% if assembly.question|length > 100 %}…{% endif %}
+                </p>
+            {% endif %}
+            {# The registration chip in the design's words and colours (Figma 7166-9029 to 9036) #}
+            {% set registration_chips = {
+            "published": (_("Registration: open"), "green"),
+            "test": (_("Registration: in test mode"), "blood-orange"),
+            "closed": (_("Registration: closed"), "blue"),
+            "none": (_("Registration: not set up"), "grey")
+            } %}
             {% if show_status or registration or uses_google_sheets %}
-                <p class="flex flex-wrap items-center gap-2 mb-4">
+                <p class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     {% if show_status %}
                         {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}
                     {% endif %}
                     {% if registration %}
-                        <span class="inline-flex items-center gap-2" data-registration="{{ registration.value }}">
-                            <span style="color: var(--color-secondary-text);" class="text-body-sm">{{ _("Registration") }}</span>
-                            {{ tag(registration_summary_labels[registration], colour=registration_colours.get(registration.value, "grey"), dot=true) }}
-                        </span>
+                        {% set label, colour = registration_chips[registration.value] %}
+                        <span data-registration="{{ registration.value }}">{{ chip(label, colour=colour) }}</span>
                     {% endif %}
                     {% if uses_google_sheets %}
                         {{ tag(_("Google Sheets"), colour="blue") }}
                     {% endif %}
-                </p>
-            {% endif %}
-            {% if assembly.question %}
-                <p style="color: var(--color-body-text);" class="text-body-md mb-4">
-                    {{ assembly.question[:100] }}{% if assembly.question|length > 100 %}…{% endif %}
                 </p>
             {% endif %}
             {# At the card's bottom edge, so the dates in a row of cards line up #}

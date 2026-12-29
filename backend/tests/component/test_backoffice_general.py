@@ -101,7 +101,7 @@ class TestBackofficeDashboard:
         response = logged_in_admin.get("/backoffice/dashboard")
         body = response.get_data(as_text=True)
         assert 'data-registration="none"' in body
-        assert "No page" in body
+        assert "Registration: not set up" in body
 
         with FakeUnitOfWork(store=fake_store) as uow:
             for status in (RegistrationPageStatus.CLOSED, RegistrationPageStatus.PUBLISHED):
@@ -110,6 +110,7 @@ class TestBackofficeDashboard:
 
         body = logged_in_admin.get("/backoffice/dashboard").get_data(as_text=True)
         assert 'data-registration="published"' in body
+        assert "Registration: open" in body
         assert 'data-registration="none"' not in body
 
     def test_cards_mark_only_google_sheets_projects(

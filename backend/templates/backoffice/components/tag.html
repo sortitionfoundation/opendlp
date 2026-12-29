@@ -39,3 +39,26 @@ ABOUTME: Colours map onto the semantic background/text token pairs, as status_ba
                        color: {{ style.text }}">{{ text }}</strong>
     {% endif %}
 {% endmacro %}
+{% macro chip(text, colour="grey") %}
+    {#
+    A filled chip: white text on the 700 shade of a data colour, as the project
+    cards' registration chip (Figma 7166-9029).
+
+    Args:
+        text: The label.
+        colour: "green" | "blood-orange" | "grey" | "blue" (default "grey").
+            Anything else is grey.
+
+    Usage:
+        {{ chip(_("Registration: open"), colour="green") }}
+    #}
+    {% set chip_fills = {
+    "green": "var(--color-data-green-700)",
+    "blood-orange": "var(--color-data-blood-orange-700)",
+    "grey": "var(--color-data-grey-700)",
+    "blue": "var(--color-data-blue-700)"
+    } %}
+    <span class="inline-block text-body-sm px-2 py-0.5 rounded-lg whitespace-nowrap"
+          style="background-color: {{ chip_fills.get(colour, chip_fills['grey']) }};
+                 color: var(--color-neutral-0)">{{ text }}</span>
+{% endmacro %}

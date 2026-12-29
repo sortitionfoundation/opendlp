@@ -5172,7 +5172,6 @@ msgstr ""
 #: templates/admin/projects.html
 #: templates/backoffice/assembly_registration.html
 #: templates/backoffice/components/assembly_tabs.html
-#: templates/backoffice/components/project_card.html
 #: templates/backoffice/project_details/_registration_card.html
 msgid "Registration"
 msgstr "Regisztráció"
@@ -7102,6 +7101,22 @@ msgstr "Előző"
 #: templates/backoffice/data_source/_dialog.html
 msgid "Next"
 msgstr "Következő"
+
+#: templates/backoffice/components/project_card.html
+msgid "Registration: open"
+msgstr "Regisztráció: nyitva"
+
+#: templates/backoffice/components/project_card.html
+msgid "Registration: in test mode"
+msgstr "Regisztráció: teszt üzemmódban"
+
+#: templates/backoffice/components/project_card.html
+msgid "Registration: closed"
+msgstr "Regisztráció: lezárva"
+
+#: templates/backoffice/components/project_card.html
+msgid "Registration: not set up"
+msgstr "Regisztráció: nincs beállítva"
 
 #: templates/backoffice/components/registration_page_list.html
 msgid "Create registration page"
