@@ -6,6 +6,7 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
 {% from "backoffice/components/button.html" import button %}
 {% from "backoffice/components/icons.html" import icon_download %}
 {% from "backoffice/components/url_display.html" import readonly_url_display %}
+{% from "backoffice/registration/_step_nav.html" import step_footer with context %}
 <div id="reg-steps-panel-preview"
      role="tabpanel"
      aria-labelledby="reg-steps-tab-preview"
@@ -104,51 +105,47 @@ ABOUTME: Included by assembly_registration.html when ?section=preview
                        Each control is offered only to someone who holds its permission. #}
     {% set can_publish = ProjectPermission.PUBLISH_REGISTRATION in project_perms %}
     {% set registration_save_url = url_for('backoffice_registration.save_assembly_registration', assembly_id=assembly.id, url_slug=registration_page.url_slug) %}
-    {% set back_to_email_url = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug, section='email') %}
-    <div class="wizard-footer" x-scroll-preserve-links>
-        <div class="wizard-footer-box">
-            <span class="mr-auto">{{ button(_("← Back"), variant="tertiary", href=back_to_email_url) }}</span>
-            {% if not assembly.is_active() and registration_status in ("TEST", "CLOSED") and registration_page %}
+    {% call step_footer("preview") %}
+        {% if not assembly.is_active() and registration_status in ("TEST", "CLOSED") and registration_page %}
                 {# An archived project's pages are not put live: the service
                    refuses, so the button is not offered. #}
-                <p id="archived-publish-note"
-                   class="text-body-md"
-                   style="color: var(--color-secondary-text);">
-                    {{ _("This project is archived. Unarchive it to publish or reopen its registration pages.") }}
-                </p>
-            {% elif registration_status == "TEST" and registration_page and can_publish %}
+            <p id="archived-publish-note"
+               class="text-body-md"
+               style="color: var(--color-secondary-text);">
+                {{ _("This project is archived. Unarchive it to publish or reopen its registration pages.") }}
+            </p>
+        {% elif registration_status == "TEST" and registration_page and can_publish %}
+            <form method="post"
+                  action="{{ registration_save_url }}"
+                  x-data
+                  x-preserve-scroll-on-submit>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="publish" />
+                {{ button(_("Publish"), type="submit", variant="primary") }}
+            </form>
+        {% elif registration_status == "PUBLISHED" and registration_page %}
+            {% if can_publish %}
                 <form method="post"
                       action="{{ registration_save_url }}"
                       x-data
                       x-preserve-scroll-on-submit>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                    <input type="hidden" name="action" value="publish" />
-                    {{ button(_("Publish"), type="submit", variant="primary") }}
-                </form>
-            {% elif registration_status == "PUBLISHED" and registration_page %}
-                {% if can_publish %}
-                    <form method="post"
-                          action="{{ registration_save_url }}"
-                          x-data
-                          x-preserve-scroll-on-submit>
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                        <input type="hidden" name="action" value="unpublish" />
-                        {{ button(_("Unpublish"), type="submit", variant="tertiary") }}
-                    </form>
-                {% endif %}
-                {% if ProjectPermission.CLOSE_REGISTRATION in project_perms %}
-                    {{ button(_("Close registration"), variant="secondary", attrs='type="button" @click="openConfirmClose()"') }}
-                {% endif %}
-            {% elif registration_status == "CLOSED" and registration_page and can_publish %}
-                <form method="post"
-                      action="{{ registration_save_url }}"
-                      x-data
-                      x-preserve-scroll-on-submit>
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                    <input type="hidden" name="action" value="reopen" />
-                    {{ button(_("Re-open registration"), type="submit", variant="primary") }}
+                    <input type="hidden" name="action" value="unpublish" />
+                    {{ button(_("Unpublish"), type="submit", variant="tertiary") }}
                 </form>
             {% endif %}
-        </div>
-    </div>
+            {% if ProjectPermission.CLOSE_REGISTRATION in project_perms %}
+                {{ button(_("Close registration"), variant="secondary", attrs='type="button" @click="openConfirmClose()"') }}
+            {% endif %}
+        {% elif registration_status == "CLOSED" and registration_page and can_publish %}
+            <form method="post"
+                  action="{{ registration_save_url }}"
+                  x-data
+                  x-preserve-scroll-on-submit>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="action" value="reopen" />
+                {{ button(_("Re-open registration"), type="submit", variant="primary") }}
+            </form>
+        {% endif %}
+    {% endcall %}
 </div>

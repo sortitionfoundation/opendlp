@@ -86,19 +86,30 @@ Feature: Backoffice registration HTML editor
     When I visit the registration form editor for "Pinned Footer Assembly"
     Then the wizard footer should be the editor's bottom edge
 
-  Scenario: Wizard navigation is locked while editing
+  Scenario: Edit mode carries on from step to step
     Given I am logged in as an admin user
-    And there is an assembly called "Locked Nav Assembly" with a registration page
-    When I visit the registration form editor for "Locked Nav Assembly"
-    Then the wizard Next button should be disabled
-    And the stepper navigation should be disabled
+    And there is an assembly called "Carry On Assembly" with a registration page
+    When I visit the registration form editor for "Carry On Assembly"
+    Then the stepper should stay usable while editing
+    And the step being edited should not show the unsaved changes marker
+    When I go to the "Thank-you page" step
+    Then I should be on the "thank-you" step in edit mode
 
-  Scenario: Cancelling without changes returns straight to the read-only view
+  Scenario: Save and Next saves the step and opens the next one for editing
     Given I am logged in as an admin user
-    And there is an assembly called "Clean Cancel Assembly" with a registration page
-    When I visit the registration form editor for "Clean Cancel Assembly"
-    And I click the Cancel button in the editor header
-    Then I should be on the read-only registration form view
+    And there is an assembly called "Save Next Assembly" with a registration page
+    When I visit the registration form editor for "Save Next Assembly"
+    And I type "SAVE-NEXT-6120" into the HTML content code editor
+    And I save and go on to the next step
+    Then I should be on the "thank-you" step in edit mode
+    And the form HTML of "Save Next Assembly" should contain "SAVE-NEXT-6120"
+
+  Scenario: Closing the editor without changes returns straight to the pages list
+    Given I am logged in as an admin user
+    And there is an assembly called "Clean Close Assembly" with a registration page
+    When I visit the registration form editor for "Clean Close Assembly"
+    And I close the registration editor
+    Then I should see the registration page list
 
   Scenario: The preview step embeds a read-only preview of the registration form
     Given I am logged in as an admin user
@@ -145,19 +156,32 @@ Feature: Backoffice registration HTML editor
     When I open the read-only registration form view for "Scroll Restore Assembly" with a saved scroll of 400
     Then the page should be scrolled down
 
-  Scenario: Cancelling with unsaved changes asks for confirmation
+  Scenario: Leaving a step with unsaved changes asks for confirmation
     Given I am logged in as an admin user
     And there is an assembly called "Guard Assembly" with a registration page
     When I visit the registration form editor for "Guard Assembly"
     And I type "UNSAVED-MARKER-7719" into the HTML content code editor
-    And I click the Cancel button in the editor header
+    Then the step being edited should show the unsaved changes marker
+    When I go to the "Thank-you page" step
     Then I should see the discard changes confirmation
     When I choose to keep editing
     Then the discard changes confirmation should be closed
-    When I click the Cancel button in the editor header
+    And the HTML content editor should contain "UNSAVED-MARKER-7719"
+    When I go to the "Thank-you page" step
     And I choose to discard my changes
-    Then I should be on the read-only registration form view
-    And the saved registration HTML should not contain "UNSAVED-MARKER-7719"
+    Then I should be on the "thank-you" step in edit mode
+    And the form HTML of "Guard Assembly" should not contain "UNSAVED-MARKER-7719"
+
+  Scenario: Closing the editor with unsaved changes asks for confirmation
+    Given I am logged in as an admin user
+    And there is an assembly called "Close Guard Edits Assembly" with a registration page
+    When I visit the registration form editor for "Close Guard Edits Assembly"
+    And I type "UNSAVED-MARKER-8820" into the HTML content code editor
+    And I close the registration editor
+    Then I should see the discard changes confirmation
+    When I choose to discard my changes
+    Then I should see the registration page list
+    And the form HTML of "Close Guard Edits Assembly" should not contain "UNSAVED-MARKER-8820"
 
   Scenario: The registration tab lists the assembly's pages and opens a page's editor
     Given I am logged in as an admin user
@@ -198,7 +222,9 @@ Feature: Backoffice registration HTML editor
     When I visit the name and URLs step for "Rename Step Assembly"
     And I click Edit on the name and URLs step
     And I rename the registration page to "Renamed page" with the URL "renamed-step-page"
-    And I save the name and URLs
+    And I save the name and URLs and close the editor
+    Then I should see the registration page list
+    When I open the registration page "Renamed page" from the list
     Then I should be on the read-only name and URLs view
     And the registration editor title should be "Renamed page"
     And the editor address should use the slug "renamed-step-page"

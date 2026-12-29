@@ -97,6 +97,61 @@ describe("the beforeunload backstop", () => {
   });
 });
 
+describe("moving between steps while editing", () => {
+  /**
+   * Put the guard's own capture-phase click handler to a click on a step link.
+   * The handler is taken off the spy so no other test's listener answers.
+   */
+  function stepLinkClick(state, href) {
+    const listen = vi.spyOn(document, "addEventListener");
+    state.init();
+    const call = listen.mock.calls.find((c) => c[0] === "click");
+    document.body.innerHTML = `<a href="${href}">Form</a>`;
+    const event = {
+      target: document.body.querySelector("a"),
+      button: 0,
+      defaultPrevented: false,
+      preventDefault: vi.fn(),
+    };
+    call[1](event);
+    return event;
+  }
+
+  it("asks before a dirty step is left by a link - the stepper, Back or Next", () => {
+    const state = guard(true);
+    state.markEditDirty();
+
+    const event = stepLinkClick(
+      state,
+      "/registration/my-page?section=form&edit=1",
+    );
+
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(state.leaveModalOpen).toBe(true);
+    expect(state.leaveUrl).toContain("section=form&edit=1");
+  });
+
+  it("lets a clean step go, so edit mode carries on to the next step", () => {
+    const state = guard(true);
+
+    const event = stepLinkClick(
+      state,
+      "/registration/my-page?section=form&edit=1",
+    );
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(state.leaveModalOpen).toBe(false);
+  });
+
+  it("does not watch links outside edit mode", () => {
+    const listen = vi.spyOn(document, "addEventListener");
+
+    guard(false).init();
+
+    expect(listen.mock.calls.some((c) => c[0] === "click")).toBe(false);
+  });
+});
+
 describe("guardLeave", () => {
   it("lets a clean page follow the link normally", () => {
     const state = guard(true);

@@ -122,23 +122,26 @@ ABOUTME: Allows assembly managers to configure RSVP/registration forms with cust
                     </div>
                     <div class="dialog-body">
             {# Sub-navigation within the Registration tab: name and URLs → intro → form → auto-reply email →
-           preview & publish. URL contract: ?section=page|intro|form|email|preview. Panels are peers (any step reachable at any time),
-           so the stepper is rendered in tabs mode. While editing, the whole stepper is disabled —
-           navigation is locked to the card's Save/Cancel, matching the disabled footer buttons. #}
+           preview & publish. URL contract: ?section=page|intro|form|email|preview, plus &edit=1 in edit mode.
+           Panels are peers (any step reachable at any time), so the stepper is rendered in tabs mode.
+           Edit mode carries on from step to step, so the stepper stays usable while editing; leaving
+           a step with unsaved edits asks first (registration-edit-guard.js), and the step being
+           edited shows a dot while it has unsaved changes. #}
                         {% set section_base = url_for('backoffice_registration.view_registration_page', assembly_id=assembly.id, url_slug=registration_page.url_slug) %}
+                        {% set edit_suffix = "&edit=1" if edit_mode else "" %}
+                        {% set step_items = [] %}
+                        {% for key, label in [("page", _("Name and URLs")), ("intro", _("Intro")), ("form", _("Form")), ("thank-you", _("Thank-you page")), ("email", _("Auto-reply email")), ("preview", _("Preview and publish"))] %}
+                            {% set item = {"key": key, "label": label, "href": section_base ~ "?section=" ~ key ~ edit_suffix, "active": active_section == key} %}
+                            {% if edit_mode and active_section == key %}
+                                {% set _ = item.update({"unsaved_when": "editDirty"}) %}
+                            {% endif %}
+                            {% set _ = step_items.append(item) %}
+                        {% endfor %}
                         {{ stepper(id="reg-steps",
-                        items=[
-                        {"key": "page", "label": _("Name and URLs"), "href": section_base ~ "?section=page", "active": active_section == "page"},
-                        {"key": "intro", "label": _("Intro"), "href": section_base ~ "?section=intro", "active": active_section == "intro"},
-                        {"key": "form", "label": _("Form"), "href": section_base ~ "?section=form", "active": active_section == "form"},
-                        {"key": "thank-you", "label": _("Thank-you page"), "href": section_base ~ "?section=thank-you", "active": active_section == "thank-you"},
-                        {"key": "email", "label": _("Auto-reply email"), "href": section_base ~ "?section=email", "active": active_section == "email"},
-                        {"key": "preview", "label": _("Preview and publish"), "href": section_base ~ "?section=preview", "active": active_section == "preview"}
-                        ],
+                        items=step_items,
                         aria_label=_("Registration setup steps"),
                         mode="tabs",
-                        preserve_scroll=true,
-                        disabled=edit_mode) }}
+                        preserve_scroll=true) }}
             {# A closed page can't be edited, so every step says so and where to re-open it.
                The preview step holds the re-open button, so it doesn't point to itself. #}
                         {% if registration_status == "CLOSED" %}

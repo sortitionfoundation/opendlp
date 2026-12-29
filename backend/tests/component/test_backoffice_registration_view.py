@@ -178,7 +178,10 @@ class TestEditModeRendersExpectedHtml:
         assert f"/backoffice/project/{assembly_id}/registration/my-slug?section=intro" in body
         assert "Cancel</a>" not in body
 
-    def test_test_status_edit_mode_shows_header_save_controls(self, logged_in_admin, fake_store, assembly_id):
+    def test_test_status_edit_mode_keeps_save_in_the_sticky_footer(self, logged_in_admin, fake_store, assembly_id):
+        """Save and close and Save and Next sit in the sticky footer, so they stay in view however long
+        the step; they submit the step's form from outside it. There is no Cancel: closing the editor
+        (X or Esc) is the way out, guarded like every other link."""
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
 
         response = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=form&edit=1")
@@ -186,19 +189,33 @@ class TestEditModeRendersExpectedHtml:
         assert response.status_code == 200
         body = response.get_data(as_text=True)
         assert "readonly" not in _extract_textarea(body)
-        assert "Cancel</span></a>" in body
-        assert "Save</span></button>" in body
-        # Save-and-next is gone: the footer is navigation only, and it locks while editing
-        assert "Save and next" not in body
-        assert "Editing in progress" in body
-        # Cancel returns to read-only on the form step
-        cancel_block = body.split("Cancel</span></a>", 1)[0]
-        anchor = cancel_block.rsplit("<a", 1)[1]
-        assert f"/backoffice/project/{assembly_id}/registration/my-slug" in anchor
-        assert "edit=1" not in anchor
+        assert '<form method="post"\n              id="reg-step-form"' in body
+        footer = body.split('class="wizard-footer"', 1)[1]
+        assert re.search(
+            r'form="reg-step-form" name="return_to" value="list"[^>]*>\s*<span[^>]*>Save and close', footer
+        )
+        assert re.search(
+            r'form="reg-step-form" name="action" value="save_and_next"[^>]*>\s*<span[^>]*>Save and Next', footer
+        )
+        assert ">Edit</span>" not in footer
+        assert "Cancel</span></a>" not in body
+        assert "Editing in progress" not in body
 
-    def test_edit_mode_disables_the_stepper_navigation(self, logged_in_admin, fake_store, assembly_id):
-        """While editing, the stepper renders aria-disabled spans instead of links."""
+    def test_read_only_footer_offers_edit_and_no_save(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = logged_in_admin.get(f"/backoffice/project/{assembly_id}/registration/my-slug?section=intro").get_data(
+            as_text=True
+        )
+        footer = body.split('class="wizard-footer"', 1)[1]
+
+        assert f'href="/backoffice/project/{assembly_id}/registration/my-slug?section=intro&amp;edit=1"' in footer
+        assert "Save and close" not in footer
+        assert "Save and Next" not in footer
+
+    def test_edit_mode_carries_on_through_the_stepper_and_the_footer(self, logged_in_admin, fake_store, assembly_id):
+        """Edit stays on while moving between steps: the stepper stays a set of links, and every
+        step link - in the stepper and in Back and Next - keeps edit=1."""
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
 
         view_body = logged_in_admin.get(
@@ -211,9 +228,31 @@ class TestEditModeRendersExpectedHtml:
         def stepper_markup(body: str) -> str:
             return body.split('class="stepper"', 1)[1].split("</ol>", 1)[0]
 
-        assert "<a href" in stepper_markup(view_body)
-        assert "<a href" not in stepper_markup(edit_body)
-        assert stepper_markup(edit_body).count('aria-disabled="true"') == 6
+        assert 'aria-disabled="true"' not in stepper_markup(edit_body)
+        assert stepper_markup(edit_body).count("<a href") == 6
+        assert stepper_markup(edit_body).count("&amp;edit=1") == 6
+        assert "edit=1" not in stepper_markup(view_body)
+        footer = edit_body.split('class="wizard-footer"', 1)[1]
+        assert "my-slug?section=intro&amp;edit=1" in footer
+        assert "my-slug?section=thank-you&amp;edit=1" in footer
+
+    def test_the_step_being_edited_carries_the_unsaved_marker(self, logged_in_admin, fake_store, assembly_id):
+        """The marker is hidden until the editor is dirty (x-show="editDirty"), and only the
+        step on screen can be - leaving a dirty step asks first."""
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        view_body = logged_in_admin.get(
+            f"/backoffice/project/{assembly_id}/registration/my-slug?section=form"
+        ).get_data(as_text=True)
+        edit_body = logged_in_admin.get(
+            f"/backoffice/project/{assembly_id}/registration/my-slug?section=form&edit=1"
+        ).get_data(as_text=True)
+
+        assert "data-unsaved-marker" not in view_body
+        assert edit_body.count("data-unsaved-marker") == 1
+        form_tab = edit_body.split('id="reg-steps-tab-form"', 1)[1].split("</a>", 1)[0]
+        assert 'x-show="editDirty"' in form_tab
+        assert "(unsaved changes)" in form_tab
 
     def test_view_mode_hides_assets_panel_and_edit_mode_shows_it(self, logged_in_admin, fake_store, assembly_id):
         """The Assets panel is an editing tool, so it only renders in edit mode."""
@@ -237,8 +276,9 @@ class TestEditModeRendersExpectedHtml:
         assert response.status_code == 200
         body = response.get_data(as_text=True)
         assert "readonly" not in _extract_textarea(body)
-        assert "Save and Republish" in body
-        assert "Cancel</span></a>" in body
+        # The save goes live at once on a published page, and the footer says so next to the buttons.
+        assert "saving puts your changes live at once" in body
+        assert 'aria-describedby="save-goes-live-hint"' in body
 
     def test_closed_status_ignores_edit_param(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.CLOSED)
@@ -728,6 +768,22 @@ class TestIntroStep:
 
         assert response.status_code == 302
         assert "section=form" in response.location
+        assert "edit=1" in response.location
+
+    def test_save_and_close_saves_and_lands_on_the_pages_list(self, logged_in_admin, fake_store, assembly_id):
+        """Save and close posts return_to=list in place of an action, so the action is a plain save."""
+        page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        response = logged_in_admin.post(
+            f"/backoffice/project/{assembly_id}/registration/my-slug/save",
+            data={"return_to": "list", "step": "intro", "intro_content": "<h1>Closing</h1>"},
+        )
+
+        assert response.status_code == 302
+        assert response.location.endswith(f"/backoffice/project/{assembly_id}/registration")
+        with FakeUnitOfWork(store=fake_store) as uow:
+            assert uow.registration_page_html_sources.get_by_page_id(page.id).intro_html == "<h1>Closing</h1>"
+            assert uow.registration_pages.get(page.id).status == RegistrationPageStatus.TEST
 
     def test_save_and_next_from_the_last_step_stays_on_it(self, logged_in_admin, fake_store, assembly_id):
         """The preview step has no next step, so a save_and_next posted from it stays there."""
@@ -990,6 +1046,7 @@ class TestThankYouStep:
         )
 
         assert "section=email" in response.location
+        assert "edit=1" in response.location
 
     def test_save_and_next_from_the_form_advances_to_it(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
@@ -1000,6 +1057,7 @@ class TestThankYouStep:
         )
 
         assert "section=thank-you" in response.location
+        assert "edit=1" in response.location
 
     def test_broken_own_html_is_refused_back_in_edit_mode(self, logged_in_admin, fake_store, assembly_id):
         page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
@@ -1799,6 +1857,7 @@ class TestEditorNameAndSlugEditing:
 
         assert response.status_code == 302
         assert "section=intro" in response.location
+        assert "edit=1" in response.location
 
     def test_save_with_a_new_slug_redirects_to_the_new_url(self, logged_in_admin, fake_store, assembly_id):
         page = _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
@@ -1853,8 +1912,7 @@ class TestEditorNameAndSlugEditing:
         assert re.search(r'name="page_name"\s+id="page_name"\s+value="English"', body)
         assert 'name="url_slug"' in body
         assert 'name="short_url_slug"' in body
-        assert "Save</span></button>" in body
-        assert "Cancel</span></a>" in body
+        assert "Save and Next" in body
         assert "These URLs are locked" not in body
 
     def test_page_step_read_view_shows_the_name_and_both_urls(self, logged_in_admin, fake_store, assembly_id):
@@ -1874,7 +1932,8 @@ class TestEditorNameAndSlugEditing:
         assert "/register/my-slug" in panel
         assert "Short URL" in panel
         assert "/r/123456" in panel
-        assert f"/backoffice/project/{assembly_id}/registration/my-slug?section=page&amp;edit=1" in panel
+        footer = body.split('class="wizard-footer"', 1)[1]
+        assert f"/backoffice/project/{assembly_id}/registration/my-slug?section=page&amp;edit=1" in footer
 
     def test_page_step_read_view_leaves_out_an_unset_short_url(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
@@ -1909,7 +1968,7 @@ class TestEditorNameAndSlugEditing:
         assert "These URLs are locked" in body
         if edit:
             assert re.search(r'name="url_slug"[^>]*\sdisabled', body)
-            assert "Save and Republish" in body
+            assert "saving puts your changes live at once" in body
 
     def test_closed_page_step_offers_no_edit(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.CLOSED)
@@ -2241,17 +2300,25 @@ class TestFormAutoGenerate:
 
         assert 'name="fill_form"' not in self._form_step(logged_in_admin, assembly_id)
 
-    @pytest.mark.parametrize(
-        ("status", "edit"),
-        [(RegistrationPageStatus.TEST, "&edit=1"), (RegistrationPageStatus.CLOSED, "")],
-        ids=["editing", "closed"],
-    )
-    def test_the_switch_is_disabled(self, logged_in_admin, fake_store, assembly_id, status, edit):
-        _seed_page(fake_store, assembly_id, status)
+    def test_the_switch_is_disabled_on_a_closed_page(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.CLOSED)
 
-        body = self._form_step(logged_in_admin, assembly_id, edit)
+        body = self._form_step(logged_in_admin, assembly_id)
 
-        assert re.search(r'name="auto_generate_form"[^>]*\bdisabled\b', body)
+        assert re.search(r'name="auto_generate_form"[^>]*\sdisabled\b', body)
+
+    def test_while_editing_the_switch_locks_only_with_unsaved_html(self, logged_in_admin, fake_store, assembly_id):
+        """Edit mode carries on across the steps, so the switch has to work in it; it is held
+        only while the HTML below has unsaved edits, and it posts edit=1 to stay in edit mode."""
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)
+
+        body = self._form_step(logged_in_admin, assembly_id, "&edit=1")
+
+        switch = re.search(r'<input[^>]*name="auto_generate_form"[^>]*>', body)
+        assert switch is not None
+        assert ':disabled="editDirty"' in switch.group(0)
+        assert not re.search(r"\sdisabled\b", switch.group(0).replace(':disabled="editDirty"', ""))
+        assert '<input type="hidden" name="edit" value="1" />' in body
 
     def test_the_questions_changed_warning_is_hidden_while_generated(
         self, logged_in_admin, fake_store, assembly_id, admin_user
@@ -2325,6 +2392,15 @@ class TestFormAutoGenerateRoute:
         source = self._source(fake_store, page)
         assert source.auto_generate_form is False
         assert source.form_html == "<p>hi</p>"
+
+    def test_changed_in_edit_mode_it_lands_back_in_edit_mode(self, logged_in_admin, fake_store, assembly_id):
+        _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST, auto_generate_form=True)
+
+        response = self._post(logged_in_admin, assembly_id, {"edit": "1"})
+
+        assert response.status_code == 302
+        assert "section=form" in response.location
+        assert "edit=1" in response.location
 
     def test_flashes_what_happened(self, logged_in_admin, fake_store, assembly_id):
         _seed_page(fake_store, assembly_id, RegistrationPageStatus.TEST)

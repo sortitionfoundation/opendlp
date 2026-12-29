@@ -4935,11 +4935,6 @@ msgstr "Súgó linkek"
 #: templates/backoffice/project_details/_team_role_dialog.html
 #: templates/backoffice/registration/_assets.html
 #: templates/backoffice/registration/_modals.html
-#: templates/backoffice/registration/_step_email.html
-#: templates/backoffice/registration/_step_form.html
-#: templates/backoffice/registration/_step_intro.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_thank_you.html
 #: templates/backoffice/respondent_field_schema/_block_modal.html
 #: templates/backoffice/respondent_field_schema/_field_modal.html
 #: templates/backoffice/respondents/confirm_upload_diff.html
@@ -5945,11 +5940,7 @@ msgstr "ID"
 #: templates/backoffice/assembly_view_respondent.html
 #: templates/backoffice/components/registration_page_list.html
 #: templates/backoffice/components/selection_steps.html
-#: templates/backoffice/registration/_step_email.html
-#: templates/backoffice/registration/_step_form.html
-#: templates/backoffice/registration/_step_intro.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_thank_you.html
+#: templates/backoffice/registration/_step_nav.html
 #: templates/backoffice/respondent_field_schema/_editor.html
 #: templates/backoffice/target_sources/_checklist.html
 #: templates/backoffice/target_sources/_setup_modal.html
@@ -6240,11 +6231,6 @@ msgstr "Mentés és a kiválasztás újrafuttatása"
 #: templates/backoffice/components/edit_number_to_select_modal.html
 #: templates/backoffice/data_source/_dialog.html
 #: templates/backoffice/project_details/_team_role_dialog.html
-#: templates/backoffice/registration/_step_email.html
-#: templates/backoffice/registration/_step_form.html
-#: templates/backoffice/registration/_step_intro.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_thank_you.html
 #: templates/backoffice/respondent_field_schema/_block_modal.html
 #: templates/backoffice/respondent_field_schema/_field_modal.html
 #: templates/backoffice/target_sources/_setup_modal.html
@@ -7651,6 +7637,11 @@ msgid "More actions"
 msgstr "További műveletek"
 
 #: templates/backoffice/components/stepper.html
+#, fuzzy
+msgid "unsaved changes"
+msgstr "nem mentett módosítások"
+
+#: templates/backoffice/components/stepper.html
 msgid "completed"
 msgstr "befejezve"
 
@@ -8997,22 +8988,6 @@ msgid "Set up auto-reply email"
 msgstr "Automatikus válasz e-mail beállítása"
 
 #: templates/backoffice/registration/_step_email.html
-#: templates/backoffice/registration/_step_form.html
-#: templates/backoffice/registration/_step_intro.html
-#: templates/backoffice/registration/_step_preview.html
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "← Back"
-msgstr "← Vissza"
-
-#: templates/backoffice/registration/_step_email.html
-#: templates/backoffice/registration/_step_form.html
-#: templates/backoffice/registration/_step_intro.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "Next →"
-msgstr "Tovább →"
-
-#: templates/backoffice/registration/_step_email.html
 msgid "Auto-reply email template"
 msgstr "Automatikus válasz e-mail sablonja"
 
@@ -9149,21 +9124,6 @@ msgstr "Címzett"
 msgid "Send test email"
 msgstr "Teszt e-mail küldése"
 
-#: templates/backoffice/registration/_step_email.html
-#: templates/backoffice/registration/_step_form.html
-#: templates/backoffice/registration/_step_intro.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "Editing in progress — save or cancel to continue"
-msgstr "Szerkesztés folyamatban – a folytatáshoz ments vagy vess el"
-
-#: templates/backoffice/registration/_step_form.html
-#: templates/backoffice/registration/_step_intro.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "Save and Republish"
-msgstr "Mentés és újbóli közzététel"
-
 #: templates/backoffice/registration/_step_form.html
 msgid ""
 "The registration questions have changed since this form HTML was last "
@@ -9297,9 +9257,30 @@ msgstr "Használhatsz osztályokat és inline stílust."
 msgid "Intro style"
 msgstr "Bevezető stílusa"
 
-#: templates/backoffice/registration/_step_page.html
-msgid "Edit URLs"
+#: templates/backoffice/registration/_step_nav.html
+msgid "← Back"
+msgstr "← Vissza"
+
+#: templates/backoffice/registration/_step_nav.html
+msgid "Next →"
+msgstr "Tovább →"
+
+#: templates/backoffice/registration/_step_nav.html
+#, fuzzy
+msgid "This page is published: saving puts your changes live at once."
 msgstr ""
+"Ez az oldal közzé van téve: mentéskor a módosításaid azonnal élesbe "
+"kerülnek."
+
+#: templates/backoffice/registration/_step_nav.html
+#, fuzzy
+msgid "Save and close"
+msgstr "Mentés és bezárás"
+
+#: templates/backoffice/registration/_step_nav.html
+#, fuzzy
+msgid "Save and Next"
+msgstr "Mentés és tovább"
 
 #: templates/backoffice/registration/_step_page.html
 msgid ""
@@ -9340,6 +9321,11 @@ msgstr "Rövidebb URL QR-kódokhoz és nyomtatott meghívókhoz"
 #: templates/backoffice/registration/_step_preview.html
 msgid "The URL for your registration page"
 msgstr "A regisztrációs oldalad URL címe"
+
+#: templates/backoffice/registration/_step_page.html
+#, fuzzy
+msgid "Edit URLs"
+msgstr "URL-ek szerkesztése"
 
 #: templates/backoffice/registration/_step_preview.html
 msgid "Form preview"

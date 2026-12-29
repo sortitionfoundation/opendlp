@@ -7,6 +7,7 @@ ABOUTME: Included by assembly_registration.html when ?section=form
 {% from "backoffice/components/input.html" import switch, textarea %}
 {% from "backoffice/components/alert.html" import alert %}
 {% from "backoffice/registration/_assets.html" import asset_list %}
+{% from "backoffice/registration/_step_nav.html" import step_footer, step_url with context %}
 <div id="reg-steps-panel-form"
      role="tabpanel"
      aria-labelledby="reg-steps-tab-form"
@@ -16,21 +17,20 @@ ABOUTME: Included by assembly_registration.html when ?section=form
            right edge of the whole layout (not just the left column's edge) and the sticky assets panel
            unsticks at the flex-row's bottom rather than trailing past the CTAs. The assets buttons all
            use type="button" so they never accidentally submit the editor form. #}
-    {% set edit_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="form", edit="1") %}
-    {% set view_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="form") %}
-    {% set next_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="thank-you") %}
-    {% set back_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="intro") %}
-    {% set save_label = _("Save and Republish") if registration_status == "PUBLISHED" else _("Save") %}
-    {% set preview_url = url_for("backoffice_registration.view_registration_page", assembly_id=assembly.id, url_slug=registration_page.url_slug, section="preview") %}
+    {% set back_url = step_url("intro") %}
+    {% set preview_url = step_url("preview") %}
     {% set questions_url = url_for("respondent_field_schema.view_schema", assembly_id=assembly.id) %}
     {% if fields_changed_after_save | default(false) and not auto_generate_form %}
         {{ alert(_("The registration questions have changed since this form HTML was last saved — check the form still asks for the right things. The Form Skeleton reflects the current questions."), variant="warning") }}
     {% endif %}
     {# The switch saves as soon as it changes, in a form of its own. Turning it on when the
        HTML has been edited asks first (autoGenerateChanged), since the edits would be lost.
-       It is disabled while editing, so the two ways of changing the form never cross, and on
-       a closed page, which can no longer be edited. #}
-    {% set auto_generate_locked = edit_mode or registration_status == "CLOSED" or urls_only %}
+       Edit mode carries on across the steps, so the switch works in it too - but not while
+       the HTML below has unsaved edits, so the two ways of changing the form never cross.
+       It is disabled on a closed page, which can no longer be edited. Changing it in edit
+       mode lands back in edit mode. #}
+    {% set auto_generate_locked = registration_status == "CLOSED" or urls_only %}
+    {% set switch_attrs = 'value="1" x-ref="autoGenerateSwitch"' ~ (' :disabled="editDirty"' if edit_mode else '') %}
     <form method="post"
           class="mb-6"
           data-form="form-auto-generate"
@@ -39,12 +39,13 @@ ABOUTME: Included by assembly_registration.html when ?section=form
           @change="autoGenerateChanged($event)"
           action="{{ url_for('backoffice_registration.set_registration_form_auto_generate', assembly_id=assembly.id, url_slug=registration_page.url_slug) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        {% if edit_mode %}<input type="hidden" name="edit" value="1" />{% endif %}
         {{ switch(name="auto_generate_form",
         label=_("Automatically generate the form from the questions"),
         hint=_("The form is rebuilt whenever the questions change. Turn this off to edit the HTML yourself."),
         checked=auto_generate_form,
         disabled=auto_generate_locked,
-        attrs='value="1" x-ref="autoGenerateSwitch"') }}
+        attrs=switch_attrs) }}
         {% if not auto_generate_locked %}
             <noscript>{{ button(_("Save setting"), type="submit", variant="secondary") }}</noscript>
         {% endif %}
@@ -74,6 +75,7 @@ ABOUTME: Included by assembly_registration.html when ?section=form
         </section>
     {% else %}
         <form method="post"
+              id="reg-step-form"
               action="{{ url_for('backoffice_registration.save_assembly_registration', assembly_id=assembly.id, url_slug=registration_page.url_slug) }}"
               x-data
               x-preserve-scroll-on-submit
@@ -88,13 +90,8 @@ ABOUTME: Included by assembly_registration.html when ?section=form
                                     border: 1px solid var(--color-borders-dividers)">
                         <div class="flex items-center justify-between mb-4">
                             <h2 class="text-heading-lg" style="color: var(--color-headings);">{{ _("Registration form") }}</h2>
-                                        {# Header right: the editorial controls live here, next to the content they act on —
-                        Edit swaps in place to Cancel/Save so the eye never travels to the footer for
-                        editing concerns. The footer below is navigation only.
-                        x-scroll-preserve-links keeps the scroll position across the Edit/Cancel page
-                        reloads, so the editor stays in view when switching modes (the directive rewrites
-                        the href in capture phase, so the Cancel dirty-guard picks up the amended URL). #}
-                            <div class="flex items-center gap-2" x-scroll-preserve-links>
+                            {# Edit and Save are in the sticky footer; the skeleton, an editing aid, stays here. #}
+                            <div class="flex items-center gap-2">
                                 {% if edit_mode %}
                                 {# The skeleton is something to start an edit from, so it is only offered while editing. #}
                                     {% set code_icon %}
@@ -104,10 +101,6 @@ ABOUTME: Included by assembly_registration.html when ?section=form
                                     variant="tertiary",
                                     leading_icon=code_icon,
                                     attrs='@click="fetchFormSkeleton()" :disabled="skeletonLoading"') }}
-                                    {{ button(_("Cancel"), variant="secondary", href=view_url, attrs='@click="guardLeave($event)"') }}
-                                    {{ button(save_label, type="submit", variant="primary", attrs='name="action" value="save"') }}
-                                {% elif registration_status != "CLOSED" and not urls_only %}
-                                    {{ button(_("Edit"), variant="secondary", href=edit_url) }}
                                 {% endif %}
                             </div>
                         </div>
@@ -192,26 +185,10 @@ ABOUTME: Included by assembly_registration.html when ?section=form
             </div>
         </form>
     {% endif %}
-                    {# Sticky wizard footer — navigation only (Edit/Cancel/Save live in the card header).
-                       Sticky so clicking through the steps never requires scrolling; z-30 keeps it under
-                       the modal layer (backdrops are z-40, panels z-50). While editing, navigation is
-                       locked so the preview step can never silently lag unsaved changes. #}
-    <div class="wizard-footer" x-scroll-preserve-links>
-        <div class="wizard-footer-box">
-            {% if edit_mode %}
-                <span class="mr-auto flex items-center gap-3">
-                    {{ button(_("← Back"), variant="tertiary", disabled=true, aria_describedby="editing-nav-hint") }}
-                    <span id="editing-nav-hint"
-                          class="text-body-sm"
-                          style="color: var(--color-secondary-text)">
-                        {{ _("Editing in progress — save or cancel to continue") }}
-                    </span>
-                </span>
-                {{ button(_("Next →"), variant="primary", disabled=true, aria_describedby="editing-nav-hint") }}
-            {% else %}
-                <span class="mr-auto">{{ button(_("← Back"), variant="tertiary", href=back_url) }}</span>
-                {{ button(_("Next →"), variant="primary", href=next_url) }}
-            {% endif %}
-        </div>
-    </div>
+    {# With the form generated from the questions there is no HTML here to edit or save. #}
+    {% if auto_generate_form %}
+        {{ step_footer("form") }}
+    {% else %}
+        {{ step_footer("form", form_id="reg-step-form", can_edit=registration_status != "CLOSED" and not urls_only) }}
+    {% endif %}
 </div>
