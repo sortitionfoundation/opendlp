@@ -16,6 +16,8 @@ class AssemblyCSV:
     # Source details
     last_import_filename: str = ""  # Track what was last imported
     last_import_timestamp: datetime | None = None
+    # The name of the file the project's targets were last imported from.
+    last_targets_import_filename: str = ""
 
     # The name of the column in uploaded CSV files that contains the unique identifier.
     # During import, the value is extracted and stored as respondent.external_id.

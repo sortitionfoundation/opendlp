@@ -132,7 +132,10 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
             {{ upload_errors({"csv_file": ds.targets_errors} if ds.targets_errors else {}, id="project-targets-file-problem") }}
             {{ notices(ds.targets_notices) }}
             {% if has_targets %}
-                {% if ds.targets_source.value == "csv" %}
+                {% set targets_file = ds.csv_config.last_targets_import_filename if ds.csv_config else "" %}
+                {% if ds.targets_source.value == "csv" and targets_file %}
+                    {{ uploaded_banner(ngettext("%(num)d target uploaded from %(filename)s", "%(num)d targets uploaded from %(filename)s", ds.targets_count, filename=targets_file)) }}
+                {% elif ds.targets_source.value == "csv" %}
                     {{ uploaded_banner(ngettext("%(num)d target uploaded", "%(num)d targets uploaded", ds.targets_count)) }}
                 {% else %}
                     {{ uploaded_banner(ngettext("%(num)d target", "%(num)d targets", ds.targets_count)) }}
@@ -168,7 +171,10 @@ ABOUTME: The last step of the create dialog and the body of the data source sett
             {{ upload_errors({"file": ds.respondents_errors} if ds.respondents_errors else {}, id="project-respondents-file-problem") }}
             {{ notices(ds.respondents_notices) }}
             {% if has_respondents %}
-                {% if ds.respondents_source.value == "csv" %}
+                {% set respondents_file = ds.csv_config.last_import_filename if ds.csv_config else "" %}
+                {% if ds.respondents_source.value == "csv" and respondents_file %}
+                    {{ uploaded_banner(ngettext("%(num)d respondent uploaded from %(filename)s", "%(num)d respondents uploaded from %(filename)s", ds.respondents_count, filename=respondents_file)) }}
+                {% elif ds.respondents_source.value == "csv" %}
                     {{ uploaded_banner(ngettext("%(num)d respondent uploaded", "%(num)d respondents uploaded", ds.respondents_count)) }}
                 {% else %}
                     {{ uploaded_banner(ngettext("%(num)d respondent", "%(num)d respondents", ds.respondents_count)) }}

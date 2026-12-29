@@ -5,6 +5,7 @@ import pytest
 from flask import Flask
 
 from opendlp.domain.assembly import Assembly
+from opendlp.domain.assembly_csv import AssemblyCSV
 from opendlp.domain.value_objects import DataSource, RespondentsSource, TargetsSource
 from opendlp.entrypoints.data_source_card import SourceRow, respondents_row, targets_row
 
@@ -68,3 +69,35 @@ class TestRespondentsRow:
 
     def test_respondents_with_no_stored_choice_show_the_count_alone(self):
         assert respondents_row(_assembly(), 100) == SourceRow("", "100 respondents")
+
+
+def _with_files(assembly: Assembly, targets_file: str = "", respondents_file: str = "") -> Assembly:
+    assembly.csv = AssemblyCSV(
+        assembly_id=assembly.id, last_targets_import_filename=targets_file, last_import_filename=respondents_file
+    )
+    return assembly
+
+
+class TestFileNames:
+    def test_imported_targets_name_their_file(self):
+        row = targets_row(_with_files(_assembly(TargetsSource.CSV), targets_file="targets-2027.csv"), 4)
+
+        assert row == SourceRow("Import from CSV", "4 targets uploaded", "targets-2027.csv")
+
+    def test_imported_respondents_name_their_file(self):
+        assembly = _with_files(_assembly(respondents=RespondentsSource.CSV), respondents_file="people.csv")
+
+        assert respondents_row(assembly, 100).filename == "people.csv"
+
+    def test_targets_made_in_opendlp_name_no_file_even_if_one_was_imported_before(self):
+        row = targets_row(_with_files(_assembly(TargetsSource.MANUAL), targets_file="old.csv"), 4)
+
+        assert row.filename == ""
+
+    def test_registered_respondents_name_no_file_even_if_one_was_imported_before(self):
+        assembly = _with_files(_assembly(respondents=RespondentsSource.REGISTRATION), respondents_file="old.csv")
+
+        assert respondents_row(assembly, 12).filename == ""
+
+    def test_targets_imported_before_names_were_kept_show_the_count_alone(self):
+        assert targets_row(_with_files(_assembly(TargetsSource.CSV)), 4).filename == ""

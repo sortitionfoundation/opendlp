@@ -283,15 +283,15 @@ def _render_new_project_dialog(step: int, status: int = 200, **extra: Any) -> Re
     return render_template(DIALOG_TEMPLATE, ds=context), status
 
 
-def _read_targets_upload() -> tuple[str, list[str]]:
-    """The uploaded targets CSV as text, or the reasons it cannot be read."""
+def _read_targets_upload() -> tuple[str, str, list[str]]:
+    """The uploaded targets CSV as (text, filename), or the reasons it cannot be read."""
     form = UploadTargetsCsvForm()
     if not form.validate_on_submit():
-        return "", [str(error) for errors in form.errors.values() for error in errors]
+        return "", "", [str(error) for errors in form.errors.values() for error in errors]
     try:
-        return form.csv_file.data.read().decode("utf-8-sig"), []
+        return form.csv_file.data.read().decode("utf-8-sig"), form.csv_file.data.filename or "", []
     except UnicodeDecodeError:
-        return "", [_("Could not read CSV file. Please ensure it is UTF-8 encoded.")]
+        return "", "", [_("Could not read CSV file. Please ensure it is UTF-8 encoded.")]
 
 
 def _read_respondents_upload() -> tuple[str, str, list[str]]:
@@ -474,7 +474,7 @@ def new_project_upload_targets() -> ResponseReturnValue:
     details_form = ProjectDetailsStepForm()
     if not details_form.validate():
         return _render_new_project_dialog(1, status=422, details_form=details_form)
-    csv_content, errors = _read_targets_upload()
+    csv_content, filename, errors = _read_targets_upload()
     if errors:
         return _render_new_project_dialog(3, status=422, details_form=details_form, targets_errors=errors)
 
@@ -486,6 +486,7 @@ def new_project_upload_targets() -> ResponseReturnValue:
                 current_user.id,
                 _project_details(details_form),
                 csv_content,
+                filename=filename,
                 respondents_source=_posted_choice(
                     RespondentsSource, request.form.get("respondents_source"), RespondentsSource.UNDECIDED
                 ),
@@ -618,7 +619,7 @@ def upload_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
     refusal = _refuse_unless_in_opendlp(assembly_id)
     if refusal is not None:
         return refusal
-    csv_content, errors = _read_targets_upload()
+    csv_content, filename, errors = _read_targets_upload()
     if errors:
         return _render_project_dialog(assembly_id, status=422, targets_errors=errors)
 
@@ -631,6 +632,7 @@ def upload_targets(assembly_id: uuid.UUID) -> ResponseReturnValue:
                 assembly_id=assembly_id,
                 csv_content=csv_content,
                 replace_existing=True,
+                filename=filename,
             )
             warnings = list(result.warnings)
             set_data_sources(

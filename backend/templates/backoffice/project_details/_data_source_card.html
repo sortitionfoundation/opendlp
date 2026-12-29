@@ -15,11 +15,18 @@ ABOUTME: A cog opens the data source settings dialog; a Google Sheet's access ch
         gsheet_access_result, gsheet_access_auto_check:
             for the access check panel (components/gsheet_access_status.html)
 #}
-{# A source and, pushed to the end of the row, the tag counting what is there. #}
+{# A source, the file it came from under it, and, pushed to the end of the
+   row, the tag counting what is there. #}
 {% macro source_value(row) %}
     <dd class="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-2 text-body-md"
         style="color: var(--color-body-text)">
-        <span>{{ row.source }}</span>
+        <span class="min-w-0">
+            {{ row.source }}
+            {% if row.filename %}
+                <span class="block text-body-sm break-all"
+                      style="color: var(--color-secondary-text)">{{ _("From %(filename)s", filename=row.filename) }}</span>
+            {% endif %}
+        </span>
         {% if row.count_tag %}{{ tag(row.count_tag, colour="green") }}{% endif %}
     </dd>
 {% endmacro %}

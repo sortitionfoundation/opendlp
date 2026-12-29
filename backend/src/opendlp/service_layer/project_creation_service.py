@@ -70,6 +70,7 @@ def create_project_with_targets_csv(
     details: ProjectDetails,
     csv_content: str,
     respondents_source: RespondentsSource = RespondentsSource.UNDECIDED,
+    filename: str = "",
 ) -> tuple[Assembly, TargetImportResult]:
     """Create a project held in OpenDLP and import its targets from a CSV.
 
@@ -87,7 +88,12 @@ def create_project_with_targets_csv(
         respondents_source=respondents_source,
     )
     result = import_targets_from_csv(
-        uow=uow, user_id=user_id, assembly_id=assembly.id, csv_content=csv_content, replace_existing=True
+        uow=uow,
+        user_id=user_id,
+        assembly_id=assembly.id,
+        csv_content=csv_content,
+        replace_existing=True,
+        filename=filename,
     )
     return assembly, result
 

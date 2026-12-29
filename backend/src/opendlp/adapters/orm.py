@@ -468,6 +468,7 @@ assembly_csv = Table(
     ),
     Column("last_import_filename", String(500), nullable=False, default=""),
     Column("last_import_timestamp", TZAwareDatetime(), nullable=True),
+    Column("last_targets_import_filename", String(500), nullable=False, server_default=""),
     Column("csv_id_column", String(100), nullable=False, default="external_id"),
     Column("settings_confirmed", Boolean, nullable=False, default=False),
     Column("created_at", TZAwareDatetime(), nullable=False, default=aware_utcnow),

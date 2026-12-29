@@ -227,6 +227,23 @@ Gender,Female,10,15"""
         assert male_value.min == 10
         assert male_value.max == 15
 
+    def test_import_stores_the_file_name(
+        self, uow, postgres_session_factory, admin_user: User, test_assembly: Assembly
+    ):
+        csv_content = """feature,value,min,max
+Gender,Male,10,15
+Gender,Female,10,15"""
+
+        target_csv_import.import_targets_from_csv(
+            uow, admin_user.id, test_assembly.id, csv_content, filename="targets-2027.csv"
+        )
+        uow.commit()
+
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as fresh:
+            stored = fresh.assemblies.get(test_assembly.id)
+            assert stored is not None and stored.csv is not None
+            assert stored.csv.last_targets_import_filename == "targets-2027.csv"
+
     def test_import_invalid_csv_raises_error(self, uow, admin_user: User, test_assembly: Assembly):
         """Test importing invalid CSV raises InvalidSelection."""
         csv_content = """feature,value,min,max
