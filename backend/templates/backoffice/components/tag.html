@@ -38,9 +38,9 @@ ABOUTME: Colours map onto the semantic background/text token pairs, as status_ba
                                                     style="background-color: currentColor"
                                                     aria-hidden="true"></span>{{ text }}</strong>
     {% elif chip_size %}
-        <span class="inline-block text-body-sm px-2 py-0.5 rounded-lg whitespace-nowrap"
-              style="background-color: {{ style.bg }};
-                     color: {{ style.text }}">{{ text }}</span>
+        <strong class="inline-block text-body-sm font-normal px-2 py-0.5 rounded-lg whitespace-nowrap"
+                style="background-color: {{ style.bg }};
+                       color: {{ style.text }}">{{ text }}</strong>
     {% else %}
         <strong class="inline-block text-label-md px-2 py-1 rounded"
                 style="background-color: {{ style.bg }};

@@ -114,7 +114,7 @@ ABOUTME: and covers the card, and its managers get a menu to archive or unarchiv
             {% if show_status or registration or uses_google_sheets %}
                 <p class="flex flex-wrap items-center gap-x-4 gap-y-2">
                     {% if show_status %}
-                        {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey") }}
+                        {{ tag(assembly_status_labels[assembly.status], colour="green" if assembly.is_active() else "grey", chip_size=true) }}
                     {% endif %}
                     {% if registration %}
                         {% set label, colour = registration_chips[registration.value] %}
