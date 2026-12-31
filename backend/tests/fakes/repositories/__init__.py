@@ -1,6 +1,7 @@
 """ABOUTME: In-memory repository fakes that implement the same interfaces as the SQL ones
 ABOUTME: Re-exports every repository fake so callers can import from tests.fakes.repositories"""
 
+from tests.fakes.repositories.activity_log import FakeActivityLogRepository
 from tests.fakes.repositories.assemblies import (
     FakeAssemblyExportGSheetRepository,
     FakeAssemblyGSheetRepository,
@@ -37,6 +38,7 @@ from tests.fakes.repositories.users import (
 )
 
 __all__ = [
+    "FakeActivityLogRepository",
     "FakeAssemblyExportGSheetRepository",
     "FakeAssemblyGSheetRepository",
     "FakeAssemblyRepository",

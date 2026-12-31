@@ -33,6 +33,7 @@ from opendlp.service_layer.target_source_service import (
     resync_from_target,
 )
 from tests.fakes import FakeUnitOfWork
+from tests.fakes.activity import was_recorded
 
 
 @pytest.fixture
@@ -79,7 +80,7 @@ def _category(uow, assembly: Assembly, name: str, values: list[str]) -> TargetCa
 
 
 def _recorded(uow, assembly: Assembly) -> bool:
-    return RegistrationQuestionsChanged(assembly.id) in uow.events
+    return was_recorded(uow, RegistrationQuestionsChanged, assembly.id)
 
 
 class TestQuestionWritesRecordTheEvent:

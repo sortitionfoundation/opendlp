@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable
     from datetime import datetime
 
+    from opendlp.domain.activity_log import ActivityLogEntry, ActorKind
     from opendlp.domain.address_check import InvitedAddress
     from opendlp.domain.assembly import Assembly, AssemblyGSheet, RunSummary, SelectionRunRecord
     from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
@@ -527,6 +528,61 @@ class TwoFactorAuditLogRepository(AbstractRepository):
     @abc.abstractmethod
     def get_logs_for_user(self, user_id: uuid.UUID, limit: int = 100) -> Iterable[TwoFactorAuditLog]:
         """Get audit logs for a user, most recent first."""
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class ActivityCursor:
+    """Where a page of the activity log ended: its last entry's place in the order."""
+
+    occurred_at: datetime
+    seq: int
+
+
+@dataclass(frozen=True)
+class LastActivity:
+    """When a project last had some activity, and the actor behind it."""
+
+    occurred_at: datetime
+    actor_kind: str
+    actor_user_id: uuid.UUID | None
+
+
+class ActivityLogRepository(AbstractRepository):
+    """Repository interface for ActivityLogEntry domain objects."""
+
+    @abc.abstractmethod
+    def list_for_assembly(
+        self,
+        assembly_id: uuid.UUID,
+        *,
+        include_personal_data: bool,
+        types: Collection[str] = (),
+        subject_id: uuid.UUID | None = None,
+        actor_user_id: uuid.UUID | None = None,
+        before: ActivityCursor | None = None,
+        limit: int = 50,
+    ) -> list[ActivityLogEntry]:
+        """A project's entries, the latest to happen first. ``before`` carries on from an earlier page."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def exists(
+        self,
+        assembly_id: uuid.UUID,
+        activity_type: str,
+        *,
+        include_personal_data: bool,
+        subject_id: uuid.UUID | None = None,
+    ) -> bool:
+        """Whether this has ever happened to the project, or to the subject given."""
+        raise NotImplementedError
+
+    @abc.abstractmethod
+    def last_activity(
+        self, assembly_ids: Collection[uuid.UUID], actor_kinds: Collection[ActorKind]
+    ) -> dict[uuid.UUID, LastActivity]:
+        """The latest activity by these kinds of actor in each project. A project with none is left out."""
         raise NotImplementedError
 
 

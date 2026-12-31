@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork, UnitOfWorkError
 from opendlp.service_layer.unit_of_work_events import UnitOfWorkEvents
+from tests.fakes.repositories.activity_log import FakeActivityLogRepository
 from tests.fakes.repositories.assemblies import (
     FakeAssemblyExportGSheetRepository,
     FakeAssemblyGSheetRepository,
@@ -42,7 +43,9 @@ from tests.fakes.repositories.users import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
 
+    from opendlp.domain.activity_log import Actor
     from opendlp.domain.events import Event
     from opendlp.service_layer.unit_of_work_events import EventHandlers
 
@@ -75,6 +78,7 @@ _REPO_NAMES = (
     "registration_documents",
     "email_templates",
     "respondent_email_send_records",
+    "activity_log",
 )
 
 
@@ -113,6 +117,7 @@ class FakeStore:
         self.registration_documents = FakeRegistrationDocumentRepository()
         self.email_templates = FakeEmailTemplateRepository()
         self.respondent_email_send_records = FakeRespondentEmailSendRecordRepository()
+        self.activity_log = FakeActivityLogRepository()
 
 
 class ClosedRepository:
@@ -198,6 +203,16 @@ class FakeUnitOfWork(AbstractUnitOfWork):
     @property
     def events(self) -> list[Event]:
         return self._events.events
+
+    @property
+    def actor(self) -> Actor | None:
+        return self._events.actor
+
+    def act_as(self, actor: Actor) -> None:
+        self._events.actor = actor
+
+    def acting_as(self, actor: Actor) -> AbstractContextManager[None]:
+        return self._events.acting_as(actor)
 
     def record(self, event: Event) -> None:
         self._events.record(event, self)

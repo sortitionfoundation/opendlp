@@ -9,6 +9,7 @@ from opendlp.adapters.tabular_export import (
     AbstractTabularExportTarget,
     TabularData,
 )
+from opendlp.domain.activity_events import ExportedData
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet, default_worksheet_name
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import matching_attribute_column
@@ -23,6 +24,7 @@ from opendlp.domain.value_objects import (
 )
 from opendlp.service_layer.address_check_service import address_check_is_on
 from opendlp.service_layer.exceptions import AssemblyNotFoundError
+from opendlp.service_layer.export_activity import record_export
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
 from opendlp.service_layer.permissions import (
     require_project_permission,
@@ -402,6 +404,7 @@ def export_dashboard_report(
     sheet_title = sheet_title or default_worksheet_name(EXPORT_KIND)
     report = get_assembly_dashboard_report(uow, user_id, assembly_id)
     target.write_sheet(sheet_title, build_dashboard_table(report))
+    record_export(uow, assembly_id, ExportedData.DASHBOARD, target)
 
 
 @require_project_permission(ProjectPermission.EXPORT_REPORTS)

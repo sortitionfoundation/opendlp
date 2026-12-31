@@ -346,6 +346,7 @@ def register_before_request_handlers(app: Flask) -> None:
         - the request path
         - a UUID for this request - so we can find all log messages for a request easily
         - the origin of the request
+        - the id of the user whose session it is, if there is one
 
         Idea from https://www.structlog.org/en/25.5.0/contextvars.html#example-flask-and-thread-local-data
         """
@@ -355,6 +356,9 @@ def register_before_request_handlers(app: Flask) -> None:
             request_id=str(uuid.uuid4()),
             peer=request.access_route[0],
         )
+        user_id = bootstrap.signed_in_user_id()
+        if user_id is not None:
+            structlog.contextvars.bind_contextvars(user_id=str(user_id))
 
     @app.before_request
     def log_request_started() -> None:

@@ -2,7 +2,8 @@
 ABOUTME: Provides CRUD, CSV import and percentage-driven min/max for assembly targets"""
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
@@ -13,7 +14,10 @@ from sortition_algorithms.features import FeatureCollection
 from sqlalchemy.orm.attributes import flag_modified
 
 from opendlp.adapters.sortition_data_adapter import OpenDLPDataAdapter
+from opendlp.domain.activity_events import TargetsDeleted, TargetsSaved
+from opendlp.domain.assembly import Assembly
 from opendlp.domain.permissions import ProjectPermission
+from opendlp.domain.target_changes import read_targets, target_changes
 from opendlp.domain.targets import (
     MAX_COMMENT_LENGTH,
     MAX_SOURCE_URL_LENGTH,
@@ -271,6 +275,25 @@ def _get_value(category: TargetCategory, value_id: uuid.UUID) -> TargetValue:
     return existing
 
 
+@contextmanager
+def track_target_changes(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> Iterator[dict[str, Any]]:
+    """Give the block a dict that holds, once the block ends, what it changed in the project's targets.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    before = read_targets(uow.target_categories.get_by_assembly_id(assembly_id))
+    changes: dict[str, Any] = {}
+    yield changes
+    # Written first, so that reading the targets back finds what was added.
+    uow.flush()
+    changes.update(target_changes(before, read_targets(uow.target_categories.get_by_assembly_id(assembly_id))))
+
+
+def _record_saved(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, changes: dict[str, Any]) -> None:
+    if changes:
+        uow.record(TargetsSaved(assembly_id, changes=changes))
+
+
 def create_target_category(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -314,7 +337,9 @@ def create_target_category(
             for value_name in sorted(value_counts.keys()):
                 category.add_value(TargetValue(value=value_name, min=0, max=0))
 
-    uow.target_categories.add(category)
+    with track_target_changes(uow, assembly_id) as changes:
+        uow.target_categories.add(category)
+    _record_saved(uow, assembly_id, changes)
     return category.create_detached_copy()
 
 
@@ -365,8 +390,10 @@ def add_target_value(
         comment=comment,
     )
     target_val.apply_percentage(assembly.number_to_select)
-    category.add_value(target_val)
-    flag_modified(category, "values")
+    with track_target_changes(uow, assembly_id) as changes:
+        category.add_value(target_val)
+        flag_modified(category, "values")
+    _record_saved(uow, assembly_id, changes)
 
     return category.create_detached_copy()
 
@@ -400,6 +427,8 @@ def update_target_value(
     - A percentage is applied first, so an explicit min/max in the same
       submission wins and breaks the link.
     - Clearing the percentage leaves min/max and `minmax_manual` alone.
+
+    Records nothing: the caller knows why the value is changing, and records that.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -511,7 +540,10 @@ def delete_targets_for_assembly(
         if blocks:
             raise TargetLinkedError(blocks)
     release_links_before_deleting_all(uow, assembly_id)
-    return uow.target_categories.delete_all_for_assembly(assembly_id)
+    count = uow.target_categories.delete_all_for_assembly(assembly_id)
+    if count:
+        uow.record(TargetsDeleted(assembly_id, category_count=count))
+    return count
 
 
 def relink_target_value_to_percentage(
@@ -533,9 +565,11 @@ def relink_target_value_to_percentage(
     category = _get_category(uow, assembly_id, category_id)
     target_value = _get_value(category, value_id)
 
-    target_value.relink_to_percentage(assembly.number_to_select)
-    category.updated_at = datetime.now(UTC)
-    flag_modified(category, "values")
+    with track_target_changes(uow, assembly_id) as changes:
+        target_value.relink_to_percentage(assembly.number_to_select)
+        category.updated_at = datetime.now(UTC)
+        flag_modified(category, "values")
+    _record_saved(uow, assembly_id, changes)
 
     return category.create_detached_copy()
 
@@ -613,6 +647,16 @@ def save_all_targets(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_TARGETS)
+    with track_target_changes(uow, assembly_id) as changes:
+        saved = _apply_target_edits(uow, assembly, edits, force_unlink)
+    _record_saved(uow, assembly_id, changes)
+    return saved
+
+
+def _apply_target_edits(
+    uow: AbstractUnitOfWork, assembly: Assembly, edits: list[TargetCategoryEdit], force_unlink: bool
+) -> list[TargetCategory]:
+    assembly_id = assembly.id
     number_to_select = assembly.number_to_select
     naming = _CategoryNaming(uow, assembly_id, edits)
     _guard_linked_categories(uow, assembly_id, edits, force_unlink)

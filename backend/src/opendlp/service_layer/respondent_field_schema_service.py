@@ -3,10 +3,11 @@ ABOUTME: Read, populate, edit, order and initialise the questions, and add, edit
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from opendlp.config import to_bool
-from opendlp.domain import events
+from opendlp.domain import activity_events, events
+from opendlp.domain.activity_log import changed_values, length_change, value_change
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_content_block import (
     FieldSection,
@@ -188,8 +189,7 @@ def populate_schema_from_headers(
         )
 
     uow.respondent_field_definitions.bulk_add(rows)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    uow.record(activity_events.RespondentFieldsAdded(assembly_id, field_keys=tuple(row.field_key for row in rows)))
     return len(rows)
 
 
@@ -210,8 +210,7 @@ def initialise_empty_schema(
         return 0
     rows = _build_fixed_rows(assembly_id)
     uow.respondent_field_definitions.bulk_add(rows)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    uow.record(activity_events.RespondentFieldsAdded(assembly_id, field_keys=tuple(row.field_key for row in rows)))
     return len(rows)
 
 
@@ -284,8 +283,7 @@ def add_field(
     )
     _place_after(uow, assembly_id, field, after)
     uow.respondent_field_definitions.add(field)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    uow.record(activity_events.RespondentFieldAdded(assembly_id, field_id=field.id, field_key=field.field_key))
     return field.create_detached_copy()
 
 
@@ -301,6 +299,38 @@ def _place_after(
         return
     items.insert(refs.index(after) + 1, new_item)
     renumber(items)
+
+
+def _field_reading(field: RespondentFieldDefinition) -> dict[str, Any]:
+    """What a field says now, to compare before and after a change."""
+    return {
+        "label": field.label,
+        "field_type": field.field_type,
+        "options": ", ".join(option.value for option in field.options or []),
+        "option_help_text": {option.value: option.help_text for option in field.options or []},
+        "on_registration_page": field.on_registration_page,
+        "help_text": field.help_text,
+    }
+
+
+def _record_field_changed(
+    uow: AbstractUnitOfWork, assembly_id: uuid.UUID, field: RespondentFieldDefinition, before: dict[str, Any]
+) -> None:
+    """Say what changed about a field, or only that the questions were saved if nothing did."""
+    after = _field_reading(field)
+    old_hints, hints = before.pop("option_help_text"), after.pop("option_help_text")
+    changes = changed_values(before, after)
+    if any(hints.get(value, hint) != hint for value, hint in old_hints.items()):
+        changes["option_help_text"] = None
+    if changes:
+        uow.record(
+            activity_events.RespondentFieldChanged(
+                assembly_id, field_id=field.id, field_key=field.field_key, changes=changes
+            )
+        )
+        return
+    uow.record(events.RegistrationQuestionsChanged(assembly_id))
+    uow.record(events.RespondentSchemaChanged(assembly_id))
 
 
 def _refuse_retyping_a_derivation_source(uow: AbstractUnitOfWork, assembly_id: uuid.UUID, field_key: str) -> None:
@@ -371,6 +401,7 @@ def update_field(
     if options is not _UNSET_OPTIONS:
         renames, removed_values = _option_changes(field, options, option_renames)
         _refuse_emptying_small_mappings(uow, assembly_id, field.field_key, removed_values)
+    before = _field_reading(field)
     try:
         field.update(
             label=label,
@@ -400,8 +431,7 @@ def update_field(
         # Options replaced wholesale drop mapping keys the same way removing
         # them one at a time does; a key that can never match again is stale.
         _drop_small_mapping_keys(uow, assembly_id, field.field_key, removed_values)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    _record_field_changed(uow, assembly_id, field, before)
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
 
@@ -494,7 +524,7 @@ def guess_field_types(
             continue
 
     if changed:
-        uow.record(events.RegistrationQuestionsChanged(assembly_id))
+        uow.record(activity_events.FieldTypesGuessed(assembly_id, types=changed))
     return changed
 
 
@@ -523,9 +553,9 @@ def add_choice_option(
     if any(o.value == value for o in new_options):
         raise FieldDefinitionConflictError(_l("Option '%(value)s' already exists", value=value))
     new_options.append(ChoiceOption(value=value, help_text=help_text))
+    before = _field_reading(field)
     field.update(options=new_options)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    _record_field_changed(uow, assembly_id, field, before)
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
 
@@ -560,13 +590,13 @@ def update_choice_option(
     updated_options = [
         ChoiceOption(value=new_value, help_text=new_help_text) if o.value == old_value else o for o in existing
     ]
+    before = _field_reading(field)
     field.update(options=updated_options)
     if new_value != old_value:
         # A small mapping keyed on the old option value would go silently stale,
         # producing wrong derived data with no visible symptom — rename in step.
         _rename_small_mapping_keys(uow, assembly_id, field.field_key, old_value, new_value)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    _record_field_changed(uow, assembly_id, field, before)
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
 
@@ -660,12 +690,12 @@ def remove_choice_option(
     if not remaining:
         raise FieldDefinitionConflictError(_l("A choice field must keep at least one option"))
     _refuse_emptying_small_mappings(uow, assembly_id, field.field_key, {value})
+    before = _field_reading(field)
     field.update(options=remaining)
     # A mapping entry keyed on the removed option can never match again; drop
     # it so the config mirrors the source's real option set.
     _drop_small_mapping_keys(uow, assembly_id, field.field_key, {value})
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    _record_field_changed(uow, assembly_id, field, before)
     detached: RespondentFieldDefinition = field.create_detached_copy()
     return detached
 
@@ -713,8 +743,8 @@ def reorder_form_items(
     if len(ordered) != len(set(ordered)) or set(ordered) != set(by_ref):
         raise _list_changed_error()
     renumber([by_ref[ref] for ref in ordered])
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    if ordered != list(by_ref):
+        uow.record(activity_events.FormItemsReordered(assembly_id))
 
 
 def move_form_item(
@@ -748,8 +778,7 @@ def move_form_item(
     items.insert(destination, item)
     if destination != index:
         renumber(items)
-        uow.record(events.RegistrationQuestionsChanged(assembly_id))
-        uow.record(events.RespondentSchemaChanged(assembly_id))
+        uow.record(activity_events.FormItemsReordered(assembly_id))
     return destination + 1, len(items)
 
 
@@ -790,7 +819,7 @@ def add_content_block(
         raise _block_invalid_error() from exc
     _place_after(uow, assembly_id, block, after)
     uow.registration_content_blocks.add(block)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
+    uow.record(activity_events.ContentBlockAdded(assembly_id, block_id=block.id, heading=block.heading))
     return block.create_detached_copy()
 
 
@@ -808,11 +837,20 @@ def update_content_block(
     """
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     block = _load_block(uow, assembly_id, block_id)
+    old_heading, old_body = block.heading, block.body_html
     try:
         block.update(heading=heading, body_html=body_html)
     except ValueError as exc:
         raise _block_invalid_error() from exc
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
+    changes: dict[str, Any] = {}
+    if block.heading != old_heading:
+        changes["heading"] = value_change(old_heading, block.heading)
+    if block.body_html != old_body:
+        changes["body_html"] = length_change(old_body, block.body_html)
+    if changes:
+        uow.record(
+            activity_events.ContentBlockChanged(assembly_id, block_id=block.id, heading=block.heading, changes=changes)
+        )
     return block.create_detached_copy()
 
 
@@ -829,7 +867,7 @@ def delete_content_block(
     require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.EDIT_RESPONDENT_FIELDS)
     block = _load_block(uow, assembly_id, block_id)
     uow.registration_content_blocks.delete(block)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
+    uow.record(activity_events.ContentBlockDeleted(assembly_id, block_id=block.id, heading=block.heading))
 
 
 def delete_derived_field(
@@ -921,8 +959,7 @@ def delete_field(
             _l("'%(key)s' cannot be deleted — it is used by the address check", key=field.field_key)
         )
     uow.respondent_field_definitions.delete(field)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    uow.record(activity_events.RespondentFieldDeleted(assembly_id, field_id=field.id, field_key=field.field_key))
 
 
 # ---------------------------------------------------------------------------
@@ -1027,8 +1064,7 @@ def apply_reconciliation(
         for i, key in enumerate(diff.new_keys)
     ]
     uow.respondent_field_definitions.bulk_add(new_rows)
-    uow.record(events.RegistrationQuestionsChanged(assembly_id))
-    uow.record(events.RespondentSchemaChanged(assembly_id))
+    uow.record(activity_events.RespondentFieldsAdded(assembly_id, field_keys=tuple(diff.new_keys)))
     return len(new_rows)
 
 

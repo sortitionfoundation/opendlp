@@ -10,6 +10,7 @@ from opendlp.config import (
     get_max_images_per_assembly,
     get_registration_image_max_edge_px,
 )
+from opendlp.domain import activity_events
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.registration_image import (
     RegistrationImage,
@@ -57,6 +58,7 @@ def add_registration_image(
     if existing is not None:
         if existing.alt != alt:
             existing.alt = alt
+            uow.record(activity_events.RegistrationImageAltTextChanged(assembly_id, image_id=existing.id))
             uow.commit()
         return existing.create_detached_copy()
 
@@ -72,6 +74,7 @@ def add_registration_image(
         original_filename=sanitise_original_filename(original_filename),
     )
     uow.registration_images.add(image)
+    uow.record(activity_events.RegistrationImageAdded(assembly_id, image_id=image.id))
     return image.create_detached_copy()
 
 
@@ -90,6 +93,7 @@ def delete_registration_image(
     if image is None or image.assembly_id != assembly_id:
         raise RegistrationImageNotFoundError(f"Image {image_id} not found for this registration page")
     uow.registration_images.delete(image)
+    uow.record(activity_events.RegistrationImageDeleted(assembly_id, image_id=image.id))
 
 
 def set_registration_image_alt(
@@ -99,7 +103,9 @@ def set_registration_image_alt(
     image: RegistrationImage | None = uow.registration_images.get(image_id)
     if image is None or image.assembly_id != assembly_id:
         raise RegistrationImageNotFoundError(f"Image {image_id} not found for this registration page")
-    image.alt = alt
+    if image.alt != alt:
+        image.alt = alt
+        uow.record(activity_events.RegistrationImageAltTextChanged(assembly_id, image_id=image.id))
     return image.create_detached_copy()
 
 

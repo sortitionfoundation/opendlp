@@ -5,6 +5,7 @@ import click
 from click.exceptions import Exit
 
 from opendlp.bootstrap import bootstrap, get_gsheet_source_factory, get_task_runner
+from opendlp.domain.activity_log import Actor
 from opendlp.service_layer.monitoring import run_monitoring_selection
 
 
@@ -26,6 +27,7 @@ def run_selection(ctx: click.Context, strict: bool) -> None:
     """Run one full monitor selection. Intended at the end of deploy."""
     session_factory = ctx.obj.get("session_factory") if ctx.obj else None
     uow = bootstrap(session_factory=session_factory)
+    uow.act_as(Actor.system())
     with uow:
         result = run_monitoring_selection(uow, get_task_runner(), get_gsheet_source_factory())
 

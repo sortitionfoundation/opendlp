@@ -22,6 +22,7 @@ from opendlp.service_layer.address_review_service import (
     get_address_review,
 )
 from opendlp.service_layer.exceptions import InsufficientPermissions, ProjectArchived, RespondentNotFoundError
+from tests.fakes.activity import was_recorded
 from tests.unit.address_check_helpers import (
     add_admin,
     add_invited,
@@ -225,7 +226,7 @@ class TestDecide:
         comment = respondent.comments[-1]
         assert (comment.action, comment.author_id) == (RespondentAction.ADDRESS_CHECK, project["user"].id)
         assert comment.text == "Address check: CHECK → OK. rang them"
-        assert uow.events == [events.RespondentsChanged(project["assembly"].id)]
+        assert was_recorded(uow, events.RespondentsChanged, project["assembly"].id)
 
     def test_ok_without_naming_an_address_and_without_a_note(self, uow, project):
         self._decide(uow, project, "wrong_postcode", AddressCheckDecision.OK)
@@ -301,7 +302,7 @@ class TestUndo:
         respondent = project["wrong_number"]
         assert respondent.address_check is AddressCheckState.CHECK
         assert respondent.comments[-1].text == "Address check: BAD → CHECK. Decision cleared. wrong person"
-        assert uow.events == [events.RespondentsChanged(project["assembly"].id)]
+        assert was_recorded(uow, events.RespondentsChanged, project["assembly"].id)
 
     def test_puts_back_the_address_the_matcher_found(self, uow, project):
         decide_address_check(

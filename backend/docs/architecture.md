@@ -217,6 +217,11 @@ publishing or reopening it, regenerate that page's form too - by a direct
 call, since nothing else reacts to them. See
 [registration-questions-list.md](registration-questions-list.md#keeping-the-form-in-step-with-the-list).
 
+The activity log is the third, and the widest: `activity_log_service.record_entry`
+is registered for `ActivityEvent`, the base class of every event that belongs in
+a project's log, and writes one entry for each. See
+[activity-log.md](activity-log.md).
+
 This follows chapter 8 of *Architecture Patterns with Python*, with two
 departures. Events are recorded on the UnitOfWork, not on aggregates, because
 bulk repository writes have no aggregate to hold them. And handlers run when
@@ -227,11 +232,15 @@ explicitly. There are events but no commands.
 
 How it works:
 
-- `domain/events.py` holds the events: frozen dataclasses, named in the past
-  tense, carrying ids and small values and never personal data.
+- `domain/events.py` holds the events, and `domain/activity_events.py` those
+  for the activity log: frozen dataclasses, named in the past tense, carrying
+  ids and small values and never personal data.
 - A service says something happened with `uow.record(event)`. The handlers
-  listed for that event's exact type in `service_layer/handlers.py` run
-  there and then as `handler(event, uow)`, inside the caller's transaction.
+  listed in `service_layer/handlers.py` for that event's type, **or for any of
+  its base classes**, run there and then as `handler(event, uow)`, inside the
+  caller's transaction. So `RespondentEdited`, which is both an `ActivityEvent`
+  and a `RespondentsChanged`, writes a log entry and queues the automatic
+  export. A handler listed for two of an event's bases runs once.
   `build_event_handlers(task_runner)` builds that table with the adapters the
   handlers need already supplied, and `bootstrap.default_event_handlers()`
   gives it to every UnitOfWork that is not handed its own.
@@ -250,6 +259,21 @@ How it works:
   code is in `UnitOfWorkEvents` (`service_layer/unit_of_work_events.py`); each
   UnitOfWork implementation owns one, delegates to it, and tells it when the
   context was entered, committed or rolled back.
+
+A UnitOfWork also holds the **actor**: who is behind the work in progress. The
+entrypoint sets it, because only the entrypoint knows, and the activity log is
+what reads it. No service takes an extra parameter for it.
+
+- `bootstrap.get_flask_uow()` acts as the signed-in user.
+- The public registration form acts as `Actor.public()`, whoever is signed in.
+- A Celery task acts as `Actor.system()`, and a selection task then as the user
+  who started the run, once it has read the run's record.
+- Anywhere else, a CLI command say, calls `uow.act_as(Actor.user(user_id))` or
+  `uow.act_as(Actor.system())` itself.
+- `with uow.acting_as(actor):` puts part of the work down to someone else.
+
+Recording an `ActivityEvent` with no actor set raises `MissingActorError`, so an
+entrypoint that forgets fails in its first test.
 
 Which to reach for:
 

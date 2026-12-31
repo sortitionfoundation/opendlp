@@ -31,6 +31,14 @@ msgid ""
 "are eligible."
 msgstr ""
 
+#: src/opendlp/domain/activity_log.py
+msgid "A member of the public"
+msgstr ""
+
+#: src/opendlp/domain/activity_log.py
+msgid "The system"
+msgstr ""
+
 #: src/opendlp/domain/address_check.py
 msgid "Not checked"
 msgstr ""
@@ -730,6 +738,7 @@ msgid "In Google Sheets"
 msgstr "A Google Táblázatban"
 
 #: src/opendlp/domain/value_objects.py
+#: src/opendlp/service_layer/activity_log_text.py
 msgid "Decide later"
 msgstr "Később döntöm el"
 
@@ -1084,6 +1093,7 @@ msgid "Enter the title for this project"
 msgstr "Add meg a projekt címét"
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: templates/backoffice/project_details/_rows.html
 #: templates/backoffice/registration/_step_email.html
 msgid "Framing question"
@@ -1094,6 +1104,7 @@ msgid "Optional — the question the event is convened to answer"
 msgstr "Nem kötelező – a téma, amelynek megvitatására az esemény összeül"
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: templates/backoffice/project_details/_rows.html
 msgid "First event date"
 msgstr "Az első esemény időpontja"
@@ -1102,7 +1113,9 @@ msgstr "Az első esemény időpontja"
 msgid "Optional — when the event first meets"
 msgstr "Nem kötelező – az esemény első ülésének időpontja"
 
-#: src/opendlp/entrypoints/forms.py templates/backoffice/assembly_targets.html
+#: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_targets.html
 #: templates/backoffice/project_details/_rows.html
 #: templates/public/_hero_demo.html
 msgid "Panel size"
@@ -1239,7 +1252,9 @@ msgstr ""
 "Válassza ki az ID oszlop, a Cím oszlopok és a Megőrizendő oszlopok "
 "alapértelmezett beállításaihoz használni kívánt Csoport beállítást."
 
-#: src/opendlp/entrypoints/forms.py templates/backoffice/data_source/_form.html
+#: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_form.html
 #: templates/backoffice/data_source/_parts.html
 msgid "ID column"
 msgstr "ID oszlop"
@@ -1253,6 +1268,7 @@ msgstr ""
 "ez felülíródik, ha a Csapat beállítás nem „Egyéni”."
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: templates/backoffice/data_source/_parts.html
 msgid "Address columns"
 msgstr "Cím oszlopok"
@@ -1268,6 +1284,7 @@ msgstr ""
 "kerül, ha a Csapat beállítás nem 'Egyedi'."
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: templates/backoffice/data_source/_parts.html
 msgid "Columns to keep"
 msgstr "Megtartandó oszlopok"
@@ -1399,6 +1416,7 @@ msgid "Optional — min and max are calculated from this"
 msgstr "Nem kötelező – a minimum és a maximum ebből adódik"
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: src/opendlp/service_layer/selection_report.py
 #: templates/backoffice/components/db_selection_progress_modal.html
 #: templates/backoffice/targets/bulk_edit_form.html
@@ -1408,6 +1426,7 @@ msgid "Min"
 msgstr "Min."
 
 #: src/opendlp/entrypoints/forms.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: src/opendlp/service_layer/selection_report.py
 #: templates/backoffice/components/db_selection_progress_modal.html
 #: templates/backoffice/targets/bulk_edit_form.html
@@ -2640,6 +2659,7 @@ msgid "Checkbox (can be left unanswered)"
 msgstr "Jelölőnégyzet (üresen hagyható)"
 
 #: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
+#: src/opendlp/service_layer/activity_log_text.py
 #: templates/backoffice/components/rich_editor.html
 #: templates/backoffice/respondent_field_schema/_block_modal.html
 msgid "Text"
@@ -2713,6 +2733,7 @@ msgstr ""
 "szerepel"
 
 #: src/opendlp/entrypoints/blueprints/respondent_field_schema.py
+#: src/opendlp/service_layer/activity_log_text.py
 msgid "Heading"
 msgstr "Címsor"
 
@@ -3263,6 +3284,883 @@ msgstr "A kiválasztás eredményeinek írása az adatbázisba"
 #, python-format
 msgid "Writing results to database failed: %(error)s"
 msgstr "Az eredmények adatbázisba írása sikertelen: %(error)s"
+
+#: src/opendlp/service_layer/activity_log_service.py
+msgid "Write something first"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_service.py
+#, python-format
+msgid "A comment can have at most %(limit)s characters"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_service.py
+msgid "There is no text to remove"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "a deleted user"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "a deleted respondent"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "an unknown user"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s made a change"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py templates/admin/projects.html
+msgid "Title"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_step_email.html
+msgid "Reply-to name"
+msgstr "Név a válaszokhoz"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Reply-to email"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py templates/admin/projects.html
+#: templates/backoffice/project_details/_data_source_card.html
+msgid "Data source"
+msgstr "Adatforrás"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_form.html
+#: templates/backoffice/project_details/_data_source_card.html
+msgid "Target data source"
+msgstr "Célszámok adatforrása"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_form.html
+#: templates/backoffice/project_details/_data_source_card.html
+msgid "Respondents data source"
+msgstr "Jelentkezők adatforrása"
+
+#: src/opendlp/service_layer/activity_log_text.py templates/admin/users.html
+#: templates/backoffice/assembly_respondents.html
+#: templates/backoffice/components/db_selection_progress_modal.html
+#: templates/backoffice/components/registration_page_list.html
+msgid "Name"
+msgstr "Név"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_selection.html
+#: templates/backoffice/assembly_view_respondent.html
+#: templates/backoffice/targets/bulk_edit_form.html
+#: templates/backoffice/targets/category_block.html
+msgid "Comment"
+msgstr "Megjegyzés"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/targets/bulk_edit_form.html
+#: templates/backoffice/targets/category_block.html
+msgid "Source of population figures"
+msgstr "Népességi adatok forrása"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Population share"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Language"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "URL"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/components/registration_page_list.html
+#: templates/backoffice/registration/_step_page.html
+#: templates/backoffice/registration/_step_preview.html
+msgid "Short URL"
+msgstr "Rövid URL"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_registration.html
+#: templates/backoffice/registration/_step_intro.html
+msgid "Intro"
+msgstr "Bevezető"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_step_intro.html
+msgid "Intro style"
+msgstr "Bevezető stílusa"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Form HTML"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/assembly_registration.html
+#: templates/backoffice/registration/_step_thank_you.html
+msgid "Thank-you page"
+msgstr "Köszönőoldal"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_step_thank_you.html
+msgid "Standard thank-you page"
+msgstr "Alapértelmezett köszönőoldal"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_modals.html
+msgid "Label"
+msgstr "Címke"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/respondent_field_schema/_editor.html
+#: templates/backoffice/respondent_field_schema/_field_modal.html
+msgid "Type"
+msgstr "Típus"
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_parts.html
+#: templates/backoffice/respondent_field_schema/_field_modal.html
+msgid "Options"
+msgstr "Beállítások"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Hints for the options"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "On the registration page"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Hint"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Subject"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/registration/_step_email.html
+msgid "Email body"
+msgstr "E-mail törzse"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Settings reviewed"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Check for the same address"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Selection algorithm"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_parts.html
+msgid "Respondents tab"
+msgstr "Jelentkezők munkalapja"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Targets tab"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Respondents tab for replacements"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Targets tab for replacements"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#: templates/backoffice/data_source/_parts.html
+msgid "Already selected tab"
+msgstr "Már kiválasztottak munkalap"
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Create a tab of the remaining respondents"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "The address check was not used"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Statuses: %(statuses)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Addresses that are OK: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Addresses to check: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Respondents whose result changed: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Decisions of Bad that were cleared: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(field)s: from %(old)s to %(new)s characters"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(field)s: %(old)s → %(new)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(field)s changed"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "nothing"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "on"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "off"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Added %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Removed %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "Changed the order"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s replied"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s left a comment"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s removed the text of a comment"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project, with its data in Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project from a CSV of targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project from a CSV of respondents"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the project as a copy of %(title)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the project details"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed where the project's data comes from"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s archived the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s unarchived the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added %(member)s to the team as %(role)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the role of %(member)s from %(old_role)s to %(role)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s removed %(member)s from the team"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"The min and max of targets were worked out again for the panel size "
+"%(who)s set"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s replaced the targets with %(count)s from a CSV"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s imported %(num)s target from a CSV"
+msgid_plural "%(who)s imported %(num)s targets from a CSV"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted all the targets (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s accepted all the suggested changes to the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s accepted a suggested change to the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s replaced the respondents with %(num)s person from a CSV"
+msgid_plural "%(who)s replaced the respondents with %(num)s people from a CSV"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s imported %(num)s respondent from a CSV"
+msgid_plural "%(who)s imported %(num)s respondents from a CSV"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added the respondent %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s edited the details of %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the status of %(name)s from %(old_status)s to %(status)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted the personal data of a respondent"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s left a comment on %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s reset %(num)s respondent to the pool"
+msgid_plural "%(who)s reset %(num)s respondents to the pool"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted all the respondents (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s started a test selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s started a replacement selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s started a selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s's test selection finished. People selected: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s's replacement selection finished. People selected: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s's selection finished. People selected: %(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "something went wrong"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "another task was already writing to the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "it took too long"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "it could not be started"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "it stopped unexpectedly"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "Deleting old tabs from the Google Sheet failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "A test selection failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "A replacement selection failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "A selection failed: %(reason)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled deleting old tabs from the Google Sheet"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled a test selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled a replacement selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cancelled a selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted %(num)s old tab from the Google Sheet"
+msgid_plural "%(who)s deleted %(num)s old tabs from the Google Sheet"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the respondents"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the people selected"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the remaining respondents"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the targets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the dashboard"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the report on a selection"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "the invited addresses"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "some data"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(what)s (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s exported %(what)s to Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s downloaded %(what)s as a CSV"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned on the automatic export to Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned off the automatic export to Google Sheets"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "The automatic export to Google Sheets stopped working"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "The automatic export to Google Sheets is working again"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "a registration page"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the registration page %(page)s as a copy of %(source)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s edited the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"%(who)s set the form of the registration page %(page)s to be generated "
+"from the questions"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"%(who)s set the form of the registration page %(page)s to be edited by "
+"hand"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s allowed more than one registration page"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s limited the project to one registration page"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s published the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s unpublished the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s closed the registration page %(page)s by archiving the project"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s closed the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s reopened the registration page %(page)s in test mode"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s reopened the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned on the auto-reply of the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned off the auto-reply of the registration page %(page)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"%(who)s changed which email the registration page %(page)s sends as its "
+"auto-reply"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added the question %(field)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the question %(field)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted the question %(field)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added %(num)s question: %(fields)s"
+msgid_plural "%(who)s added %(num)s questions: %(fields)s"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s set the types of questions from the answers given"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the order of the questions"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+msgid "with no heading"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added text to the registration questions: %(heading)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed text among the registration questions: %(heading)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted text from the registration questions: %(heading)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s linked the target %(target)s to the questions (%(method)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s linked the target %(target)s to the question %(field)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s updated the options of %(field)s from the target %(target)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s unlinked the target %(target)s from its question"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s uploaded a mapping file for %(field)s with %(count)s rows"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid ""
+"%(who)s worked out %(field)s again for every respondent. Values changed: "
+"%(count)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the selection settings"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the settings for CSV files"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s set up the project's Google Sheet"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the settings of the project's Google Sheet"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added an image for the registration pages"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the alt text of a registration page image"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted a registration page image"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s added the document %(label)s for the registration pages"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s renamed the registration page document %(old_label)s to %(label)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted the registration page document %(label)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s created the email %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s edited the email %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted the email %(name)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned on the address check"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s turned off the address check"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s changed the questions the address check uses to %(fields)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s uploaded the invited addresses (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s deleted all the invited addresses (%(count)s)"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s decided the address check of %(name)s: %(decision)s"
+msgstr ""
+
+#: src/opendlp/service_layer/activity_log_text.py
+#, python-format
+msgid "%(who)s cleared the address check decision for %(name)s"
+msgstr ""
 
 #: src/opendlp/service_layer/address_check_service.py
 msgid "Choose the question that holds the postcode"
@@ -5204,10 +6102,6 @@ msgid "Last updated"
 msgstr ""
 
 #: templates/admin/projects.html
-msgid "Title"
-msgstr ""
-
-#: templates/admin/projects.html
 msgid "Order"
 msgstr ""
 
@@ -5234,11 +6128,6 @@ msgid "%(num)d project"
 msgid_plural "%(num)d projects"
 msgstr[0] ""
 msgstr[1] ""
-
-#: templates/admin/projects.html
-#: templates/backoffice/project_details/_data_source_card.html
-msgid "Data source"
-msgstr "Adatforrás"
 
 #: templates/admin/projects.html
 msgid "Member"
@@ -5608,12 +6497,6 @@ msgstr "Exportálás"
 msgid "Users found: %(count)s"
 msgstr "Talált felhasználók: %(count)s"
 
-#: templates/admin/users.html templates/backoffice/assembly_respondents.html
-#: templates/backoffice/components/db_selection_progress_modal.html
-#: templates/backoffice/components/registration_page_list.html
-msgid "Name"
-msgstr "Név"
-
 #: templates/admin/users.html
 msgid "2FA"
 msgstr "2FA"
@@ -5793,18 +6676,8 @@ msgid "Name and URLs"
 msgstr "Név és URL-ek"
 
 #: templates/backoffice/assembly_registration.html
-#: templates/backoffice/registration/_step_intro.html
-msgid "Intro"
-msgstr "Bevezető"
-
-#: templates/backoffice/assembly_registration.html
 msgid "Form"
 msgstr "Űrlap"
-
-#: templates/backoffice/assembly_registration.html
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "Thank-you page"
-msgstr "Köszönőoldal"
 
 #: templates/backoffice/assembly_registration.html
 #: templates/backoffice/registration/_step_email.html
@@ -6077,13 +6950,6 @@ msgstr "Elkezdve"
 #: templates/public/_hero_demo.html
 msgid "Completed At"
 msgstr "Befejezve"
-
-#: templates/backoffice/assembly_selection.html
-#: templates/backoffice/assembly_view_respondent.html
-#: templates/backoffice/targets/bulk_edit_form.html
-#: templates/backoffice/targets/category_block.html
-msgid "Comment"
-msgstr "Megjegyzés"
 
 #: templates/backoffice/assembly_selection.html
 msgid "Download selected CSV"
@@ -7147,12 +8013,6 @@ msgid "Copy the full URL for %(name)s"
 msgstr "%(name)s teljes URL címének másolása"
 
 #: templates/backoffice/components/registration_page_list.html
-#: templates/backoffice/registration/_step_page.html
-#: templates/backoffice/registration/_step_preview.html
-msgid "Short URL"
-msgstr "Rövid URL"
-
-#: templates/backoffice/components/registration_page_list.html
 #, python-format
 msgid "Copy the short URL for %(name)s"
 msgstr "%(name)s rövid URL címének másolása"
@@ -7763,11 +8623,6 @@ msgstr ""
 "Az újbóli választáshoz töröld őket."
 
 #: templates/backoffice/data_source/_form.html
-#: templates/backoffice/project_details/_data_source_card.html
-msgid "Target data source"
-msgstr "Célszámok adatforrása"
-
-#: templates/backoffice/data_source/_form.html
 msgid ""
 "If you're not sure, select \"Decide later\" — you can return here when "
 "you know. \"Create inside OpenDLP\" can mean entering targets by hand or "
@@ -7778,11 +8633,6 @@ msgstr ""
 "később visszatérhetsz, ha már tudod. A „Létrehozás az OpenDLP-ben” "
 "jelentheti a célszámok kézi megadását vagy létrehozásukat importált "
 "jelentkezőadatokból – ehhez menj a Célszámok fülre."
-
-#: templates/backoffice/data_source/_form.html
-#: templates/backoffice/project_details/_data_source_card.html
-msgid "Respondents data source"
-msgstr "Jelentkezők adatforrása"
 
 #: templates/backoffice/data_source/_form.html
 msgid ""
@@ -7889,10 +8739,6 @@ msgid "Configure the tabs used for the initial selection process."
 msgstr "Állítsd be a kezdeti kiválasztási folyamathoz használt munkalapokat."
 
 #: templates/backoffice/data_source/_parts.html
-msgid "Respondents tab"
-msgstr "Jelentkezők munkalapja"
-
-#: templates/backoffice/data_source/_parts.html
 msgid "e.g., Respondents"
 msgstr "például: Jelentkezők"
 
@@ -7931,10 +8777,6 @@ msgstr ""
 "tartalmazó munkalap."
 
 #: templates/backoffice/data_source/_parts.html
-msgid "Already selected tab"
-msgstr "Már kiválasztottak munkalap"
-
-#: templates/backoffice/data_source/_parts.html
 msgid "e.g., Selected"
 msgstr "például: Kiválasztottak"
 
@@ -7945,11 +8787,6 @@ msgid ""
 msgstr ""
 "A korábban kiválasztott résztvevőket tartalmazó munkalap (a pótlás során "
 "való kizáráshoz)."
-
-#: templates/backoffice/data_source/_parts.html
-#: templates/backoffice/respondent_field_schema/_field_modal.html
-msgid "Options"
-msgstr "Beállítások"
 
 #: templates/backoffice/data_source/_parts.html
 msgid "Automatically generate a tab with the remaining respondents."
@@ -8751,10 +9588,6 @@ msgid "PDF file"
 msgstr "PDF fájl"
 
 #: templates/backoffice/registration/_modals.html
-msgid "Label"
-msgstr "Címke"
-
-#: templates/backoffice/registration/_modals.html
 msgid ""
 "Shown to visitors as the download link text and used as the file's "
 "display name in the asset list. Defaults to the file name."
@@ -9021,10 +9854,6 @@ msgid "Send auto-reply email"
 msgstr "Automatikus válasz e-mail küldése"
 
 #: templates/backoffice/registration/_step_email.html
-msgid "Reply-to name"
-msgstr "Név a válaszokhoz"
-
-#: templates/backoffice/registration/_step_email.html
 msgid "Also shown as who the email is from."
 msgstr "Ez jelenik meg az e-mail feladójaként is."
 
@@ -9043,10 +9872,6 @@ msgstr "E-mail tárgya"
 #: templates/backoffice/registration/_step_email.html
 msgid "Dynamic fields allowed, e.g. {{ project.title }}."
 msgstr "Dinamikus mezők használhatók, például: {{ project.title }}."
-
-#: templates/backoffice/registration/_step_email.html
-msgid "Email body"
-msgstr "E-mail törzse"
 
 #: templates/backoffice/registration/_step_email.html
 msgid ""
@@ -9293,10 +10118,6 @@ msgstr ""
 msgid "You can use classes and inline style."
 msgstr "Használhatsz osztályokat és inline stílust."
 
-#: templates/backoffice/registration/_step_intro.html
-msgid "Intro style"
-msgstr "Bevezető stílusa"
-
 #: templates/backoffice/registration/_step_page.html
 msgid "Edit URLs"
 msgstr ""
@@ -9402,10 +10223,6 @@ msgstr "Válaszd ki, mit lássanak a jelentkezők az űrlap elküldése után."
 #: templates/backoffice/registration/_step_thank_you.html
 msgid "Which thank-you page to show"
 msgstr "Melyik köszönőoldal jelenjen meg"
-
-#: templates/backoffice/registration/_step_thank_you.html
-msgid "Standard thank-you page"
-msgstr "Alapértelmezett köszönőoldal"
 
 #: templates/backoffice/registration/_step_thank_you.html
 msgid "Your own thank-you page"
@@ -9567,11 +10384,6 @@ msgstr ""
 #: templates/backoffice/respondent_field_schema/_editor.html
 msgid "Item"
 msgstr "Elem"
-
-#: templates/backoffice/respondent_field_schema/_editor.html
-#: templates/backoffice/respondent_field_schema/_field_modal.html
-msgid "Type"
-msgstr "Típus"
 
 #: templates/backoffice/respondent_field_schema/_editor.html
 msgid "Remove this heading or text from the list?"
@@ -10356,11 +11168,6 @@ msgstr "\"%(name)s\" és az összes értéke törlődik, amikor mentesz."
 #: templates/backoffice/targets/bulk_edit_form.html
 msgid "Target Name"
 msgstr "Kiválasztási szempont neve"
-
-#: templates/backoffice/targets/bulk_edit_form.html
-#: templates/backoffice/targets/category_block.html
-msgid "Source of population figures"
-msgstr "Népességi adatok forrása"
 
 #: templates/backoffice/targets/bulk_edit_form.html
 #: templates/backoffice/targets/category_block.html

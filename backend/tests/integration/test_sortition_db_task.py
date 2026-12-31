@@ -14,7 +14,7 @@ from sortition_algorithms.settings import Settings
 from opendlp import config
 from opendlp.adapters.sql_repository import SqlAlchemySelectionRunRecordRepository
 from opendlp.adapters.tabular_export import CsvExportTarget
-from opendlp.bootstrap import bootstrap
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.address_check import AddressCheckCalc
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
@@ -64,7 +64,7 @@ def assembly_with_data(postgres_session_factory):
     """
     assembly_id = uuid.uuid4()
 
-    with bootstrap(session_factory=postgres_session_factory) as uow:
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
         assembly = Assembly(assembly_id=assembly_id, title="DB Selection Test", number_to_select=2)
         uow.assemblies.add(assembly)
 
@@ -105,7 +105,7 @@ def assembly_with_data(postgres_session_factory):
 def _make_run_record(assembly_id: uuid.UUID, postgres_session_factory) -> uuid.UUID:
     """Create a SelectionRunRecord in the DB and return its task_id."""
     task_id = uuid.uuid4()
-    with bootstrap(session_factory=postgres_session_factory) as uow:
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
         user = User(
             email=f"selection-runner-{uuid.uuid4().hex[:6]}@example.com",
             global_role=GlobalRole.ADMIN,
@@ -114,7 +114,7 @@ def _make_run_record(assembly_id: uuid.UUID, postgres_session_factory) -> uuid.U
         uow.users.add(user)
         uow.commit()
         user_id = user.id
-    with bootstrap(session_factory=postgres_session_factory) as uow:
+    with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
         record = SelectionRunRecord(
             assembly_id=assembly_id,
             task_id=task_id,
@@ -132,7 +132,7 @@ def _load(
     session_factory, assembly_id: uuid.UUID, settings: Settings, run_log: RecordingRunLog | None = None, **kwargs
 ) -> selection_run.LoadedData:
     kwargs.setdefault("address_check", False)
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         loaded = selection_run.load_db_selection_data(
             uow, assembly_id, settings, RunReport(), run_log=run_log or RecordingRunLog(), **kwargs
         )
@@ -154,7 +154,7 @@ def _select_and_record(session_factory, assembly_id: uuid.UUID, task_id: uuid.UU
         progress=NullProgressReporter(),
     )
     assert not isinstance(panels, selection_run.RunFailure), panels
-    with bootstrap(session_factory=session_factory) as uow:
+    with SqlAlchemyUnitOfWork(session_factory) as uow:
         return selection_run.record_db_selection(uow, task_id, assembly_id, loaded.people, panels, report)
 
 
@@ -172,7 +172,7 @@ class TestLoadDbSelectionData:
         assert "NB005" not in set(loaded.people)
         assert run_log.messages[-1] == "Database load completed successfully."
         # Loading only reads: the run's record is the task's to write
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             assert uow.selection_run_records.get_by_task_id(task_id).status == SelectionRunStatus.PENDING
 
 
@@ -184,7 +184,7 @@ class TestTargetsCheckedAgainstNumberToSelect:
     ):
         assembly_id = assembly_with_data
         # Gender's minimums add up to 2 and Age's maximums to 1, so they conflict
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             cat = TargetCategory(assembly_id=assembly_id, name="Age")
             cat.add_value(TargetValue(value="Young", min=0, max=0))
             cat.add_value(TargetValue(value="Old", min=0, max=1))
@@ -202,7 +202,7 @@ class TestTargetsCheckedAgainstNumberToSelect:
         )
 
         assert success is False
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.FAILED
@@ -221,7 +221,7 @@ class TestRecordDbSelection:
         assert _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings) is True
 
         # Verify respondent statuses
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             all_respondents = uow.respondents.get_by_assembly_id(assembly_id)
             selected = [r for r in all_respondents if r.selection_status == RespondentStatus.SELECTED]
             pool = [r for r in all_respondents if r.selection_status == RespondentStatus.POOL]
@@ -229,7 +229,7 @@ class TestRecordDbSelection:
             assert len(pool) == 3  # 2 remaining eligible + 1 ineligible
 
         # Verify run record has remaining_ids
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.COMPLETED
@@ -240,7 +240,7 @@ class TestRecordDbSelection:
         """Marking respondents selected is a change the auto-export must pick up."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assembly_export_gsheets.add(
                 AssemblyExportGSheet(
                     assembly_id=assembly_id,
@@ -253,7 +253,7 @@ class TestRecordDbSelection:
 
         with (
             patch.object(respondent_auto_export, "_get_redis", return_value=FakeRedis()),
-            bootstrap(session_factory=postgres_session_factory) as uow,
+            SqlAlchemyUnitOfWork(postgres_session_factory) as uow,
         ):
             selection_run.record_db_selection(
                 uow,
@@ -274,13 +274,13 @@ class TestRecordDbSelection:
         """A cancel or timeout that lands first wins: the people are not selected for a run shown as stopped."""
         assembly_id = assembly_with_data
         task_id = _make_run_record(assembly_id, postgres_session_factory)
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.selection_run_records.get_for_update(task_id).status = SelectionRunStatus.CANCELLED
             uow.commit()
 
         assert _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings) is False
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             statuses = {r.selection_status for r in uow.respondents.get_by_assembly_id(assembly_id)}
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert statuses == {RespondentStatus.POOL}
@@ -301,7 +301,7 @@ class TestRecordDbSelection:
         ):
             _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings)
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             statuses = {r.selection_status for r in uow.respondents.get_by_assembly_id(assembly_id)}
             assert statuses == {RespondentStatus.POOL}
             assert uow.selection_run_records.get_by_task_id(task_id).status == SelectionRunStatus.PENDING
@@ -376,7 +376,7 @@ class TestGenerateSelectionCsvs:
         assert _select_and_record(postgres_session_factory, assembly_id, task_id, test_settings) is True
 
         # Delete one of the selected respondents after the fact
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             all_resp = uow.respondents.get_by_assembly_id(assembly_id)
             selected = [r for r in all_resp if r.selection_status == RespondentStatus.SELECTED]
             victim = selected[0]
@@ -413,7 +413,7 @@ class TestStoredIdColumnIgnored:
     def test_check_db_selection_data_succeeds(self, postgres_session_factory, assembly_with_data):
         assembly_id = assembly_with_data
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             user = User(
                 email=f"id-col-{uuid.uuid4().hex[:6]}@example.com",
                 global_role=GlobalRole.ADMIN,
@@ -455,7 +455,7 @@ class TestStoredIdColumnIgnored:
 
         # Simulate a run recorded before the fix, when the stored gsheet column
         # name was snapshotted into the record.
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             record.settings_used = {**record.settings_used, "id_column": "nationbuilder_id"}
             uow.commit()
@@ -490,13 +490,13 @@ class TestRunDbSelect:
         assert len(selected_panels[0]) == 2
 
         # Verify respondent statuses updated
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             all_resp = uow.respondents.get_by_assembly_id(assembly_id)
             selected = [r for r in all_resp if r.selection_status == RespondentStatus.SELECTED]
             assert len(selected) == 2
 
         # Verify remaining_ids stored on run record
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record is not None
             assert record.status == SelectionRunStatus.COMPLETED
@@ -515,7 +515,7 @@ class TestRunReplacementFromDb:
         M3, M4 (M4 shares M1's address), F3, F4 (F4 shares F2's address).
         """
         assembly_id = uuid.uuid4()
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Replacement Test", number_to_select=4))
             cat = TargetCategory(assembly_id=assembly_id, name="Gender")
             cat.add_value(TargetValue(value="Male", min=2, max=2))
@@ -579,7 +579,7 @@ class TestRunReplacementFromDb:
         (new_id,) = panels[0]
         assert new_id in {"F3", "F4"}
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             by_id = {r.external_id: r for r in uow.respondents.get_by_assembly_id(assembly_id)}
             assert by_id["M1"].selection_status == RespondentStatus.SELECTED
             assert by_id["M2"].selection_status == RespondentStatus.CONFIRMED
@@ -601,7 +601,7 @@ class TestRunReplacementFromDb:
         never pick M4, whose housemate still holds a place.
         """
         assembly_id = assembly_after_withdrawal
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             f3 = next(r for r in uow.respondents.get_by_assembly_id(assembly_id) if r.external_id == "F3")
             f3.eligible = False
             uow.commit()
@@ -673,17 +673,18 @@ class TestStartedSelectionRunsThroughTheTaskRunner:
     def test_a_started_selection_runs_and_its_result_is_read_back(
         self, postgres_session_factory, assembly_with_data, blocking_task_runner
     ):
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             admin = User(email="runner@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
             uow.users.add(admin)
             uow.commit()
             admin_id = admin.id
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            uow.act_as(Actor.user(admin_id))
             task_id = start_db_select_task(uow, admin_id, assembly_with_data, task_runner=blocking_task_runner)
 
         assert [task.name for task in blocking_task_runner.submitted] == ["run_db_select"]
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             result = get_selection_run_status(uow, task_id, task_runner=blocking_task_runner)
             assert isinstance(result, SelectionRunResult)
             assert result.success is True, result.run_report
@@ -696,7 +697,13 @@ class TestStartedSelectionRunsThroughTheTaskRunner:
                 for r in uow.respondents.get_by_assembly_id(assembly_with_data)
                 if r.selection_status == RespondentStatus.SELECTED
             ]
+            activity = [
+                (entry.activity_type, entry.subject_id, entry.actor_user_id)
+                for entry in uow.activity_log.list_for_assembly(assembly_with_data, include_personal_data=False)
+            ]
         assert sorted(selected) == sorted(panel)
+        # The worker's part is put down to whoever started the run
+        assert activity == [("selection.completed", task_id, admin_id), ("selection.started", task_id, admin_id)]
 
 
 class TestTheAddressCheckGate:
@@ -704,7 +711,7 @@ class TestTheAddressCheckGate:
 
     @staticmethod
     def _mark_ok(session_factory, assembly_id: uuid.UUID, *external_ids: str) -> None:
-        with bootstrap(session_factory=session_factory) as uow:
+        with SqlAlchemyUnitOfWork(session_factory) as uow:
             for external_id in external_ids:
                 respondent = uow.respondents.get_by_external_id(assembly_id, external_id)
                 respondent.address_check_calc = AddressCheckCalc.OK
@@ -712,7 +719,7 @@ class TestTheAddressCheckGate:
 
     @staticmethod
     def _record_address_check(session_factory, task_id: uuid.UUID, applied: bool) -> None:
-        with bootstrap(session_factory=session_factory) as uow:
+        with SqlAlchemyUnitOfWork(session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             record.settings_used = {"address_check": {"applied": applied, "ok": 2, "waiting": 2, "bad": 0}}
             uow.commit()
@@ -763,7 +770,7 @@ class TestTheAddressCheckGate:
         task_id, success, _panels = self._run(postgres_session_factory, assembly_with_data, test_settings, applied=True)
 
         assert success is False
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             record = uow.selection_run_records.get_by_task_id(task_id)
             assert record.status == SelectionRunStatus.FAILED
             assert "only respondents whose address check is OK are eligible" in record.error_message

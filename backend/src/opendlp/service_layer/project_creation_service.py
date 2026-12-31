@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from opendlp.domain.activity_events import CreatedFrom
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.respondents import Respondent
 from opendlp.domain.value_objects import DataSource, RespondentsSource, TargetsSource
@@ -32,8 +33,9 @@ def create_project(
     data_source: DataSource = DataSource.UNDECIDED,
     targets_source: TargetsSource = TargetsSource.UNDECIDED,
     respondents_source: RespondentsSource = RespondentsSource.UNDECIDED,
+    how: CreatedFrom = CreatedFrom.BLANK,
 ) -> Assembly:
-    """Create a project with its data source choices.
+    """Create a project with its data source choices. ``how`` is what it is being created with.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
@@ -46,6 +48,7 @@ def create_project(
         data_source=data_source,
         targets_source=targets_source,
         respondents_source=respondents_source,
+        how=how,
     )
 
 
@@ -59,7 +62,7 @@ def create_project_with_gsheet(
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
-    assembly = create_project(uow, user_id, details, data_source=DataSource.GSHEET)
+    assembly = create_project(uow, user_id, details, data_source=DataSource.GSHEET, how=CreatedFrom.GSHEET)
     add_assembly_gsheet(uow=uow, assembly_id=assembly.id, user_id=user_id, **gsheet_settings)
     return assembly
 
@@ -85,6 +88,7 @@ def create_project_with_targets_csv(
         data_source=DataSource.OPENDLP,
         targets_source=TargetsSource.CSV,
         respondents_source=respondents_source,
+        how=CreatedFrom.TARGETS_CSV,
     )
     result = import_targets_from_csv(
         uow=uow, user_id=user_id, assembly_id=assembly.id, csv_content=csv_content, replace_existing=True
@@ -116,6 +120,7 @@ def create_project_with_respondents_csv(
         data_source=DataSource.OPENDLP,
         targets_source=targets_source,
         respondents_source=RespondentsSource.CSV,
+        how=CreatedFrom.RESPONDENTS_CSV,
     )
     respondents, errors, resolved_id_column = import_respondents_from_csv(
         uow=uow,

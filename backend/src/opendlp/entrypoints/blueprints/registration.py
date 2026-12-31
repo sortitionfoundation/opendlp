@@ -15,6 +15,7 @@ from jinja2 import TemplateError
 from wtforms import ValidationError
 
 from opendlp import bootstrap
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.registration_document import PDF_CONTENT_TYPE, PDF_FILE_EXTENSION, RegistrationDocument
 from opendlp.domain.registration_image import IMAGE_CONTENT_TYPE
 from opendlp.entrypoints.decorators import require_feature
@@ -295,6 +296,7 @@ def submit_registration_form(url_slug: str) -> ResponseReturnValue:
     _check_form_tokens call below.
     """
     uow = bootstrap.get_flask_uow()
+    uow.act_as(Actor.public())
 
     with uow:
         ip_address = request.remote_addr or ""

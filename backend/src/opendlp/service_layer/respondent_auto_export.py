@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import structlog
 
 from opendlp.config import RedisCfg
+from opendlp.domain.activity_events import AutoExportFailed, AutoExportRecovered, AutoExportTurnedOn
 from opendlp.domain.value_objects import GSheetExportKind
 from opendlp.service_layer.respondent_export_service import resolve_status_filter, write_respondent_export
 
@@ -124,5 +125,27 @@ def run_auto_export(
         sheet_title=config.worksheet_name,
     )
     config.update_values(spreadsheet_title=target.result_title, worksheet_url=target.result_url)
+    if _is_failing(uow, assembly_id):
+        uow.record(AutoExportRecovered(assembly_id, kind=EXPORT_KIND))
     uow.commit()
     return True
+
+
+def record_auto_export_failure(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> None:
+    """Say in the activity log that the automatic export has stopped working, unless it says so already.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    if not _is_failing(uow, assembly_id):
+        uow.record(AutoExportFailed(assembly_id, kind=EXPORT_KIND))
+
+
+def _is_failing(uow: AbstractUnitOfWork, assembly_id: uuid.UUID) -> bool:
+    """Whether the last the activity log has of the automatic export is that it failed."""
+    latest = uow.activity_log.list_for_assembly(
+        assembly_id,
+        include_personal_data=False,
+        types=[event.activity_type for event in (AutoExportFailed, AutoExportRecovered, AutoExportTurnedOn)],
+        limit=1,
+    )
+    return bool(latest) and latest[0].activity_type == AutoExportFailed.activity_type

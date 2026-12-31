@@ -79,6 +79,8 @@ Read-only (no personal data) holds the first two rows and nothing else.
 | `REVIEW_ADDRESS_CHECK` | the queue of addresses to look at; deciding one is OK or BAD, and undoing that | ✓ | | |
 | `EXPORT_INVITED_ADDRESSES` | download the invited addresses | ✓ | | |
 | `DELETE_INVITED_ADDRESSES` | delete the invited addresses | ✓ | | |
+| `COMMENT_ON_PROJECT` | leave a comment in the activity log | ✓ | ✓ | |
+| `REDACT_PROJECT_COMMENTS` | remove the text of a comment in the activity log | ✓ | | |
 
 ### `GlobalPermission` — held everywhere
 
@@ -242,6 +244,10 @@ disclosure control would earn its cost. See
 [the plan](agent/718-permissions/plan.md#small-counts) and
 [personal data](personal-data.md#who-can-see-a-respondent).
 
+**The activity log asks two permissions.** Anyone with `VIEW_PROJECT` can read
+it, but an entry about one respondent, and every comment, is shown only to
+someone who also has `VIEW_RESPONDENTS`. See [the activity log](activity-log.md).
+
 **A project keeps a manager.** Someone who cannot manage every team can neither
 remove a project's only manager nor change them to another role
 (`CannotRemoveLastAssemblyManager`). Whoever holds `MANAGE_TEAM` on every
@@ -253,7 +259,8 @@ The Team card hides the bin and the pencil that would be refused.
 included: `EDIT_PROJECT_DETAILS`, `EDIT_TARGETS`, `EDIT_RESPONDENT_FIELDS`,
 `ADD_RESPONDENTS`, `COMMENT_ON_RESPONDENTS`, `RECORD_CONFIRMATIONS`,
 `RUN_SELECTION`, `EDIT_REGISTRATION`, `PUBLISH_REGISTRATION`,
-`MANAGE_ADDRESS_CHECK` and `REVIEW_ADDRESS_CHECK`. What stays:
+`MANAGE_ADDRESS_CHECK`, `REVIEW_ADDRESS_CHECK` and `COMMENT_ON_PROJECT`. What
+stays:
 
 - looking, and every export, `EXPORT_INVITED_ADDRESSES` among them;
 - what a data subject can ask for: `EDIT_RESPONDENTS` (correcting someone's
@@ -261,6 +268,7 @@ included: `EDIT_PROJECT_DETAILS`, `EDIT_TARGETS`, `EDIT_RESPONDENT_FIELDS`,
 - `DELETE_INVITED_ADDRESSES`: the invited addresses are personal data, and an
   archived project is when someone tidies them away. See
   [the address check](address-check.md#permissions);
+- `REDACT_PROJECT_COMMENTS`: a comment may name someone;
 - taking things down: `CLOSE_REGISTRATION` and `CANCEL_TASK`;
 - `EDIT_REGISTRATION_URLS`, so a page's address can be given up, or moved out of
   the way of one another project took in the meantime, before unarchiving. An

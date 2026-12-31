@@ -291,6 +291,36 @@ class TestRegistrationFormSubmission:
             )
             assert len(respondents) == initial_count + 1
 
+    def test_a_submission_is_not_in_the_activity_log(
+        self, logged_in_admin: FlaskClient, published_registration_page: RegistrationPage, postgres_session_factory
+    ) -> None:
+        """Nor is it put down to someone from the team who happens to be signed in."""
+        assembly_id = published_registration_page.assembly_id
+
+        def _logged() -> list[str]:
+            with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+                entries = uow.activity_log.list_for_assembly(assembly_id, include_personal_data=True)
+                return [entry.activity_type for entry in entries]
+
+        before = _logged()
+        form_url = route_url(
+            logged_in_admin, "registration.show_registration_form", url_slug=published_registration_page.url_slug
+        )
+        response = logged_in_admin.post(
+            form_url,
+            data={
+                "csrf_token": get_csrf_token(logged_in_admin, form_url),
+                "name": "Quiet User",
+                "email": "quiet@example.com",
+            },
+        )
+
+        assert response.status_code == 302
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            assert uow.respondents.count_by_assembly_id(assembly_id) == 1
+        assert before
+        assert _logged() == before
+
     def test_submission_to_an_auto_exporting_assembly_queues_the_export_after_it_commits(
         self,
         client: FlaskClient,

@@ -39,6 +39,7 @@ from opendlp.service_layer.respondent_field_schema_service import (
     update_schema_from_headers,
 )
 from tests.fakes import FakeUnitOfWork
+from tests.fakes.activity import was_recorded
 
 
 @pytest.fixture
@@ -308,7 +309,7 @@ class TestMove:
 
 class TestQuestionsChangedEvent:
     def _changed(self, uow, assembly: Assembly) -> bool:
-        return RegistrationQuestionsChanged(assembly.id) in uow.events
+        return was_recorded(uow, RegistrationQuestionsChanged, assembly.id)
 
     def test_adding_a_block_records_the_event(self, uow, admin, assembly):
         add_content_block(uow, admin.id, assembly.id, heading="H")

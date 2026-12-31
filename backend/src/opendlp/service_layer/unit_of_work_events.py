@@ -1,13 +1,15 @@
 """ABOUTME: The events and after-commit callbacks of one UnitOfWork's work in progress
 ABOUTME: Dispatches recorded events to handlers and holds callbacks until the commit succeeds"""
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 import structlog
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
+    from opendlp.domain.activity_log import Actor
     from opendlp.domain.events import Event
     from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 
@@ -29,11 +31,16 @@ class EventChainError(Exception):
     """Raised when event handlers record each other's events too many levels deep."""
 
 
+class MissingActorError(Exception):
+    """Raised when something for the activity log happens and the entrypoint has not said who is acting."""
+
+
 class UnitOfWorkEvents:
     """What a UnitOfWork knows about the events of the work in progress.
 
     Each UnitOfWork owns one of these and delegates ``record`` and
-    ``after_commit`` to it. The UnitOfWork also tells it where the transaction
+    ``after_commit`` to it. It also holds the actor: who is behind the work,
+    which the activity log reads. The UnitOfWork also tells it where the transaction
     has got to: ``start`` on entering the context, ``run_callbacks`` after a
     successful commit, ``discard_callbacks`` on a rollback or a failed commit.
     See docs/architecture.md.
@@ -47,12 +54,13 @@ class UnitOfWorkEvents:
                 ``bootstrap.default_event_handlers()`` builds them.
         """
         self.events: list[Event] = []
+        self.actor: Actor | None = None
         self._handlers: EventHandlers | None = handlers
         self._callbacks: list[Callable[[], object]] = []
         self._chain_depth = 0
 
     def start(self) -> None:
-        """Forget the events and callbacks of any earlier use."""
+        """Forget the events and callbacks of any earlier use. The actor stays."""
         self.events = []
         self._callbacks = []
         self._chain_depth = 0
@@ -76,6 +84,15 @@ class UnitOfWorkEvents:
         finally:
             self._chain_depth -= 1
 
+    @contextmanager
+    def acting_as(self, actor: Actor) -> Iterator[None]:
+        """Put the work inside the block down to someone else, then go back."""
+        previous, self.actor = self.actor, actor
+        try:
+            yield
+        finally:
+            self.actor = previous
+
     def _handlers_for(self, event: Event) -> Sequence[EventHandler]:
         if self._handlers is None:
             # Imported here because bootstrap builds the handlers and imports
@@ -83,7 +100,12 @@ class UnitOfWorkEvents:
             from opendlp import bootstrap  # noqa: PLC0415
 
             self._handlers = bootstrap.default_event_handlers()
-        return self._handlers.get(type(event), ())
+        # An event's base classes are events too: RespondentEdited is also a
+        # RespondentsChanged. A handler listed for two of them runs once.
+        handlers: list[EventHandler] = []
+        for event_type in type(event).__mro__:
+            handlers.extend(handler for handler in self._handlers.get(event_type, ()) if handler not in handlers)
+        return handlers
 
     def after_commit(self, callback: Callable[[], object]) -> None:
         """Hold callback until ``run_callbacks`` or ``discard_callbacks``."""

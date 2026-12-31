@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 from flask_babel import format_date
 
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.registration_page import (
     RegistrationPage,
     RegistrationPageHtml,
@@ -2013,7 +2014,9 @@ class TestFieldsChangedWarning:
 
     def _questions_uow(self, fake_store):
         """A UnitOfWork that runs the application's handlers, as the questions routes do in production."""
-        return FakeUnitOfWork(store=fake_store, event_handlers=handlers.build_event_handlers(self.task_runner))
+        uow = FakeUnitOfWork(store=fake_store, event_handlers=handlers.build_event_handlers(self.task_runner))
+        uow.act_as(Actor.user(self.admin.id))
+        return uow
 
     def _seed_field(self, fake_store, assembly_id):
         with self._questions_uow(fake_store) as uow:

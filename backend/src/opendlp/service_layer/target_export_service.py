@@ -8,11 +8,13 @@ from opendlp.adapters.tabular_export import (
     AbstractTabularExportTarget,
     TabularData,
 )
+from opendlp.domain.activity_events import ExportedData
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet, default_worksheet_name
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.targets import TargetCategory, flex_is_set_on_all
 from opendlp.domain.validators import GoogleSpreadsheetURLValidator
 from opendlp.domain.value_objects import GSheetExportKind
+from opendlp.service_layer.export_activity import record_export
 from opendlp.service_layer.export_gsheet_config import save_export_gsheet_config
 from opendlp.service_layer.permissions import (
     require_project_permission,
@@ -84,13 +86,14 @@ def _write_export(
     target: AbstractTabularExportTarget,
     sheet_title: str,
 ) -> None:
-    """Build the targets table and hand it to the target. Assumes an open uow
+    """Build the targets table, hand it to the target and record the export. Assumes an open uow
     and an already-authorised caller.
 
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     categories = list(uow.target_categories.get_by_assembly_id(assembly_id))
     target.write_sheet(sheet_title, build_targets_table(categories))
+    record_export(uow, assembly_id, ExportedData.TARGETS, target)
 
 
 @require_project_permission(ProjectPermission.EXPORT_TARGETS)

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from sortition_algorithms.errors import SortitionBaseError
 from sortition_algorithms.features import ALL_FEATURE_FIELD_NAMES, read_in_features
 
+from opendlp.domain.activity_events import TargetsImported
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.translations import gettext as _
@@ -269,6 +270,14 @@ def import_targets_from_csv(
             relink_fields(held_fields, category)
         categories.append(category)
 
+    uow.record(
+        TargetsImported(
+            assembly_id,
+            replaced_existing=replace_existing,
+            category_count=len(categories),
+            value_count=sum(len(category.values) for category in categories),
+        )
+    )
     return TargetImportResult(
         categories=[c.create_detached_copy() for c in categories],
         warnings=warnings,

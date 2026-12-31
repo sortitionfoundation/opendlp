@@ -604,6 +604,7 @@ def delete_all_except_standard_users(session: Session) -> None:
     # Clean up test data (keep admin user)
     # Delete in order respecting foreign key constraints
     # First delete tables that reference other tables
+    session.execute(orm.activity_log_entries.delete())
     session.execute(orm.selection_run_records.delete())
     session.execute(orm.respondent_email_send_records.delete())
     session.execute(orm.respondents.delete())

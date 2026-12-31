@@ -11,6 +11,8 @@ from opendlp.domain.registration_page import RegistrationPageNotReady
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
 from opendlp.service_layer.address_check_service import AddressCheckError
 from opendlp.service_layer.exceptions import (
+    ActivityCommentError,
+    ActivityLogEntryNotFoundError,
     AssemblyNotFoundError,
     AssemblyTitleTaken,
     CannotArchiveWhileTaskRunning,
@@ -68,6 +70,7 @@ _RUNNING_SELECTION = SelectionRunRecord(
 )
 
 CURATED = [
+    ActivityCommentError("Write something first"),
     UserAlreadyExists("someone@example.org"),
     InvalidCredentials(),
     InvalidInvite(code="ABC123", reason="expired"),
@@ -108,6 +111,7 @@ OWN_USER_MESSAGE = [
 ]
 
 UNCURATED = [
+    ActivityLogEntryNotFoundError("Activity log entry 0f8f-... not found"),
     ServiceLayerError("uow.commit() failed after 3 retries"),
     PasswordTooWeak("hash comparison against bcrypt round 12 failed"),
     InvalidSelection("CSV must have 'id' column"),

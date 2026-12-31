@@ -117,6 +117,7 @@ class TestAcceptSuggestion:
                 accept_uow, admin_user.id, infeasible_assembly.id, age.id, young.value_id, "min", comment="Agreed"
             )
             accept_uow.commit()
+            (event,) = accept_uow.events
 
         assert applied is True
         _age, young = _age_value(uow, admin_user.id, infeasible_assembly.id, "Young")
@@ -124,6 +125,8 @@ class TestAcceptSuggestion:
         assert young.minmax_manual is True
         # Added to the comment the value already had, not put in its place.
         assert young.comment == "From the census; Agreed"
+        assert event.all_at_once is False
+        assert event.changes["changed"]["Age"]["values"]["changed"]["Young"]["min"] == [6, 5]
 
     def test_an_empty_comment_records_the_suggestion(self, uow, admin_user, infeasible_assembly):
         age, young = _age_value(uow, admin_user.id, infeasible_assembly.id, "Young")

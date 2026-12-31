@@ -3,9 +3,14 @@ ABOUTME: Re-derives the suggestions from a fresh check and writes them as manual
 
 import uuid
 
+from opendlp.domain.activity_events import TargetSuggestionsAccepted
 from opendlp.domain.targets import TargetCategory, TargetValue
 from opendlp.service_layer.target_checking import DetailedCheckResult, TargetAnnotation, check_targets_detailed
-from opendlp.service_layer.target_service import get_targets_for_assembly, update_target_value
+from opendlp.service_layer.target_service import (
+    get_targets_for_assembly,
+    track_target_changes,
+    update_target_value,
+)
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 from opendlp.translations import gettext as _
 
@@ -115,9 +120,11 @@ def accept_suggestion(
     assert suggested is not None
     current = value.min if field == "min" else value.max
     comment = comment.strip() or suggestion_comment(field, current, suggested)
-    _apply_value_suggestions(
-        uow, user_id, assembly_id, category, value, annotations, append_comment(value.comment, comment)
-    )
+    with track_target_changes(uow, assembly_id) as changes:
+        _apply_value_suggestions(
+            uow, user_id, assembly_id, category, value, annotations, append_comment(value.comment, comment)
+        )
+    uow.record(TargetSuggestionsAccepted(assembly_id, changes=changes, all_at_once=False))
     return True
 
 
@@ -133,6 +140,20 @@ def accept_all_suggestions(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly
     """
     check = check_targets_detailed(uow, user_id, assembly_id)
     categories = get_targets_for_assembly(uow, user_id, assembly_id)
+    with track_target_changes(uow, assembly_id) as changes:
+        applied = _apply_all_suggestions(uow, user_id, assembly_id, check, categories)
+    if applied:
+        uow.record(TargetSuggestionsAccepted(assembly_id, changes=changes, all_at_once=True))
+    return applied
+
+
+def _apply_all_suggestions(
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    check: DetailedCheckResult,
+    categories: list[TargetCategory],
+) -> bool:
     applied = False
     for category in categories:
         for value in category.values or []:

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 import structlog
 
-from opendlp.domain import events
+from opendlp.domain import activity_events, events
 from opendlp.domain.address_check import (
     AddressCheckCalc,
     AddressCheckDecision,
@@ -69,6 +69,18 @@ class RecheckReport:
     newly_check: int = 0
     bad_decisions_cleared: int = 0
     completed_selection_runs: int = 0
+
+
+def recheck_counts(report: RecheckReport | None) -> dict[str, int] | None:
+    """What the activity log says about a recheck, or None when there was none."""
+    if report is None:
+        return None
+    return {
+        "ok": report.ok,
+        "check": report.check,
+        "changed": report.changed,
+        "bad_decisions_cleared": report.bad_decisions_cleared,
+    }
 
 
 @dataclass(frozen=True)
@@ -206,10 +218,19 @@ def set_address_check_questions(
     line_keys = [key.strip() for key in address_line_field_keys if key.strip()]
     _validate_questions(uow, assembly_id, postcode_field_key, line_keys)
     settings = _settings_to_change(assembly)
+    before = settings.field_keys()
     settings.set_questions(postcode_field_key, line_keys)
-    if not settings.enabled:
-        return None
-    return recheck_pool(uow, assembly_id, caused_by=user_id)
+    report = recheck_pool(uow, assembly_id, caused_by=user_id) if settings.enabled else None
+    if settings.field_keys() != before:
+        uow.record(
+            activity_events.AddressCheckQuestionsChanged(
+                assembly_id,
+                postcode_field_key=postcode_field_key,
+                address_line_field_keys=tuple(line_keys),
+                recheck=recheck_counts(report),
+            )
+        )
+    return report
 
 
 def enable_address_check(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> RecheckReport:
@@ -228,9 +249,13 @@ def enable_address_check(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_i
         raise AddressCheckError(_l("Choose the postcode and address questions before switching the address check on"))
     if uow.invited_addresses.count_for_assembly(assembly_id) == 0:
         raise AddressCheckError(_l("Upload the invited addresses before switching the address check on"))
+    was_on = settings.enabled
     settings.set_enabled(True)
     logger.info("address check switched on", assembly_id=str(assembly_id), user_id=str(user_id))
-    return recheck_pool(uow, assembly_id, caused_by=user_id)
+    report = recheck_pool(uow, assembly_id, caused_by=user_id)
+    if not was_on:
+        uow.record(activity_events.AddressCheckTurnedOn(assembly_id, recheck=recheck_counts(report)))
+    return report
 
 
 def disable_address_check(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_id: uuid.UUID) -> None:
@@ -239,6 +264,8 @@ def disable_address_check(uow: AbstractUnitOfWork, user_id: uuid.UUID, assembly_
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     _user, assembly = require_project_permission_for(uow, user_id, assembly_id, ProjectPermission.MANAGE_ADDRESS_CHECK)
+    if assembly.address_check is not None and assembly.address_check.enabled:
+        uow.record(activity_events.AddressCheckTurnedOff(assembly_id))
     switch_off_address_check(uow, assembly)
     logger.info("address check switched off", assembly_id=str(assembly_id), user_id=str(user_id))
 

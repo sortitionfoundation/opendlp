@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 import structlog
 
-from opendlp.domain import events
+from opendlp.domain import activity_events
 from opendlp.domain.address_check import (
     AddressCheckCalc,
     AddressCheckDecision,
@@ -239,7 +239,7 @@ def decide_address_check(
             raise AddressCheckError(_l("That address is not one of this project's invited addresses"))
 
     respondent.decide_address_check(decision, user_id, matched_id=matched_id, note=note.strip())
-    uow.record(events.RespondentsChanged(assembly_id))
+    uow.record(activity_events.AddressCheckDecided(assembly_id, respondent_id=respondent_id, decision=decision))
     logger.info(
         "address check decided",
         assembly_id=str(assembly_id),
@@ -269,7 +269,7 @@ def clear_address_check_decision(
         return
     respondent.clear_address_check_decision(user_id, note=note.strip())
     apply_address_check(respondent, context)
-    uow.record(events.RespondentsChanged(assembly_id))
+    uow.record(activity_events.AddressCheckDecisionCleared(assembly_id, respondent_id=respondent_id))
     logger.info(
         "address check decision cleared",
         assembly_id=str(assembly_id),

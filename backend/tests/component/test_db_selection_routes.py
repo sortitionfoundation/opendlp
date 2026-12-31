@@ -471,7 +471,7 @@ class TestCsvSelectionCancel:
 class TestCsvSelectionDownload:
     """Tests for the CSV selection download error branches and auth."""
 
-    @patch("opendlp.entrypoints.blueprints.db_selection.generate_selection_csvs")
+    @patch("opendlp.entrypoints.blueprints.db_selection.export_selection_csv")
     def test_download_handles_not_found_error(self, mock_generate, logged_in_admin, assembly_with_csv_config):
         """NotFoundError redirects with error message."""
         assembly = assembly_with_csv_config
@@ -486,7 +486,7 @@ class TestCsvSelectionDownload:
         assert response.status_code == 200
         assert b"not found" in response.data.lower()
 
-    @patch("opendlp.entrypoints.blueprints.db_selection.generate_selection_csvs")
+    @patch("opendlp.entrypoints.blueprints.db_selection.export_selection_csv")
     def test_download_handles_invalid_selection_error(self, mock_generate, logged_in_admin, assembly_with_csv_config):
         """InvalidSelection error redirects with error message."""
         assembly = assembly_with_csv_config

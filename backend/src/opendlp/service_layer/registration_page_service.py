@@ -4,15 +4,35 @@ ABOUTME: Create/edit/publish the page in the backoffice, and resolve it for the 
 import random
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from typing import Any
 
 from opendlp.config import (
     get_registration_form_html_max_bytes,
     get_registration_intro_html_max_bytes,
     get_registration_thank_you_html_max_bytes,
 )
+from opendlp.domain.activity_events import (
+    AutoReplyTemplateChanged,
+    AutoReplyTurnedOff,
+    AutoReplyTurnedOn,
+    FormGenerationTurnedOff,
+    FormGenerationTurnedOn,
+    MultiplePagesAllowed,
+    MultiplePagesDisallowed,
+    PageStatusCause,
+    RegistrationPageClosed,
+    RegistrationPageCreated,
+    RegistrationPageDeleted,
+    RegistrationPageDuplicated,
+    RegistrationPageEdited,
+    RegistrationPagePublished,
+    RegistrationPageReopened,
+    RegistrationPageUnpublished,
+)
+from opendlp.domain.activity_log import changed_values, length_change, value_change
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.email_template import EmailTemplate
 from opendlp.domain.permissions import ProjectPermission
@@ -274,7 +294,9 @@ def set_allow_multiple_registration_pages(
         raise ValueError(
             _("This project has more than one registration page. Delete the extra pages before turning this off.")
         )
-    assembly.allow_multiple_registration_pages = allow
+    if assembly.allow_multiple_registration_pages != allow:
+        assembly.allow_multiple_registration_pages = allow
+        uow.record(MultiplePagesAllowed(assembly_id) if allow else MultiplePagesDisallowed(assembly_id))
     return assembly.create_detached_copy()
 
 
@@ -314,6 +336,7 @@ def create_registration_page(
     page.record_create(user.id)
     uow.registration_pages.add(page)
     uow.registration_page_html_sources.add(_starting_html_source(uow, assembly, page))
+    uow.record(RegistrationPageCreated(assembly_id, page_id=page.id, page_name=page.name))
     return page.create_detached_copy()
 
 
@@ -375,6 +398,7 @@ def create_registration_page_with_slugs(
     page.record_create(user.id)
     uow.registration_pages.add(page)
     uow.registration_page_html_sources.add(_starting_html_source(uow, assembly, page))
+    uow.record(RegistrationPageCreated(assembly_id, page_id=page.id, page_name=page.name))
     return page.create_detached_copy()
 
 
@@ -423,6 +447,15 @@ def duplicate_registration_page(
             intro_html=source_html.intro_html,
             content_style=source_html.content_style,
             auto_generate_form=source_html.auto_generate_form,
+        )
+    )
+    uow.record(
+        RegistrationPageDuplicated(
+            page.assembly_id,
+            page_id=page.id,
+            page_name=page.name,
+            source_page_id=source.id,
+            source_page_name=source.name,
         )
     )
     return page.create_detached_copy()
@@ -508,6 +541,7 @@ def delete_registration_page(uow: AbstractUnitOfWork, user_id: uuid.UUID, page_i
         # under it. Flushing here makes the order explicit.
         uow.flush()
     uow.registration_pages.delete(page)
+    uow.record(RegistrationPageDeleted(page.assembly_id, page_id=page.id, page_name=page.name))
 
 
 def list_registration_pages(
@@ -623,6 +657,11 @@ def get_registration_page_with_source(
     return page.create_detached_copy(), source.create_detached_copy()
 
 
+def _record_edited(uow: AbstractUnitOfWork, page: RegistrationPage, changes: Mapping[str, Any]) -> None:
+    if changes:
+        uow.record(RegistrationPageEdited(page.assembly_id, page_id=page.id, page_name=page.name, changes=changes))
+
+
 def _describe_slug_change(field: str, before: str, after: str) -> str:
     if after == "":
         return f"Cleared {field} (was '{before}')"
@@ -703,6 +742,14 @@ def update_registration_page(
             changes.append(_describe_slug_change("short_url_slug", before_short, page.short_url_slug))
         if changes:
             page.record_edit(user.id, "; ".join(changes))
+        _record_edited(
+            uow,
+            page,
+            changed_values(
+                {"url_slug": before_url, "short_url_slug": before_short},
+                {"url_slug": page.url_slug, "short_url_slug": page.short_url_slug},
+            ),
+        )
 
     return page.create_detached_copy()
 
@@ -720,6 +767,7 @@ def rename_registration_page(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     user, page = _load_manageable_page(uow, user_id, page_id)
+    before = {"name": page.name, "language": page.language}
     changes: list[str] = []
     if name is not None and name.strip() != page.name:
         cleaned = name.strip()
@@ -735,7 +783,23 @@ def rename_registration_page(
         page.set_language(language)
     if changes:
         page.record_edit(user.id, "; ".join(changes))
+    _record_edited(uow, page, changed_values(before, {"name": page.name, "language": page.language}))
     return page.create_detached_copy()
+
+
+def change_auto_reply_template(uow: AbstractUnitOfWork, page: RegistrationPage, template_id: uuid.UUID | None) -> None:
+    """Set the email the page sends as its auto-reply, and record it if it is another one.
+
+    No permission check: the caller has already made one.
+
+    The caller is expected to manage the `uow` context (`with uow: ...`).
+    """
+    if page.auto_reply_email_template_id == template_id:
+        return
+    page.set_auto_reply_template(template_id)
+    uow.record(
+        AutoReplyTemplateChanged(page.assembly_id, page_id=page.id, page_name=page.name, template_id=template_id)
+    )
 
 
 def set_auto_reply_template(
@@ -746,7 +810,7 @@ def set_auto_reply_template(
     The caller is expected to manage the `uow` context (`with uow: ...`).
     """
     _user, page = _load_manageable_page(uow, user_id, page_id)
-    page.set_auto_reply_template(template_id)
+    change_auto_reply_template(uow, page, template_id)
     return page.create_detached_copy()
 
 
@@ -764,6 +828,8 @@ def set_auto_reply_enabled(
     if page.auto_reply_enabled != enabled:
         page.set_auto_reply_enabled(enabled)
         page.record_edit(user.id, "Turned the auto-reply on" if enabled else "Turned the auto-reply off")
+        turned = AutoReplyTurnedOn if enabled else AutoReplyTurnedOff
+        uow.record(turned(page.assembly_id, page_id=page.id, page_name=page.name))
     return page.create_detached_copy()
 
 
@@ -790,15 +856,19 @@ def update_thank_you_html(
     problems = [] if use_default else find_thank_you_problems(thank_you_html)
     if problems:
         raise ValueError("; ".join(problems))
+    changes: dict[str, Any] = {}
     if page.thank_you_html != thank_you_html:
+        changes["thank_you_html"] = length_change(page.thank_you_html, thank_you_html)
         page.update_thank_you_html(thank_you_html)
         page.record_edit(user.id, "Updated thank-you HTML")
     if page.thank_you_use_default != use_default:
+        changes["thank_you_use_default"] = value_change(page.thank_you_use_default, use_default)
         page.set_thank_you_use_default(use_default)
         page.record_edit(
             user.id,
             "Switched to the standard thank-you page" if use_default else "Switched to its own thank-you page",
         )
+    _record_edited(uow, page, changes)
     return page.create_detached_copy()
 
 
@@ -833,8 +903,10 @@ def update_registration_page_html(
     if source.auto_generate_form:
         raise ValueError(_("Turn off automatic generation to edit the form HTML"))
     if source.form_html != form_html:
+        changes = {"form_html": length_change(source.form_html, form_html)}
         source.update_html(form_html)
         page.record_edit(user.id, "Updated form HTML")
+        _record_edited(uow, page, changes)
     return source.create_detached_copy()
 
 
@@ -859,6 +931,8 @@ def set_auto_generate_form(
         page.record_edit(user.id, "Form now generated from the questions")
     else:
         page.record_edit(user.id, "Form now edited by hand")
+    turned = FormGenerationTurnedOn if on else FormGenerationTurnedOff
+    uow.record(turned(page.assembly_id, page_id=page.id, page_name=page.name))
     return source.create_detached_copy()
 
 
@@ -878,14 +952,18 @@ def update_registration_page_intro_html(
 
     _check_size(intro_html, get_registration_intro_html_max_bytes(), _("intro HTML"))
     source = _load_html_source(uow, page)
+    changes: dict[str, Any] = {}
     if source.intro_html != intro_html:
+        changes["intro_html"] = length_change(source.intro_html, intro_html)
         source.update_intro_html(intro_html)
         page.record_edit(user.id, "Updated intro HTML")
     if content_style is not None and source.content_style != content_style:
+        changes["content_style"] = value_change(source.content_style, content_style)
         source.update_content_style(content_style)
         page.record_edit(user.id, _CONTENT_STYLE_CHANGES[content_style])
         if source.auto_generate_form:
             regenerate_form(uow, page.assembly_id, source)
+    _record_edited(uow, page, changes)
     return source.create_detached_copy()
 
 
@@ -912,6 +990,7 @@ def publish_registration_page(
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
     page.publish(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
+    uow.record(RegistrationPagePublished(page.assembly_id, page_id=page.id, page_name=page.name))
     return page.create_detached_copy()
 
 
@@ -927,11 +1006,18 @@ def unpublish_registration_page(
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
     page.unpublish(author_id=user.id, text=text)
+    uow.record(RegistrationPageUnpublished(page.assembly_id, page_id=page.id, page_name=page.name))
     return page.create_detached_copy()
 
 
 def close_registration_page(
-    uow: AbstractUnitOfWork, user_id: uuid.UUID, page_id: uuid.UUID, text: str = "", *, from_test: bool = False
+    uow: AbstractUnitOfWork,
+    user_id: uuid.UUID,
+    page_id: uuid.UUID,
+    text: str = "",
+    *,
+    from_test: bool = False,
+    cause: PageStatusCause = PageStatusCause.THIS_PAGE,
 ) -> RegistrationPage:
     """Close the page (registration period over). `from_test` also closes a
     test page, as archiving does (see RegistrationPage.close()).
@@ -943,6 +1029,7 @@ def close_registration_page(
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.CLOSE_REGISTRATION)
     page.close(author_id=user.id, text=text, from_test=from_test)
+    uow.record(RegistrationPageClosed(page.assembly_id, page_id=page.id, page_name=page.name, cause=cause))
     return page.create_detached_copy()
 
 
@@ -956,6 +1043,11 @@ def reopen_registration_page(
     """
     user, page = _load_manageable_page(uow, user_id, page_id, ProjectPermission.PUBLISH_REGISTRATION)
     page.reopen(_source_ready_to_go_live(uow, page), author_id=user.id, text=text)
+    uow.record(
+        RegistrationPageReopened(
+            page.assembly_id, page_id=page.id, page_name=page.name, to_test=page.status is RegistrationPageStatus.TEST
+        )
+    )
     return page.create_detached_copy()
 
 
@@ -998,22 +1090,44 @@ def _bulk_publish_one(uow: AbstractUnitOfWork, page: RegistrationPage, user_id: 
         return BulkStatusResult(page.id, page.name, BulkStatusOutcome.FAILED, problems)
     if page.status is RegistrationPageStatus.CLOSED:
         page.reopen(source, author_id=user_id, text=_BULK_TEXT)
+        uow.record(
+            RegistrationPageReopened(
+                page.assembly_id,
+                page_id=page.id,
+                page_name=page.name,
+                to_test=page.status is RegistrationPageStatus.TEST,
+                cause=PageStatusCause.ALL_PAGES,
+            )
+        )
     else:
         page.publish(source, author_id=user_id, text=_BULK_TEXT)
+        uow.record(
+            RegistrationPagePublished(
+                page.assembly_id, page_id=page.id, page_name=page.name, cause=PageStatusCause.ALL_PAGES
+            )
+        )
     return BulkStatusResult(page.id, page.name, BulkStatusOutcome.MOVED)
 
 
-def _bulk_unpublish_one(_uow: AbstractUnitOfWork, page: RegistrationPage, user_id: uuid.UUID) -> BulkStatusResult:
+def _bulk_unpublish_one(uow: AbstractUnitOfWork, page: RegistrationPage, user_id: uuid.UUID) -> BulkStatusResult:
     if page.status is not RegistrationPageStatus.PUBLISHED:
         return BulkStatusResult(page.id, page.name, BulkStatusOutcome.SKIPPED)
     page.unpublish(author_id=user_id, text=_BULK_TEXT)
+    uow.record(
+        RegistrationPageUnpublished(
+            page.assembly_id, page_id=page.id, page_name=page.name, cause=PageStatusCause.ALL_PAGES
+        )
+    )
     return BulkStatusResult(page.id, page.name, BulkStatusOutcome.MOVED)
 
 
-def _bulk_close_one(_uow: AbstractUnitOfWork, page: RegistrationPage, user_id: uuid.UUID) -> BulkStatusResult:
+def _bulk_close_one(uow: AbstractUnitOfWork, page: RegistrationPage, user_id: uuid.UUID) -> BulkStatusResult:
     if page.status is not RegistrationPageStatus.PUBLISHED:
         return BulkStatusResult(page.id, page.name, BulkStatusOutcome.SKIPPED)
     page.close(author_id=user_id, text=_BULK_TEXT)
+    uow.record(
+        RegistrationPageClosed(page.assembly_id, page_id=page.id, page_name=page.name, cause=PageStatusCause.ALL_PAGES)
+    )
     return BulkStatusResult(page.id, page.name, BulkStatusOutcome.MOVED)
 
 

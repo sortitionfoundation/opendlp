@@ -66,5 +66,5 @@ request. The auto-reply does not fit either rule as it stands:
   to check before sending.
 - `RespondentRegistered` would be a second event for the same change that
   already records `RespondentsChanged`. That is fine - they answer different
-  questions - but the activity log plan (sc-922) should decide which one it
-  listens to.
+  questions. The activity log listens to neither for now: see
+  [activity_log_registrations.md](activity_log_registrations.md).

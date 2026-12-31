@@ -43,6 +43,7 @@ from opendlp.service_layer.target_source_service import (
     unlink,
 )
 from tests.fakes import FakeUnitOfWork
+from tests.fakes.activity import was_recorded
 
 AGE_RULE = AgeBracketRule(as_of_date=date(2026, 5, 13), brackets=(AgeBracket(16, "16-29"), AgeBracket(30, "30-99")))
 
@@ -96,7 +97,7 @@ class TestConfigureExactCopy:
 
         configure_target_source(uow, user.id, assembly.id, category.id, ExactCopySpec())
 
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_creates_a_linked_choice_field_mirroring_the_target(self, uow):
         user, assembly = _seed(uow)

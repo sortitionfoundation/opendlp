@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from opendlp.domain import events
+from opendlp.domain import activity_events
+from opendlp.domain.activity_log import changed_values
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondents import _UNSET as _RESPONDENT_UNSET
@@ -95,7 +96,7 @@ def create_respondent(
     apply_address_check(respondent, load_address_check_context(uow, assembly_id, for_write=True))
 
     uow.respondents.add(respondent)
-    uow.record(events.RespondentsChanged(assembly_id))
+    uow.record(activity_events.RespondentCreated(assembly_id, respondent_id=respondent.id))
     return respondent.create_detached_copy()
 
 
@@ -259,7 +260,15 @@ def import_respondents_from_rows(
     # Seed the field schema on first import; reconcile (add new keys,
     # preserve absent ones) on subsequent imports.
     update_schema_from_headers(uow, assembly_id, list(headers), id_column)
-    uow.record(events.RespondentsChanged(assembly_id))
+    uow.record(
+        activity_events.RespondentsImported(
+            assembly_id,
+            added=len(respondents),
+            skipped=len(rows) - len(respondents),
+            replaced_existing=replace_existing,
+            source=RespondentSourceType.CSV_IMPORT,
+        )
+    )
 
     return [r.create_detached_copy() for r in respondents], errors, id_column
 
@@ -357,7 +366,7 @@ def reset_selection_status(
             completed_at=now,
         )
     )
-    uow.record(events.RespondentsChanged(assembly_id))
+    uow.record(activity_events.RespondentsReset(assembly_id, run_id=task_id, count=count))
     return count
 
 
@@ -508,7 +517,7 @@ def delete_respondent(
     assert isinstance(respondent, Respondent)
 
     respondent.delete_personal_data(author_id=user_id, comment=comment)
-    uow.record(events.RespondentsChanged(assembly_id))
+    uow.record(activity_events.RespondentDeleted(assembly_id, respondent_id=respondent_id))
 
 
 def update_respondent(
@@ -538,6 +547,7 @@ def update_respondent(
 
     address_check = load_address_check_context(uow, assembly_id, for_write=True)
     address_before = address_answers(respondent, address_check)
+    before = _editable_values(respondent)
 
     respondent.apply_edit(
         author_id=user_id,
@@ -563,7 +573,20 @@ def update_respondent(
     )
     if address_answers(respondent, address_check) != address_before:
         apply_address_check(respondent, address_check, address_edited_by=user_id)
-    uow.record(events.RespondentsChanged(assembly_id))
+    edited = tuple(changed_values(before, _editable_values(respondent)))
+    uow.record(activity_events.RespondentEdited(assembly_id, respondent_id=respondent_id, fields=edited))
+
+
+def _editable_values(respondent: Respondent) -> dict[str, Any]:
+    """Everything an edit can change, by field name."""
+    return {
+        **respondent.attributes,
+        "email": respondent.email,
+        "eligible": respondent.eligible,
+        "can_attend": respondent.can_attend,
+        "consent": respondent.consent,
+        "stay_on_db": respondent.stay_on_db,
+    }
 
 
 def add_respondent_comment(
@@ -585,6 +608,7 @@ def add_respondent_comment(
     assert isinstance(respondent, Respondent)
 
     respondent.add_comment(text=text, author_id=user_id)
+    uow.record(activity_events.RespondentCommentAdded(assembly_id, respondent_id=respondent_id))
 
 
 def get_respondent(
@@ -697,9 +721,14 @@ def transition_respondent_status(
         user, assembly, _required_permission_for_transition(respondent.selection_status, new_status)
     )
 
+    old_status = respondent.selection_status
     respondent.apply_status_transition(
         new_status=new_status,
         author_id=user_id,
         comment=comment,
     )
-    uow.record(events.RespondentsChanged(assembly_id))
+    uow.record(
+        activity_events.RespondentStatusChanged(
+            assembly_id, respondent_id=respondent_id, old_status=old_status, status=new_status
+        )
+    )

@@ -37,6 +37,8 @@ class ProjectPermission(Enum):
     REVIEW_ADDRESS_CHECK = "review-address-check"
     EXPORT_INVITED_ADDRESSES = "export-invited-addresses"
     DELETE_INVITED_ADDRESSES = "delete-invited-addresses"
+    COMMENT_ON_PROJECT = "comment-on-project"
+    REDACT_PROJECT_COMMENTS = "redact-project-comments"
 
 
 class GlobalPermission(Enum):
@@ -69,7 +71,7 @@ _PROJECT_VIEWING = frozenset({P.VIEW_PROJECT, P.VIEW_RESPONDENT_STATISTICS, P.VI
 PROJECT_ROLE_GRANTS: Mapping[AssemblyRole, frozenset[ProjectPermission]] = {
     AssemblyRole.ASSEMBLY_MANAGER: frozenset(ProjectPermission),
     AssemblyRole.CONFIRMATION_CALLER: _PROJECT_VIEWING
-    | {P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS, P.COMMENT_ON_RESPONDENTS},
+    | {P.EDIT_RESPONDENTS, P.RECORD_CONFIRMATIONS, P.COMMENT_ON_RESPONDENTS, P.COMMENT_ON_PROJECT},
     AssemblyRole.READ_ONLY: _PROJECT_VIEWING,
     AssemblyRole.READ_ONLY_NO_PERSONAL_DATA: frozenset({P.VIEW_PROJECT, P.VIEW_RESPONDENT_STATISTICS}),
 }
@@ -82,7 +84,8 @@ PROJECT_ROLE_GRANTS: Mapping[AssemblyRole, frozenset[ProjectPermission]] = {
 # while archived, so an address can be given up. The invited addresses can
 # still be downloaded and deleted - they are personal data to tidy away - but
 # setting up the address check and reviewing addresses change who can be
-# selected. An action that stays allowed has a permission of its own: nothing
+# selected. Comments on the project stop, but the text of one can still be
+# removed, as it may name someone. An action that stays allowed has a permission of its own: nothing
 # overrides this set.
 WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.EDIT_PROJECT_DETAILS,
@@ -96,6 +99,7 @@ WITHHELD_WHILE_ARCHIVED: frozenset[ProjectPermission] = frozenset({
     P.PUBLISH_REGISTRATION,
     P.MANAGE_ADDRESS_CHECK,
     P.REVIEW_ADDRESS_CHECK,
+    P.COMMENT_ON_PROJECT,
 })
 
 GLOBAL_ROLE_GRANTS: Mapping[GlobalRole, GlobalRoleGrants] = {

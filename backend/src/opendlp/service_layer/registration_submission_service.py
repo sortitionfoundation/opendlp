@@ -32,6 +32,9 @@ from opendlp.service_layer.registration_page_service import (
 )
 from opendlp.service_layer.unit_of_work import AbstractUnitOfWork
 
+#: Whose comment it is when a respondent registers, since nobody is signed in.
+PUBLIC_AUTHOR_ID = uuid.UUID(int=0)
+
 
 @dataclass(frozen=True)
 class RegistrationSubmissionResult:
@@ -226,10 +229,9 @@ def _create_and_save_respondent(
     if is_test:
         comment_text += " (test submission — page in TEST status)"
 
-    system_author_id = uuid.UUID("00000000-0000-0000-0000-000000000000")
     respondent.add_comment(
         text=comment_text,
-        author_id=system_author_id,
+        author_id=PUBLIC_AUTHOR_ID,
         action=RespondentAction.CREATE,
     )
 

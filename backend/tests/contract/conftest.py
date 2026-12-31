@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from opendlp.adapters.sql_repository import (
+    SqlAlchemyActivityLogRepository,
     SqlAlchemyAssemblyExportGSheetRepository,
     SqlAlchemyAssemblyGSheetRepository,
     SqlAlchemyAssemblyRepository,
@@ -49,6 +50,7 @@ from opendlp.domain.value_objects import (
     GlobalRole,
 )
 from tests.fakes import (
+    FakeActivityLogRepository,
     FakeAssemblyExportGSheetRepository,
     FakeAssemblyGSheetRepository,
     FakeEmailConfirmationTokenRepository,
@@ -502,6 +504,13 @@ def registration_content_block_backend(request, postgres_session) -> ContractBac
     return SqlContractBackend(
         repo=SqlAlchemyRegistrationContentBlockRepository(postgres_session), session=postgres_session
     )
+
+
+@pytest.fixture(params=["fake", "sql"], ids=["fake", "sql"])
+def activity_log_backend(request, postgres_session) -> ContractBackend:
+    if request.param == "fake":
+        return FakeContractBackend(repo=FakeActivityLogRepository(), commit=lambda: None)
+    return SqlContractBackend(repo=SqlAlchemyActivityLogRepository(postgres_session), session=postgres_session)
 
 
 @pytest.fixture(params=["fake", "sql"], ids=["fake", "sql"])

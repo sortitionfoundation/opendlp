@@ -5,6 +5,7 @@ import dataclasses
 import uuid
 from dataclasses import dataclass, field
 
+from opendlp.domain.activity_events import CreatedFrom, ProjectCloned
 from opendlp.domain.address_check import AddressCheckSettings, InvitedAddress
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.assembly_csv import AssemblyCSV
@@ -161,6 +162,7 @@ def clone_assembly(
         data_source=source.data_source,
         targets_source=source.targets_source,
         respondents_source=source.respondents_source,
+        how=CreatedFrom.CLONE,
     )
     clone = uow.assemblies.get(created.id)
     assert clone is not None
@@ -203,6 +205,7 @@ def clone_assembly(
     if options.team:
         counts["team_members"] = _clone_team(uow, user, source, clone)
 
+    uow.record(ProjectCloned(clone.id, source_assembly_id=source.id, source_title=source.title, copied=counts))
     return CloneResult(
         assembly=clone.create_detached_copy(),
         registration_pages=[page.create_detached_copy() for page in pages],

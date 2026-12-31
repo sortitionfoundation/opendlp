@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.assembly_export_gsheet import AssemblyExportGSheet
 from opendlp.domain.events import RespondentsChanged, RespondentSchemaChanged
@@ -49,6 +50,7 @@ from opendlp.service_layer.respondent_service import (
     update_respondent,
 )
 from tests.fakes import FakeRedis, FakeUnitOfWork, RecordingTaskRunner
+from tests.fakes.activity import was_recorded
 
 _SHEET_URL = "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms/edit"
 
@@ -109,47 +111,47 @@ class TestRespondentChangesTriggerAnExport:
         )
 
         assert result.respondent is not None, result.field_errors
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_create_respondent(self, uow):
         user, assembly = _seed(uow)
         create_respondent(uow, user.id, assembly.id, "R1", {})
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_update_respondent(self, uow):
         user, assembly = _seed(uow)
         respondent = _add_respondent(uow, assembly)
         update_respondent(uow, user.id, assembly.id, respondent.id, "fix", email="b@example.com")
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_status_transition(self, uow):
         user, assembly = _seed(uow)
         respondent = _add_respondent(uow, assembly, RespondentStatus.SELECTED)
         transition_respondent_status(uow, user.id, assembly.id, respondent.id, RespondentStatus.CONFIRMED, "called")
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_delete_respondent(self, uow):
         user, assembly = _seed(uow)
         respondent = _add_respondent(uow, assembly)
         delete_respondent(uow, user.id, assembly.id, respondent.id, "asked to be removed")
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_csv_import(self, uow):
         user, assembly = _seed(uow)
         import_respondents_from_csv(uow=uow, user_id=user.id, assembly_id=assembly.id, csv_content="id,colour\n1,Red\n")
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_reset_selection_status(self, uow):
         user, assembly = _seed(uow)
         _add_respondent(uow, assembly, RespondentStatus.SELECTED)
         reset_selection_status(uow, user.id, assembly.id)
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_delete_all_respondents(self, uow):
         user, assembly = _seed(uow)
         _add_respondent(uow, assembly)
         delete_respondents_for_assembly(uow, user.id, assembly.id)
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
     def test_derived_field_recompute(self, uow):
         user, assembly = _seed(uow)
@@ -167,20 +169,20 @@ class TestRespondentChangesTriggerAnExport:
             uow, user.id, assembly.id, field_key="age", label="Age", source_field_key="date_of_birth", rule=rule
         )
 
-        assert RespondentsChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentsChanged, assembly.id)
 
 
 class TestSchemaChangesTriggerAnExport:
     def test_add_field(self, uow):
         user, assembly = _seed(uow)
         add_field(uow, user.id, assembly.id, "colour")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_update_field(self, uow):
         user, assembly = _seed(uow)
         field = _add_field(uow, assembly)
         update_field(uow, user.id, assembly.id, field.id, label="Favourite colour")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_reorder_form_items(self, uow):
         """The export's column order follows the questions list."""
@@ -188,61 +190,61 @@ class TestSchemaChangesTriggerAnExport:
         first = _add_field(uow, assembly, "colour")
         second = _add_field(uow, assembly, "shape")
         reorder_form_items(uow, user.id, assembly.id, [form_item_ref(second), form_item_ref(first)])
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_move_form_item(self, uow):
         user, assembly = _seed(uow)
         _add_field(uow, assembly, "colour")
         second = _add_field(uow, assembly, "shape")
         move_form_item(uow, user.id, assembly.id, form_item_ref(second), "up")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_add_choice_option(self, uow):
         user, assembly = _seed(uow)
         field = _add_field(uow, assembly)
         add_choice_option(uow, user.id, assembly.id, field.id, "Green")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_delete_field(self, uow):
         user, assembly = _seed(uow)
         field = _add_field(uow, assembly)
         delete_field(uow, user.id, assembly.id, field.id)
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_populate_schema_from_headers(self, uow):
         _user, assembly = _seed(uow)
         populate_schema_from_headers(uow, assembly.id, ["id", "colour"], "id")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_initialise_empty_schema(self, uow):
         user, assembly = _seed(uow)
         initialise_empty_schema(uow, user.id, assembly.id)
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_update_choice_option(self, uow):
         user, assembly = _seed(uow)
         field = _add_field(uow, assembly)
         update_choice_option(uow, user.id, assembly.id, field.id, "Red", "Crimson")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_remove_choice_option(self, uow):
         user, assembly = _seed(uow)
         field = _add_field(uow, assembly)
         remove_choice_option(uow, user.id, assembly.id, field.id, "Red")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_delete_derived_field(self, uow):
         """The field's values leave every respondent, so its column leaves the export."""
         _user, assembly = _seed(uow)
         field = _add_field(uow, assembly)
         delete_derived_field(uow, assembly.id, field)
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_rename_derived_field(self, uow):
         _user, assembly = _seed(uow)
         field = _add_field(uow, assembly)
         rename_derived_field(uow, assembly.id, field, "hue")
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_rename_derived_field_to_the_same_key_records_nothing(self, uow):
         _user, assembly = _seed(uow)
@@ -253,7 +255,7 @@ class TestSchemaChangesTriggerAnExport:
     def test_apply_reconciliation(self, uow):
         _user, assembly = _seed(uow)
         apply_reconciliation(uow, assembly.id, ReconciliationDiff(assembly_id=assembly.id, new_keys=["shape"]))
-        assert RespondentSchemaChanged(assembly.id) in uow.events
+        assert was_recorded(uow, RespondentSchemaChanged, assembly.id)
 
     def test_apply_reconciliation_with_nothing_new_records_nothing(self, uow):
         _user, assembly = _seed(uow)
@@ -273,6 +275,7 @@ class TestRecordedEventsReachTheExport:
 
     def test_a_respondent_change_schedules_the_export_once_committed(self, dispatch):
         with FakeUnitOfWork(event_handlers=handlers.build_event_handlers(dispatch)) as uow:
+            uow.act_as(Actor.system())
             user, assembly = _seed(uow)
 
             create_respondent(uow, user.id, assembly.id, "R1", {})
@@ -284,6 +287,7 @@ class TestRecordedEventsReachTheExport:
 
     def test_a_respondent_change_on_an_assembly_without_auto_export_schedules_nothing(self, dispatch):
         with FakeUnitOfWork(event_handlers=handlers.build_event_handlers(dispatch)) as uow:
+            uow.act_as(Actor.system())
             user = User(email="admin@example.com", global_role=GlobalRole.ADMIN, password_hash="hash")
             uow.users.add(user)
             assembly = Assembly(title="No auto export")

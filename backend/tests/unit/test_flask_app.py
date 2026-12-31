@@ -7,10 +7,15 @@ from datetime import timedelta
 
 import pytest
 import structlog
-from flask import Flask, request
+from flask import Flask, request, session
 from flask.testing import FlaskClient
 
+from opendlp import bootstrap
+from opendlp.domain.activity_log import Actor
+from opendlp.domain.users import User
+from opendlp.domain.value_objects import GlobalRole
 from opendlp.entrypoints.flask_app import create_app
+from tests.fakes import FakeUnitOfWork
 
 
 class TestRequestContextLogging:
@@ -408,3 +413,37 @@ class TestConfiguration:
         """Test that secret key is configured."""
         app = create_app("testing")
         assert app.config.get("SECRET_KEY") is not None
+
+
+class TestWhoIsActing:
+    """The UnitOfWork a route gets already knows whose session it is, and so do the request's log lines."""
+
+    USER = User(
+        email="sam@example.com",
+        global_role=GlobalRole.USER,
+        password_hash="hash",  # pragma: allowlist secret
+    )
+
+    @pytest.fixture
+    def app(self):
+        yield create_app("testing", uow_factory=FakeUnitOfWork)
+        structlog.contextvars.clear_contextvars()
+
+    def test_the_signed_in_user(self, app) -> None:
+        with app.test_request_context("/", environ_overrides={"REMOTE_ADDR": "1.2.3.4"}):
+            session["_user_id"] = self.USER.get_id()
+            assert bootstrap.get_flask_uow().actor == Actor.user(self.USER.id)
+            app.preprocess_request()
+            assert structlog.contextvars.get_contextvars()["user_id"] == str(self.USER.id)
+
+    @pytest.mark.parametrize("session_id", ["", "rubbish", "not-a-uuid|"])
+    def test_nobody(self, app, session_id) -> None:
+        with app.test_request_context("/", environ_overrides={"REMOTE_ADDR": "1.2.3.4"}):
+            session["_user_id"] = session_id
+            assert bootstrap.get_flask_uow().actor is None
+            app.preprocess_request()
+            assert "user_id" not in structlog.contextvars.get_contextvars()
+
+    def test_nobody_outside_a_request(self, app) -> None:
+        with app.app_context():
+            assert bootstrap.get_flask_uow().actor is None

@@ -3,9 +3,9 @@ ABOUTME: Ensures the field survives persistence via the SQLAlchemy imperative ma
 
 import uuid
 
-from opendlp.bootstrap import bootstrap
 from opendlp.domain.assembly import Assembly, SelectionRunRecord
 from opendlp.domain.value_objects import SelectionRunStatus, SelectionTaskType
+from opendlp.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 
 
 class TestSelectionRunRecordProgress:
@@ -19,7 +19,7 @@ class TestSelectionRunRecordProgress:
             "updated_at": "2026-04-09T16:00:00+00:00",
         }
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             record = SelectionRunRecord(
                 assembly_id=assembly_id,
@@ -31,7 +31,7 @@ class TestSelectionRunRecordProgress:
             uow.selection_run_records.add(record)
             uow.commit()
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             loaded = uow.selection_run_records.get_by_task_id(task_id)
             assert loaded is not None
             assert loaded.progress == progress_payload
@@ -40,7 +40,7 @@ class TestSelectionRunRecordProgress:
         task_id = uuid.uuid4()
         assembly_id = uuid.uuid4()
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             uow.assemblies.add(Assembly(assembly_id=assembly_id, title="Test Assembly"))
             record = SelectionRunRecord(
                 assembly_id=assembly_id,
@@ -51,7 +51,7 @@ class TestSelectionRunRecordProgress:
             uow.selection_run_records.add(record)
             uow.commit()
 
-        with bootstrap(session_factory=postgres_session_factory) as uow:
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
             loaded = uow.selection_run_records.get_by_task_id(task_id)
             assert loaded is not None
             assert loaded.progress is None

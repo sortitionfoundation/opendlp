@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from opendlp.domain import events
+from opendlp.domain import activity_events, events
 from opendlp.domain.permissions import ProjectPermission
 from opendlp.domain.respondent_derivation import (
     AgeBracketRule,
@@ -372,6 +372,18 @@ def _configure_derivation(
     return created, report
 
 
+def _record_configured(uow: AbstractUnitOfWork, category: TargetCategory, field: RespondentFieldDefinition) -> None:
+    uow.record(
+        activity_events.TargetSourceConfigured(
+            category.assembly_id,
+            category_id=category.id,
+            target_name=category.name,
+            field_key=field.field_key,
+            derivation=field.derivation_type,
+        )
+    )
+
+
 def configure_target_source(
     uow: AbstractUnitOfWork,
     user_id: uuid.UUID,
@@ -396,10 +408,12 @@ def configure_target_source(
         field = _configure_exact_copy(uow, assembly_id, category, spec)
         _relink(uow, category, field)
         uow.record(events.RespondentSchemaChanged(assembly_id))
+        _record_configured(uow, category, field)
         return [field.create_detached_copy()], None
 
     derived, report = _configure_derivation(uow, user_id, assembly_id, category, spec.rule, spec.source)
     _relink(uow, category, derived)
+    _record_configured(uow, category, derived)
     source = uow.respondent_field_definitions.get_by_assembly_and_key(assembly_id, (derived.derived_from or [""])[0])
     fields = [source.create_detached_copy()] if source is not None else []
     fields.append(derived.create_detached_copy())
@@ -592,6 +606,12 @@ def adopt_field(
         )
     if field.effective_field_type in CHOICE_TYPES and not field.is_derived:
         _require_target_values_covered(field, category)
+    if field.target_category_id != category.id:
+        uow.record(
+            activity_events.FieldAdopted(
+                assembly_id, category_id=category.id, target_name=category.name, field_key=field.field_key
+            )
+        )
     _relink(uow, category, field)
     return field.create_detached_copy()
 
@@ -617,12 +637,16 @@ def resync_from_target(
     if linked is None:
         raise FieldDefinitionNotFoundError(f"No field is linked to target category {target_category_id}")
 
+    resynced = activity_events.TargetResynced(
+        assembly_id, category_id=category.id, target_name=category.name, field_key=linked.field_key
+    )
     if not linked.is_derived:
         help_texts = {option.value: option.help_text for option in linked.options or []}
         linked.resync_options([
             ChoiceOption(value=value, help_text=help_texts.get(value, "")) for value in _target_option_values(category)
         ])
         uow.record(events.RegistrationQuestionsChanged(assembly_id))
+        uow.record(resynced)
         return linked.create_detached_copy(), None
 
     if linked.derivation_type == DerivationType.AGE_BRACKET:
@@ -635,6 +659,7 @@ def resync_from_target(
     detached, report = update_derivation(
         uow, user_id, assembly_id, linked.id, rule, output_values=_target_option_values(category)
     )
+    uow.record(resynced)
     return detached, report
 
 
@@ -667,4 +692,8 @@ def unlink(
             continue
         field.target_category_id = None
         unlinked.append(field.create_detached_copy())
+    if unlinked or deleted:
+        uow.record(
+            activity_events.TargetSourceUnlinked(assembly_id, category_id=category.id, target_name=category.name)
+        )
     return unlinked, deleted

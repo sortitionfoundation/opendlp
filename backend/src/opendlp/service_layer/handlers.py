@@ -5,7 +5,8 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from opendlp.domain import events
-from opendlp.service_layer import form_order, registration_form_sync, respondent_auto_export
+from opendlp.domain.activity_events import ActivityEvent
+from opendlp.service_layer import activity_log_service, form_order, registration_form_sync, respondent_auto_export
 
 if TYPE_CHECKING:
     from opendlp.service_layer.task_runner import TaskRunner
@@ -18,12 +19,14 @@ def build_event_handlers(task_runner: TaskRunner) -> EventHandlers:
     Each handler is called as handler(event, uow) when uow.record(event) is
     called, inside the caller's open `with uow:` block. A handler never opens or
     commits a context. For anything outside the database it registers a callback
-    with uow.after_commit(). Dispatch is by the event's exact type.
+    with uow.after_commit(). An event is dispatched to the handlers of its own
+    type and of every type it extends, each handler once.
 
     bootstrap.default_event_handlers() builds the table the application uses.
     """
     export = partial(respondent_auto_export.handle_respondents_changed, task_runner=task_runner)
     return {
+        ActivityEvent: [activity_log_service.record_entry],
         events.RespondentsChanged: [export],
         events.RespondentSchemaChanged: [export],
         events.RegistrationQuestionsChanged: [

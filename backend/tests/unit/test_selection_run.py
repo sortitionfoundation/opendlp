@@ -196,7 +196,7 @@ class TestRecordDbSelection:
         assert record.remaining_ids == ["r2"]
         assert sorted(record.selected_ids[0]) == ["r1", "r3"]
         assert record.log_messages[-1] == "Successfully selected 2 people. 1 remain in pool."
-        assert [type(event).__name__ for event in uow.events] == ["RespondentsChanged"]
+        assert [type(event).__name__ for event in uow.events] == ["RespondentsChanged", "SelectionCompleted"]
 
     def test_a_finished_run_marks_nobody(self):
         with FakeUnitOfWork() as uow:

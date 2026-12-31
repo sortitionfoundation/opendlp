@@ -246,3 +246,34 @@ class TestProjectsClone:
         assert response.status_code == 200
         assert f"/register-assets/images/{image_id}.png".encode() in response.data
         assert client.get(f"/register-assets/images/{image_id}.png").status_code == 200
+
+
+class TestBackfillActivityLog:
+    def test_fills_in_every_project_once(self, admin_user, postgres_session_factory, cli_with_session_factory):
+        created_at = datetime(2025, 3, 1, 9, 0, tzinfo=UTC)
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            running = Assembly(title="Running", created_at=created_at, created_by_user_id=admin_user.id)
+            archived = Assembly(title="Archived", created_at=created_at)
+            archived.archive()
+            for assembly in (running, archived):
+                uow.assemblies.add(assembly)
+            uow.flush()
+            page = RegistrationPage(assembly_id=running.id, name="English")
+            page.record_create(admin_user.id)
+            uow.registration_pages.add(page)
+            running_id, archived_id = running.id, archived.id
+
+        first = cli_with_session_factory(cli, ["projects", "backfill-activity-log"])
+        second = cli_with_session_factory(cli, ["projects", "backfill-activity-log"])
+
+        assert first.exit_code == 0, first.output
+        assert "Entries written: 3. Projects read: 2" in first.output
+        assert "Entries written: 0. Projects read: 2" in second.output
+        with SqlAlchemyUnitOfWork(postgres_session_factory) as uow:
+            entries = uow.activity_log.list_for_assembly(running_id, include_personal_data=False)
+            assert [(entry.activity_type, entry.actor_user_id) for entry in entries] == [
+                ("registration_page.created", admin_user.id),
+                ("project.created", admin_user.id),
+            ]
+            (entry,) = uow.activity_log.list_for_assembly(archived_id, include_personal_data=False)
+            assert (entry.occurred_at, entry.actor_user_id) == (created_at, None)

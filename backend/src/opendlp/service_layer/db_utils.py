@@ -6,6 +6,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
 from opendlp.adapters import database, orm
+from opendlp.domain.activity_events import CreatedFrom, ProjectCreated
+from opendlp.domain.activity_log import Actor
 from opendlp.domain.assembly import Assembly
 from opendlp.domain.user_invites import UserInvite, generate_invite_code
 from opendlp.domain.users import User, UserAssemblyRole
@@ -47,6 +49,7 @@ def seed_database(
 ) -> tuple[Iterable[tuple[User, str]], Iterable[UserInvite], Iterable[Assembly]]:
     """Seed the database with test data."""
     with SqlAlchemyUnitOfWork(session_factory) as uow:
+        uow.act_as(Actor.system())
         # Check if data already exists
         admin_email = "admin@opendlp.example"
         admin_user_id = uuid.uuid4()
@@ -153,6 +156,7 @@ def seed_database(
             created_by_user_id=organiser_user.id,
         )
         uow.assemblies.add(assembly)
+        uow.record(ProjectCreated(assembly.id, how=CreatedFrom.BLANK))
         organiser_user.assembly_roles.append(
             UserAssemblyRole(
                 user_id=organiser_user.id,
